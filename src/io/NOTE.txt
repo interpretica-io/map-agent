@@ -1,0 +1,2 @@
+This folder will include OS/platform side I/O interface to interface with the
+WiFi management entity.

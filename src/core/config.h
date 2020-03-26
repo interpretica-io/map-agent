@@ -1,0 +1,135 @@
+/*
+ * config.h - Agent configurations header
+ *
+ * Copyright (C) 2019 IOPSYS Software Solutions AB. All rights reserved.
+ *
+ * Author: anjan.chanda@iopsys.eu
+ *
+ */
+
+#ifndef CONFIG_H
+#define CONFIG_H
+
+#if 0
+enum steer_action {
+	STEER_DISABLE,     /** steer disallowed */
+	STEER_MANDATE,     /** steer immediately */
+	STEER_OPPORTUNITY, /** steer at the next opportunity within a time-window */
+};
+#endif
+
+#define STEER_LEGACY_FALLBACK_INT	0	/* no legacy = 0, else in secs */
+#define STEER_LEGACY_REASSOC_INT	600	/* secs */
+#define STEER_LEGACY_RETRY_INT		21600	/* secs */
+
+#define STEER_BTM_RETRY			0	/* no retry */
+#define STEER_BTM_RETRY_INT		180	/* secs */
+
+#define ASSOC_CONTROL_INT		10	/* secs */
+
+struct steer_policy {
+	char name[16];	/** XXX: maps to struct steer_rule.name in (all)?
+			 * cases otherwise there is no way of knowing how
+			 * a steer_policy will be applied.
+			 */
+
+	bool enabled;
+	void *policy;	/** policy specific data */
+	struct list_head list; /* link to next policy */
+};
+
+struct stax{
+	char macstring[32];	/* ':' separated mac address string */
+	struct list_head list;
+};
+
+void stax_add_entry(struct list_head *h, char *sta_macstr);
+void stax_del_entry(struct list_head *h, char *sta_macstr);
+
+/* per-bss interface config is good for now.
+ * per-sta config is overkill, or maybe not ;)
+ */
+struct netif_fhcfg {
+	char name[16];
+	bool enabled;
+	bool sta_steer_enabled;
+	bool assoc_control;
+
+	/* int steer_policy; */
+
+	/** legacy steer if BTM request is rejected/unsupported */
+	unsigned int fallback_legacy;       /* secs after which to trigger legacy ap-steering */
+	unsigned int steer_btm_retry;       /* num retries for btm requests */
+	unsigned int steer_btm_retry_secs;  /* btm retry interval in secs */
+
+	unsigned int assoc_control_time;    /* secs to restrict sta from associating */
+
+	/** Monitor interval for STA (re)assoc'ng after legacy steered */
+	unsigned int steer_legacy_reassoc_secs;
+	/** Skip interval for legacy steering STA if it (re)assoc'd within reassoc_secs */
+	unsigned int steer_legacy_retry_secs;
+
+	/** ordered list of policies effective on per-bss interface */
+	struct list_head steer_policylist;
+
+	/** STAs excluded from steering; list of stax structs */
+	struct list_head steer_excludelist;
+
+	/** STAs excluded from BTM req steering; list of stax structs */
+	struct list_head steer_btm_excludelist;
+
+	/** STAs assoc controlled; list of stax structs */
+	struct list_head assoc_ctrllist;
+
+	struct list_head list;  /* link to next netif_config */
+};
+
+struct netif_bkcfg {
+	char name[16];
+	bool enabled;
+	/* TODO: others as needed */
+	struct list_head list;  /* link to next netif_bkcfg */
+};
+
+enum runfreq {
+	AGENT_RUN_OFF,
+	AGENT_RUN_HIGH,
+	AGENT_RUN_MOD = 5,
+	AGENT_RUN_AUTO = AGENT_RUN_MOD,
+	AGENT_RUN_LOW = 10,
+};
+
+struct agent_config {
+	bool enabled;
+	enum runfreq runfreq;
+	struct list_head fhlist;  /* list of netif_fhcfg */
+	struct list_head bklist;  /* list of netif_bkcfg */
+	unsigned char mobility_domain[2];
+	unsigned char oui0[32];
+	int ouis;
+};
+
+#if 0
+union config {
+	struct agent_config agent;
+	struct controller_config cntlr;
+};
+#endif
+
+struct agent;
+
+int agent_config_reload(const char *confname, struct agent_config *cfg);
+int agent_config_defaults(struct agent *a, struct agent_config *cfg);
+void agent_config_dump(struct agent_config *cfg);
+
+int config_update(const char *confname, struct agent_config *cfg,
+			const char *section, const char *option, int add,
+			void *value, int len);
+
+
+int config_update2(const char *confname, struct agent_config *cfg,
+			const char *section_type,
+			const char *match_option, const char *match_option_value,
+			const char *option, int add, void *value, int len);
+
+#endif
