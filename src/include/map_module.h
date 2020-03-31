@@ -1,5 +1,5 @@
 /*
- * map_module.h - multi-ap module API header.
+ * map_module.h - multi-ap module(s) registration API header.
  *
  * Copyright (C) 2020 iopsys Software Solutions AB. All rights reserved.
  *
@@ -8,11 +8,6 @@
  * See LICENSE file for license related information.
  *
  */
-
-//TODO: this file belongs to the 'map-1905' plugin.
-//MAP agent/controller use the functions here to register with the map-1905
-//plugin.
-
 
 #ifndef MAP_MODULE_H
 #define MAP_MODULE_H
@@ -34,7 +29,7 @@ extern "C" {
  */
 typedef int (*cmdu_handler_t)(uint16_t cmdu_type, void *msg, size_t msglen);
 
-typedef void *map_module_id_t;
+typedef uint8_t map_module_id_t[32];
 
 enum map_role {
 	MAP_ROLE_AGENT = 0x1,
@@ -56,7 +51,8 @@ enum map_profile {
  * module's CMDU handler with the cmdu_type and the 'msg' payload.
  */
 struct map_module {
-	map_module_id_t *uid;        /**< id assigned by the libmap plugin */
+	map_module_id_t uid;         /**< handle to module object */
+	uint8_t sign[32];
 	uint32_t role;               /**< bitmap of MAP_ROLE_* */
 	enum map_profile profile;    /**< one of MAP_PROFILE_* */
 	cmdu_handler_t map_cmdu_rx;  /**< multiap CMDU handler function */

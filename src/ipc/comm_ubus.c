@@ -105,7 +105,7 @@ int comm_ubus_send_msg(void *handle, void *dest, struct CMD_struct *cmd)
 	if (cmd->data)
 		blobmsg_add_string(&bb, "data", cmd->data);
 
-	ret = ubus_invoke(priv->ctx, (ubus_object_t)dest,
+	ret = ubus_invoke(priv->ctx, (ubus_object_t)(uintptr_t)dest,
 				"cmd", bb.head,
 				comm_ubus_msg_resphandler,
 				cmd, cmd->timeout * 1000);
@@ -136,7 +136,7 @@ int comm_ubus_send_msg_async(void *handle, void *dest, struct CMD_struct *cmd)
 		blobmsg_add_string(&bb, "data", cmd->data);
 
 	ret = ubus_invoke_async(priv->ctx,
-				(ubus_object_t)dest, "cmdi",
+				(ubus_object_t)(uintptr_t)dest, "cmdi",
 				bb.head, ureq);
 	if (ret) {
 		warn("CMD %s failed (ret = %s)\n",

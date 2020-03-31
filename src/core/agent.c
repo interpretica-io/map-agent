@@ -29,12 +29,15 @@
 
 #include <pthread.h>
 
+#include "map_module.h"
 #include "utils.h"
 #include "debug.h"
 #include "liblist.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "comm.h"
+#include "msgqueue.h"
+#include "worker.h"
 #include "agent.h"
 #include "agent_ubus.h"
 
@@ -177,12 +180,68 @@ do {									   \
 
 static void agent_publish_object(struct ubus_context *ctx)
 {
+#define agent_sign	"f6dfa346957f45cb8d82dc6b77e2df61"
+	uint8_t agent_sig[16];
+	char data[2 * sizeof(struct map_module) + 1] = {0};
 	int ret;
+	uint32_t map_id;
+	struct blob_buf bb = {};
+	struct map_module m = {
+		.role = MAP_ROLE_AGENT,
+		.profile = MAP_PROFILE_2,
+	};
+
+	strtob(agent_sign, strlen(agent_sign) + 1, agent_sig);
+	memcpy(&m.sign, agent_sig, 16);
 
 	ret = ubus_add_object(ctx, &wifiagent_object);
 	if (ret)
 		err("Failed to add 'wifi.agent' ubus object: %s\n",
 				ubus_strerror(ret));
+
+	/* register with 1905-map plugin */
+	ret = ubus_lookup_id(ctx, "1905.multiap", &map_id);
+	if (ret) {
+		// TODO: map plugin not installed.
+		// wait for it; poll again after some time.
+		dbg("1905-map plugin lookup failed. %s\n", ubus_strerror(ret));
+		return;
+	}
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "module", wifiagent_object.id);
+	btostr((unsigned char *)&m, sizeof(struct map_module), data);
+	blobmsg_add_string(&bb, "data", data);
+	ret = ubus_invoke(ctx, map_id, "register", bb.head, NULL, 0, 3000);
+	if (ret) {
+		warn("Failed to 'register' with map-1905 (err = %s)\n",
+				ubus_strerror(ret));
+	}
+
+	blob_buf_free(&bb);
+
+#if 1	// testing notify event
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "module", wifiagent_object.id);
+	blobmsg_add_string(&bb, "data", "Hello World");
+	ret = ubus_notify(ctx, &wifiagent_object, "1905-NOTIFICATION", bb.head, -1);
+	if (ret)
+		warn("Failed to notify 1905-NOTIFICATION\n");
+
+	blob_buf_free(&bb);
+
+	// testing send
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "type", 0x800a);
+	blobmsg_add_string(&bb, "data", "aabbccddeeff00112233445566778899");
+	ret = ubus_invoke(ctx, map_id, "send", bb.head, NULL, 0, 1000);
+	if (ret)
+		warn("1905-map plugin missing 'send'\n");
+
+	blob_buf_free(&bb);
+#endif
+
+	return;
 }
 
 static void agent_remove_object(struct ubus_context *ctx)
@@ -1850,6 +1909,8 @@ static int run_agent(struct agent *a)
 	struct netif_fh *fh;
 	int i = 0;
 
+	fprintf(stderr, "%s: %d\n", __func__, __LINE__);
+	return 0;	// TODO: remove
 	if (a->cfg.runfreq == AGENT_RUN_OFF)
 		return 0;
 
@@ -2067,8 +2128,10 @@ static int agent_init_interfaces(struct agent *a)
 	if (wifi_obj != WIFI_OBJECT_INVALID) {
 		a->wifi = wifi_obj;
 		enumerate_wifi_objects(a);
-	} else
+	} else {
 		warn("Object '%s' not present!\n");
+		return -1;
+	}
 
 	list_for_each_entry(f, &cfg->fhlist, list) {
 
@@ -2264,7 +2327,8 @@ int start_agent(void)
 
 	/* init_comm(w); */
 	uloop_init();
-	ctx = ubus_connect(ubus_socket);
+	//ctx = ubus_connect(ubus_socket);
+	ctx = ubus_connect(NULL);
 	if (!ctx) {
 		err("Failed to connect to ubus\n");
 		free(w);
@@ -2276,9 +2340,11 @@ int start_agent(void)
 	ubus_add_uloop(ctx);
 
 	agent_config_defaults(w, &w->cfg);
+#if 0
 	agent_config_reload("wifiagent", &w->cfg);
 	agent_config_reload("wireless", &w->cfg);
 	agent_config_dump(&w->cfg);
+#endif
 
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
 
@@ -2289,7 +2355,7 @@ int start_agent(void)
 	w->heartbeat.cb = agent_periodic_run;
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 
-	if (w->cfg.enabled) {
+	if (1 /* w->cfg.enabled */) {
 		agent_publish_object(ctx);
 		/* set the ball rolling */
 		run_agent(w);

@@ -1,5 +1,6 @@
 /*
- * comm.c - ipc utility constructs - msg_queue, worker thread etc.
+ * comm_impl.c
+ * Communication interface between controller and agents.
  *
  * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
@@ -7,152 +8,48 @@
  *
  */
 
-#include <stdio.h>
-#include <stdlib.h>
+#include <string.h>
+#include <alloca.h>
 #include <pthread.h>
-#include "liblist.h"
-#include "utils.h"
+
+#include <libubox/list.h>
 #include "debug.h"
 #include "comm.h"
 
-//TODO: almost everything will be moved to utils
-
-int mq_init(struct msg_queue *q)
+int _comm_cmd(void *comm, void *self, void *dest,
+		int cmd, void *data, int len,
+		void (*response)(void *self, void *resp, int rlen, void *cookie),
+		void *cookie, int is_async)
 {
-	INIT_LIST_HEAD(&q->mq);
-	pthread_mutex_init(&q->lock, NULL);
-	pthread_cond_init(&q->empty, NULL);
+#define CMD_TIMEOUT	8  /* in secs */
+	int ret = -1;
+	struct CMD_struct *cmdi;
 
-	return 0;
+	if (cmd <= CMD_UNDEFINED || cmd > CMD_MAX) {
+		warn("Cntlr: Unknown CMD '%d'\n", cmd);
+		return ret;
+	}
+
+	cmdi = alloca(sizeof(struct CMD_struct));
+	if (!cmdi) {
+		warn("oom: alloc CMD failed!\n");
+		return ret;
+	}
+	memset(cmdi, 0, sizeof(*cmdi));
+	cmdi->id = cmd;
+	cmdi->len = len;
+	cmdi->data = data;
+	cmdi->timeout = CMD_TIMEOUT;
+	cmdi->resp = response;
+	cmdi->self = self;
+	cmdi->cookie = cookie;
+	cmdi->ipc = NULL;
+	trace_cmd("Sending CMD %s  (&cmd = %p,  dest = %p) --->\n",
+					CMDSTRING(cmd), &cmdi, dest);
+
+	ret = is_async ?
+			comm_send_msg_async(comm, dest, cmdi) :
+			comm_send_msg(comm, dest, cmdi);
+
+	return ret;
 }
-
-int mq_destroy(struct msg_queue *q)
-{
-	pthread_mutex_destroy(&q->lock);
-	pthread_cond_destroy(&q->empty);
-
-	return 0;
-}
-
-void mq_flush(struct msg_queue *q)
-{
-	pthread_mutex_lock(&q->lock);
-	list_flush(&q->mq, struct msg, list);
-	//TODO: free msg.data
-	pthread_mutex_unlock(&q->lock);
-}
-
-static int __mq_length(struct msg_queue *q)
-{
-	struct list_head *p;
-	int count = 0;
-
-	list_for_each(p, &q->mq)
-		count++;
-
-	return count;
-}
-
-void mq_free_msg(struct msg *m)
-{
-	if (m->msg.data)
-		free(m->msg.data);
-
-	free(m);
-}
-
-struct msg *mq_alloc_msg(int sizeof_ipc)
-{
-	struct msg *m;
-
-	m = calloc(1, sizeof(struct msg) + sizeof_ipc);
-	if (!m)
-		return NULL;
-
-	m->msg.ipc = sizeof_ipc ? (m + 1) : NULL;
-
-	return m;
-}
-
-void mq_wait_for_msg(struct msg_queue *q)
-{
-	pthread_mutex_lock(&q->lock);
-	while (list_empty(&q->mq))
-		pthread_cond_wait(&q->empty, &q->lock);
-
-	pthread_mutex_unlock(&q->lock);
-}
-
-void mq_signal_msg(struct msg_queue *q)
-{
-	pthread_mutex_lock(&q->lock);
-	if (!list_empty(&q->mq))
-		pthread_cond_signal(&q->empty);
-
-	pthread_mutex_unlock(&q->lock);
-}
-
-void mq_enqueue_msg(struct msg_queue *q, struct msg *m)
-{
-	pthread_mutex_lock(&q->lock);
-	list_add_tail(&m->list, &q->mq);
-	loud("After enqueue msg (%p),  qlen =%d\n",
-					m, __mq_length(q));
-	pthread_mutex_unlock(&q->lock);
-}
-
-static struct msg *__mq_dequeue_msg(struct msg_queue *q)
-{
-	struct msg *m = NULL;
-
-	m = list_first_entry(&q->mq, struct msg, list);
-	if (m)
-		list_del(&m->list);
-
-	return m;
-}
-
-struct msg *mq_dequeue_msg(struct msg_queue *q)
-{
-	struct msg *m;
-
-	pthread_mutex_lock(&q->lock);
-	while (list_empty(&q->mq))
-		pthread_cond_wait(&q->empty, &q->lock);
-
-	m = __mq_dequeue_msg(q);
-	loud("After dequeue msg (%p),  qlen =%d\n",
-					m, __mq_length(q));
-
-	pthread_mutex_unlock(&q->lock);
-
-	return m;
-}
-
-void *worker_run(void *data)
-{
-	struct worker *w = (struct worker *)data;
-
-	for (;;)
-		w->func(w->data);
-
-	return NULL;
-}
-
-int worker_init(struct worker *w)
-{
-	int ret;
-
-	ret = pthread_create(&w->id, NULL, worker_run, w);
-	if (ret)
-		return -1;
-
-	return 0;
-}
-
-void worker_exit(struct worker *w)
-{
-	pthread_cancel(w->id);
-	pthread_join(w->id, NULL);
-}
-

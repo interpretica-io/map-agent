@@ -12,8 +12,6 @@
 
 extern int trace_alloc;
 
-#define TRACE_ALLOC	0
-
 #ifdef TRACE_ALLOC
 extern void init_alloctrace(const char *progname);
 extern void exit_alloctrace(void);
@@ -30,9 +28,14 @@ static inline void init_alloctrace(const char *progname)
 {
 }
 
-static void exit_alloctrace(void)
+static inline void exit_alloctrace(void)
 {
 }
+
+#define dbg_malloc
+#define dbg_free
+#define dbg_calloc
+
 #endif /* TRACE_ALLOC */
 
 #endif /* ALLOCTRACE_H */

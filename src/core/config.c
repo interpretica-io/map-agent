@@ -28,6 +28,8 @@
 #include "config.h"
 #include "steer_rules.h"
 #include "comm.h"
+#include "msgqueue.h"
+#include "worker.h"
 #include "agent.h"
 
 static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,

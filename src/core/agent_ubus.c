@@ -23,6 +23,8 @@
 #include "agent_ubus.h"
 #include "config.h"
 #include "comm.h"
+#include "msgqueue.h"
+#include "worker.h"
 #include "agent.h"
 
 /* steer policy */
