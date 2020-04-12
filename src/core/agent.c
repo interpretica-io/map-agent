@@ -40,6 +40,7 @@
 #include "worker.h"
 #include "agent.h"
 #include "agent_ubus.h"
+#include "plugin.h"
 
 static struct agent *this_agent;
 static int signal_pending;
@@ -242,6 +243,20 @@ static void agent_publish_object(struct ubus_context *ctx)
 #endif
 
 	return;
+}
+
+static int agent_load_plugins(struct agent *a)
+{
+	char *argv[] = {"wfa_delm"};
+	int argc = 1;
+	int ret;
+
+	INIT_LIST_HEAD(&a->pluginlist);
+
+	info("map-agent: load plugins\n");
+	ret = plugins_load(argc, argv, &a->pluginlist);
+
+	return ret;
 }
 
 static void agent_remove_object(struct ubus_context *ctx)
@@ -2025,6 +2040,19 @@ static int enumerate_wifi_objects(struct agent *a)
 	return 0;
 }
 
+/* TODO: global visibility */
+int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
+{
+	struct agent *a = this_agent;
+
+	if (!wifi || !a)
+		return -1;
+
+	memcpy(wifi, a->ifs, sizeof(a->ifs));
+
+	return 0;
+}
+
 static int ubus_call_object(struct agent *a, wifi_object_t wobj,
 		const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
@@ -2357,6 +2385,7 @@ int start_agent(void)
 
 	if (1 /* w->cfg.enabled */) {
 		agent_publish_object(ctx);
+		agent_load_plugins(w);
 		/* set the ball rolling */
 		run_agent(w);
 	}

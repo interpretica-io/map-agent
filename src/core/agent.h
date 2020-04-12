@@ -201,6 +201,9 @@ struct agent {
 	/* msg handling from/to remotes */
 	struct msg_queue msgqueue;
 	struct worker cmd_dispatcher;
+
+	/* plugins */
+	struct list_head pluginlist;
 };
 
 extern int start_agent(void);
@@ -230,5 +233,8 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data
 #else
 #define wifiagent_notify_event(a, e, d)
 #endif
+
+
+extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 
 #endif /* AGENT_H */

@@ -7,6 +7,7 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 
+
 IPC_OBJS = \
 	ipc/comm.o \
 	ipc/worker.o \
@@ -18,20 +19,41 @@ AGENT_OBJS = \
 	core/agent_ubus.o \
 	core/agent.o \
 	core/config.o \
-	core/main.o
+	core/main.o \
+	core/plugin.o
 
-#LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-5 -leasy -pthread
-LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-5 -pthread
+LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-5 -leasy -pthread
+LIBS += -rdynamic -ldl
 
-.PHONY: all check clean FORCE
+plugin_subdirs ?= $(wildcard plugins/*)
+plugin_sofile = $(wildcard $(d)/*.so)
+plugin_files = $(foreach d, $(plugin_subdirs), $(plugin_sofile))
 
-all: $(EXECS)
+
+.PHONY: all check clean plugins FORCE
+
+all: $(EXECS) plugins utils/libeasyutils.so
+
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 mapagent: $(OBJS) $(IPC_OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+plugins:
+	@echo "$(plugin_subdirs)"
+	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i all; done
+
+
+utils/timer.o: utils/timer.c
+	$(CC) $(CFLAGS) -fPIC -c -o $@ $<
+
+
+utils/libeasyutils.so: utils/timer.o
+	$(CC) $(CFLAGS) $(LDFLAGS) -shared \
+		-Wl,-soname,libeasyutils.so -o $@ $^
+
 
 check: FORCE
 	@cppcheck --quiet --enable=all --inconclusive --std=c99 \
@@ -44,6 +66,7 @@ check: FORCE
 		. 2> cppcheck.out
 
 clean:
-	rm -f *.o utils/*.o ipc/*.o core/*.o $(EXECS)
+	rm -f *.o *.so utils/*.o utils/*.so ipc/*.o core/*.o $(EXECS)
+	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i clean; done
 
 FORCE:
