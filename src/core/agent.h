@@ -193,7 +193,8 @@ struct agent {
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct ubus_context *ubus_ctx;
-	struct ubus_event_handler ubus_ev;
+	struct ubus_event_handler wifi_evh;
+	struct ubus_event_handler ieee1905_evh;
 	wifi_object_t wifi;
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;

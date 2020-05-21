@@ -40,6 +40,7 @@
 #include "worker.h"
 #include "agent.h"
 #include "agent_ubus.h"
+#include "agent_map.h"
 #include "plugin.h"
 
 static struct agent *this_agent;
@@ -191,8 +192,9 @@ static void agent_publish_object(struct ubus_context *ctx)
 		.role = MAP_ROLE_AGENT,
 		.profile = MAP_PROFILE_2,
 	};
+	const char *map_plugin = "map.1905";
 
-	strtob(agent_sign, strlen(agent_sign) + 1, agent_sig);
+	strtob(agent_sign, strlen(agent_sign) / 2, agent_sig);
 	memcpy(&m.sign, agent_sig, 16);
 
 	ret = ubus_add_object(ctx, &wifiagent_object);
@@ -201,11 +203,13 @@ static void agent_publish_object(struct ubus_context *ctx)
 				ubus_strerror(ret));
 
 	/* register with 1905-map plugin */
-	ret = ubus_lookup_id(ctx, "1905.multiap", &map_id);
+	ret = ubus_lookup_id(ctx, map_plugin, &map_id);
 	if (ret) {
-		// TODO: map plugin not installed.
-		// wait for it; poll again after some time.
-		dbg("1905-map plugin lookup failed. %s\n", ubus_strerror(ret));
+		/* TODO: if map plugin is not installed, retry
+		 * after some time.
+		 */
+		dbg("plugin '%s' lookup failed. %s\n", map_plugin,
+						ubus_strerror(ret));
 		return;
 	}
 
@@ -215,8 +219,8 @@ static void agent_publish_object(struct ubus_context *ctx)
 	blobmsg_add_string(&bb, "data", data);
 	ret = ubus_invoke(ctx, map_id, "register", bb.head, NULL, 0, 3000);
 	if (ret) {
-		warn("Failed to 'register' with map-1905 (err = %s)\n",
-				ubus_strerror(ret));
+		warn("Failed to 'register' with %s (err = %s)\n",
+				map_plugin, ubus_strerror(ret));
 	}
 
 	blob_buf_free(&bb);
@@ -237,7 +241,7 @@ static void agent_publish_object(struct ubus_context *ctx)
 	blobmsg_add_string(&bb, "data", "aabbccddeeff00112233445566778899");
 	ret = ubus_invoke(ctx, map_id, "send", bb.head, NULL, 0, 1000);
 	if (ret)
-		warn("1905-map plugin missing 'send'\n");
+		warn("map.1905 plugin 'send' ret (%s)\n", ubus_strerror(ret));
 
 	blob_buf_free(&bb);
 #endif
@@ -1550,7 +1554,7 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 {
 	int i;
 	char *str;
-	struct agent *a = container_of(ev, struct agent, ubus_ev);
+	struct agent *a = container_of(ev, struct agent, wifi_evh);
 	struct wifi_ev_handler {
 		const char *ev_type;
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
@@ -1558,6 +1562,115 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 			{"wifi.channel", wifi_channel_event_handler},
 			{"wifi.dfs",     wifi_dfs_event_handler},
 			{"wifi.radio",   wifi_radio_event_handler} };
+
+	str = blobmsg_format_json(msg, true);
+	if (!str)
+		return;
+
+	info("[ &agent = %p ] Received [event = %s]  [val = %s]\n",
+				a, type, str);
+
+	for (i = 0; i < sizeof(evs)/sizeof(evs[0]); i++) {
+		if (!strcmp(type, evs[i].ev_type)) {
+			evs[i].handler(a, msg);
+			break;
+		}
+	}
+
+	free(str);
+}
+
+static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
+{
+#define MAX_TLV_BUF	1500		/* FIXME: size */
+
+	struct agent *a = (struct agent *)c;
+	uint8_t tlvlist[MAX_TLV_BUF] = { 0 };
+	char in_ifname[16] = {0};
+	struct blob_attr *attr;
+	char src[18] = { 0 };
+	uint8_t srcmac[6];
+	int pos = 0;
+	uint16_t type;
+	uint16_t mid = 0;
+	struct blob_attr *tb[5];
+	static const struct blobmsg_policy cmdu_attrs[5] = {
+		[0] = { .name = "cmdu_type", .type = BLOBMSG_TYPE_INT32 },
+		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "recv_intf", .type = BLOBMSG_TYPE_STRING },
+		[3] = { .name = "origin", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "streams", .type = BLOBMSG_TYPE_ARRAY },
+	};
+
+
+	trace("%s: --->\n", __func__);
+
+	blobmsg_parse(cmdu_attrs, 5, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1])
+		return;
+
+	if (tb[0]) {
+		type = (uint16_t)blobmsg_get_u32(tb[0]);
+		if (type < 0 || !is_cmdu_for_us(a, type))
+			return;
+	}
+
+	if (tb[1])
+		mid = (uint16_t)blobmsg_get_u32(tb[1]);
+
+
+	if (tb[2]) {
+		strncpy(in_ifname, blobmsg_data(tb[2]), 15);
+	}
+
+	if (tb[3]) {
+		strncpy(src, blobmsg_data(tb[3]), 17);
+		hwaddr_aton(src, srcmac);
+
+	}
+
+
+	if (tb[4]) {
+		int rem;
+		int len;
+
+		blobmsg_for_each_attr(attr, tb[4], rem) {
+			char tlvstr[513] = { 0 };  /* FIXME: size */
+			uint8_t tlv[256] = { 0 };
+
+			if (blobmsg_type(attr) != BLOBMSG_TYPE_STRING)
+				continue;
+
+			len = blobmsg_data_len(attr);
+			memcpy(tlvstr, blobmsg_data(attr), len);
+
+			len = (len - 1) / 2;
+			if (pos + len > MAX_TLV_BUF)
+				break;
+
+			strtob(tlvstr, len, tlv);
+			memcpy(&tlvlist[pos], tlv, len);
+			pos += len;
+		}
+	}
+
+	agent_handle_map_event(a, type, mid, tlvlist, pos);
+
+}
+
+static void ubus_1905_event_handler(struct ubus_context *ctx,
+					struct ubus_event_handler *ev,
+					const char *type,
+					struct blob_attr *msg)
+{
+	int i;
+	char *str;
+	struct agent *a = container_of(ev, struct agent, ieee1905_evh);
+	struct wifi_ev_handler {
+		const char *ev_type;
+		void (*handler)(void *ctx, struct blob_attr *ev_data);
+	} evs[] = {	{"ieee1905.data",     ieee1905_cmdu_event_handler} };
 
 	str = blobmsg_format_json(msg, true);
 	if (!str)
@@ -2328,7 +2441,6 @@ int start_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
-	struct ubus_event_handler *ev;
 
 	signal_pending = 0;
 	set_sighandler(SIGINT, agent_sighandler);
@@ -2363,8 +2475,9 @@ int start_agent(void)
 		return -1;
 	}
 	w->ubus_ctx = ctx;
-	ev = &w->ubus_ev;
-	ev->cb = ubus_wifi_event_handler;
+	w->wifi_evh.cb = ubus_wifi_event_handler;
+	w->ieee1905_evh.cb = ubus_1905_event_handler;
+
 	ubus_add_uloop(ctx);
 
 	agent_config_defaults(w, &w->cfg);
@@ -2378,7 +2491,8 @@ int start_agent(void)
 
 	agent_init_interfaces(w);
 
-	ubus_register_event_handler(ctx, ev, "wifi.*");
+	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
+	ubus_register_event_handler(ctx, &w->ieee1905_evh, "ieee1905.*");
 
 	w->heartbeat.cb = agent_periodic_run;
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
@@ -2394,7 +2508,8 @@ int start_agent(void)
 
 /* out_and_exit: */
 	worker_exit(&w->cmd_dispatcher);
-	ubus_unregister_event_handler(ctx, ev);
+	ubus_unregister_event_handler(ctx, &w->ieee1905_evh);
+	ubus_unregister_event_handler(ctx, &w->wifi_evh);
 	warn("Error!! exit ...\n");
 	agent_remove_object(ctx);
 	ubus_free(ctx);
@@ -2418,7 +2533,8 @@ void stop_agent(struct agent *w)
 
 	//exit_dispatcher(w);
 	worker_exit(&w->cmd_dispatcher);
-	ubus_unregister_event_handler(w->ubus_ctx, &w->ubus_ev);
+	ubus_unregister_event_handler(w->ubus_ctx, &w->wifi_evh);
+	ubus_unregister_event_handler(w->ubus_ctx, &w->ieee1905_evh);
 	agent_remove_object(w->ubus_ctx);
 	ubus_free(w->ubus_ctx);
 	uloop_done();
@@ -2591,6 +2707,11 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			blobmsg_add_string(&bb, "cmd_resp", cmds);
 			ubus_send_reply(ctx, req, bb.head);
 			blob_buf_free(&bb);
+			break;
+		}
+	case CMD_MAP_CMDU:
+		{
+			ret = agent_handle_map_cmd(a, cmd_data, len);
 			break;
 		}
 	case CMD_SCAN:

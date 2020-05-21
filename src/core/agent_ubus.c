@@ -1,7 +1,7 @@
 /*
- * agent_ubus.c - provides wifi agent's ubus object
+ * agent_ubus.c - provides 'agent' object
  *
- * Copyright (C) 2019 IOPSYS Software Solutions AB. All rights reserved.
+ * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
  * Author: anjan.chanda@iopsys.eu
  *
@@ -340,15 +340,15 @@ struct ubus_method wifiagent_methods[] = {
 	UBUS_METHOD("steer", steer, steer_params),
 	UBUS_METHOD("assoc_control", assoc_control, assoc_control_params),
 	UBUS_METHOD("cmd", cmd, cmd_params),
-	UBUS_METHOD("cmdi", cmd_async, cmd_params),
+	UBUS_METHOD("cmd_async", cmd_async, cmd_params),
 	UBUS_METHOD_NOARG("status", agent_status),
 };
 
 struct ubus_object_type wifiagent_type =
-	UBUS_OBJECT_TYPE("wifi.agent", wifiagent_methods);
+	UBUS_OBJECT_TYPE("map.agent", wifiagent_methods);
 
 struct ubus_object wifiagent_object = {
-	.name = "wifi.agent",
+	.name = "map.agent",
 	.type = &wifiagent_type,
 	.methods = wifiagent_methods,
 	.n_methods = ARRAY_SIZE(wifiagent_methods),

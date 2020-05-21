@@ -18,6 +18,7 @@ AGENT_OBJS = \
 	core/steer_rules.o \
 	core/agent_ubus.o \
 	core/agent.o \
+	core/agent_map.o \
 	core/config.o \
 	core/main.o \
 	core/plugin.o

@@ -35,8 +35,11 @@ enum {
 	CMD_GET_MOBID,
 	CMD_GET_OUI,
 	CMD_FLUSH_ARP,
-	CMD_DISCONNECT_STA,
+	CMD_DISCONNECT_STA = 20,
+
+	CMD_MAP_CMDU,
 	/* .. others as needed */
+
 	CMD_MAX,
 };
 
@@ -62,6 +65,8 @@ static char *_CMDSTRING[] = {
 	[CMD_GET_OUI] =			"GET_OUI",
 	[CMD_FLUSH_ARP] =		"FLUSH_ARP",
 	[CMD_DISCONNECT_STA] =		"CMD_DISCONNECT_STA",
+
+	[CMD_MAP_CMDU] =                "CMD_MAP_CMDU",
 };
 
 static inline char *CMDSTRING(int m)
