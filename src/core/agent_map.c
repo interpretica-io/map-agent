@@ -58,6 +58,184 @@ typedef int (*map_cmdu_handler_t)(void *agent, uint16_t mid, uint8_t *tlvs,
 
 
 
+typedef int (*map_cmdu_sendfunc_t)(void *agent, uint8_t *dest,
+					uint16_t mid, uint8_t *tlvs, int len);
+
+
+int send_topology_notification(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_topology_query(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_topology_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_ap_autoconfig_search(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_ap_autoconfig_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_ap_autoconfig_wsc(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_1905_ack(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_ap_caps_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_channel_pref_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_channel_sel_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_oper_channel_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_sta_caps_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_ap_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_sta_link_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_unassoc_sta_link_metrics_response(void *agent, uint8_t *dest,
+					uint16_t mid, uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_beacon_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_sta_steer_complete(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_backhaul_sta_steer_response(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_channel_scan_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_sta_disassoc_stats(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_assoc_status_notification(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_tunneled_message(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_backhaul_sta_caps_report(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+int send_failed_connection_msg(void *agent, uint8_t *dest, uint16_t mid,
+						uint8_t *tlvs, int len)
+{
+	return 0;
+}
+
+static const map_cmdu_sendfunc_t i1905txftable[] = {
+	[0x01] = send_topology_notification,
+	[0x02] = send_topology_query,
+	[0x03] = send_topology_response,
+	[0x07] = send_ap_autoconfig_search,
+	[0x08] = send_ap_autoconfig_response,
+	[0x09] = send_ap_autoconfig_wsc,
+};
+
+static const map_cmdu_sendfunc_t agent_maptxftable[] = {
+	[0x00] = send_1905_ack,
+	[0x02] = send_ap_caps_report,
+	[0x05] = send_channel_pref_report,
+	[0x07] = send_channel_sel_response,
+	[0x08] = send_oper_channel_report,
+	[0x0a] = send_sta_caps_report,
+	[0x0c] = send_ap_metrics_response,
+	[0x0e] = send_sta_link_metrics_response,
+	[0x10] = send_unassoc_sta_link_metrics_response,
+	[0x12] = send_beacon_metrics_response,
+	[0x17] = send_sta_steer_complete,
+	[0x1a] = send_backhaul_sta_steer_response,
+	[0x1c] = send_channel_scan_report,
+	[0x22] = send_sta_disassoc_stats,
+	[0x25] = send_assoc_status_notification,
+	[0x26] = send_tunneled_message,
+	[0x28] = send_backhaul_sta_caps_report,
+	[0x33] = send_failed_connection_msg,
+};
+
 int handle_topology_notification(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 {
 	return 0;
@@ -98,11 +276,6 @@ int handle_1905_ack(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 
 int handle_ap_caps_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 {
-
-	//get ap caps
-
-	//send_ap_caps_report
-
 	return 0;
 }
 
@@ -191,12 +364,14 @@ int handle_sta_link_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int 
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_unassoc_sta_link_metrics_query(void *agent, uint16_t mid,
+							uint8_t *tlvs, int len)
 {
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_response(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_unassoc_sta_link_metrics_response(void *agent, uint16_t mid,
+							uint8_t *tlvs, int len)
 {
 	return 0;
 }
@@ -206,12 +381,14 @@ int handle_beacon_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int le
 	return 0;
 }
 
-int handle_beacon_metrics_response(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_beacon_metrics_response(void *agent, uint16_t mid, uint8_t *tlvs,
+								int len)
 {
 	return 0;
 }
 
-int handle_combined_infra_metrics(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_combined_infra_metrics(void *agent, uint16_t mid, uint8_t *tlvs,
+								int len)
 {
 	return 0;
 }
@@ -226,7 +403,8 @@ int handle_sta_steer_btm_report(void *agent, uint16_t mid, uint8_t *tlvs, int le
 	return 0;
 }
 
-int handle_sta_assoc_control_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_sta_assoc_control_request(void *agent, uint16_t mid, uint8_t *tlvs,
+								int len)
 {
 	return 0;
 }
@@ -236,7 +414,8 @@ int handle_hld_message(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 	return 0;
 }
 
-int handle_backhaul_sta_steer_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_backhaul_sta_steer_request(void *agent, uint16_t mid, uint8_t *tlvs,
+								int len)
 {
 	return 0;
 }
