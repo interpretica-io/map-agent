@@ -41,6 +41,10 @@
 #include "agent.h"
 
 
+#include <map1905/map2.h>
+#include <map1905/maputils.h>
+
+
 #define for_each_tlv(e, _buf, _len)					  \
 for ((e) = (struct tlv *)(_buf);					  \
 	(e)->len && (_buf) + (_len) - (uint8_t *)(e) - 3 - (e)->len >= 0; \
@@ -53,155 +57,129 @@ struct tlv {
 } __attribute__ ((packed));
 
 
-typedef int (*map_cmdu_handler_t)(void *agent, uint16_t mid, uint8_t *tlvs,
-								int len);
+typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 
 
-typedef int (*map_cmdu_sendfunc_t)(void *agent, uint8_t *dest,
-					uint16_t mid, uint8_t *tlvs, int len);
+typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 
-int send_topology_notification(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_topology_query(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_topology_query(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_topology_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_topology_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_search(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_wsc(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_1905_ack(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_ap_caps_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_ap_caps_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_channel_pref_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_channel_pref_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_channel_sel_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_channel_sel_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_oper_channel_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_oper_channel_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_sta_caps_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_ap_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_ap_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_sta_link_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_unassoc_sta_link_metrics_response(void *agent, uint8_t *dest,
-					uint16_t mid, uint8_t *tlvs, int len)
+int send_unassoc_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_beacon_metrics_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_beacon_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_sta_steer_complete(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_sta_steer_complete(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_backhaul_sta_steer_response(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_backhaul_sta_steer_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_channel_scan_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_channel_scan_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_sta_disassoc_stats(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_sta_disassoc_stats(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_assoc_status_notification(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_assoc_status_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_tunneled_message(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_tunneled_message(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_backhaul_sta_caps_report(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_backhaul_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
 
-int send_failed_connection_msg(void *agent, uint8_t *dest, uint16_t mid,
-						uint8_t *tlvs, int len)
+int send_failed_connection_msg(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
@@ -236,55 +214,65 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 	[0x33] = send_failed_connection_msg,
 };
 
-int handle_topology_notification(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_topology_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_topology_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_topology_response(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_topology_response(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_autoconfig_search(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_autoconfig_response(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_autoconfig_wsc(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
 
 
-int handle_1905_ack(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
 {
 
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_caps_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_ap_caps_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_map_policy_config(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 {
 	struct tlv *t;
 
 	trace("%s: --->\n", __func__);
 
+#if 0
 	for_each_tlv(t, tlvs, len) {
 		fprintf(stderr, "type = 0x%02x\n", t->type);
 
@@ -331,7 +319,7 @@ int handle_map_policy_config(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 			break;
 		}
 	}
-
+#endif
 
 	/* update core structs in agent */
 	//TODO
@@ -339,109 +327,123 @@ int handle_map_policy_config(void *agent, uint16_t mid, uint8_t *tlvs, int len)
 	return 0;
 }
 
-int handle_channel_pref_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_channel_pref_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_channel_sel_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_sta_caps_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_ap_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_sta_link_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_sta_link_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_query(void *agent, uint16_t mid,
-							uint8_t *tlvs, int len)
+int handle_unassoc_sta_link_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_response(void *agent, uint16_t mid,
-							uint8_t *tlvs, int len)
+int handle_unassoc_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_beacon_metrics_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_beacon_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_beacon_metrics_response(void *agent, uint16_t mid, uint8_t *tlvs,
-								int len)
+int handle_beacon_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_combined_infra_metrics(void *agent, uint16_t mid, uint8_t *tlvs,
-								int len)
+int handle_combined_infra_metrics(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_sta_steer_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_sta_steer_btm_report(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_sta_steer_btm_report(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_sta_assoc_control_request(void *agent, uint16_t mid, uint8_t *tlvs,
-								int len)
+int handle_sta_assoc_control_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_hld_message(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_hld_message(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_backhaul_sta_steer_request(void *agent, uint16_t mid, uint8_t *tlvs,
-								int len)
+int handle_backhaul_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_channel_scan_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_cac_request(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_cac_request(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_cac_stop(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_cac_stop(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_error_response(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_error_response(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_backhaul_sta_caps_query(void *agent, uint16_t mid, uint8_t *tlvs, int len)
+int handle_backhaul_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
 {
+	trace("%s: --->\n", __func__);
 	return 0;
 }
 
@@ -623,11 +625,12 @@ int agent_handle_map_cmd(struct agent *a, char *data, int len)
 }
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
-							uint8_t *tlvs, int len)
+			   char *rxif, uint8_t *src, uint8_t *tlvs, int len)
 {
 	const map_cmdu_handler_t *f;
-	int idx;
+	struct cmdu_cstruct *cmdu;
 	int ret = -1;
+	int idx;
 
 	trace("%s: ---> cmdu = %d\n", __func__, cmdutype);
 
@@ -640,7 +643,13 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	}
 
 	if (f[idx]) {
-		ret = f[idx](a, mid, tlvs, len);
+		cmdu = map_build_cmdu(cmdutype, mid, rxif, src, tlvs);
+		if (cmdu) {
+			ret = f[idx](a, cmdu);
+			map_free_cmdu(cmdu);
+		} else {
+			dbg("%s: map_build_cmdu() failed!\n");
+		}
 	}
 
 	//TODO: check ret

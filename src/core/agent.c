@@ -821,6 +821,7 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 static int steer_sta_legacy(struct sta *s)
 {
 	struct netif_fh *vif = s->vif;
+	uint16_t reason = 0;
 
 	if (s->legacy_steered) {
 		dbg("Skip Legacy Steering " MACFMT " again\n", MAC2STR(s->macaddr));
@@ -830,7 +831,7 @@ static int steer_sta_legacy(struct sta *s)
 	s->legacy_steered = true;
 	s->ref++;
 	dbg("Try to Legacy Steer " MACFMT " ------>\n", MAC2STR(s->macaddr));
-	wifi_disconnect_sta(vif->name, s->macaddr);
+	wifi_disconnect_sta(vif->name, s->macaddr, reason);
 	wifiagent_log_steer(vif->agent, s->macaddr, vif->name,
 					"steer_legacy", NULL);
 
@@ -1582,24 +1583,25 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 
 static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 {
-#define MAX_TLV_BUF	1500		/* FIXME: size */
-
 	struct agent *a = (struct agent *)c;
-	uint8_t tlvlist[MAX_TLV_BUF] = { 0 };
+	//uint8_t tlvlist[MAX_TLV_BUF] = { 0 };
+	char *tlvstr = NULL;
+	uint8_t *tlv = NULL;
 	char in_ifname[16] = {0};
-	struct blob_attr *attr;
+	//struct blob_attr *attr;
 	char src[18] = { 0 };
 	uint8_t srcmac[6];
-	int pos = 0;
+	//int pos = 0;
+	int len = 0;
 	uint16_t type;
 	uint16_t mid = 0;
 	struct blob_attr *tb[5];
 	static const struct blobmsg_policy cmdu_attrs[5] = {
-		[0] = { .name = "cmdu_type", .type = BLOBMSG_TYPE_INT32 },
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
 		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT32 },
-		[2] = { .name = "recv_intf", .type = BLOBMSG_TYPE_STRING },
-		[3] = { .name = "origin", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "streams", .type = BLOBMSG_TYPE_ARRAY },
+		[2] = { .name = "ingress", .type = BLOBMSG_TYPE_STRING },
+		[3] = { .name = "source", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "tlvs", .type = BLOBMSG_TYPE_ARRAY },
 	};
 
 
@@ -1630,7 +1632,25 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 
 	}
 
+	if (tb[4]) {
+		len = blobmsg_data_len(tb[4]);
+		tlvstr = calloc(len + 1, sizeof(char));
+		if (!tlvstr)
+			return;
 
+		strncpy(tlvstr, blobmsg_data(tb[4]), len);
+		len = (len - 1) / 2;
+		tlv = calloc(len, sizeof(uint8_t));
+		if (!tlv) {
+			free(tlvstr);
+			return;
+		}
+
+		strtob(tlvstr, len, tlv);
+	}
+
+
+#if 0
 	if (tb[4]) {
 		int rem;
 		int len;
@@ -1654,8 +1674,9 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 			pos += len;
 		}
 	}
+#endif
 
-	agent_handle_map_event(a, type, mid, tlvlist, pos);
+	agent_handle_map_event(a, type, mid, in_ifname, srcmac, tlv, len);
 
 }
 
@@ -2768,7 +2789,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				blob_buf_init(&bb, 0);
 				bx.basic.channel = htonl(bx.basic.channel);
 				bx.basic.band = htonl(bx.basic.band);
-				bx.basic.sec = htonl(bx.basic.sec);
+				//bx.basic.sec = htonl(bx.basic.sec);	// TODO
 				bx.basic.enc = htonl(bx.basic.enc);
 				bx.basic.rssi = htonl(bx.basic.rssi);
 				bx.basic.noise = htonl(bx.basic.noise);
@@ -3033,6 +3054,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 		break;
 	case CMD_GET_MONITOR_STA:
 		{
+#if 0	// TODO
 			struct netif_fh *p = NULL;
 			struct cmd_monitor_sta moninfo;
 			struct blob_buf bb = {};
@@ -3086,6 +3108,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 					CMDSTRING(cmd_id), sizeof(moninfo), ret);
 			ubus_send_reply(ctx, req, bb.head);
 			blob_buf_free(&bb);
+#endif
 		}
 		break;
 	case CMD_ADD_NEIGHBOR:
@@ -3255,6 +3278,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 		{
 			struct cmd_disconnect_sta ds;
 			int cmdlen = 2 * sizeof(struct cmd_disconnect_sta) + 1;
+			uint16_t reason = 0;
 
 			if (len != cmdlen) {
 				dbg("Cmd '%s': Too short CMD length %d (expected %d)\n",
@@ -3268,7 +3292,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			dbg("Disconnect STA " MACFMT " from iface %s\n",
 					MAC2STR(ds.hwaddr), ds.iface);
 
-			wifi_disconnect_sta(ds.iface, ds.hwaddr);
+			wifi_disconnect_sta(ds.iface, ds.hwaddr, reason);
 		}
 		break;
 	default:

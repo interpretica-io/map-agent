@@ -23,8 +23,9 @@ AGENT_OBJS = \
 	core/main.o \
 	core/plugin.o
 
-LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-5 -leasy -pthread
+LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-6 -leasy -pthread
 LIBS += -rdynamic -ldl
+LIBS += -lmaputils
 
 plugin_subdirs ?= $(wildcard plugins/*)
 plugin_sofile = $(wildcard $(d)/*.so)
