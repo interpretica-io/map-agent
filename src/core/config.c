@@ -32,6 +32,19 @@
 #include "worker.h"
 #include "agent.h"
 
+static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
+							const char *name)
+{
+	struct netif_bkcfg *p;
+
+	list_for_each_entry(p, &c->bklist, list) {
+		if (!strcmp(name, p->name))
+			return p;
+	}
+
+	return NULL;
+}
+
 static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,
 							const char *name)
 {
@@ -251,351 +264,32 @@ err_oom:
 	return NULL;
 }
 
-int agent_config_reload(const char *confname, struct agent_config *cfg)
+/* create fh-iface config and initialize with default values */
+struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
+							const char *ifname)
 {
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg = NULL;
-	struct uci_element *e;
+	struct netif_bkcfg *new;
+	struct steer_rule *r;
 
-	ctx = uci_alloc_context();
-	if (ctx && uci_load(ctx, confname, &pkg) != UCI_OK) {
-		err("config file '%s' not found!\n", confname);
-		uci_free_context(ctx);
-		return -1;
+	if (!cfg)
+		return NULL;
+
+	new = calloc(1, sizeof(struct netif_bkcfg));
+	if (!new) {
+		warn("OOM! config\n");
+		return NULL;
 	}
 
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
+	snprintf(new->name, 16, "%s", ifname);
+	new->enabled = true;
+	new->onboarded = false;
 
-		if (!strcmp(s->type, "wifiagent")) {
-			struct uci_element *x;
-			struct uci_option *op;
-			bool enabled = false;
+	/* f->cfg = new; */
+	dbg("%s: %s netif_fh->cfg = %p\n", __func__, new->name, new);
 
-			uci_foreach_element(&s->options, x) {
-				op = uci_to_option(x);
-				if (!strncmp(x->name, "enabled", 7) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("wifiagent: enabled = %d\n", atoi(op->v.string));
-					enabled = atoi(op->v.string) == 1 ?
-							true : false;
-					cfg->enabled = enabled;
-				} else if (!strncmp(x->name, "runfreq", 7) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("wifiagent: speed = %s\n", op->v.string);
-					if (!strncasecmp(op->v.string, "auto", 4))
-						cfg->runfreq = AGENT_RUN_AUTO;
-					else if (!strncasecmp(op->v.string, "low", 3))
-						cfg->runfreq = AGENT_RUN_LOW;
-					else if (!strncasecmp(op->v.string, "high", 4))
-						cfg->runfreq = AGENT_RUN_HIGH;
-					else if (!strncasecmp(op->v.string, "off", 3))
-						cfg->runfreq = AGENT_RUN_OFF;
-				} /* else if (!strncmp(x->name, "ifname", 6) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
+	list_add(&new->list, &cfg->fhlist);
 
-					dbg("wifiagent: ifname: ");
-					uci_foreach_element(&op->v.list, xi) {
-						dbg("%s ", xi->name);
-					}
-					dbg("\n");
-				} */
-			}
-		} else if (!strcmp(s->type, "fh-iface")) {
-			struct uci_element *x;
-			struct uci_option *op;
-			bool disabled = false;
-			unsigned int steer_btm_retry = STEER_BTM_RETRY;
-			unsigned int steer_btm_retry_secs = STEER_BTM_RETRY_INT;
-			unsigned int legacy = STEER_LEGACY_FALLBACK_INT;
-			unsigned int steer_legacy_reassoc_secs = STEER_LEGACY_REASSOC_INT;
-			unsigned int steer_legacy_retry_secs = STEER_LEGACY_RETRY_INT;
-			unsigned int assoc_ctrl_secs = ASSOC_CONTROL_INT;
-			struct netif_fhcfg *ifcfg = NULL;
-
-			uci_foreach_element(&s->options, x) {
-				op = uci_to_option(x);
-				if (!strncmp(x->name, "disabled", 8) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("wifiagent: disabled = %d\n", atoi(op->v.string));
-					disabled = atoi(op->v.string) == 1 ?
-								true : false;
-				} else if (!strncmp(x->name, "ifname", 6) &&
-						op->type == UCI_TYPE_STRING) {
-					/* struct uci_element *xi; */
-
-					ifcfg = get_netif_fhcfg_by_name(cfg, op->v.string);
-					if (!ifcfg) {
-						ifcfg = create_fronthaul_iface_config(cfg, op->v.string);
-						if (!ifcfg) {
-							warn("%s: OOM!\n", __func__);
-							break;
-						}
-					} else {
-						warn("Duplicate 'fh-iface %s' config!! ignore\n",
-								op->v.string);
-					}
-
-					list_flush(&ifcfg->steer_excludelist, struct stax, list);
-					list_flush(&ifcfg->steer_btm_excludelist, struct stax, list);
-					list_flush(&ifcfg->assoc_ctrllist, struct stax, list);
-
-				} else if (!strncmp(x->name, "btm_retry", 9) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: btm_retry = %d\n",
-						atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						steer_btm_retry = atoi(op->v.string);
-				} else if (!strncmp(x->name, "btm_retry_secs", 14) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: btm_retry_secs = %d\n",
-						atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						steer_btm_retry_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "fallback_legacy", 15) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: legacy = %d\n",
-							atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						legacy = atoi(op->v.string);
-				} else if (!strncmp(x->name, "steer_legacy_reassoc_secs", 25) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: steer_legacy_rassoc_secs = %d\n",
-						atoi(op->v.string));
-					steer_legacy_reassoc_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "steer_legacy_retry_secs", 23) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: steer_legacy_retry_secs = %d\n",
-						atoi(op->v.string));
-					steer_legacy_retry_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "assoc_ctrl", 10) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: assoc_ctlr = %d\n",
-							atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						assoc_ctrl_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "steer", 5) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: param: ");
-					uci_foreach_element(&op->v.list, xi) {
-						struct steer_policy *p = NULL;
-						struct steer_rule *r;
-
-						dbg("%s ", xi->name);
-						p = get_steer_policy_by_name(ifcfg, xi->name);
-						if (!p) {
-							/* TODO? */
-							dbg("TODO!! steer before ifname\n");
-							continue;
-						}
-						p->enabled = true;
-						r = get_steer_rule_by_name(xi->name);
-						if (r)
-							r->enabled = true;
-					}
-					dbg("\n");
-				} else if (!strncmp(x->name, "exclude_btm", 11) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: exclude_btm: ");
-					uci_foreach_element(&op->v.list, xi) {
-						dbg("%s ", xi->name);
-						stax_add_entry(&ifcfg->steer_btm_excludelist, xi->name);
-					}
-					dbg("\n");
-				} else if (!strncmp(x->name, "exclude", 7) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: exclude: ");
-					uci_foreach_element(&op->v.list, xi) {
-						dbg("%s ", xi->name);
-						stax_add_entry(&ifcfg->steer_excludelist, xi->name);
-					}
-					dbg("\n");
-				}
-			}
-			if (ifcfg) {
-				ifcfg->enabled = !disabled;
-				ifcfg->steer_btm_retry = steer_btm_retry;
-				ifcfg->steer_btm_retry_secs = steer_btm_retry_secs;
-				if (legacy) {
-					/* wait atleast these many secs before
-					 * falling to legacy steering.
-					 */
-					ifcfg->fallback_legacy = 1 +
-						steer_btm_retry * steer_btm_retry_secs +
-						legacy;
-				}
-				ifcfg->steer_legacy_reassoc_secs = steer_legacy_reassoc_secs;
-				ifcfg->steer_legacy_retry_secs = steer_legacy_retry_secs;
-				ifcfg->assoc_control_time = assoc_ctrl_secs;
-			}
-		}
-#if 0
-		else if (!strcmp(s->type, "steer")) {
-			struct uci_element *x, *tmp;
-			struct uci_option *op;
-			bool enabled = false;
-			unsigned int legacy = STEER_LEGACY_FALLBACK_INT;
-			unsigned int steer_legacy_reassoc_secs = STEER_LEGACY_REASSOC_INT;
-			unsigned int steer_legacy_retry_secs = STEER_LEGACY_RETRY_INT;
-			unsigned int steer_btm_retry = STEER_BTM_RETRY;
-			unsigned int steer_btm_retry_secs = STEER_BTM_RETRY_INT;
-			struct netif_fhcfg *ifcfg = NULL;
-
-			uci_foreach_element_safe(&s->options, tmp, x) {
-				op = uci_to_option(x);
-				if (!strncmp(x->name, "enabled", 7) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: enabled = %d\n", atoi(op->v.string));
-					enabled = atoi(op->v.string) == 1 ?
-							true : false;
-				} else if (!strncmp(x->name, "btm_retry", 9) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: btm_retry = %d\n",
-						atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						steer_btm_retry = atoi(op->v.string);
-				} else if (!strncmp(x->name, "btm_retry_secs", 14) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: btm_retry_secs = %d\n",
-						atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						steer_btm_retry_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "fallback_legacy", 15) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: legacy = %d\n",
-							atoi(op->v.string));
-					if (atoi(op->v.string) >= 0)
-						legacy = atoi(op->v.string);
-				} else if (!strncmp(x->name, "steer_legacy_reassoc_secs", 25) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: steer_legacy_rassoc_secs = %d\n",
-						atoi(op->v.string));
-					steer_legacy_reassoc_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "steer_legacy_retry_secs", 23) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: steer_legacy_retry_secs = %d\n",
-						atoi(op->v.string));
-					steer_legacy_retry_secs = atoi(op->v.string);
-				} else if (!strncmp(x->name, "ifname", 6) &&
-						op->type == UCI_TYPE_STRING) {
-					dbg("Steer: ifname = %s\n", op->v.string);
-					ifcfg = get_netif_fhcfg_by_name(cfg, op->v.string);
-					if (!ifcfg) {
-						warn("stale config for '%s'\n", op->v.string);
-						break;
-					}
-
-					list_flush(&ifcfg->steer_excludelist, struct stax, list);
-					list_flush(&ifcfg->steer_btm_excludelist, struct stax, list);
-					list_flush(&ifcfg->assoc_ctrllist, struct stax, list);
-				} else if (!strncmp(x->name, "param", 5) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: param: ");
-					uci_foreach_element(&op->v.list, xi) {
-						struct steer_policy *p = NULL;
-						struct steer_rule *r;
-
-						dbg("%s ", xi->name);
-						p = get_steer_policy_by_name(ifcfg, xi->name);
-						if (!p) {
-							dbg("TODO ?");
-							continue;
-						}
-						p->enabled = enabled;
-						r = get_steer_rule_by_name(xi->name);
-						if (r)
-							r->enabled = enabled;
-					}
-					dbg("\n");
-				} else if (!strncmp(x->name, "exclude_btm", 11) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: exclude_btm: ");
-					uci_foreach_element(&op->v.list, xi) {
-						dbg("%s ", xi->name);
-						stax_add_entry(&ifcfg->steer_btm_excludelist, xi->name);
-					}
-					dbg("\n");
-				} else if (!strncmp(x->name, "exclude", 7) &&
-						op->type == UCI_TYPE_LIST) {
-					struct uci_element *xi;
-
-					dbg("Steer: exclude: ");
-					uci_foreach_element(&op->v.list, xi) {
-						dbg("%s ", xi->name);
-						stax_add_entry(&ifcfg->steer_excludelist, xi->name);
-					}
-					dbg("\n");
-				}
-			}
-
-			if (ifcfg) {
-				ifcfg->enabled = enabled;
-				ifcfg->steer_btm_retry = steer_btm_retry;
-				ifcfg->steer_btm_retry_secs = steer_btm_retry_secs;
-				if (legacy) {
-					/* wait atleast these many secs before
-					 * falling to legacy steering.
-					 */
-					ifcfg->fallback_legacy = 1 +
-						steer_btm_retry * steer_btm_retry_secs +
-						legacy;
-				}
-				ifcfg->steer_legacy_reassoc_secs = steer_legacy_reassoc_secs;
-				ifcfg->steer_legacy_retry_secs = steer_legacy_retry_secs;
-			}
-		}
-#endif
-		else if (!strcmp(s->type, "steer-param")) {
-			/* For every steer-param name, find matching rule
-			 * module. If one is available, then the rule module
-			 * takes care of handling the get/set config for this
-			 * parameter specific optins.
-			 */
-			struct steer_rule *r;
-
-			dbg("Steer-param: %s\n", s->e.name);
-			r = get_steer_rule_by_name(s->e.name);
-			if (r) {
-				dbg("Rule to handle steer-param '%s' available\n", s->e.name);
-				r->config(r, cfg, s);
-			}
-		} else if (!strncmp(s->type, "wifi-iface", 10)) {
-			struct uci_element *x;
-			int mob_id = 500;
-
-			uci_foreach_element(&s->options, x) {
-				struct uci_option *op;
-
-				op = uci_to_option(x);
-				if (!strncmp(x->name, "mobility_domain", 7) &&
-						op->type == UCI_TYPE_STRING)
-					mob_id = atoi(op->v.string);
-			}
-
-			dbg("wireless: mobility_domain = %d\n", mob_id);
-			memcpy(cfg->mobility_domain, &mob_id, 2);
-			dbg("wireless: mobility_domain hex = %02x:%02x\n",
-					cfg->mobility_domain[0],
-					cfg->mobility_domain[1]);
-
-			break;
-		}
-	}
-
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return 0;
+	return new;
 }
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
@@ -808,3 +502,242 @@ void register_config(struct config *c)
 
 }
 #endif
+
+static int cntlr_config_get_wifi_agent(struct agent_config *a,
+						struct uci_section *s)
+{
+	enum {
+		A_ENABLED,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "enabled", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_POLICIES];
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[A_ENABLED])
+		a->enabled = atoi(tb[A_ENABLED]->v.string) == 1 ? true : false;
+
+	return 0;
+}
+
+static int cntlr_config_get_bk_iface(struct agent_config *a,
+						struct uci_section *s)
+{
+	enum {
+		BK_IFNAME,
+		BK_ENABLED,
+		BK_ONBOARDED,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "ifname", .type = UCI_TYPE_STRING },
+		{ .name = "enabled", .type = UCI_TYPE_STRING },
+		{ .name = "onboarded", .type = UCI_TYPE_STRING }
+	};
+	struct uci_option *tb[NUM_POLICIES];
+	struct netif_bkcfg *bk;
+	const char *ifname;
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[BK_IFNAME]) {
+		ifname = tb[BK_IFNAME]->v.string;
+		bk = get_netif_bkcfg_by_name(a, ifname);
+		if (!bk) {
+			bk = create_backhaul_iface_config(a, ifname);
+			if (!bk) {
+				warn("%s: OOM!\n", __func__);
+				return -1;
+			}
+		} else {
+			warn("Duplicate 'bk-iface %s' config!! ignore\n",
+					ifname);
+		}
+	} else {
+		warn("No ifname in bk-iface section!\n");
+		return -1;
+	}
+
+	if (tb[BK_ENABLED])
+		bk->enabled = atoi(tb[BK_ENABLED]->v.string);
+
+	if (tb[BK_ONBOARDED])
+		bk->onboarded = atoi(tb[BK_ONBOARDED]->v.string);
+
+	return 0;
+}
+
+static int cntlr_config_get_fh_iface(struct agent_config *a,
+						struct uci_section *s)
+{
+	enum {
+		FH_IFNAME,
+		FH_STEER,
+		FH_EXCLUDE,
+		FH_EXCLUDE_BTM,
+		FH_ASSOC_CTRL,
+		FH_BTM_RETRY,
+		FH_BTM_RETRY_SECS,
+		FH_FLBK_LEGACY,
+		FH_STEER_LEGACY_RASSOC_SECS,
+		FH_STEER_LEGACY_RETRY_SECS,
+		FH_ASSOC_CTRL_SECS,
+		NUM_POLICIES,
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "ifname", .type = UCI_TYPE_STRING },
+		{ .name = "steer", .type = UCI_TYPE_STRING },
+		{ .name = "exclude", .type = UCI_TYPE_STRING },
+		{ .name = "exclude_btm", .type = UCI_TYPE_STRING },
+		{ .name = "assoc_ctrl", .type = UCI_TYPE_STRING },
+		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
+		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
+		{ .name = "fallback_legacy", .type = UCI_TYPE_STRING },
+		{ .name = "steer_legacy_reassoc_secs", .type = UCI_TYPE_STRING },
+		{ .name = "steer_legacy_retry_secs", .type = UCI_TYPE_STRING },
+		{ .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING }
+	};
+	struct uci_option *tb[NUM_POLICIES];
+	struct netif_fhcfg *fh;
+	const char *ifname;
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[FH_IFNAME]) {
+		ifname = tb[FH_IFNAME]->v.string;
+		fh = get_netif_fhcfg_by_name(a, ifname);
+		if (!fh) {
+			fh = create_fronthaul_iface_config(a, ifname);
+			if (!fh) {
+				warn("%s: OOM!\n", __func__);
+				return -1;
+			}
+		} else {
+			warn("Duplicate 'fh-iface %s' config!! ignore\n",
+					ifname);
+		}
+	} else {
+		warn("No ifname in fh-iface section!\n");
+		return -1;
+	}
+
+	if (tb[FH_STEER]) {
+		struct uci_element *xi;
+
+		dbg("Steer: param: ");
+		uci_foreach_element(&tb[FH_STEER]->v.list, xi) {
+			struct steer_policy *p = NULL;
+			struct steer_rule *r;
+
+			dbg("%s ", xi->name);
+			p = get_steer_policy_by_name(fh, xi->name);
+			if (!p) {
+				/* TODO? */
+				dbg("TODO!! steer before ifname\n");
+				continue;
+			}
+			p->enabled = true;
+			r = get_steer_rule_by_name(xi->name);
+			if (r)
+				r->enabled = true;
+		}
+		dbg("\n");
+	}
+
+	if (tb[FH_EXCLUDE]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude: ");
+		uci_foreach_element(&tb[FH_EXCLUDE]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&fh->steer_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
+
+	if (tb[FH_EXCLUDE_BTM]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude_btm: ");
+		uci_foreach_element(&tb[FH_EXCLUDE_BTM]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&fh->steer_btm_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
+
+	if (tb[FH_BTM_RETRY])
+		fh->steer_btm_retry = atoi(tb[FH_BTM_RETRY]->v.string);
+
+	if (tb[FH_BTM_RETRY_SECS])
+		fh->steer_btm_retry_secs = atoi(tb[FH_BTM_RETRY_SECS]->v.string);
+
+	if (tb[FH_FLBK_LEGACY])
+		fh->fallback_legacy = atoi(tb[FH_FLBK_LEGACY]->v.string);
+
+	if (tb[FH_STEER_LEGACY_RASSOC_SECS])
+		fh->steer_legacy_reassoc_secs =
+				atoi(tb[FH_STEER_LEGACY_RASSOC_SECS]->v.string);
+
+	if (tb[FH_STEER_LEGACY_RETRY_SECS])
+		fh->steer_legacy_retry_secs =
+				atoi(tb[FH_STEER_LEGACY_RETRY_SECS]->v.string);
+
+	if (tb[FH_ASSOC_CTRL_SECS])
+		fh->assoc_control_time =
+				atoi(tb[FH_ASSOC_CTRL_SECS]->v.string);
+
+	return 0;
+}
+
+static int cntlr_config_get_steer_param(struct agent_config *a,
+						struct uci_section *s)
+{
+	struct steer_rule *r;
+
+	dbg("Steer-param: %s\n", s->e.name);
+	r = get_steer_rule_by_name(s->e.name);
+	if (!r)
+		return -1;
+
+	dbg("Rule to handle steer-param '%s' available\n", s->e.name);
+	r->config(r, a, s);
+
+	return 0;
+}
+
+int cntlr_config_reload(struct agent_config *cfg)
+{
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_element *e;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "agent", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (!strcmp(s->type, "wifiagent")) {
+			cntlr_config_get_wifi_agent(cfg, s);
+		} else if (!strcmp(s->type, "fh-iface")) {
+			cntlr_config_get_fh_iface(cfg, s);
+		} else if (!strcmp(s->type, "bk-iface")) {
+			cntlr_config_get_bk_iface(cfg, s);
+		} else if (!strcmp(s->type, "steer")) {
+			cntlr_config_get_steer_param(cfg, s);
+		}
+	}
+
+	uci_free_context(ctx);
+	return 0;
+}

@@ -87,6 +87,7 @@ struct netif_fhcfg {
 struct netif_bkcfg {
 	char name[16];
 	bool enabled;
+	bool onboarded;
 	/* TODO: others as needed */
 	struct list_head list;  /* link to next netif_bkcfg */
 };
