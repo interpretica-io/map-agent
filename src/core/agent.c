@@ -29,6 +29,7 @@
 
 #include <pthread.h>
 
+#include "utils/utils.h"
 #include "map_module.h"
 #include "utils.h"
 #include "debug.h"
@@ -130,6 +131,41 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 
 	trace("stainfo: %s\n", ev);
 	wifiagent_notify_event(a, "wifi.sta", ev);
+}
+
+static int ubus_call_object(struct agent *a, wifi_object_t wobj,
+		const char *method,
+		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+		void *priv)
+{
+	struct blob_buf bb = {};
+	int ret;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(a->ubus_ctx, wobj, method, bb.head,
+				response_cb, priv, 2 * 1000);
+	if (ret) {
+		err("Failed to get '%s' (ret = %d)\n", method, ret);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+}
+
+static uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
+{
+	uint32_t id;
+	int status;
+
+	status = ubus_lookup_id(ctx, name, &id);
+	if (status != UBUS_STATUS_OK) {
+		err("object '%s' not present!\n", name);
+		return WIFI_OBJECT_INVALID;
+	}
+
+	return id;
 }
 
 /* lookup netif struct by name */
@@ -1691,7 +1727,7 @@ static void ubus_1905_event_handler(struct ubus_context *ctx,
 	struct wifi_ev_handler {
 		const char *ev_type;
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
-	} evs[] = {	{"ieee1905.data",     ieee1905_cmdu_event_handler} };
+	} evs[] = {	{"ieee1905.cmdu",     ieee1905_cmdu_event_handler} };
 
 	str = blobmsg_format_json(msg, true);
 	if (!str)
@@ -2076,8 +2112,75 @@ static int run_agent(struct agent *a)
 	return 0;
 }
 
+static void parse_radio(struct ubus_request *req, int type,
+		struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	struct json_object *json_msg, *tmp;
+	char *json_str;
+	int i, j, k, len;
+
+	json_str = blobmsg_format_json(msg, true);
+	if (!json_str)
+		return;
+
+	json_msg = json_tokener_parse(json_str);
+	if (!json_msg)
+		goto out_str;
+
+	if (!json_object_is_type(json_msg, json_type_object))
+		goto out_json;
+
+	re->enabled = json_get_bool(json_msg, "isup");
+	re->anpi = json_get_bool(json_msg, "noise");
+	re->rx_streams = json_get_int(json_msg, "rx_streams");
+	re->tx_streams = json_get_int(json_msg, "tx_streams");
+
+	json_object_object_get_ex(json_msg, "supp_channels", &tmp);
+
+	re->num_supp_opclass = json_object_array_length(tmp);
+
+	re->supp_opclass = calloc(re->num_supp_opclass, sizeof(*re->supp_opclass));
+	if (!re->supp_opclass) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		return;
+	}
+
+	for (j = 0; j < re->num_supp_opclass; j++) {
+		struct json_object *elem, *key, *arr;
+
+		elem = json_object_array_get_idx(tmp, j);
+		if (!elem)
+			continue;
+
+		re->supp_opclass[j].id = json_get_int(elem, "opclass");
+
+		re->supp_opclass[j].max_txpower = json_get_int(elem, "opclass");
+		//json_object_object_get_ex(elem, "channels", &arr);
+		//if (!arr)
+		//	continue;
+
+		re->supp_opclass[j].num_exclude_channels = 1;
+		if (re->supp_opclass[j].num_exclude_channels > 0) {
+			re->supp_opclass[j].exclude_chanlist =
+					(uint8_t *)calloc(re->supp_opclass[j].num_exclude_channels,
+					sizeof(uint8_t));
+			if (re->supp_opclass[j].exclude_chanlist) {
+					memcpy(re->supp_opclass[j].exclude_chanlist,
+							"\x5d",
+							re->supp_opclass[j].num_exclude_channels * sizeof(uint8_t));
+			}
+		}
+	}
+
+out_json:
+	json_object_put(json_msg);
+out_str:
+	free(json_str);
+}
+
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
-						struct blob_attr *msg)
+		struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)req->priv;
 	struct json_object *json_msg;
@@ -2101,6 +2204,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 	if (len > WIFI_DEVICE_MAX_NUM)
 		len = WIFI_DEVICE_MAX_NUM;
 
+	a->num_radios = len;
+
 	for (i = 0; i < len; i++) {
 		struct json_object *radio_obj, *radio_obj_name;
 		struct json_object *fh_obj, *fh_obj_name;
@@ -2109,11 +2214,15 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		struct json_object *bk_array;
 		int fh_len, bk_len;
 		const char *radio_name;
+		char r_objname[32] = {0};
+		const char *r_fmt = "wifi.radio.%s";
+		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 
 		radio_obj = json_object_array_get_idx(radio_array, i);
 		json_object_object_get_ex(radio_obj, "name", &radio_obj_name);
 		radio_name = json_object_get_string(radio_obj_name);
 		strncpy(a->ifs[i].radio, radio_name, 15);
+		strncpy(a->radios[i].name, radio_name, 15);
 
 		json_object_object_get_ex(radio_obj, "accesspoints", &fh_array);
 		fh_len = json_object_array_length(fh_array);
@@ -2138,6 +2247,16 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			strncpy(a->ifs[i].iface[k + j].name, bk_name, 15);
 			a->ifs[i].iface[k + j].mode = WIFI_IFACE_BK;
 		}
+
+		snprintf(r_objname, 31, r_fmt, radio_name);
+		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+		if (r_wobj == WIFI_OBJECT_INVALID) {
+			//dbg("%s not present! skipping '%s' from config\n",
+			//			r_objname, f->name);
+			continue;
+		}
+
+		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 	}
 
 	/* for (i = 0; i < len; i++) {
@@ -2185,41 +2304,6 @@ int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
 	memcpy(wifi, a->ifs, sizeof(a->ifs));
 
 	return 0;
-}
-
-static int ubus_call_object(struct agent *a, wifi_object_t wobj,
-		const char *method,
-		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-		void *priv)
-{
-	struct blob_buf bb = {};
-	int ret;
-
-	blob_buf_init(&bb, 0);
-	ret = ubus_invoke(a->ubus_ctx, wobj, method, bb.head,
-				response_cb, priv, 2 * 1000);
-	if (ret) {
-		err("Failed to get '%s' (ret = %d)\n", method, ret);
-		blob_buf_free(&bb);
-		return -1;
-	}
-
-	blob_buf_free(&bb);
-	return 0;
-}
-
-static uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
-{
-	uint32_t id;
-	int status;
-
-	status = ubus_lookup_id(ctx, name, &id);
-	if (status != UBUS_STATUS_OK) {
-		err("object '%s' not present!\n", name);
-		return WIFI_OBJECT_INVALID;
-	}
-
-	return id;
 }
 
 static struct netif_fh *netif_alloc_fh(const char *ifname)
@@ -2278,6 +2362,141 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 	return NULL;
 }
 
+struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a, char *ifname)
+{
+	int i;
+	char *radio;
+
+	radio = wifi_ifname_to_radio(a, ifname);
+	if (!radio)
+		return NULL;
+
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		if (a->radios[i].name &&
+			a->radios[i].name[0] != '\0' &&
+			!strncmp(a->radios[i].name, radio, 15)) {
+
+			return &a->radios[i];
+		}
+	}
+
+	return NULL;
+}
+
+/* get first ap on the radio */
+// TODO: fixme: get base interface based on macaddr instead?
+struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio)
+{
+	struct netif_fh *p;
+	struct sta *s;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		char *fh_radio;
+
+		fh_radio = wifi_ifname_to_radio(a, p->name);
+		if (!fh_radio)
+			continue;
+
+		if (strncmp(radio, fh_radio, 15))
+			continue;
+
+		return p;
+	}
+
+	return NULL;
+}
+
+static void parse_ap(struct ubus_request *req, int type,
+		struct blob_attr *msg)
+{
+	struct wifi_radio_element *radio;
+	struct netif_fh *fh = (struct netif_fh *)req->priv;
+	struct json_object *json_msg, *cap, *dot11n, *dot11ac;
+	char *json_str, *bssid, *ifname;
+	bool sgi20, sgi40, ht40, sgi80, sgi160, vht8080, vht160, su_beamformer,
+			mu_beamformer;
+	int i, j, k, len;
+
+	json_str = blobmsg_format_json(msg, true);
+	if (!json_str)
+		return;
+
+	json_msg = json_tokener_parse(json_str);
+	if (!json_msg)
+		goto out_str;
+
+	if (!json_object_is_type(json_msg, json_type_object))
+		goto out_json;
+
+	bssid = json_get_string(json_msg, "bssid");
+	if (!bssid)
+		goto out_json;
+
+	ifname = json_get_string(json_msg, "ifname");
+	if (!ifname)
+		goto out_json;
+
+	if (!hwaddr_aton(bssid, fh->bssid))
+		goto out_json;
+
+	radio = wifi_ifname_to_radio_element(fh->agent, ifname);
+	if (!radio)
+		goto out_json;
+
+	memcpy(radio->macaddr, fh->bssid, 6);
+
+	// HT capabiltiies
+	json_object_object_get_ex(json_msg, "capabilities", &cap);
+	json_object_object_get_ex(cap, "dot11n", &dot11n);
+
+	sgi20 = json_get_bool(dot11n, "dot11n_sgi20");
+	sgi40 = json_get_bool(dot11n, "dot11n_sgi40");
+	ht40 = json_get_bool(dot11n, "dot11n_ht40");
+
+	// TODO: cleaner way?
+	fh->caps.ht |= ((sgi20 & 0xff) >> 3);
+	fh->caps.ht |= ((sgi40 & 0xff) >> 2);
+	fh->caps.ht |= ((ht40 & 0xff) >> 1);
+
+	// VHT Capaibilities
+
+	// TODO: wifi for Tx/Rx MCS
+	// TODO TODO
+
+	json_object_object_get_ex(cap, "dot11ac", &dot11ac);
+
+	sgi80 = json_get_bool(dot11ac, "dot11ac_sgi80");
+	sgi160 = json_get_bool(dot11ac, "dot11ac_sgi160");
+
+	vht8080 = json_get_bool(dot11ac, "dot11ac_8080");
+	vht160 = json_get_bool(dot11ac, "dot11ac_160");
+	su_beamformer = json_get_bool(dot11ac, "dot11ac_su_beamformer");
+	mu_beamformer = json_get_bool(dot11ac, "dot11ac_mu_beamformer");
+
+	fh->caps.vht[4] |= ((sgi80 & 0xff) >> 1);
+	fh->caps.vht[4] |= ((sgi160 & 0xff) >> 0);
+	fh->caps.vht[5] |= ((vht8080 & 0xff) >> 7);
+	fh->caps.vht[5] |= ((vht160 & 0xff) >> 6);
+	fh->caps.vht[5] |= ((su_beamformer & 0xff) >> 5);
+	fh->caps.vht[5] |= ((mu_beamformer & 0xff) >> 4);
+
+	// Dummy rx/tx mcsmap data
+	memcpy(&fh->caps.mcs.vht_mcs_rxmap, "\xFA\xBC", 2);
+	memcpy(&fh->caps.mcs.vht_mcs_txmap, "\xE0\x01", 2);
+
+	fh->rx_spatial_streams = 8;
+	fh->tx_spatial_streams = 8;
+
+	// HE Capabilities
+	// TODO: HE capabilites?
+	// TODO TODO
+
+out_json:
+	json_object_put(json_msg);
+out_str:
+	free(json_str);
+}
+
 /* Initialize netif_fh/bk structs from ubus wifi objects */
 static int agent_init_interfaces(struct agent *a)
 {
@@ -2333,6 +2552,8 @@ static int agent_init_interfaces(struct agent *a)
 			fn->cfg = f;
 			fn->agent = a;
 			list_add(&fn->list, &a->fhlist);
+
+			ubus_call_object(a, wobj, "status", parse_ap, fn);
 		}
 	}
 

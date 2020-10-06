@@ -44,6 +44,7 @@
 #include <map1905/map2.h>
 #include <map1905/maputils.h>
 
+#define UBUS_TIMEOUT            1000
 
 #define for_each_tlv(e, _buf, _len)					  \
 for ((e) = (struct tlv *)(_buf);					  \
@@ -63,6 +64,7 @@ typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
+int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
 
 int send_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
@@ -251,19 +253,177 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 }
 
 
-
 int handle_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
 {
-
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_caps_query(void *agent, struct cmdu_cstruct *cmdu)
+static void get_ap_vht_caps(struct agent *a,
+				struct tlv_ap_vht_cap *p, uint32_t radio_index)
 {
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct netif_fh *fh;
 
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return;
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	memcpy(&p->vht_tx_mcs_supported, &fh->caps.mcs.vht_mcs_txmap, 2);
+	memcpy(&p->vht_rx_mcs_supported, &fh->caps.mcs.vht_mcs_rxmap, 2);
+	p->max_tx_streams_supported = (fh->tx_spatial_streams - 1) & 0xff;
+	p->max_rx_streams_supported = (fh->rx_spatial_streams - 1) & 0xff;
+	p->gi_80_support = fh->caps.vht[4] & (1 << 1) ? 1 : 0;
+	p->gi_160_support = fh->caps.vht[4] & (1 << 0) ? 1 : 0;
+	p->vht_8080_support = fh->caps.vht[5] & (1 << 7) ? 1 : 0;
+	p->vht_160_support = fh->caps.vht[5] & (1 << 6) ? 1 : 0;
+	p->su_beamformer_capable = fh->caps.vht[5] & (1 << 5) ? 1 : 0;
+	p->mu_beamformer_capable = fh->caps.vht[5] & (1 << 4) ? 1 : 0;
+}
+
+static void get_ap_ht_caps(struct agent *a,
+				struct tlv_ap_ht_cap *p, uint32_t radio_index)
+{
+	struct wifi_radio_element *radio;
+	struct netif_fh *fh;
+
+	radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return;
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->max_tx_streams_supported = (radio->tx_streams - 1) & 0xff;
+	p->max_rx_streams_supported = (radio->rx_streams - 1) & 0xff;
+	p->gi_20_support = fh->caps.ht & (1 << 3) ? 1 : 0;
+	p->gi_40_support = fh->caps.ht & (1 << 2) ? 1 : 0;
+	p->ht_40_support = fh->caps.ht & (1 << 1) ? 1 : 0;
+}
+
+static void get_ap_radio_basic_cap(struct agent *a,
+					struct tlv_ap_radio_basic_cap *p,
+					uint32_t radio_index)
+{
+	uint32_t j;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->max_bss_nr = 4; // Max BSS per Radio
+	p->operating_classes_nr = radio->num_supp_opclass;
+
+	if (p->operating_classes_nr > 0)
+		p->operating_class = calloc(p->operating_classes_nr, sizeof(*p->operating_class));
+	if (!p->operating_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->operating_classes_nr = 0;
+		return;
+	}
+
+	for (j = 0; j < p->operating_classes_nr; j++) {
+		p->operating_class[j].op_class = radio->supp_opclass[j].id;
+		p->operating_class[j].max_tx_power = radio->supp_opclass[j].max_txpower;
+		p->operating_class[j].non_op_ch_nr = radio->supp_opclass[j].num_exclude_channels;
+		if (p->operating_class[j].non_op_ch_nr > 0) {
+			p->operating_class[j].channel =
+				(uint8_t *)calloc(p->operating_class[j].non_op_ch_nr, sizeof(uint8_t));
+			if (p->operating_class[j].channel) {
+					memcpy(p->operating_class[j].channel, radio->supp_opclass[j].exclude_chanlist,
+							p->operating_class[j].non_op_ch_nr);
+			}
+		}
+	}
+}
+
+int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
+{
 	trace("%s: --->\n", __func__);
-	return 0;
+	struct agent *a = (struct agent *) agent;
+	uint16_t tlv_index = 0;
+	uint32_t j;
+	struct cmdu_cstruct *cmdu_data;
+	int ret;
+
+	cmdu_data = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	cmdu_data->message_type = CMDU_AP_CAPABILITY_REPORT;
+	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
+	cmdu_data->message_id = rec_cmdu->message_id;
+	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
+
+	cmdu_data->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
+
+	if (!cmdu_data->tlvs) {
+		map_free_cmdu(cmdu_data);
+		return -1;
+	}
+
+	/* AP basic Radio Capability TLV*/
+	for (j = 0; j < a->num_radios; j++) {
+		struct tlv_ap_radio_basic_cap *p =
+			(struct tlv_ap_radio_basic_cap *)calloc(1, sizeof(struct tlv_ap_radio_basic_cap));
+		if (p) {
+			p->tlv_type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
+			get_ap_radio_basic_cap(a, p, j);
+			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+		}
+	}
+//
+//	/* Collection Interval TLV*/
+//	struct tlv_metric_collection_interval *p1 = (struct tlv_metric_collection_interval *)calloc(1,
+//							sizeof(struct tlv_metric_collection_interval));
+//	if (p1) {
+//		p1->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
+//		get_collection_interval(a, p1);
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+//	}
+
+	/* AP capability TLV */
+	struct tlv_ap_cap *p2 = (struct tlv_ap_cap *)calloc(1, sizeof(struct tlv_ap_cap));
+	if (p2) {
+		p2->tlv_type = MAP_TLV_AP_CAPABILITY;
+		p2->op_ch_metric_reporting = 0;
+		p2->non_op_ch_metric_reporting = 0;
+		p2->agent_init_rcpi_steering = 0;
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
+	}
+
+	/* HT Capability */
+	for (j = 0; j < a->num_radios; j++) {
+		struct tlv_ap_ht_cap *p3 = (struct tlv_ap_ht_cap *)calloc(1, sizeof(struct tlv_ap_ht_cap));
+		if (p3) {
+			p3->tlv_type = MAP_TLV_AP_HT_CAPABILITIES;
+			get_ap_ht_caps(a, p3, j);
+			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
+		}
+	}
+
+	/*VHT Capability */
+	for (j = 0; j < a->num_radios; j++) {
+		struct tlv_ap_vht_cap *p4 = (struct tlv_ap_vht_cap *)calloc(1, sizeof(struct tlv_ap_vht_cap));
+		if (p4) {
+			p4->tlv_type = MAP_TLV_AP_VHT_CAPABILITIES;
+			get_ap_vht_caps(a, p4, j);
+			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p4;
+		}
+	}
+
+	ret = agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+
+	return ret;
 }
 
 int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
@@ -339,10 +499,58 @@ int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_sta_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	//uint8_t *tmp;
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_cstruct *cmdu;
+	struct tlv_client_info *p, *query;
+
+	cmdu = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	p = (struct tlv_client_info *)calloc(1,
+			sizeof(struct tlv_client_info));
+	if (!p) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	if (rec_cmdu->num_tlvs == 0)
+		goto error;
+
+	query = (struct tlv_client_info *) rec_cmdu->tlvs[0];
+	if (query->tlv_type != MAP_TLV_CLIENT_INFO)
+		goto error;
+
+	cmdu->message_type = CMDU_CLIENT_CAPABILITY_REPORT;
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	cmdu->message_id = rec_cmdu->message_id;
+	strcpy(cmdu->intf_name, rec_cmdu->intf_name);
+	cmdu->num_tlvs = 2;
+
+	p->tlv_type = MAP_TLV_CLIENT_INFO;
+	memcpy(p->bssid, query->bssid, 6);
+	memcpy(p->client_addr, query->client_addr, 6);
+
+	// TODO TODO: implement actual getting info part
+
+
+//	cmdu->num_tlvs = 1;
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//
+//	if (cmdu->tlvs)
+//		cmdu->tlvs[0] = (uint8_t *)p;
 	return 0;
+error:
+	map_free_cmdu(cmdu);
+
+	return -1;
 }
 
 int handle_ap_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
@@ -622,6 +830,132 @@ int agent_handle_map_cmd(struct agent *a, char *data, int len)
 	//TODO
 
 	return 0;
+}
+
+static void send_cmdu_cb(struct ubus_request *req,
+				int type, struct blob_attr *msg)
+{
+	struct json_object *jobj = NULL;
+	struct json_object *tmp;
+	uint16_t *mid;
+	char *str;
+
+	if (!msg || !req->priv) {
+		fprintf(stderr, "%s:Message recieved is NULL\n", __func__);
+		return;
+	}
+
+	mid = (uint16_t *)req->priv;
+
+	str = (char *)blobmsg_format_json_indent(msg, true, -1);
+	if (str) {
+		jobj = json_tokener_parse(str);
+		free(str);
+	}
+
+	if (jobj == NULL)
+		return;
+
+	if (json_object_object_get_ex(jobj, "mid", &tmp)) {
+		*mid = json_object_get_int(tmp);
+		fprintf(stdout, "%s:%d map-mid:%d\n", __func__, __LINE__, *mid);
+	}
+
+	json_object_put(jobj);
+}
+
+int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
+{
+	char *tlv_data = NULL;
+	uint16_t tlv_data_len = 1;
+	uint16_t tlv_str_len = 0;
+	int copy_index;
+	struct blob_buf b = { 0 };
+	char dst_addr[18] = { 0 };
+	char tlv_str[512] = { 0 };
+	uint8_t is_store_mid = 1;
+	uint8_t *ss = NULL;
+	uint16_t msgid = 0;
+	uint16_t len;
+	int ret = 0;
+	size_t i;
+	uint32_t id;
+	struct ieee1905_cmdu_msg *cmsg = NULL;
+
+	trace("|%s:%d| Entry \n", __func__, __LINE__);
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+
+	blobmsg_add_u32(&b, "type", cmdu->message_type);
+	blobmsg_add_string(&b, "egress", cmdu->intf_name);
+	blobmsg_add_u32(&b, "mid", cmdu->message_id);
+
+	hwaddr_ntoa(cmdu->origin, dst_addr);
+	blobmsg_add_string(&b, "dst_macaddr", dst_addr);
+
+	trace("|%s:%d|cmdu:%s|dst:%s|\n", __func__, __LINE__,
+			map_stringify_cmdu_type(cmdu->message_type), dst_addr);
+
+	if (cmdu->num_tlvs > 0) {
+		for (i = 0; i < cmdu->num_tlvs; i++) {
+			len = 0;
+			ss = map_put_tlv_cstruct(cmdu->tlvs[i], &len);
+			if (ss) {
+				btostr(ss, len, tlv_str);
+				tlv_str_len = 2 * len;
+				tlv_data_len += tlv_str_len;
+				tlv_data = realloc(tlv_data, tlv_data_len * sizeof(char));
+				if (!tlv_data) {
+					trace("%s:%d out of memory.!\n", __func__, __LINE__);
+					free(ss);
+					goto out;
+				}
+				copy_index = tlv_data_len - tlv_str_len - 1;
+				memcpy(tlv_data + copy_index, tlv_str, tlv_str_len);
+				memset(tlv_str, 0, sizeof(tlv_str));
+				free(ss);
+			}
+		}
+
+		tlv_data[tlv_data_len - 1] = '\0';
+		blobmsg_add_string(&b, "data", tlv_data);
+		if (tlv_data)
+			free(tlv_data);
+	}
+
+	if (ubus_lookup_id(a->ubus_ctx, "map.1905", &id)) {
+		trace("[%s:%d] not present", __func__, __LINE__);
+		goto out;
+	}
+
+	ret = ubus_invoke(a->ubus_ctx, id, "send",
+				b.head, send_cmdu_cb,
+				(void *)&msgid,
+				UBUS_TIMEOUT);
+	if (ret) {
+		trace("[%s:%d] ubus call failed for |map.1905 send|",
+					__func__, __LINE__);
+		goto out;
+	}
+
+	//TODO: improve /////////////////////////
+	//if (is_store_mid) {
+	//	cmsg = &priv->cmsg;
+	//	for (i = 0; i < MAX_CMDU_MSG; i++) {
+	//		if (cmsg->msg_id[i] == -1) {
+	//			cmsg->msg_id[i] = msgid;
+	//			cmsg->msg_ts[i] = time(NULL);
+	//			break;
+	//		}
+	//	}
+	//}
+	/////////////////////////////////////////
+
+out:
+	blob_buf_free(&b);
+
+	return ret;
 }
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,

@@ -13,6 +13,13 @@
 #include <easy/easy.h>
 #include <wifi.h>
 
+typedef char timestamp_t[32];
+
+typedef struct ip_address {
+	uint8_t ver;
+	uint8_t addr[16];
+} ipaddr_t;
+
 /* defined in agent/main.c */
 extern const char *ubus_socket;
 extern const char *pidfile;
@@ -128,6 +135,18 @@ typedef uint32_t wifi_object_t;
 
 #define WIFI_OBJECT_INVALID	((uint32_t)-1)
 
+struct wifi_mcs {
+	uint16_t vht_mcs_rxmap;
+	uint16_t vht_mcs_txmap;
+};
+
+struct wifi_caps_element {
+	uint8_t ht;
+	uint8_t vht[6];
+	uint8_t he[8];
+	struct wifi_mcs mcs;
+};
+
 /* fronthaul wifi (ap) interface */
 struct netif_fh {
 	char name[16];
@@ -148,6 +167,12 @@ struct netif_fh {
 	wifi_object_t wifi;
 	wifi_object_t radio;
 	struct agent *agent;
+
+	/* AP TLV information, move out of netif_fh? */
+	uint8_t rx_spatial_streams;
+	uint8_t tx_spatial_streams;
+
+	struct wifi_caps_element caps;
 };
 
 /* backhaul wifi (sta) interface */
@@ -173,17 +198,149 @@ struct agent_msg {
 #define WIFI_DEVICE_MAX_NUM	4
 #define WIFI_IFACE_MAX_NUM	16
 
+enum {
+	WIFI_IFACE_FH,
+	WIFI_IFACE_BK,
+};
+
+struct wifi_opclass_supported_element {
+	uint8_t id;                     /* class number */
+	int8_t max_txpower;
+	uint32_t num_exclude_channels;
+	uint8_t *exclude_chanlist;      /* list of non-operable channels */
+};
+
+struct wifi_opclass_current_element {
+	timestamp_t tsp;
+	uint8_t id;
+	uint8_t channel;
+	int8_t txpower;
+};
+
+struct wifi_sta_element {
+	timestamp_t tsp;
+	uint8_t macaddr[6];
+	struct wifi_caps_element caps;
+	uint32_t dl_rate;             /* latest data rate in Kbps: ap -> sta */
+	uint32_t ul_rate;             /* latest data rate in Kbps: sta -> ap */
+	unsigned long ul_utilization; /* time in msecs for receive from sta */
+	unsigned long dl_utilization; /* time in msecs for transmit to sta */
+	uint32_t dl_est_thput;        /* in Mbps */
+	uint32_t ul_est_thput;        /* in Mbps */
+	int8_t rssi;                 /* in dBm */
+	uint32_t conn_time;           /* in secs since last associated */
+	uint64_t tx_bytes;            /* transmit bytes count: ap -> sta */
+	uint64_t rx_bytes;            /* receive bytes count: sta -> ap */
+	uint32_t tx_pkts;
+	uint32_t rx_pkts;
+	uint32_t tx_errors;
+	uint32_t rx_errors;
+	uint32_t rtx_pkts;            /* total retransmitted packets */
+	ipaddr_t ipaddr;
+	char hostname[128];
+	uint8_t num_bcn_reports;
+	uint8_t *bcn_reportlist;      /* list of beacon reports */
+};
+
+struct wifi_bss_element {
+	timestamp_t tsp;
+	uint8_t bssid[6];
+	char ssid[33];
+	bool enabled;
+	uint32_t uptime;
+	uint64_t tx_ucast_bytes;
+	uint64_t rx_ucast_bytes;
+	uint64_t tx_mcast_bytes;
+	uint64_t rx_mcast_bytes;
+	uint64_t tx_bcast_bytes;
+	uint64_t rx_bcast_bytes;
+	uint8_t is_ac_be;
+	uint8_t is_ac_bk;
+	uint8_t is_ac_vo;
+	uint8_t is_ac_vi;
+	uint8_t est_wmm_be[3];
+	uint8_t est_wmm_bk[3];
+	uint8_t est_wmm_vi[3];
+	uint8_t est_wmm_vo[3];
+	uint32_t num_stations;
+	struct wifi_sta_element *stalist;
+};
+
+struct wifi_scanres_neighbor_element {
+	uint8_t bssid[6];
+	char ssid[33];
+	int rssi;
+	uint32_t bw;
+	uint8_t utilization;
+	uint32_t num_stations;
+};
+
+struct wifi_scanres_channel_element {
+	timestamp_t tsp;
+	uint8_t channel;
+	uint8_t utilization;
+	uint8_t anpi;
+	uint32_t num_neighbors;
+	struct wifi_scanres_neighbor_element *nbrlist;  /* scanned AP list */
+};
+
+struct wifi_scanres_opclass_element {
+	uint8_t opclass;
+	uint32_t num_channels_scanned;
+	struct wifi_scanres_channel_element *channel_scanlist;
+};
+
+struct wifi_scanres_element {
+	timestamp_t tsp;
+	uint32_t num_opclass_scanned;
+	struct wifi_scanres_opclass_element *opclass_scanlist;
+};
+
+struct wifi_backhaul_element {
+	uint8_t macaddr[6];
+};
+
+struct wifi_unassoc_sta_element {
+	uint8_t macaddr[6];
+	uint8_t rssi;
+};
+
+struct wifi_radio_element {
+	char name[16];
+	uint8_t macaddr[6];
+	bool enabled;
+	int anpi;
+	uint8_t total_utilization;   /** in %age, linearly scaled 0..255 */
+	uint8_t tx_utilization;
+	uint8_t rx_utilization;
+	uint8_t other_utilization;
+	uint8_t rx_streams;
+	uint8_t tx_streams;
+
+	uint8_t max_bss;
+
+	uint32_t num_supp_opclass;
+	uint32_t num_curr_opclass;
+	uint32_t num_unassoc_sta;
+	uint32_t num_bss;
+	uint32_t num_scanresult;
+	struct wifi_backhaul_element bksta;
+
+	//struct wifi_caps_element caps;
+	struct wifi_opclass_supported_element *supp_opclass;
+	struct wifi_opclass_current_element *curr_opclass;
+
+	struct wifi_bss_element *bsslist;
+	struct wifi_scanres_element *scanlist;
+	struct wifi_unassoc_sta_element *unassoc_stalist;
+};
+
 struct wifi_netdev {
 	char radio[16];
 	struct {
 		char name[16];
 		int mode;
 	} iface[WIFI_IFACE_MAX_NUM];
-};
-
-enum {
-	WIFI_IFACE_FH,
-	WIFI_IFACE_BK,
 };
 
 /** struct agent - wifi agent */
@@ -196,6 +353,8 @@ struct agent {
 	struct ubus_event_handler wifi_evh;
 	struct ubus_event_handler ieee1905_evh;
 	wifi_object_t wifi;
+	int num_radios;
+	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;
 
@@ -206,6 +365,7 @@ struct agent {
 	/* plugins */
 	struct list_head pluginlist;
 };
+
 
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);
@@ -235,7 +395,8 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data
 #define wifiagent_notify_event(a, e, d)
 #endif
 
-
 extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
+
+struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 
 #endif /* AGENT_H */
