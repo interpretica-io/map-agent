@@ -589,10 +589,10 @@ static int cntlr_config_get_fh_iface(struct agent_config *a,
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "ifname", .type = UCI_TYPE_STRING },
-		{ .name = "steer", .type = UCI_TYPE_STRING },
-		{ .name = "exclude", .type = UCI_TYPE_STRING },
-		{ .name = "exclude_btm", .type = UCI_TYPE_STRING },
-		{ .name = "assoc_ctrl", .type = UCI_TYPE_STRING },
+		{ .name = "steer", .type = UCI_TYPE_LIST },
+		{ .name = "exclude", .type = UCI_TYPE_LIST },
+		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
+		{ .name = "assoc_ctrl", .type = UCI_TYPE_LIST },
 		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
 		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
 		{ .name = "fallback_legacy", .type = UCI_TYPE_STRING },
@@ -709,11 +709,17 @@ static int cntlr_config_get_steer_param(struct agent_config *a,
 	return 0;
 }
 
-int cntlr_config_reload(struct agent_config *cfg)
+int agent_config_reload(struct agent_config *cfg)
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_element *e;
+
+	cfg->enabled = false;
+	cfg->runfreq = AGENT_RUN_AUTO;
+
+	INIT_LIST_HEAD(&cfg->fhlist);
+	INIT_LIST_HEAD(&cfg->bklist);
 
 	ctx = uci_alloc_context();
 	if (!ctx)

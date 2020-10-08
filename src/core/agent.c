@@ -2722,7 +2722,8 @@ int start_agent(void)
 
 	ubus_add_uloop(ctx);
 
-	agent_config_defaults(w, &w->cfg);
+	agent_config_reload(&w->cfg);
+	//agent_config_defaults(w, &w->cfg);
 #if 0
 	agent_config_reload("wifiagent", &w->cfg);
 	agent_config_reload("wireless", &w->cfg);

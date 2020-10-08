@@ -428,7 +428,7 @@ int json_get_int(struct json_object *object, const char *key)
 
 }
 
-int json_get_bool(struct json_object *object, const char *key)
+bool json_get_bool(struct json_object *object, const char *key)
 {
 	json_bool ret;
 	struct json_object *value;

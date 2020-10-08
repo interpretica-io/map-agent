@@ -119,7 +119,7 @@ union config {
 
 struct agent;
 
-int agent_config_reload(const char *confname, struct agent_config *cfg);
+int agent_config_reload(struct agent_config *cfg);
 int agent_config_defaults(struct agent *a, struct agent_config *cfg);
 void agent_config_dump(struct agent_config *cfg);
 
