@@ -48,6 +48,13 @@ struct sta_neighbor {
 	struct list_head list;
 };
 
+struct wifi_assoc_frame {
+	uint16_t len;
+	uint8_t *macaddr;
+	uint8_t *frame;
+	struct list_head list;
+};
+
 #define STA_PERIODIC_RUN_INTERVAL       1000       /** 1 sec */
 #define STA_NBR_REFRESH_CNT             120        /** x5 = 10 mins in auto */
 #define STA_NBR_LIST_INTERVAL           2000  /** fetch bcn rpt after 2 secs of requesting*/
@@ -106,6 +113,7 @@ struct sta {
 	int sta_nbr_nr;                     /** number of neighbor BSSs */
 	struct list_head list;              /** next STA in the list */
 	struct netif_fh *vif;
+	struct wifi_assoc_frame *assoc_frame;
 };
 
 /* enum netif_type { IFTYPE_WIRED, IFTYPE_WIFI, IFTYPE_UNKNOWN }; */
@@ -349,6 +357,7 @@ struct agent {
 	struct uloop_timeout heartbeat;
 	struct list_head fhlist;
 	struct list_head bklist;
+	struct list_head framelist;
 	struct ubus_context *ubus_ctx;
 	struct ubus_event_handler wifi_evh;
 	struct ubus_event_handler ieee1905_evh;

@@ -66,6 +66,20 @@ typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
 
+/* lookup netif struct by bssid */
+static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
+{
+	struct netif_fh *p;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		trace("bssid = " MACFMT " pbssid = " MACFMT "\n", MAC2STR(bssid), MAC2STR(p->bssid));
+		if (!memcmp(bssid, p->bssid, 6))
+			return p;
+	}
+
+	return NULL;
+}
+
 int send_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
@@ -274,8 +288,8 @@ static void get_ap_vht_caps(struct agent *a,
 	memcpy(p->radio_id, radio->macaddr, 6);
 	memcpy(&p->vht_tx_mcs_supported, &fh->caps.mcs.vht_mcs_txmap, 2);
 	memcpy(&p->vht_rx_mcs_supported, &fh->caps.mcs.vht_mcs_rxmap, 2);
-	p->max_tx_streams_supported = (fh->tx_spatial_streams - 1) & 0xff;
-	p->max_rx_streams_supported = (fh->rx_spatial_streams - 1) & 0xff;
+	p->max_tx_streams_supported = (fh->tx_spatial_streams - 1);
+	p->max_rx_streams_supported = (fh->rx_spatial_streams - 1);
 	p->gi_80_support = fh->caps.vht[4] & (1 << 1) ? 1 : 0;
 	p->gi_160_support = fh->caps.vht[4] & (1 << 0) ? 1 : 0;
 	p->vht_8080_support = fh->caps.vht[5] & (1 << 7) ? 1 : 0;
@@ -501,56 +515,119 @@ int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
 
 int handle_sta_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
-	trace("%s: --->\n", __func__);
-	//uint8_t *tmp;
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_cstruct *cmdu;
-	struct tlv_client_info *p, *query;
-
-	cmdu = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	p = (struct tlv_client_info *)calloc(1,
-			sizeof(struct tlv_client_info));
-	if (!p) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
+	struct tlv_client_info *p = NULL, *query;
+	struct tlv_client_cap_report *p1 = NULL;
+	struct tlv_error_code *p2 = NULL;
+	struct netif_fh *fh;
+	uint16_t tlv_index = 0, len;
+	// frame ctrl + duration/id + addr1 + addr2 + addr3 + sequence control
+	uint16_t offset = 2 + 2 + 6 + 6 + 6 + 2;
+	int rv = -1;
+	struct sta *s;
+	bool found = false;
+	uint8_t *body;
 
 	if (rec_cmdu->num_tlvs == 0)
-		goto error;
+		return -1;
 
 	query = (struct tlv_client_info *) rec_cmdu->tlvs[0];
 	if (query->tlv_type != MAP_TLV_CLIENT_INFO)
-		goto error;
+		return -1;
+
+	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		dbg("Out of memory!\n");
+		return -1;
+	}
 
 	cmdu->message_type = CMDU_CLIENT_CAPABILITY_REPORT;
-	memcpy(cmdu->origin, rec_cmdu->origin, 6);
 	cmdu->message_id = rec_cmdu->message_id;
+	cmdu->num_tlvs = 3;
+
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
 	strcpy(cmdu->intf_name, rec_cmdu->intf_name);
-	cmdu->num_tlvs = 2;
+	p = (struct tlv_client_info *)calloc(1, sizeof(struct tlv_client_info));
+	if (!p)
+		goto fail_cmdu;
 
 	p->tlv_type = MAP_TLV_CLIENT_INFO;
 	memcpy(p->bssid, query->bssid, 6);
 	memcpy(p->client_addr, query->client_addr, 6);
+	p1 = (struct tlv_client_cap_report *) calloc(1,
+			sizeof(struct tlv_client_cap_report));
+	if (!p1)
+		goto fail_cmdu;
 
-	// TODO TODO: implement actual getting info part
+	p1->result_code = 0x01;
+	p1->tlv_type = MAP_TLV_CLIENT_CAPABILITY_REPORT;
 
+	p2 = (struct tlv_error_code *) calloc(1, sizeof(struct tlv_error_code));
+	if (!p2)
+		goto fail_cmdu;
 
-//	cmdu->num_tlvs = 1;
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-//
-//	if (cmdu->tlvs)
-//		cmdu->tlvs[0] = (uint8_t *)p;
-	return 0;
-error:
+	p2->reason_code = 0x03;
+	p2->tlv_type = MAP_TLV_ERROR_CODE;
+	memcpy(p2->addr, query->client_addr, 6);
+
+	fh = get_netif_by_bssid(a, query->bssid);
+	if (!fh) {
+		dbg("BSS not found!\n");
+		goto send_cmdu;
+	}
+
+	list_for_each_entry(s, &fh->stalist, list)
+		if (!memcmp(s->macaddr, query->client_addr, 6)) {
+			found = true;
+			break;
+		}
+	if (!found || !s) {
+		p2->reason_code = 0x02;
+		dbg("Missing client!\n");
+		goto send_cmdu;
+	}
+
+	if (!s->assoc_frame) {
+		dbg("Missing assoc frame!\n");
+		goto send_cmdu;
+	}
+
+	// if bit is set, HT Control section is included and should be skipped
+	if (!(s->assoc_frame->frame[0] & 0x80))
+		offset += 4;
+
+	body = s->assoc_frame->frame + offset;
+	// subtract 4 from remaining len to not include FCS section
+	len = s->assoc_frame->len - offset - 4;
+
+	cmdu->num_tlvs--;
+	p1->result_code = 0x00;
+	p1->frame_body = calloc(len, sizeof(uint8_t));
+	if (!p1->frame_body)
+		goto fail_cmdu;
+
+	// first byte annotates length of frame
+	*(p1->frame_body) = (1 + len);
+
+	memcpy(p1->frame_body + 1, body, len);
+	p2->reason_code = 0x00;
+
+send_cmdu:
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu->tlvs)
+		goto fail_cmdu;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+	if (p2->reason_code)
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+
+	rv = agent_send_cmdu(a, cmdu);
+
+fail_cmdu:
 	map_free_cmdu(cmdu);
-
-	return -1;
+	return rv;
 }
 
 int handle_ap_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
@@ -872,7 +949,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 	int copy_index;
 	struct blob_buf b = { 0 };
 	char dst_addr[18] = { 0 };
-	char tlv_str[512] = { 0 };
+	char *tlv_str = NULL;
 	uint8_t is_store_mid = 1;
 	uint8_t *ss = NULL;
 	uint16_t msgid = 0;
@@ -902,19 +979,27 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 			len = 0;
 			ss = map_put_tlv_cstruct(cmdu->tlvs[i], &len);
 			if (ss) {
+				tlv_str = (char *)calloc((2 * len) + 1, sizeof(char));
+				if (!tlv_str) {
+					free(ss);
+					goto out;
+				}
+
 				btostr(ss, len, tlv_str);
 				tlv_str_len = 2 * len;
 				tlv_data_len += tlv_str_len;
 				tlv_data = realloc(tlv_data, tlv_data_len * sizeof(char));
 				if (!tlv_data) {
-					trace("%s:%d out of memory.!\n", __func__, __LINE__);
+					fprintf(stderr, "%s:%d out of memory.!\n", __func__, __LINE__);
 					free(ss);
+					free(tlv_str);
 					goto out;
 				}
+
 				copy_index = tlv_data_len - tlv_str_len - 1;
 				memcpy(tlv_data + copy_index, tlv_str, tlv_str_len);
-				memset(tlv_str, 0, sizeof(tlv_str));
 				free(ss);
+				free(tlv_str);
 			}
 		}
 
