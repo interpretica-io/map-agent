@@ -1013,7 +1013,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 		trace("[%s:%d] not present", __func__, __LINE__);
 		goto out;
 	}
-
+	test_cmdu(cmdu);
 	ret = ubus_invoke(a->ubus_ctx, id, "send",
 				b.head, send_cmdu_cb,
 				(void *)&msgid,
@@ -1064,6 +1064,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (f[idx]) {
 		cmdu = map_build_cmdu(cmdutype, mid, rxif, src, tlvs);
 		if (cmdu) {
+			test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
 			map_free_cmdu(cmdu);
 		} else {

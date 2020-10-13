@@ -14,7 +14,11 @@
 
 void start_logging(void);
 void stop_logging(void);
+void start_test_logging(void);
+void stop_test_logging(void);
 void log_message(int level, const char *fmt, ...);
+void log_test(int level, void *var, int len);
+void log_cmdu(int level, void *var);
 
 #define DEBUG_COLOR	1
 
@@ -39,6 +43,9 @@ void log_message(int level, const char *fmt, ...);
 #define trace(fmt, ...)       log_message(4, fmt, ## __VA_ARGS__)
 #define trace_cmd(fmt, ...)   log_message(4, brown fmt nocl, ## __VA_ARGS__)
 #define loud(fmt, ...)        log_message(5, fmt, ## __VA_ARGS__)
+//#define test(fmt, ...)        log_test(6, fmt, ## __VA_ARGS__)
+#define test(var, len)        log_test(6, var, len)
+#define test_cmdu(var)   log_cmdu(6, var)
 #else
 
 #define logrec(...)	log_message(-1, __VA_ARGS__)
@@ -49,6 +56,8 @@ void log_message(int level, const char *fmt, ...);
 #define trace(...)	log_message(4, __VA_ARGS__)
 #define trace_cmd(...)	log_message(4, __VA_ARGS__)
 #define loud(...)	log_message(5, __VA_ARGS__)
+#define test(var, len)        log_test(6, var, len)
+#define test_cmdu(var)   log_cmdu(6, var)
 #endif /* DEBUG_COLOR */
 
 
