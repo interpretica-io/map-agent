@@ -32,6 +32,8 @@
 #include "worker.h"
 #include "agent.h"
 
+int verbose;
+
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 							const char *name)
 {
@@ -508,10 +510,12 @@ static int cntlr_config_get_wifi_agent(struct agent_config *a,
 {
 	enum {
 		A_ENABLED,
+		A_DEBUG,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
+		{ .name = "debug", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -519,6 +523,12 @@ static int cntlr_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_ENABLED])
 		a->enabled = atoi(tb[A_ENABLED]->v.string) == 1 ? true : false;
+
+	if (tb[A_DEBUG]) {
+		a->debug_level = atoi(tb[A_DEBUG]->v.string);
+		if (verbose < a->debug_level)
+			verbose = a->debug_level;
+	}
 
 	return 0;
 }

@@ -102,6 +102,7 @@ enum runfreq {
 
 struct agent_config {
 	bool enabled;
+	int debug_level;
 	enum runfreq runfreq;
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
