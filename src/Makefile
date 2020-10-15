@@ -67,6 +67,18 @@ check: FORCE
 		-I. -Iutils -Iagent -Icomm -Icontroller \
 		. 2> cppcheck.out
 
+test: CFLAGS += -fPIC
+test: ${OBJS}
+	${CC} ${LDFLAGS} -shared -o libmapagent.so ${OBJS} ${LIBS}
+
+unit-test: coverage
+	make -C ../test/cmocka unit-test MAPAGENT_LIB_DIR=$(PWD)
+
+coverage: CFLAGS  += -g -O0 -fprofile-arcs -ftest-coverage -fPIC
+coverage: LDFLAGS += --coverage
+coverage: test mapagent
+	$(foreach testprog, $(CODECOVERAGE_SRC), $(GCOV) $(testprog);)
+
 clean:
 	rm -f *.o *.so utils/*.o utils/*.so ipc/*.o core/*.o $(EXECS)
 	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i clean; done
