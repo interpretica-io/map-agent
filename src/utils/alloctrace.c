@@ -50,14 +50,12 @@ void init_alloctrace(const char *prog)
 	}
 
 	_malloc = dlsym(RTLD_NEXT, "malloc");
-	if (NULL == _malloc) {
+	if (_malloc == NULL)
 		fprintf(tracefile, "Error! dlsym: %s\n", dlerror());
-	}
 
 	_free = dlsym(RTLD_NEXT, "free");
-	if (NULL == _free) {
+	if (_free == NULL)
 		fprintf(tracefile, "Error! dlsym: %s\n", dlerror());
-	}
 
 	if (trace_alloc && tracefile) {
 		fprintf_timestamp_prefix(tracefile);
@@ -98,8 +96,8 @@ void *dbg_malloc(size_t size, const char *by, const int lno)
 	if (trace_alloc && tracefile && ptr) {
 		fprintf_timestamp_prefix(tracefile);
 		fprintf(tracefile,
-			"malloc: %32s():%6d  [& = %12p]   ptr = %12p    size = %zu\n",
-			by, lno, caller, ptr, size);
+			"malloc: %32s():%6d  [& = %12p]   ptr = %12p " \
+			"    size = %zu\n", by, lno, caller, ptr, size);
 		fflush(tracefile);
 	}
 
@@ -118,8 +116,8 @@ void *dbg_calloc(size_t nmemb, size_t size, const char *by, const int lno)
 	if (trace_alloc && tracefile && ptr) {
 		fprintf_timestamp_prefix(tracefile);
 		fprintf(tracefile,
-			"calloc: %32s():%6d  [& = %12p]   ptr = %12p    size = %zu\n",
-			by, lno, caller, ptr, size);
+			"calloc: %32s():%6d  [& = %12p]   ptr = %12p   " \
+			" size = %zu\n", by, lno, caller, ptr, size);
 		fflush(tracefile);
 	}
 

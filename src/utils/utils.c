@@ -49,6 +49,7 @@ static int hex2num(char c)
 int hex2byte(const char *hex)
 {
 	int a, b;
+
 	a = hex2num(*hex++);
 	if (a < 0)
 		return -1;
@@ -285,8 +286,7 @@ int list_join_uniq(void *priv, struct list_head *a, struct list_head *b,
 		struct list_head *(*create_jentry)(void *priv, struct list_head *a, struct list_head *b),
 		void (*free_jentry)(void *priv, struct list_head *),
 		void (*free_entry_a)(struct list_head *),
-		void (*free_entry_b)(struct list_head *)
-		)
+		void (*free_entry_b)(struct list_head *))
 {
 	struct list_head *p, *q, *t1, *t2, *n;
 

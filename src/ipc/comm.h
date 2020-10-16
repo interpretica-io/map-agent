@@ -111,12 +111,14 @@ static inline int comm_destroy(void *handle)
 	return comm_iface.destroy(handle);
 }
 
-static inline int comm_send_msg(void *handle, void *dest, struct CMD_struct *cmd)
+static inline int comm_send_msg(void *handle, void *dest,
+		struct CMD_struct *cmd)
 {
 	return comm_iface.send_msg(handle, dest, cmd);
 }
 
-static inline int comm_send_msg_async(void *handle, void *dest, struct CMD_struct *cmd)
+static inline int comm_send_msg_async(void *handle, void *dest,
+		struct CMD_struct *cmd)
 {
 	return comm_iface.send_msg_async(handle, dest, cmd);
 }
@@ -126,8 +128,8 @@ extern int _comm_cmd(void *comm, void *self, void *dest,
 		void (*response)(void *self, void *resp, int rlen, void *cookie),
 		void *cookie, int is_async);
 
-#define CMD(c,s,t,m,d,l,r,k)		_comm_cmd(c, s, t, m, d, l, r, k, 0)
-#define CMD_ASYNC(c,s,t,m,d,l,r,k)	_comm_cmd(c, s, t, m, d, l, r, k, 1)
+#define CMD(c, s, t, m, d, l, r, k)	_comm_cmd(c, s, t, m, d, l, r, k, 0)
+#define CMD_ASYNC(c, s, t, m, d, l, r, k)	_comm_cmd(c, s, t, m, d, l, r, k, 1)
 
 struct msg {
 	void *ctx;
@@ -216,8 +218,7 @@ struct cmd_steer_sta {
 } __attribute__((packed));
 
 /* CMD to disconnect an STA from iface */
-struct cmd_disconnect_sta
-{
+struct cmd_disconnect_sta {
 	unsigned char hwaddr[6];
 	char iface[16];
 } __attribute__((packed));

@@ -117,9 +117,11 @@ void agent_config_dump(struct agent_config *cfg)
 		dbg("  Policies -------\n");
 		list_for_each_entry(pol, &n->steer_policylist, list) {
 			dbg("    name: %s\n", pol->name);
-			dbg("    enabled  : %s\n", pol->enabled ? "true" : "false");
+			dbg("    enabled  : %s\n",
+					pol->enabled ? "true" : "false");
 			/* if (pol->dump_config)
-				pol->dump_config(pol, pol->policy); */
+			 *	pol->dump_config(pol, pol->policy);
+			 */
 		}
 
 		dbg("  Steer Exclude Lists -------\n");
@@ -192,7 +194,8 @@ int agent_config_defaults(struct agent *a, struct agent_config *cfg)
 		INIT_LIST_HEAD(&new->assoc_ctrllist);
 
 		ifptr->cfg = new;
-		dbg("%s: %s netif_fh->cfg = %p\n", __func__, ifptr->name, ifptr->cfg);
+		dbg("%s: %s netif_fh->cfg = %p\n", __func__, ifptr->name,
+				ifptr->cfg);
 		list_add(&new->list, &cfg->fhlist);
 	}
 
@@ -238,9 +241,8 @@ struct netif_fhcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 		struct steer_policy *pol;
 
 		pol = calloc(1, sizeof(struct steer_policy));
-		if (!pol) {
+		if (!pol)
 			goto err_oom;
-		}
 
 		snprintf(pol->name, 16, "%s", r->name);
 		pol->enabled = false;
@@ -355,14 +357,17 @@ int config_update(const char *confname, struct agent_config *cfg,
 					if (!strncmp(x->name, value, len)) {
 						if (!add)
 							config_update_entry(ctx,
-								pkg, s, option, 0, value, len);
+								pkg, s,
+								option, 0,
+								value, len);
 
 						goto out_exit;
 					}
 				}
 				/* add new exclude at end of list */
 				if (add)
-					config_update_entry(ctx, pkg, s, option, 1, value, len);
+					config_update_entry(ctx, pkg, s, option,
+							1, value, len);
 
 				goto out_exit;
 			}
@@ -409,7 +414,8 @@ int config_update2(const char *confname, struct agent_config *cfg,
 			continue;
 
 		if (match_option && match_option_value) {
-			optstring = uci_lookup_option_string(ctx, s, match_option);
+			optstring = uci_lookup_option_string(ctx, s,
+				match_option);
 			if (!optstring || strcmp(optstring, match_option_value))
 				continue;
 		}
@@ -581,7 +587,7 @@ static int cntlr_config_get_bk_iface(struct agent_config *a,
 }
 
 static int cntlr_config_get_fh_iface(struct agent_config *a,
-						struct uci_section *s)
+		struct uci_section *s)
 {
 	enum {
 		FH_IFNAME,
@@ -743,15 +749,14 @@ int agent_config_reload(struct agent_config *cfg)
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (!strcmp(s->type, "wifiagent")) {
+		if (!strcmp(s->type, "wifiagent"))
 			cntlr_config_get_wifi_agent(cfg, s);
-		} else if (!strcmp(s->type, "fh-iface")) {
+		else if (!strcmp(s->type, "fh-iface"))
 			cntlr_config_get_fh_iface(cfg, s);
-		} else if (!strcmp(s->type, "bk-iface")) {
+		else if (!strcmp(s->type, "bk-iface"))
 			cntlr_config_get_bk_iface(cfg, s);
-		} else if (!strcmp(s->type, "steer")) {
+		else if (!strcmp(s->type, "steer"))
 			cntlr_config_get_steer_param(cfg, s);
-		}
 	}
 
 	uci_free_context(ctx);

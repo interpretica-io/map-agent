@@ -59,9 +59,6 @@ struct tlv {
 
 
 typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
-
-
-
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
@@ -72,7 +69,8 @@ static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	struct netif_fh *p;
 
 	list_for_each_entry(p, &a->fhlist, list) {
-		trace("bssid = " MACFMT " pbssid = " MACFMT "\n", MAC2STR(bssid), MAC2STR(p->bssid));
+		trace("bssid = " MACFMT " pbssid = " MACFMT "\n",
+				MAC2STR(bssid), MAC2STR(p->bssid));
 		if (!memcmp(bssid, p->bssid, 6))
 			return p;
 	}
@@ -150,7 +148,8 @@ int send_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int send_unassoc_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_unassoc_sta_link_metrics_response(void *agent,
+		struct cmdu_cstruct *cmdu)
 {
 	return 0;
 }
@@ -334,7 +333,8 @@ static void get_ap_radio_basic_cap(struct agent *a,
 	p->operating_classes_nr = radio->num_supp_opclass;
 
 	if (p->operating_classes_nr > 0)
-		p->operating_class = calloc(p->operating_classes_nr, sizeof(*p->operating_class));
+		p->operating_class = calloc(p->operating_classes_nr,
+				sizeof(*p->operating_class));
 	if (!p->operating_class) {
 		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
 		p->operating_classes_nr = 0;
@@ -347,10 +347,11 @@ static void get_ap_radio_basic_cap(struct agent *a,
 		p->operating_class[j].non_op_ch_nr = radio->supp_opclass[j].num_exclude_channels;
 		if (p->operating_class[j].non_op_ch_nr > 0) {
 			p->operating_class[j].channel =
-				(uint8_t *)calloc(p->operating_class[j].non_op_ch_nr, sizeof(uint8_t));
+					(uint8_t *)calloc(p->operating_class[j].non_op_ch_nr,
+					sizeof(uint8_t));
 			if (p->operating_class[j].channel) {
-					memcpy(p->operating_class[j].channel, radio->supp_opclass[j].exclude_chanlist,
-							p->operating_class[j].non_op_ch_nr);
+				memcpy(p->operating_class[j].channel, radio->supp_opclass[j].exclude_chanlist,
+						p->operating_class[j].non_op_ch_nr);
 			}
 		}
 	}
@@ -365,7 +366,8 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	struct cmdu_cstruct *cmdu_data;
 	int ret;
 
-	cmdu_data = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
 	if (!cmdu_data) {
 		fprintf(stderr, "Out of memory!\n");
 		return -1;
@@ -377,7 +379,8 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
 
 	cmdu_data->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+			sizeof(uint8_t *));
 
 	if (!cmdu_data->tlvs) {
 		map_free_cmdu(cmdu_data);
@@ -387,25 +390,28 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	/* AP basic Radio Capability TLV*/
 	for (j = 0; j < a->num_radios; j++) {
 		struct tlv_ap_radio_basic_cap *p =
-			(struct tlv_ap_radio_basic_cap *)calloc(1, sizeof(struct tlv_ap_radio_basic_cap));
+			(struct tlv_ap_radio_basic_cap *)calloc(1,
+					sizeof(struct tlv_ap_radio_basic_cap));
 		if (p) {
 			p->tlv_type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
 			get_ap_radio_basic_cap(a, p, j);
 			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
 		}
 	}
-//
-//	/* Collection Interval TLV*/
-//	struct tlv_metric_collection_interval *p1 = (struct tlv_metric_collection_interval *)calloc(1,
-//							sizeof(struct tlv_metric_collection_interval));
-//	if (p1) {
-//		p1->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
-//		get_collection_interval(a, p1);
-//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
-//	}
+	/* Collection Interval TLV*/
+/*	struct tlv_metric_collection_interval *p1 =
+ *			(struct tlv_metric_collection_interval *)calloc(1,
+ *			sizeof(struct tlv_metric_collection_interval));
+ *	if (p1) {
+ *		p1->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
+ *		get_collection_interval(a, p1);
+ *		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+ *	}
+ */
 
 	/* AP capability TLV */
-	struct tlv_ap_cap *p2 = (struct tlv_ap_cap *)calloc(1, sizeof(struct tlv_ap_cap));
+	struct tlv_ap_cap *p2 = (struct tlv_ap_cap *)calloc(1,
+			sizeof(struct tlv_ap_cap));
 	if (p2) {
 		p2->tlv_type = MAP_TLV_AP_CAPABILITY;
 		p2->op_ch_metric_reporting = 0;
@@ -416,7 +422,8 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 
 	/* HT Capability */
 	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_ap_ht_cap *p3 = (struct tlv_ap_ht_cap *)calloc(1, sizeof(struct tlv_ap_ht_cap));
+		struct tlv_ap_ht_cap *p3 = (struct tlv_ap_ht_cap *)calloc(1,
+				sizeof(struct tlv_ap_ht_cap));
 		if (p3) {
 			p3->tlv_type = MAP_TLV_AP_HT_CAPABILITIES;
 			get_ap_ht_caps(a, p3, j);
@@ -426,7 +433,8 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 
 	/*VHT Capability */
 	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_ap_vht_cap *p4 = (struct tlv_ap_vht_cap *)calloc(1, sizeof(struct tlv_ap_vht_cap));
+		struct tlv_ap_vht_cap *p4 = (struct tlv_ap_vht_cap *)calloc(1,
+				sizeof(struct tlv_ap_vht_cap));
 		if (p4) {
 			p4->tlv_type = MAP_TLV_AP_VHT_CAPABILITIES;
 			get_ap_vht_caps(a, p4, j);
@@ -450,7 +458,7 @@ int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 	for_each_tlv(t, tlvs, len) {
 		fprintf(stderr, "type = 0x%02x\n", t->type);
 
-		switch(t->type) {
+		switch (t->type) {
 		case 0x89 /* MAP_TLV_STEERING_POLICY */:
 			{
 				//struct tlv_0x89 *a = tlv_get_struct(0x89, t);
@@ -642,13 +650,15 @@ int handle_sta_link_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_unassoc_sta_link_metrics_query(void *agent,
+		struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_unassoc_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int handle_unassoc_sta_link_metrics_response(void *agent,
+		struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -959,7 +969,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 	uint32_t id;
 	struct ieee1905_cmdu_msg *cmsg = NULL;
 
-	trace("|%s:%d| Entry \n", __func__, __LINE__);
+	trace("|%s:%d| Entry\n", __func__, __LINE__);
 
 	memset(&b, 0, sizeof(struct blob_buf));
 	blob_buf_init(&b, 0);
@@ -979,7 +989,8 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 			len = 0;
 			ss = map_put_tlv_cstruct(cmdu->tlvs[i], &len);
 			if (ss) {
-				tlv_str = (char *)calloc((2 * len) + 1, sizeof(char));
+				tlv_str = (char *)calloc((2 * len) + 1,
+						sizeof(char));
 				if (!tlv_str) {
 					free(ss);
 					goto out;
@@ -988,16 +999,19 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 				btostr(ss, len, tlv_str);
 				tlv_str_len = 2 * len;
 				tlv_data_len += tlv_str_len;
-				tlv_data = realloc(tlv_data, tlv_data_len * sizeof(char));
+				tlv_data = realloc(tlv_data,
+						tlv_data_len * sizeof(char));
 				if (!tlv_data) {
-					fprintf(stderr, "%s:%d out of memory.!\n", __func__, __LINE__);
+					fprintf(stderr, "%s:%d out of memory.!\n",
+							__func__, __LINE__);
 					free(ss);
 					free(tlv_str);
 					goto out;
 				}
 
 				copy_index = tlv_data_len - tlv_str_len - 1;
-				memcpy(tlv_data + copy_index, tlv_str, tlv_str_len);
+				memcpy(tlv_data + copy_index, tlv_str,
+						tlv_str_len);
 				free(ss);
 				free(tlv_str);
 			}

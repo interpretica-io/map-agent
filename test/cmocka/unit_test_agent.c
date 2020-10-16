@@ -21,14 +21,12 @@ static int setup(void **state)
 
 static int group_teardown(void **state)
 {
-    return 0;
+	return 0;
 }
 
 static void test_cmdu(void **state)
 {
 	printf("init test\n");
-
-
 }
 
 int main(void)

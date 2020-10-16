@@ -79,8 +79,8 @@ static void wifiagent_log_steer(struct agent *a,
 {
 	char ev[512] = {0};
 	const char *fmt =
-		"{\"macaddr\":\""MACFMT"\""
-		",\"vif\":\"%s\""
+		"{\"macaddr\":\""MACFMT"\"" \
+		",\"vif\":\"%s\"" \
 		",\"action\":\"%s\"";
 
 	if (!stamac)
@@ -104,15 +104,15 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 	char ev[512] = {0};
 	char rssis[64] = {0};
 	const char *fmt =
-		"{\"macaddr\":\""MACFMT"\""
-		",\"rssi\":\"%s\""
-		",\"tx_rate\":%u"
-		",\"rx_rate\":%u"
-		",\"tx_Bps\":%d"
-		",\"rx_Bps\":%d"
-		",\"tx_pkts\":%u"
-		",\"rx_pkts\":%u"
-		",\"tx_fpkts\":%u"
+		"{\"macaddr\":\""MACFMT"\"" \
+		",\"rssi\":\"%s\"" \
+		",\"tx_rate\":%u" \
+		",\"rx_rate\":%u" \
+		",\"tx_Bps\":%d" \
+		",\"rx_Bps\":%d" \
+		",\"tx_pkts\":%u" \
+		",\"rx_pkts\":%u" \
+		",\"tx_fpkts\":%u" \
 		",\"rx_fpkts\":%u}";
 
 	if (!a || !s)
@@ -173,7 +173,8 @@ struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
 	struct wifi_assoc_frame *f;
 
 	list_for_each_entry(f, &a->framelist, list) {
-		trace("frame mac: " MACFMT " input: " MACFMT "\n", MAC2STR(f->macaddr),
+		trace("frame mac: " MACFMT " input: " MACFMT "\n",
+				MAC2STR(f->macaddr),
 				MAC2STR(macaddr));
 		if (!memcmp(f->macaddr, macaddr, 6))
 			return f;
@@ -279,7 +280,8 @@ static void agent_publish_object(struct ubus_context *ctx)
 	blob_buf_init(&bb, 0);
 	blobmsg_add_u32(&bb, "module", wifiagent_object.id);
 	blobmsg_add_string(&bb, "data", "Hello World");
-	ret = ubus_notify(ctx, &wifiagent_object, "1905-NOTIFICATION", bb.head, -1);
+	ret = ubus_notify(ctx, &wifiagent_object, "1905-NOTIFICATION",
+			bb.head, -1);
 	if (ret)
 		warn("Failed to notify 1905-NOTIFICATION\n");
 
@@ -295,8 +297,6 @@ static void agent_publish_object(struct ubus_context *ctx)
 
 	blob_buf_free(&bb);
 #endif
-
-	return;
 }
 
 static int agent_load_plugins(struct agent *a)
@@ -395,7 +395,8 @@ static void free_sta_neighbor_entry(struct list_head *n)
 	free_entry(n, struct sta_neighbor);
 }
 
-static void copy_sta_neighbor_entry(struct list_head *from, struct list_head *to)
+static void copy_sta_neighbor_entry(struct list_head *from,
+		struct list_head *to)
 {
 	copy_entry(from, to, struct sta_neighbor);
 }
@@ -448,7 +449,8 @@ out_free:
 	return NULL;
 }
 
-static struct list_head *create_joined_node(void *priv, struct list_head *a, struct list_head *b)
+static struct list_head *create_joined_node(void *priv, struct list_head *a,
+		struct list_head *b)
 {
 	struct pref_neighbor *new;
 	struct neighbor *ea = NULL;
@@ -573,7 +575,8 @@ static int update_sta_entry(struct netif_fh *vif, struct sta *e)
 			uint64_t rx_bytes_lastsec;
 
 			/* dbg("%s: update STA " MACFMT " entry\n", __func__,
-				MAC2STR(s->macaddr)); */
+			 *	MAC2STR(s->macaddr));
+			 */
 			s->rssi[0] = e->rssi[0];
 			s->rssi[1] = e->rssi[1];
 			s->rssi[2] = e->rssi[2];
@@ -593,7 +596,7 @@ static int update_sta_entry(struct netif_fh *vif, struct sta *e)
 			s->tx_fail_pkts = e->tx_fail_pkts;
 			s->rx_fail_pkts = e->rx_fail_pkts;
 
-			loud("STA: " MACFMT " (rssi = %d)   "
+			loud("STA: " MACFMT " (rssi = %d)   " \
 				"Tx-bytes/sec = %u    Rx-bytes/sec = %u\n",
 				MAC2STR(s->macaddr), s->rssi[0],
 				s->tx_thput, s->rx_thput);
@@ -671,7 +674,8 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		sta.rx_rate = json_object_get_int(sta_obj_rx_rate_last);
 
 		/* loud("%s: STA: " MACFMT " (rssi = %d)\n",
-			__func__, MAC2STR(sta.macaddr), sta.rssi[0]); */
+		 *	__func__, MAC2STR(sta.macaddr), sta.rssi[0]);
+		 */
 
 		/* TODO: parse other sta details viz. caps, airtime */
 
@@ -714,11 +718,12 @@ static int update_sta_neighbor_entry(struct sta *s, struct sta_nbr *nbr)
 	list_add(&new->list, &s->sta_nbrlist);
 
 	dbg("%s: Add STA neighbor " MACFMT " entry\n",
-				__func__, MAC2STR(nbr->bssid));
+			__func__, MAC2STR(nbr->bssid));
 	return 0;
 }
 
-static void list_sta_neighbors(struct ubus_request *req, int type, struct blob_attr *msg)
+static void list_sta_neighbors(struct ubus_request *req, int type,
+		struct blob_attr *msg)
 {
 	struct sta *s = (struct sta *)req->priv;
 	struct json_object *json_msg;
@@ -801,7 +806,8 @@ static void wifi_sta_get_nbr_list(struct uloop_timeout *t)
 	 */
 
 	/* dbg("%s: vif = %s STA = " MACFMT "\n", __func__, vif->name,
-						MAC2STR(s->macaddr)); */
+	 *		MAC2STR(s->macaddr));
+	 */
 
 	blob_buf_init(&bb, 0);
 	/* blobmsg_add_string(&bb, "vif", vif->name); */
@@ -857,7 +863,8 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 				s->legacy_steered = false;
 
 			if (!s->ref) {
-				dbg("Finalize STA " MACFMT "\n", MAC2STR(s->macaddr));
+				dbg("Finalize STA " MACFMT "\n",
+						MAC2STR(s->macaddr));
 				uloop_timeout_cancel(&s->sta_timer);
 				uloop_timeout_cancel(&s->sta_nbr_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
@@ -874,7 +881,8 @@ static int steer_sta_legacy(struct sta *s)
 	uint16_t reason = 0;
 
 	if (s->legacy_steered) {
-		dbg("Skip Legacy Steering " MACFMT " again\n", MAC2STR(s->macaddr));
+		dbg("Skip Legacy Steering " MACFMT " again\n",
+				MAC2STR(s->macaddr));
 		return 0;
 	}
 
@@ -926,16 +934,13 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_req_bss_transition(vif->name,
-						s->macaddr,
-						1,
-						pref_bss->bssid,
-						0);
+		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1,
+						pref_bss->bssid, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->name,
 					"steer_btmreq", pref_bss->bssid);
 		} else  {
-			warn("Failed to send BTM request to " MACFMT " \n",
+			warn("Failed to send BTM request to " MACFMT "\n",
 					MAC2STR(s->macaddr));
 		}
 
@@ -952,17 +957,13 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
 			ret = wifi_req_bss_transition(vif->name,
-							s->macaddr,
-							1,
-							pref_bss->bssid,
-							0);
-			if (!ret) {
+					s->macaddr, 1, pref_bss->bssid,	0);
+			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->name,
 						"steer_btmreq", pref_bss->bssid);
-			} else  {
-				warn("Failed to send BTM request to " MACFMT " \n",
+			else
+				warn("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
-			}
 
 			return ret;
 		}
@@ -971,10 +972,8 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 	/* fallback to legacy steer ? */
 	if (vif->cfg->fallback_legacy
 			&& !s->legacy_steered
-			&& (s->steer_secs >= vif->cfg->fallback_legacy)) {
-
-			return steer_sta_legacy(s);
-	}
+			&& (s->steer_secs >= vif->cfg->fallback_legacy))
+		return steer_sta_legacy(s);
 
 	return ret;
 }
@@ -984,18 +983,16 @@ static void rebuild_cntlr_preflist(struct agent *a, struct sta *s,
 {
 	int sz = sizeof(int) + cnt * 6;	/* #define macaddr_sz 6 */
 
-	if (s->cntlr_preflist) {
+	if (s->cntlr_preflist)
 		free(s->cntlr_preflist);
-	}
 
 	s->cntlr_preflist = malloc(sz);
 	if (s->cntlr_preflist) {
 		memset(s->cntlr_preflist, 0, sz);
 		s->cntlr_preflist->num = cnt;
 		memcpy(s->cntlr_preflist->bsss, bsss, cnt * 6);
-	} else {
+	} else
 		warn("OOM: cntlr_preflist\n");
-	}
 }
 
 int calculate_steer_verdict(struct sta *s, struct pref_neighbor **nbr)
@@ -1042,7 +1039,8 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	struct stax *x;
 
 	/* dbg("%s: vif = %p  cfg = %p ifname = %s\n",
-		__func__, vif, cfg, vif->name); */
+	 *	__func__, vif, cfg, vif->name);
+	 */
 
 	/* TODO: don't check here ..
 	 * flag exclude whenever cfg is updated to exclude a STA.
@@ -1095,9 +1093,9 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 #define STA_NBR_REFRESH_BAD_RSSI	-60
 	char ev[256] = {0};
 	const char *fmt =
-		"{\"macaddr\":\""MACFMT"\""
-		",\"vif\":\"%s\""
-		",\"action\":\"monitor\""
+		"{\"macaddr\":\""MACFMT"\"" \
+		",\"vif\":\"%s\"" \
+		",\"action\":\"monitor\"" \
 		",\"lowrssi\":%d}";
 
 	if (s->rssi[0] > STA_NBR_REFRESH_BAD_RSSI) {
@@ -1186,7 +1184,8 @@ rearm_periodic:
 	uloop_timeout_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
 }
 
-static int wifi_add_sta(struct agent *a, const char *vif, unsigned char *macaddr)
+static int wifi_add_sta(struct agent *a, const char *vif,
+		unsigned char *macaddr)
 {
 	struct netif_fh *ifptr;
 	struct netif_fhcfg *cfg;
@@ -1236,11 +1235,12 @@ static int wifi_add_sta(struct agent *a, const char *vif, unsigned char *macaddr
 #endif
 	list_for_each_entry(sptr, &ifptr->stalist, list) {
 		if (!memcmp(sptr->macaddr, macaddr, 6)) {
-			dbg("STA " MACFMT "already in list.\n", MAC2STR(macaddr));
+			dbg("STA " MACFMT "already in list.\n",
+					MAC2STR(macaddr));
 			sptr->ref++;
 			if (sptr->legacy_steered) {
 				uloop_timeout_set(&sptr->sta_finalize_timer,
-					ifptr->cfg->steer_legacy_retry_secs * 1000);
+						ifptr->cfg->steer_legacy_retry_secs * 1000);
 			}
 			return 0;
 		}
@@ -1279,7 +1279,8 @@ static int wifi_add_sta(struct agent *a, const char *vif, unsigned char *macaddr
 	return 0;
 }
 
-static int wifi_del_sta(struct agent *a, const char *vif, unsigned char *macaddr)
+static int wifi_del_sta(struct agent *a, const char *vif,
+		unsigned char *macaddr)
 {
 	struct netif_fh *ifptr;
 	struct sta *s, *tmp;
@@ -1348,8 +1349,8 @@ static char *arp_get_ip_by_mac(const char *mac, char *ip)
 
 		if (memcmp(sta, hwaddr, 6)) {
 			if (!memcmp(sta + 3, hwaddr + 3, 3)) {
-				dbg("Arp flush: found (%s) was NOT a match,"
-					"however mac was a masked match (%s),"
+				dbg("Arp flush: found (%s) was NOT a match," \
+					"however mac was a masked match (%s)," \
 					"nothing to flush?\n",
 					mac, macaddr);
 			}
@@ -1376,7 +1377,7 @@ static int arp_flush_entry(const char *macaddr)
 								macaddr);
 
 	if (!arp_get_ip_by_mac(macaddr, ipstr)) {
-		dbg("Arp flush: Flush attempt FAILED, "
+		dbg("Arp flush: Flush attempt FAILED, " \
 			"no match was found for mac = %s\n", macaddr);
 		goto out;
 	}
@@ -1386,7 +1387,7 @@ static int arp_flush_entry(const char *macaddr)
 	sd = socket(PF_INET, SOCK_RAW, IPPROTO_ICMP);
 	ret = ioctl(sd, SIOCDARP, &ar);
 	if (ret) {
-		dbg("Arp flush: Failed to flush STA %s (%s) from arp table, "
+		dbg("Arp flush: Failed to flush STA %s (%s) from arp table, " \
 				"return value = %d\n", macaddr, ipstr, ret);
 	} else {
 		dbg("Arp flush: Flushed STA: %s (%s), from ARP table\n",
@@ -1703,7 +1704,7 @@ out_str:
 
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
-	dbg("%s: Unhandled!!! TODO \n", __func__);
+	dbg("%s: Unhandled!!! TODO\n", __func__);
 }
 
 static void ubus_wifi_event_handler(struct ubus_context *ctx,
@@ -1728,9 +1729,9 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 		return;
 
 	info("[ &agent = %p ] Received [event = %s]  [val = %s]\n",
-				a, type, str);
+			a, type, str);
 
-	for (i = 0; i < sizeof(evs)/sizeof(evs[0]); i++) {
+	for (i = 0; i < ARRAY_SIZE(evs); i++) {
 		if (!strcmp(type, evs[i].ev_type)) {
 			evs[i].handler(a, msg);
 			break;
@@ -1760,7 +1761,8 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT32 },
 		[2] = { .name = "ingress", .type = BLOBMSG_TYPE_STRING },
 		[3] = { .name = "source", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "tlvs", .type = BLOBMSG_TYPE_STRING }, // TODO, what if array?
+		// TODO, what if tlvs is an array?
+		[4] = { .name = "tlvs", .type = BLOBMSG_TYPE_STRING },
 	};
 
 
@@ -1781,14 +1783,12 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 		mid = (uint16_t)blobmsg_get_u32(tb[1]);
 
 
-	if (tb[2]) {
+	if (tb[2])
 		strncpy(in_ifname, blobmsg_data(tb[2]), 15);
-	}
 
 	if (tb[3]) {
 		strncpy(src, blobmsg_data(tb[3]), 17);
 		hwaddr_aton(src, srcmac);
-
 	}
 
 	if (tb[4]) {
@@ -1857,9 +1857,9 @@ static void ubus_1905_event_handler(struct ubus_context *ctx,
 		return;
 
 	info("[ &agent = %p ] Received [event = %s]  [val = %s]\n",
-				a, type, str);
+			a, type, str);
 
-	for (i = 0; i < sizeof(evs)/sizeof(evs[0]); i++) {
+	for (i = 0; i < ARRAY_SIZE(evs); i++) {
 		if (!strcmp(type, evs[i].ev_type)) {
 			evs[i].handler(a, msg);
 			break;
@@ -2286,7 +2286,8 @@ static void parse_radio(struct ubus_request *req, int type,
 			if (!data[0] || !data[1] || j >= re->num_supp_opclass)
 				continue;
 
-			blobmsg_parse(supp_attrs, 2, data, blobmsg_data(cur), blobmsg_data_len(cur));
+			blobmsg_parse(supp_attrs, 2, data, blobmsg_data(cur),
+					blobmsg_data_len(cur));
 			if (data[0])
 				re->supp_opclass[j].id = blobmsg_get_u32(data[0]);
 
@@ -2299,14 +2300,14 @@ static void parse_radio(struct ubus_request *req, int type,
 						(uint8_t *)calloc(re->supp_opclass[j].num_exclude_channels,
 						sizeof(uint8_t));
 				if (re->supp_opclass[j].exclude_chanlist) {
-						memcpy(re->supp_opclass[j].exclude_chanlist,
-								"\x5d",
-								re->supp_opclass[j].num_exclude_channels * sizeof(uint8_t));
+					memcpy(re->supp_opclass[j].exclude_chanlist,
+							"\x5d",
+							re->supp_opclass[j].num_exclude_channels * sizeof(uint8_t));
 				}
 			}
 
 			j++;
-        }
+	}
 
 
 	}
@@ -2363,7 +2364,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			const char *fh_name;
 
 			fh_obj = json_object_array_get_idx(fh_array, j);
-			json_object_object_get_ex(fh_obj, "ifname", &fh_obj_name);
+			json_object_object_get_ex(fh_obj, "ifname",
+					&fh_obj_name);
 			fh_name = json_object_get_string(fh_obj_name);
 			strncpy(a->ifs[i].iface[j].name, fh_name, 15);
 			a->ifs[i].iface[j].mode = WIFI_IFACE_FH;
@@ -2375,7 +2377,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			const char *bk_name;
 
 			bk_obj = json_object_array_get_idx(bk_array, k);
-			json_object_object_get_ex(bk_obj, "ifname", &bk_obj_name);
+			json_object_object_get_ex(bk_obj, "ifname",
+					&bk_obj_name);
 			bk_name = json_object_get_string(bk_obj_name);
 			strncpy(a->ifs[i].iface[k + j].name, bk_name, 15);
 			a->ifs[i].iface[k + j].mode = WIFI_IFACE_BK;
@@ -2389,7 +2392,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			continue;
 		}
 
-		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
+		ubus_call_object(a, r_wobj, "status", parse_radio,
+				&a->radios[i]);
 	}
 
 out_json:
@@ -2484,7 +2488,8 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 	return NULL;
 }
 
-struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a, char *ifname)
+struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
+		char *ifname)
 {
 	int i;
 	char *radio;
@@ -2605,7 +2610,8 @@ static void parse_ap(struct ubus_request *req, int type,
 		};
 		int rv, rem;
 
-		rv = blobmsg_parse(cap_attr, 2, data, blobmsg_data(tb[2]), blobmsg_data_len(tb[2]));
+		rv = blobmsg_parse(cap_attr, 2, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
 
 		if (data[0])
 			parse_dot11n(fh, data[0]);
@@ -2681,7 +2687,8 @@ static int agent_init_interfaces(struct agent *a)
 			list_add(&fn->list, &a->fhlist);
 
 			ubus_call_object(a, wobj, "status", parse_ap, fn);
-			ubus_call_object(a, wobj, "subscribe_frame", NULL, NULL);
+			ubus_call_object(a, wobj, "subscribe_frame",
+					NULL, NULL);
 		}
 	}
 
@@ -2947,7 +2954,8 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 
 			ret = wifi_restrict_sta(fh_ifname, sta, 0);
 
-			list_for_each_entry_safe(s, tmp, &p->restrict_stalist, list) {
+			list_for_each_entry_safe(s, tmp,
+					&p->restrict_stalist, list) {
 				if (!memcmp(s->sta, sta, 6)) {
 					uloop_timeout_cancel(&s->restrict_timer);
 					list_del(&s->list);
@@ -2981,7 +2989,8 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 				memcpy(s->sta, sta, 6);
 				snprintf(s->fh_ifname, 16, "%s", fh_ifname);
 				s->restrict_timer.cb = wifi_sta_restrict_timeout;
-				uloop_timeout_set(&s->restrict_timer, tmo * 1000);
+				uloop_timeout_set(&s->restrict_timer,
+						tmo * 1000);
 				list_add_tail(&s->list, &p->restrict_stalist);
 			}
 		} else {
@@ -3042,7 +3051,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 	}
 
 	if (wifi_req_bss_transition(ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
-		dbg("Failed to send BTM request to " MACFMT " \n",
+		dbg("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
 		return -1;
 	}
@@ -3093,7 +3102,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 
 			if (len) {
 				if (len != cmdlen) {
-					dbg("Cmd '%s': Too short CMD length %d (expected %d)\n",
+					dbg("Cmd '%s': Too short CMD length " \
+						" %d (expected %d)\n",
 						CMDSTRING(cmd_id), len, cmdlen);
 					return -1;
 				}
@@ -3133,7 +3143,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				info("Get SCANRES for Neighbor " MACFMT "\n",
 						MAC2STR(bssid));
 				memset(&bx, 0, sizeof(struct wifi_bss_detail));
-				if (wifi_get_bss_scan_result(p->name, bssid, &bx))
+				if (wifi_get_bss_scan_result(p->name, bssid,
+						&bx))
 					return -1;
 
 				blob_buf_init(&bb, 0);
@@ -3175,19 +3186,23 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				if (!n->cfg || !n->cfg->enabled)
 					continue;
 
-				dbg("Cmd '%d': num addresses = %d\n", cmd_id, num);
+				dbg("Cmd '%d': num addresses = %d\n", cmd_id,
+						num);
 				for (i = 0; i < num; i++) {
 					char p[18] = {0};
 
 					snprintf(p, 18, "%s", &cmd_data[i * 17]);
-					ret = config_update2("wifiagent", &a->cfg,
-							"fh-iface", "ifname", n->name,
-							"exclude", add,
-							p, 18);
+					ret = config_update2("wifiagent",
+							&a->cfg,
+							"fh-iface", "ifname",
+							n->name,
+							"exclude", add,	p, 18);
 					if (add)
-						stax_add_entry(&ncfg->steer_excludelist, p);
+						stax_add_entry(&ncfg->steer_excludelist,
+								p);
 					else
-						stax_del_entry(&ncfg->steer_excludelist, p);
+						stax_del_entry(&ncfg->steer_excludelist,
+								p);
 				}
 			}
 		}
@@ -3200,7 +3215,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			int cmdlen = len;
 
 			if (cmdlen < expect_minlen) {
-				dbg("Cmd '%d': Too short CMD length %d (expected %d)\n",
+				dbg("Cmd '%d': Too short CMD length %d " \
+						" (expected %d)\n",
 						cmd_id, cmdlen, expect_minlen);
 				return -1;
 			}
@@ -3208,8 +3224,9 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			strtob(cmd_data, len, sscmd);
 			ss = (struct cmd_steer_sta *)sscmd;
 			ss->num = ntohl(ss->num);
-			dbg("Received Steer CMD from Cntlr (num = %d)  nbrs[0] = " MACFMT "\n",
-						ss->num, MAC2STR(ss->nbrs));
+			dbg("Received Steer CMD from Cntlr (num = %d) nbrs[0]" \
+					" = " MACFMT "\n",
+					ss->num, MAC2STR(ss->nbrs));
 			if (ss->num != 0) {
 				struct sta *s;
 
@@ -3233,7 +3250,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			int i;
 
 			if (cmdlen < expect_minlen) {
-				dbg("Cmd '%d': Too short CMD length %d (expected %d)\n",
+				dbg("Cmd '%d': Too short CMD length %d " \
+						" (expected %d)\n",
 						cmd_id, cmdlen, expect_minlen);
 				return -1;
 			}
@@ -3309,7 +3327,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				bssinfo.bss[i].bssid_info |= B(4);  /* SM */
 				bssinfo.bss[i].bssid_info |= B(5);  /* QoS */
 				bssinfo.bss[i].bssid_info |= B(7);  /* RRM */
-				bssinfo.bss[i].bssid_info = htonl(bssinfo.bss[i].bssid_info);
+				bssinfo.bss[i].bssid_info =
+						htonl(bssinfo.bss[i].bssid_info);
 				bssinfo.bss[i].reg = 0;
 				bssinfo.bss[i].phy = 9;	/* PHY_VHT; */ /* FIXME */
 
@@ -3328,7 +3347,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			blobmsg_add_string(&bb, "cmd_resp", s);
 
 			/* blobmsg_add_field(&bb, BLOBMSG_TYPE_UNSPEC,
-				"cmd_resp", &bssinfo, sizeof(bssinfo)); */
+			 *	"cmd_resp", &bssinfo, sizeof(bssinfo));
+			 */
 			dbg("CMD %s response len = %d  ret = %d\n",
 						CMDSTRING(cmd_id),
 						ntohl(bssinfo.len), ret);
@@ -3341,7 +3361,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			struct netif_fh *p = NULL;
 			struct cmd_get_assoclist stalist;
 			struct blob_buf bb = {};
-			char sbuf[2 * sizeof(struct cmd_get_assoclist) + 1] = {0};
+			char sbuf[2 * sizeof(struct cmd_get_assoclist) + 1];
 			struct sta *s;
 			int i = 0;
 			int tmplen = sizeof(sbuf);
@@ -3352,6 +3372,7 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				return -1;
 			}
 
+			memset(sbuf, 0, sizeof(sbuf));
 			memset(&stalist, 0, sizeof(stalist));
 			strtob(cmd_data, len, (unsigned char *)&stalist);
 			blob_buf_init(&bb, 0);
@@ -3363,7 +3384,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 					continue;
 
 				list_for_each_entry(s, &p->stalist, list) {
-					memcpy(&stalist.sta[6 * i], s->macaddr, 6);
+					memcpy(&stalist.sta[6 * i],
+							s->macaddr, 6);
 					i++;
 					if (i >= MAX_STANUM)
 						break;
@@ -3373,10 +3395,12 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			}
 
 			blobmsg_add_u32(&bb, "id", cmd_id);
-			btostr((unsigned char *)&stalist, sizeof(stalist), sbuf);
+			btostr((unsigned char *)&stalist,
+					sizeof(stalist), sbuf);
 			blobmsg_add_string(&bb, "cmd_resp", sbuf);
 			dbg("CMD %s response len = %d  ret = %d\n",
-					CMDSTRING(cmd_id), sizeof(stalist), ret);
+					CMDSTRING(cmd_id),
+					sizeof(stalist), ret);
 			ubus_send_reply(ctx, req, bb.head);
 			blob_buf_free(&bb);
 		}
@@ -3425,7 +3449,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			}
 
 			strtob(cmd_data, len, (unsigned char *)sta_mac);
-			fprintf(stderr, "%s: Get STA " MACFMT " monitor data ###\n",
+			fprintf(stderr, "%s: Get STA " MACFMT " monitor " \
+						" data ###\n",
 						__func__, MAC2STR(sta_mac));
 			memset(&moninfo, 0, sizeof(moninfo));
 			blob_buf_init(&bb, 0);
@@ -3433,8 +3458,13 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 				if (!p->cfg || !p->cfg->enabled)
 					continue;
 
-				if (!wifi_monitor_sta(p->name, sta_mac, &stamon)) {
-					/* sprintf(moninfo.ifname, "%s", p->name); */
+				if (
+						!wifi_monitor_sta(p->name,
+						sta_mac,
+						&stamon)) {
+					/* sprintf(moninfo.ifname, "%s",
+					 *		p->name);
+					 */
 					memcpy(moninfo.addr, sta_mac, 6);
 					memcpy(moninfo.bss, p->bssid, 6);
 					moninfo.rssi[0] = stamon.rssi[0];
@@ -3443,7 +3473,9 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 					moninfo.rssi[3] = stamon.rssi[3];
 					moninfo.seen = htonl(stamon.seen);
 				} else
-					fprintf(stderr, "wifi_monitor_sta ret ERROR!! on %s\n", p->name);
+					fprintf(stderr, "wifi_monitor_sta ret "\
+							" ERROR!! on %s\n",
+							p->name);
 
 				break; /* TODO: only 1st bss considered */
 			}
@@ -3453,9 +3485,11 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			blobmsg_add_string(&bb, "cmd_resp", s);
 
 			/* blobmsg_add_field(&bb, BLOBMSG_TYPE_UNSPEC,
-				"cmd_resp", &bssinfo, sizeof(bssinfo)); */
+			 * "cmd_resp", &bssinfo, sizeof(bssinfo));
+			 */
 			dbg("CMD %s response len = %d  ret = %d\n",
-					CMDSTRING(cmd_id), sizeof(moninfo), ret);
+					CMDSTRING(cmd_id),
+					sizeof(moninfo), ret);
 			ubus_send_reply(ctx, req, bb.head);
 			blob_buf_free(&bb);
 #endif
@@ -3468,7 +3502,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			int tmplen = 2 * sizeof(nbr) + 1;
 
 			if (len != tmplen) {
-				dbg("Cmd '%s': Too short CMD length %d (expected %d)\n",
+				dbg("Cmd '%s': Too short CMD length %d " \
+						"(expected %d)\n",
 						CMDSTRING(cmd_id), len, tmplen);
 				return -1;
 			}
@@ -3530,7 +3565,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			char *pbuf;
 
 			if (len < minlen) {
-				dbg("Cmd '%s': too short (%d; expected atleast %d)\n",
+				dbg("Cmd '%s': too short (%d; expected " \
+						" atleast %d)\n",
 						CMDSTRING(cmd_id), len, minlen);
 				return -1;
 			}
@@ -3540,7 +3576,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			vlen = ntohl(param.len);
 			/* don't be so strict baby! */
 			/* if (len != minlen + 2 * vlen + 1)
-				return -1; */
+			 * return -1;
+			 */
 
 			pbuf = malloc(vlen);
 			if (!pbuf) {
@@ -3564,7 +3601,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 					bw = (uint32_t *)(pbuf + 4);
 					c = ntohl(*ch);
 					b = ntohl(*bw);
-					dbg("Set Channel %d/%d from Cntlr\n", c, b);
+					dbg("Set Channel %d/%d from Cntlr\n",
+							 c, b);
 					ret = wifi_set_channel(p->name, c, b);
 				}
 			}
@@ -3576,7 +3614,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			struct blob_buf bb = {};
 			char s[sizeof(a->cfg.mobility_domain) + 1] = {0};
 
-			btostr(a->cfg.mobility_domain, sizeof(a->cfg.mobility_domain), s);
+			btostr(a->cfg.mobility_domain,
+					sizeof(a->cfg.mobility_domain), s);
 
 			blob_buf_init(&bb, 0);
 
@@ -3596,7 +3635,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 
 			memcpy(oui_info.oui0, a->cfg.oui0, sizeof(a->cfg.oui0));
 			oui_info.ouis = a->cfg.ouis;
-			btostr((unsigned char *)&oui_info, sizeof(struct cmd_get_oui), s);
+			btostr((unsigned char *)&oui_info,
+					sizeof(struct cmd_get_oui), s);
 
 			blob_buf_init(&bb, 0);
 
@@ -3631,7 +3671,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 			uint16_t reason = 0;
 
 			if (len != cmdlen) {
-				dbg("Cmd '%s': Too short CMD length %d (expected %d)\n",
+				dbg("Cmd '%s': Too short CMD length %d " \
+					"(expected %d)\n",
 					CMDSTRING(cmd_id), len, cmdlen);
 				return -1;
 			}
@@ -3652,7 +3693,8 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 	return ret;
 }
 
-int wifiagent_get_status(struct ubus_context *ctx, struct ubus_request_data *req)
+int wifiagent_get_status(struct ubus_context *ctx,
+		struct ubus_request_data *req)
 {
 	struct agent *agent = this_agent;
 	struct netif_fh *p = NULL;
@@ -3704,9 +3746,12 @@ int wifiagent_get_status(struct ubus_context *ctx, struct ubus_request_data *req
 			blobmsg_add_string(&bb, "addr", stastr);
 			/* blobmsg_add_u32(&bb, "conn_time", s->connected_ms / 1000); */
 			blobmsg_add_u32(&bb, "rssi", s->rssi[0]);
-			blobmsg_add_u32(&bb, "bcnreport_capable", s->supports_bcnreport);
-			blobmsg_add_u32(&bb, "btmreq_steers", s->steer_btm_cnt);
-			blobmsg_add_u32(&bb, "legacy_steers", s->legacy_steered);
+			blobmsg_add_u32(&bb, "bcnreport_capable",
+					s->supports_bcnreport);
+			blobmsg_add_u32(&bb, "btmreq_steers",
+					s->steer_btm_cnt);
+			blobmsg_add_u32(&bb, "legacy_steers",
+					s->legacy_steered);
 			aa = blobmsg_open_array(&bb, "neighbor");
 			list_for_each_entry(pn, &s->pref_nbrlist, list) {
 				char pn_bssidstr[18] = {0};

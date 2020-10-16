@@ -24,12 +24,11 @@
 #include <map1905/map2.h>
 #include <map1905/maputils.h>
 
-static FILE *testfile = NULL;
-static FILE *outfile = NULL;
 static int ffd, tfd;
 extern const char *outfile_path;
-extern const char *testfile_path = "/tmp/agent.test.log";
-
+const char *testfile_path = "/tmp/agent.test.log";
+static FILE *testfile;
+static FILE *outfile;
 extern const char *PROG_NAME;
 extern int verbose;
 extern bool syslogging;
@@ -54,9 +53,11 @@ void start_logging(void)
 				if (stat(outfile_path, &st) == -1 ||
 						!S_ISFIFO(st.st_mode))
 					return;
-				rfd = open(outfile_path, O_RDONLY | O_NONBLOCK);
+				rfd = open(outfile_path,
+						O_RDONLY | O_NONBLOCK);
 				if (rfd) {
-					ffd = open(outfile_path, O_WRONLY | O_NONBLOCK);
+					ffd = open(outfile_path,
+							O_WRONLY | O_NONBLOCK);
 					close(rfd);
 				}
 			} else {
@@ -155,9 +156,11 @@ void start_test_logging(void)
 						!S_ISFIFO(st.st_mode))
 					return;
 
-				rfd = open(testfile_path, O_RDONLY | O_NONBLOCK);
+				rfd = open(testfile_path,
+						O_RDONLY | O_NONBLOCK);
 				if (rfd) {
-					tfd = open(testfile_path, O_WRONLY | O_NONBLOCK);
+					tfd = open(testfile_path,
+							O_WRONLY | O_NONBLOCK);
 					close(rfd);
 				}
 			} else {

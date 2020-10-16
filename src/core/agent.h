@@ -71,7 +71,7 @@ enum sta_steer_policy {
 	STA_STEER_OPPORTUNITY = 1 << 2, /** steer at the next opportunity within a time-window */
 };
 
-#define sta_steer_allowed(p)	!!((p) & STA_STEER_ALLOWED)
+#define sta_steer_allowed(p)	(!!((p) & STA_STEER_ALLOWED))
 
 struct sta {
 	unsigned char macaddr[6];
@@ -380,26 +380,28 @@ extern int start_agent(void);
 extern void stop_agent(struct agent *a);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
-	unsigned char *sta, int bsscnt, unsigned char *bsss, int optime);
+		unsigned char *sta, int bsscnt, unsigned char *bsss,
+		int optime);
 
 
 extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
-						int enable, int tmo);
+		int enable, int tmo);
 
 extern int wifiagent_process_cmd(struct ubus_context *ctx,
-				struct ubus_request_data *req,
-				int cmd_id, char *cmd_data, int cmd_len);
+		struct ubus_request_data *req,
+		int cmd_id, char *cmd_data, int cmd_len);
 
 extern int wifiagent_process_cmd_async(struct ubus_context *ctx,
-					struct ubus_request_data *req,
-					int cmd_id, char *cmd_data,
-					int cmd_len);
+		struct ubus_request_data *req,
+		int cmd_id, char *cmd_data,
+		int cmd_len);
 
 extern int wifiagent_get_status(struct ubus_context *ctx,
 					struct ubus_request_data *req);
 
 #ifdef NOTIFY_EVENTS
-extern void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data);
+extern void wifiagent_notify_event(struct agent *a, void *ev_type,
+		void *ev_data);
 #else
 #define wifiagent_notify_event(a, e, d)
 #endif

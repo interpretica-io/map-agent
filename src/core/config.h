@@ -28,7 +28,7 @@ enum steer_action {
 #define ASSOC_CONTROL_INT		10	/* secs */
 
 struct steer_policy {
-	char name[16];	/** XXX: maps to struct steer_rule.name in (all)?
+	char name[16];	/* XXX: maps to struct steer_rule.name in (all)?
 			 * cases otherwise there is no way of knowing how
 			 * a steer_policy will be applied.
 			 */
@@ -38,7 +38,7 @@ struct steer_policy {
 	struct list_head list; /* link to next policy */
 };
 
-struct stax{
+struct stax {
 	char macstring[32];	/* ':' separated mac address string */
 	struct list_head list;
 };
@@ -131,7 +131,8 @@ int config_update(const char *confname, struct agent_config *cfg,
 
 int config_update2(const char *confname, struct agent_config *cfg,
 			const char *section_type,
-			const char *match_option, const char *match_option_value,
+			const char *match_option,
+			const char *match_option_value,
 			const char *option, int add, void *value, int len);
 
 #endif

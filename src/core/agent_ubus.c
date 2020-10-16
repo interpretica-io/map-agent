@@ -96,17 +96,20 @@ static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 	char order[16] = {0};
 	int ord = 0;	/* TODO: STEER_POLICY_ORDER_AUTO; */
 
-	blobmsg_parse(steer_policy_params, _STEER_POLICY_MAX, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(steer_policy_params, _STEER_POLICY_MAX, tb,
+		blob_data(msg), blob_len(msg));
 
 	if (!(tb[STEER_POLICY_IFNAME])) {
 		dbg("%s(): ifname not specified!\n", __func__);
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
 	memset(ifname, '\0', sizeof(ifname));
-	strncpy(ifname, blobmsg_data(tb[STEER_POLICY_IFNAME]), sizeof(ifname)-1);
+	strncpy(ifname, blobmsg_data(tb[STEER_POLICY_IFNAME]),
+			sizeof(ifname) - 1);
 
 	if ((tb[STEER_POLICY_ORDER])) {
-		strncpy(order, blobmsg_data(tb[STEER_POLICY_ORDER]), sizeof(order)-1);
+		strncpy(order, blobmsg_data(tb[STEER_POLICY_ORDER]),
+				sizeof(order)-1);
 		if (!strncmp(order, "strict", 6))
 			ord = 1;	/* TODO: STEER_POLICY_ORDER_STRICT; */
 	}
@@ -124,8 +127,9 @@ static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 
 	/* TODO: steer rules */
 	/* if (wifiagent_update_steer_policy(ifname, policy) != 0) {
-		return UBUS_STATUS_UNKNOWN_ERROR;
-	} */
+	 *	return UBUS_STATUS_UNKNOWN_ERROR;
+	 * }
+	 */
 
 	return UBUS_STATUS_OK;
 }
@@ -149,7 +153,8 @@ static int assoc_control(struct ubus_context *ctx, struct ubus_object *obj,
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
 	memset(ifname, '\0', sizeof(ifname));
-	strncpy(ifname, blobmsg_data(tb[ASSOC_CONTROL_IFNAME]), sizeof(ifname)-1);
+	strncpy(ifname, blobmsg_data(tb[ASSOC_CONTROL_IFNAME]),
+			sizeof(ifname) - 1);
 
 	if (!(tb[ASSOC_CONTROL_STA])) {
 		dbg("%s(): STA not specified!\n", __func__);
@@ -192,7 +197,8 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	int i = 0;
 	int rem;
 
-	blobmsg_parse(steer_params, _STEER_MAX, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(steer_params, _STEER_MAX, tb, blob_data(msg),
+			blob_len(msg));
 	if (!(tb[STEER_IFNAME])) {
 		dbg("%s(): ifname not specified!\n", __func__);
 		return UBUS_STATUS_INVALID_ARGUMENT;
@@ -218,7 +224,8 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 
 	if (steer_type == STA_STEER_OPPORTUNITY) {
 		if (!tb[STEER_OPTIME]) {
-			dbg("%s(): 'optime' not specified for steer opportunity\n", __func__);
+			dbg("%s(): 'optime' not specified for steer " \
+					"opportunity\n", __func__);
 			return UBUS_STATUS_INVALID_ARGUMENT;
 		}
 		optime = blobmsg_get_u32(tb[STEER_OPTIME]);
@@ -231,8 +238,8 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 
 			strncpy(bss, blobmsg_data(attr), sizeof(bss)-1);
 			if (hwaddr_aton(bss, bss_macaddr) == NULL) {
-				dbg("%s(): Invalid Bss address. Use 00:10:22:..\n",
-					__func__);
+				dbg("%s(): Invalid Bss address. " \
+						"Use 00:10:22:..\n", __func__);
 				return UBUS_STATUS_INVALID_ARGUMENT;
 			}
 			memcpy(&bsslist[i*6], bss_macaddr, 6);
@@ -244,6 +251,7 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 #ifdef DEBUG
 	{
 		int l;
+
 		for (l = 0; l < i; l++)
 			dbg("bsslist[%d] = %02x:%02x:%02x:%02x:%02x:%02x\n",
 				l,
@@ -253,9 +261,8 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 #endif
 
-	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, i, bsslist, optime) != 0) {
+	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, i, bsslist, optime) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
 
 	return UBUS_STATUS_OK;
 }
@@ -269,7 +276,7 @@ static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	char cmd_data[512] = {0};
 	int len = 0;
 
-	dbg("Agent: received 'cmd'\n");
+	dbg("Agent: received '%s'\n", __func__);
 	blobmsg_parse(cmd_params, _CMD_MAX, tb, blob_data(msg), blob_len(msg));
 
 	if (!(tb[CMD_ID])) {
@@ -285,9 +292,8 @@ static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	dbg("Agent: received CMD-%d with len = %d\n", cmd_id, len);
-	if (wifiagent_process_cmd(ctx, req, cmd_id, cmd_data, len) != 0) {
+	if (wifiagent_process_cmd(ctx, req, cmd_id, cmd_data, len) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
 
 	dbg("Agent: CMD returned OK\n");
 	return UBUS_STATUS_OK;
@@ -302,7 +308,7 @@ static int cmd_async(struct ubus_context *ctx, struct ubus_object *obj,
 	char cmd_data[512] = {0};
 	int len = 0;
 
-	dbg("Agent: received 'cmd_async'\n");
+	dbg("Agent: received '%s'\n", __func__);
 	blobmsg_parse(cmd_params, _CMD_MAX, tb, blob_data(msg), blob_len(msg));
 
 	if (!(tb[CMD_ID])) {
@@ -319,9 +325,8 @@ static int cmd_async(struct ubus_context *ctx, struct ubus_object *obj,
 
 	dbg("Agent: received CMD-%d with len = %d\n", cmd_id, len);
 
-	if (wifiagent_process_cmd_async(ctx, req, cmd_id, cmd_data, len) != 0) {
+	if (wifiagent_process_cmd_async(ctx, req, cmd_id, cmd_data, len) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
 
 	dbg("Agent: CMD async returned OK\n");
 	return UBUS_STATUS_OK;
