@@ -1707,10 +1707,36 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	dbg("%s: Unhandled!!! TODO\n", __func__);
 }
 
+static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
+{
+	struct agent *a = (struct agent *)c;
+	struct netif_fh *fh;
+	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
+			key[64] = {0};
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy ap_attr[4] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "encryption", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
+		[3] = { .name = "key", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	blobmsg_parse(ap_attr, 4, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3])
+		return;
+
+	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname));
+	strncpy(encryption, blobmsg_data(tb[1]), sizeof(encryption));
+	strncpy(ssid, blobmsg_data(tb[2]), sizeof(ssid));
+	strncpy(key, blobmsg_data(tb[3]), sizeof(key));
+
+	wifi_apply_iface_cfg(ifname, encryption, ssid, key);
+}
+
 static void ubus_wifi_event_handler(struct ubus_context *ctx,
-					struct ubus_event_handler *ev,
-					const char *type,
-					struct blob_attr *msg)
+		struct ubus_event_handler *ev,
+		const char *type, struct blob_attr *msg)
 {
 	int i;
 	char *str;
@@ -1718,11 +1744,14 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 	struct wifi_ev_handler {
 		const char *ev_type;
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
-	} evs[] = {	{"wifi.sta",     wifi_sta_event_handler},
-			{"wifi.channel", wifi_channel_event_handler},
-			{"wifi.dfs",     wifi_dfs_event_handler},
-			{"wifi.radio",   wifi_radio_event_handler},
-			{"wifi.iface",   wifi_iface_event_handler} };
+	} evs[] = {
+		{ "wifi.sta", wifi_sta_event_handler },
+		{ "wifi.channel", wifi_channel_event_handler },
+		{ "wifi.dfs", wifi_dfs_event_handler },
+		{ "wifi.radio", wifi_radio_event_handler },
+		{ "wifi.iface", wifi_iface_event_handler },
+		{ "wps_credentials", wifi_wps_creds_event_handler },
+	};
 
 	str = blobmsg_format_json(msg, true);
 	if (!str)
@@ -2870,6 +2899,7 @@ int start_agent(void)
 	agent_init_interfaces(w);
 
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
+	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->ieee1905_evh, "ieee1905.*");
 
 	w->heartbeat.cb = agent_periodic_run;
@@ -3777,8 +3807,8 @@ int wifiagent_get_status(struct ubus_context *ctx,
 }
 
 int wifiagent_process_cmd_async(struct ubus_context *ctx,
-				struct ubus_request_data *req,
-				int cmd_id, char *cmd_data, int len)
+		struct ubus_request_data *req,
+		int cmd_id, char *cmd_data, int len)
 {
 	struct agent *a = this_agent;
 	int ret = 0;

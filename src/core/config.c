@@ -34,6 +34,85 @@
 
 int verbose;
 
+static int set_value(struct uci_context *ctx, struct uci_package *pkg,
+		struct uci_section *section, const char *key,
+		const char *value, enum uci_option_type type)
+{
+	struct uci_ptr ptr = {0};
+
+	ptr.p = pkg;
+	ptr.s = section;
+	ptr.option = key;
+	ptr.value = value;
+
+	if (type == UCI_TYPE_STRING)
+		return uci_set(ctx, &ptr);
+
+	if (type == UCI_TYPE_LIST)
+		return uci_add_list(ctx, &ptr);
+
+	return -1;
+}
+
+static struct uci_section *wifi_get_iface_section(struct uci_context *ctx,
+		struct uci_package *pkg, char *ifname)
+{
+
+	struct uci_element *e;
+	struct uci_section *section;
+
+	/* get the wet iface section */
+	uci_foreach_element(&pkg->sections, e) {
+		const char *c_ifname;
+
+		section = uci_to_section(e);
+		if (strcmp(section->type, "wifi-iface"))
+			continue;
+
+		c_ifname = uci_lookup_option_string(ctx, section, "ifname");
+		if (c_ifname && !strcmp(c_ifname, ifname))
+			return section;
+	}
+
+	return NULL;
+}
+
+int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
+		const char *ssid, const char *key)
+{
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	struct uci_section *section;
+	int rv = -1;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		goto out;
+
+	if (uci_load(ctx, "wireless", &pkg) != UCI_OK) {
+		dbg("config file 'wireless' not found!\n");
+		goto out_uci;
+	}
+
+	section = wifi_get_iface_section(ctx, pkg, ifname);
+	if (!section)
+		goto out_pkg;
+
+	set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
+
+	uci_commit(ctx, &pkg, false);
+
+out_pkg:
+	uci_unload(ctx, pkg);
+out_uci:
+	uci_free_context(ctx);
+out:
+	return rv;
+}
+
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 							const char *name)
 {
