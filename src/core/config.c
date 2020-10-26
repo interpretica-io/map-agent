@@ -596,11 +596,13 @@ static int cntlr_config_get_wifi_agent(struct agent_config *a,
 	enum {
 		A_ENABLED,
 		A_DEBUG,
+		A_PROFILE,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "debug", .type = UCI_TYPE_STRING },
+		{ .name = "profile", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -614,6 +616,9 @@ static int cntlr_config_get_wifi_agent(struct agent_config *a,
 		if (verbose < a->debug_level)
 			verbose = a->debug_level;
 	}
+
+	if (tb[A_PROFILE])
+		a->profile = atoi(tb[A_PROFILE]->v.string);
 
 	return 0;
 }

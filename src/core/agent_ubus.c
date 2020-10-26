@@ -16,16 +16,21 @@
 #include <libubus.h>
 #include <uci.h>
 
+
 #include <easy/easy.h>
 #include <wifi.h>
 #include "utils.h"
 #include "debug.h"
-#include "agent_ubus.h"
 #include "config.h"
+#include "map_module.h"
 #include "comm.h"
 #include "msgqueue.h"
 #include "worker.h"
 #include "agent.h"
+#include "agent_map.h"
+#include "agent_ubus.h"
+
+#define OBJECT_INVALID	((uint32_t)-1)
 
 /* steer policy */
 enum {
@@ -85,6 +90,18 @@ enum {
 static const struct blobmsg_policy cmd_params[_CMD_MAX] = {
 	[CMD_ID] = { .name = "id", .type = BLOBMSG_TYPE_INT32 },
 	[CMD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
+};
+
+
+enum {
+	CFG_POLICY_AGENT,
+	CFG_POLICY_BSSID,
+	__CFG_POLICY_MAX,
+};
+
+static const struct blobmsg_policy config_policy_params[__CFG_POLICY_MAX] = {
+	[CFG_POLICY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
+	[CFG_POLICY_BSSID] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 };
 
 static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
@@ -339,8 +356,162 @@ static int agent_status(struct ubus_context *ctx, struct ubus_object *obj,
 	return wifiagent_get_status(ctx, req);
 }
 
+static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_attr *tb[__CFG_POLICY_MAX];
+	char agent[18] = {0}, bssidstr[18] = {0};
 
+	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
+	struct cmdu_cstruct *cmdu;
+	struct tlv_ap_radio_identifier *p = NULL;
+	struct tlv_default_8021q_settings *p1;
+	struct tlv_traffic_sep_policy *p2;
+	int i, tlv_index = 0;
+
+	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (!tb[CFG_POLICY_AGENT] || !tb[CFG_POLICY_BSSID]) {
+		fprintf(stderr, "STA Capability Query: provide BSSID " \
+				"address in format 11:22:33...\n");
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	strncpy(agent, blobmsg_data(tb[CFG_POLICY_AGENT]), sizeof(agent) - 1);
+	if (!hwaddr_aton(agent, hwaddr))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	strncpy(bssidstr, blobmsg_data(tb[CFG_POLICY_BSSID]),
+			sizeof(bssidstr) - 1);
+	if (!hwaddr_aton(bssidstr, bssid))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	build_ap_autoconfig_wsc(a, hwaddr, bssid);
+
+	/*
+	else if (tb[CFG_POLICY_RADIO]) {
+		char radio[18] = {0};
+		struct netif_radio *r;
+
+		strncpy(radio, blobmsg_data(tb[CFG_POLICY_RADIO]),
+				sizeof(radio) - 1);
+		r = cntlr_radio_to_bssid(c, radio);
+		if (!r) {
+			free(cmdu);
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+
+		p = cntlr_gen_config_ap_tlv(c, cmdu, r->hwaddr);
+	}
+	*/
+
+	return 0;
+}
+
+int agent_publish_object(struct agent *a, const char *objname)
+{
+	struct ubus_object *obj;
+	struct ubus_object_type *obj_type;
+	struct ubus_method *obj_methods;
+	struct ubus_method m[7] = {
+		UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
+		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
+		UBUS_METHOD("steer", steer, steer_params),
+		UBUS_METHOD("assoc_control", assoc_control,
+				assoc_control_params),
+		UBUS_METHOD("cmd", cmd, cmd_params),
+		UBUS_METHOD("cmd_async", cmd_async, cmd_params),
+		UBUS_METHOD_NOARG("status", agent_status),
+	};
+	int num_methods = ARRAY_SIZE(m);
+	int ret;
+#define agent_sign	"f6dfa346957f45cb8d82dc6b77e2df61"
+	uint8_t agent_sig[16];
+	char data[2 * sizeof(struct map_module) + 1] = {0};
+	uint32_t map_id;
+	struct blob_buf bb = {};
+	struct map_module mm = {
+		.role = MAP_ROLE_AGENT,
+		.profile = MAP_PROFILE_2,
+	};
+	const char *map_plugin = "map.1905";
+
+	obj = &a->obj;
+	memset(obj, 0, sizeof(*obj));
+
+	obj_type = calloc(1, sizeof(struct ubus_object_type));
+	if (!obj_type)
+		return -1;
+
+	obj_methods = calloc(num_methods, sizeof(struct ubus_method));
+	if (!obj_methods) {
+		free(obj_type);
+		return -1;
+	}
+
+	obj->name = objname;
+	memcpy(obj_methods, m, num_methods * sizeof(struct ubus_method));
+	obj->methods = obj_methods;
+	obj->n_methods = num_methods;
+
+	obj_type->name = obj->name;
+	obj_type->n_methods = obj->n_methods;
+	obj_type->methods = obj->methods;
+	obj->type = obj_type;
+
+	ret = ubus_add_object(a->ubus_ctx, obj);
+	if (ret) {
+		err("Failed to add '%s' err = %s\n",
+				objname, ubus_strerror(ret));
+		free(obj_methods);
+		free(obj_type);
+		return ret;
+	}
+
+	info("Published '%s' object\n", objname);
+
+	strtob(agent_sign, strlen(agent_sign) / 2, agent_sig);
+	memcpy(&mm.sign, agent_sig, 16);
+
+	/* register with 1905-map plugin */
+	ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
+	if (ret) {
+		/* TODO: if map plugin is not installed, retry
+		 * after some time.
+		 */
+		dbg("plugin '%s' lookup failed. %s\n", map_plugin,
+						ubus_strerror(ret));
+		return ret;
+	}
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "module", obj->id);
+	btostr((unsigned char *)&mm, sizeof(struct map_module), data);
+	blobmsg_add_string(&bb, "data", data);
+	ret = ubus_invoke(a->ubus_ctx, map_id, "register", bb.head, NULL, 0,
+			3000);
+	if (ret) {
+		warn("Failed to 'register' with %s (err = %s)\n",
+				map_plugin, ubus_strerror(ret));
+	}
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+void agent_remove_object(struct agent *a)
+{
+	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID)
+		ubus_remove_object(a->ubus_ctx, &a->obj);
+}
+
+/*
 struct ubus_method wifiagent_methods[] = {
+	UBUS_METHOD("config_ap", agent_config_ap, config_ap_params),
 	UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
 	UBUS_METHOD("steer", steer, steer_params),
 	UBUS_METHOD("assoc_control", assoc_control, assoc_control_params),
@@ -358,7 +529,7 @@ struct ubus_object wifiagent_object = {
 	.methods = wifiagent_methods,
 	.n_methods = ARRAY_SIZE(wifiagent_methods),
 };
-
+*/
 #ifdef NOTIFY_EVENTS
 void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 {

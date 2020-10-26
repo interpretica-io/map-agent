@@ -231,74 +231,6 @@ do {									   \
 	}								   \
 } while (0)
 
-static void agent_publish_object(struct ubus_context *ctx)
-{
-#define agent_sign	"f6dfa346957f45cb8d82dc6b77e2df61"
-	uint8_t agent_sig[16];
-	char data[2 * sizeof(struct map_module) + 1] = {0};
-	int ret;
-	uint32_t map_id;
-	struct blob_buf bb = {};
-	struct map_module m = {
-		.role = MAP_ROLE_AGENT,
-		.profile = MAP_PROFILE_2,
-	};
-	const char *map_plugin = "map.1905";
-
-	strtob(agent_sign, strlen(agent_sign) / 2, agent_sig);
-	memcpy(&m.sign, agent_sig, 16);
-
-	ret = ubus_add_object(ctx, &wifiagent_object);
-	if (ret)
-		err("Failed to add 'wifi.agent' ubus object: %s\n",
-				ubus_strerror(ret));
-
-	/* register with 1905-map plugin */
-	ret = ubus_lookup_id(ctx, map_plugin, &map_id);
-	if (ret) {
-		/* TODO: if map plugin is not installed, retry
-		 * after some time.
-		 */
-		dbg("plugin '%s' lookup failed. %s\n", map_plugin,
-						ubus_strerror(ret));
-		return;
-	}
-
-	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "module", wifiagent_object.id);
-	btostr((unsigned char *)&m, sizeof(struct map_module), data);
-	blobmsg_add_string(&bb, "data", data);
-	ret = ubus_invoke(ctx, map_id, "register", bb.head, NULL, 0, 3000);
-	if (ret) {
-		warn("Failed to 'register' with %s (err = %s)\n",
-				map_plugin, ubus_strerror(ret));
-	}
-
-	blob_buf_free(&bb);
-
-#if 1	// testing notify event
-	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "module", wifiagent_object.id);
-	blobmsg_add_string(&bb, "data", "Hello World");
-	ret = ubus_notify(ctx, &wifiagent_object, "1905-NOTIFICATION",
-			bb.head, -1);
-	if (ret)
-		warn("Failed to notify 1905-NOTIFICATION\n");
-
-	blob_buf_free(&bb);
-
-	// testing send
-	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "type", 0x800a);
-	blobmsg_add_string(&bb, "data", "aabbccddeeff00112233445566778899");
-	ret = ubus_invoke(ctx, map_id, "send", bb.head, NULL, 0, 1000);
-	if (ret)
-		warn("map.1905 plugin 'send' ret (%s)\n", ubus_strerror(ret));
-
-	blob_buf_free(&bb);
-#endif
-}
-
 static int agent_load_plugins(struct agent *a)
 {
 	char *argv[] = {"wfa_delm"};
@@ -311,12 +243,6 @@ static int agent_load_plugins(struct agent *a)
 	ret = plugins_load(argc, argv, &a->pluginlist);
 
 	return ret;
-}
-
-static void agent_remove_object(struct ubus_context *ctx)
-{
-	if (ctx && wifiagent_object.id)
-		ubus_remove_object(ctx, &wifiagent_object);
 }
 
 int (*compare)(const void *a, const void *b);
@@ -2924,7 +2850,8 @@ int start_agent(void)
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 
 	if (1 /* w->cfg.enabled */) {
-		agent_publish_object(ctx);
+		//agent_publish_object(ctx);
+		agent_publish_object(w, "map.agent");
 		agent_load_plugins(w);
 		/* set the ball rolling */
 		run_agent(w);
@@ -2937,7 +2864,7 @@ int start_agent(void)
 	ubus_unregister_event_handler(ctx, &w->ieee1905_evh);
 	ubus_unregister_event_handler(ctx, &w->wifi_evh);
 	warn("Error!! exit ...\n");
-	agent_remove_object(ctx);
+	agent_remove_object(w);
 	ubus_free(ctx);
 	uloop_done();
 	/* TODO: cleanups */

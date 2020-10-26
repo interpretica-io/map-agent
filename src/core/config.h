@@ -109,6 +109,7 @@ struct agent_config {
 	unsigned char mobility_domain[2];
 	unsigned char oui0[32];
 	int ouis;
+	uint8_t profile;
 };
 
 #if 0

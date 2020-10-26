@@ -365,6 +365,7 @@ struct agent {
 	struct ubus_context *ubus_ctx;
 	struct ubus_event_handler wifi_evh;
 	struct ubus_event_handler ieee1905_evh;
+	struct ubus_object obj;
 	wifi_object_t wifi;
 	int num_radios;
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
