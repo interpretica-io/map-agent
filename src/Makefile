@@ -7,7 +7,6 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 
-
 IPC_OBJS = \
 	ipc/comm.o \
 	ipc/worker.o \
@@ -19,6 +18,7 @@ AGENT_OBJS = \
 	core/agent_ubus.o \
 	core/agent.o \
 	core/agent_map.o \
+	core/agent_tlv_generator.o \
 	core/config.o \
 	core/main.o \
 	core/plugin.o
@@ -26,6 +26,7 @@ AGENT_OBJS = \
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-6 -leasy -pthread
 LIBS += -rdynamic -ldl
 LIBS += -lmaputils
+LIBS += -lwsc
 
 plugin_subdirs ?= $(wildcard plugins/*)
 plugin_sofile = $(wildcard $(d)/*.so)
@@ -36,12 +37,12 @@ plugin_files = $(foreach d, $(plugin_subdirs), $(plugin_sofile))
 
 all: $(EXECS) plugins utils/libeasyutils.so
 
-
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 mapagent: $(OBJS) $(IPC_OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
 
 plugins:
 	@echo "$(plugin_subdirs)"

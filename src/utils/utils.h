@@ -10,6 +10,7 @@
 #ifndef UTILS_H
 #define UTILS_H
 
+#include <arpa/inet.h>
 #include <time.h>
 #include <stdbool.h>
 #include <json-c/json.h>
@@ -20,6 +21,7 @@
 
 #define hwaddr_hash(a)	(a[0] ^ a[1] ^ a[2] ^ a[3] ^ a[4] ^ a[5])
 
+#define BIT(m, x)      ((x >> m) & 0x0001)
 
 bool match_oui0(unsigned char *oui, unsigned char *hwaddr, int ouis);
 unsigned char *hwaddr_aton(const char *macstr, unsigned char *mac);
@@ -47,7 +49,7 @@ unsigned char *strtob(char *str, int len, unsigned char *bytes);
 char *btostr(unsigned char *bytes, int len, char *str);
 
 /* utility wrappers over json-c functions */
-int json_get_bool(struct json_object *object, const char *key);
+bool json_get_bool(struct json_object *object, const char *key);
 int json_get_int(struct json_object *object, const char *key);
 const char *json_get_string(struct json_object *object, const char *key);
 

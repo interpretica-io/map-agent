@@ -91,6 +91,7 @@ char *btostr(unsigned char *bytes, int len, char *str)
 	for (i = 0; i < len; i++)
 		sprintf(str + strlen(str), "%02x", bytes[i] & 0xff);
 
+
 	return str;
 }
 

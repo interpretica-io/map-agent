@@ -17,6 +17,12 @@
 #include <net/if_arp.h>
 #include <pthread.h>
 
+#ifndef IFNAMSIZ
+#define IFNAMSIZ 16
+#endif
+
+#define TMP_WIFI_IFACE_MAX_NUM 16
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -29,6 +35,8 @@
 #include <libubus.h>
 
 
+#include <uci.h>
+
 #include "map_module.h"
 #include "utils.h"
 #include "debug.h"
@@ -39,10 +47,13 @@
 #include "msgqueue.h"
 #include "worker.h"
 #include "agent.h"
-
+//#include "platform_interfaces.h"
 
 #include <map1905/map2.h>
 #include <map1905/maputils.h>
+#include <wsc.h>
+
+#include "agent_tlv_generator.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -63,6 +74,21 @@ typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
 
+uint8_t *extract_tlv_by_type(struct cmdu_cstruct *cmdu, uint8_t tlv_type)
+{
+	uint8_t *tlv;
+	int i;
+
+	for (i = 0; i < cmdu->num_tlvs; i++) {
+		tlv = cmdu->tlvs[i];
+		if (*tlv == tlv_type)
+			return tlv;
+	}
+
+	return NULL;
+
+}
+
 /* lookup netif struct by bssid */
 static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 {
@@ -76,6 +102,76 @@ static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	}
 
 	return NULL;
+}
+
+int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
+		struct wifi_radio_element *radio, int idx)
+{
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_cstruct *cmdu;
+	struct tlv_ap_radio_basic_cap *p;
+	struct tlv_profile2_ap_cap *p1;
+	struct tlv_ap_radio_adv_cap *p2;
+	struct tlv_wsc *p3;
+	int tlv_index = 0;
+	uint16_t len = 0;
+
+	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "failed to malloc cmdu\n");
+		return -1;
+	}
+
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_WSC;
+	cmdu->message_id = rec_cmdu->message_id;
+	strncpy(cmdu->intf_name, rec_cmdu->intf_name,
+			sizeof(cmdu->intf_name) - 1);
+
+	p = agent_gen_ap_radio_basic_cap(a, cmdu, idx);
+	if (!p)
+		goto fail_cmdu;
+	cmdu->num_tlvs++;
+
+	p1 = agent_gen_profile2_ap_cap(a, cmdu);
+	if (!p1)
+		goto fail_p;
+	cmdu->num_tlvs++;
+
+	p2 = agent_gen_ap_radio_adv_cap(a, cmdu, radio);
+	if (!p2)
+		goto fail_p1;
+	cmdu->num_tlvs++;
+
+	p3 = agent_gen_wsc(a, cmdu, radio);
+	if (!p3)
+		goto fail_p2;
+	cmdu->num_tlvs++;
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu->tlvs)
+		goto fail_p3;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
+	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
+
+	agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
+	return 0;
+fail_p3:
+	map_free_tlv_cstruct((uint8_t *) p3);
+fail_p2:
+	map_free_tlv_cstruct((uint8_t *) p2);
+fail_p1:
+	map_free_tlv_cstruct((uint8_t *) p1);
+fail_p:
+	map_free_tlv_cstruct((uint8_t *) p);
+fail_cmdu:
+	free(cmdu);
+	return -1;
 }
 
 int send_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
@@ -249,154 +345,301 @@ int handle_topology_response(void *agent, struct cmdu_cstruct *cmdu)
 
 int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 {
-	trace("%s: --->\n", __func__);
+	trace("agent: %s: --->\n", __func__);
 	return 0;
 }
 
 int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 {
-	trace("%s: --->\n", __func__);
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+	}
 	return 0;
+}
+
+static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
+		uint8_t *hwaddr)
+{
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+
+		if (memcmp(radio->macaddr, hwaddr, 6))
+			continue;
+
+		return radio;
+	}
+
+	return NULL;
+}
+
+int wifi_teardown_iface(const char *ifname)
+{
+	config_del_iface("wireless", "wifi-iface", ifname);
+	config_del_iface("ieee1905", "wifi-iface", ifname);
+	config_del_iface("agent", "fh-iface", ifname);
+
+	return 0;
+}
+
+int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
+{
+	struct netif_fhcfg *fh, *fh_tmp;
+	struct netif_bkcfg *bk, *bk_tmp;
+
+	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
+		if (fh->band != band)
+			continue;
+
+		wifi_teardown_iface(fh->name);
+		clean_fh(fh);
+	}
+
+	list_for_each_entry_safe(bk, bk_tmp, &a->cfg.bklist, list) {
+		if (bk->band != band)
+			continue;
+
+		wifi_teardown_iface(bk->name);
+		clean_bk(bk);
+	}
+
+	agent_config_reload(&a->cfg);
+
+	return 0;
+}
+
+/* return true if valid ifname is available */
+int check_wireless_ifname(struct agent *a, const char *device,
+		const char *ifname)
+{
+	enum {
+		W_IFNAME,
+		W_DEV,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "ifname", .type = UCI_TYPE_STRING },
+		{ .name = "device", .type = UCI_TYPE_STRING }
+	};
+	struct uci_option *tb[NUM_POLICIES];
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	bool rv = false;
+	int num_ifs = 0;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "wireless", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (strncmp(s->type, "wifi-iface", strlen("wifi-iface")))
+			continue;
+
+		uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+		if (tb[W_DEV]) {
+			const char *cfg_dev;
+
+			cfg_dev = tb[W_DEV]->v.string;
+			if (!strncmp(cfg_dev, device, IFNAMSIZ))
+				num_ifs++;
+		}
+
+		/* TODO: should work with 16 instead of 4 */
+		if (num_ifs >= TMP_WIFI_IFACE_MAX_NUM) {
+			rv = true;
+			break;
+		}
+
+		if (tb[W_IFNAME]) {
+			char *cfg_ifname;
+
+			cfg_ifname = tb[W_IFNAME]->v.string;
+			if (!strncmp(cfg_ifname, ifname, IFNAMSIZ)) {
+				rv = true;
+				break;
+			}
+		}
+	}
+
+	uci_free_context(ctx);
+	return rv;
+}
+
+/* return ifname buffer */
+char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
+{
+	int i;
+
+	/* maximum number of interface per BSSID is currently 4
+	 * setting a higher number may cause segfault within libwsc.so,
+	 * caused by DH_free() from platform_cyrpto.c in
+	 * PLATFORM_COMPUTE_DH_SHARED_SECRET() (verified with i <= 8)
+	 */
+	/* TODO: should work with 16 instead of 4 */
+	for (i = 1; i <= TMP_WIFI_IFACE_MAX_NUM; i++) {
+		snprintf(ifname, IFNAMSIZ, "%s_%d", device, i);
+		if (!check_wireless_ifname(a, device, ifname))
+			return ifname;
+	}
+
+	return NULL;
 }
 
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 {
+	struct agent *a = (struct agent *) agent;
+	uint8_t bssid[6];
+	int i;
+	uint8_t *tlv = NULL;
+	struct wifi_radio_element *radio;
+	struct tlv_ap_radio_identifier *id_tlv;
+
 	trace("%s: --->\n", __func__);
+
+	id_tlv = (struct tlv_ap_radio_identifier *) extract_tlv_by_type(cmdu,
+			MAP_TLV_AP_RADIO_IDENTIFIER);
+	if (!id_tlv)
+		return -1;
+
+	memcpy(bssid, id_tlv->radio_id, 6);
+
+	radio = wifi_get_radio_by_mac(a, bssid);
+	if (!radio)
+		return -1;
+
+	wifi_teardown_map_ifaces_by_band(a, radio->band);
+
+	// need iterate every TLV_TYPE_WSC, may be multiple
+	for (i = 0; i < cmdu->num_tlvs; i++) {
+		tlv = cmdu->tlvs[i];
+		switch (*tlv) {
+		case TLV_TYPE_WSC: {
+			struct mdata out;
+			struct tlv_wsc *m2;
+			char ifname[IFNAMSIZ] = {0};
+			int rv;
+
+			m2 = (struct tlv_wsc *) tlv;
+
+			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
+				err("Failed to find valid interface name, "\
+						"probably maximum number of "\
+						"interfaces have been reached\n",
+						MACFMT "!\n", MAC2STR(bssid));
+				return -1;
+			}
+
+			rv = wscProcessM2((void *) radio->autconfig.key,
+					radio->autconfig.m1_frame,
+					radio->autconfig.m1_size,
+					m2->wsc_frame,
+					m2->wsc_frame_size, &out, ifname);
+			if (!rv) {
+				err("Failed to process M2 target for interface"\
+						MACFMT "!\n", MAC2STR(bssid));
+				//wifi_teardown_iface(ifname);
+				wifi_teardown_map_ifaces_by_band(a, radio->band);
+				// Return rather than freeing because it may belong to an updated frame
+				return -1;
+			}
+
+			if (BIT(3, out.output.mapie)) {
+				err("MAP Extension had teardown bit set, "\
+						"tearing down all MAP interfaces"\
+						" for bssid" MACFMT "\n",
+						MAC2STR(bssid));
+				wifi_teardown_map_ifaces_by_band(a, radio->band);
+				goto teardown;
+			}
+
+			uci_apply_m2(ifname, out.output.ssid, out.output.bssid,
+					out.output.auth_types,
+					out.output.encryption_types,
+					out.output.network_key,
+					out.output.mapie, radio->band);
+
+			break;
+		}
+		default:
+			break;
+
+		}
+	}
+
+teardown:
+	// TODO: freeing from here risks freeing an updated frame
+	free(radio->autconfig.m1_frame);
+	free(radio->autconfig.key->key);
+	free(radio->autconfig.key);
+	radio->autconfig.key = NULL;
+	radio->autconfig.m1_frame = NULL;
 	return 0;
 }
 
 
 int handle_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
 {
-	trace("%s: --->\n", __func__);
+	trace("agent: %s: --->\n", __func__);
 	return 0;
-}
-
-static void get_ap_vht_caps(struct agent *a,
-				struct tlv_ap_vht_cap *p, uint32_t radio_index)
-{
-	struct wifi_radio_element *radio = a->radios + radio_index;
-	struct netif_fh *fh;
-
-	trace("%s -----> parsing radio %s\n", __func__, radio->name);
-
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
-		return;
-
-	memcpy(p->radio_id, radio->macaddr, 6);
-	memcpy(&p->vht_tx_mcs_supported, &fh->caps.mcs.vht_mcs_txmap, 2);
-	memcpy(&p->vht_rx_mcs_supported, &fh->caps.mcs.vht_mcs_rxmap, 2);
-	p->max_tx_streams_supported = (fh->tx_spatial_streams - 1);
-	p->max_rx_streams_supported = (fh->rx_spatial_streams - 1);
-	p->gi_80_support = fh->caps.vht[4] & (1 << 1) ? 1 : 0;
-	p->gi_160_support = fh->caps.vht[4] & (1 << 0) ? 1 : 0;
-	p->vht_8080_support = fh->caps.vht[5] & (1 << 7) ? 1 : 0;
-	p->vht_160_support = fh->caps.vht[5] & (1 << 6) ? 1 : 0;
-	p->su_beamformer_capable = fh->caps.vht[5] & (1 << 5) ? 1 : 0;
-	p->mu_beamformer_capable = fh->caps.vht[5] & (1 << 4) ? 1 : 0;
-}
-
-static void get_ap_ht_caps(struct agent *a,
-				struct tlv_ap_ht_cap *p, uint32_t radio_index)
-{
-	struct wifi_radio_element *radio;
-	struct netif_fh *fh;
-
-	radio = a->radios + radio_index;
-
-	trace("%s -----> parsing radio %s\n", __func__, radio->name);
-
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
-		return;
-
-	memcpy(p->radio_id, radio->macaddr, 6);
-	p->max_tx_streams_supported = (radio->tx_streams - 1) & 0xff;
-	p->max_rx_streams_supported = (radio->rx_streams - 1) & 0xff;
-	p->gi_20_support = fh->caps.ht & (1 << 3) ? 1 : 0;
-	p->gi_40_support = fh->caps.ht & (1 << 2) ? 1 : 0;
-	p->ht_40_support = fh->caps.ht & (1 << 1) ? 1 : 0;
-}
-
-static void get_ap_radio_basic_cap(struct agent *a,
-					struct tlv_ap_radio_basic_cap *p,
-					uint32_t radio_index)
-{
-	uint32_t j;
-	struct wifi_radio_element *radio = a->radios + radio_index;
-
-	trace("%s -----> parsing radio %s\n", __func__, radio->name);
-
-	memcpy(p->radio_id, radio->macaddr, 6);
-	p->max_bss_nr = 4; // Max BSS per Radio
-	p->operating_classes_nr = radio->num_supp_opclass;
-
-	if (p->operating_classes_nr > 0)
-		p->operating_class = calloc(p->operating_classes_nr,
-				sizeof(*p->operating_class));
-	if (!p->operating_class) {
-		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
-		p->operating_classes_nr = 0;
-		return;
-	}
-
-	for (j = 0; j < p->operating_classes_nr; j++) {
-		p->operating_class[j].op_class = radio->supp_opclass[j].id;
-		p->operating_class[j].max_tx_power = radio->supp_opclass[j].max_txpower;
-		p->operating_class[j].non_op_ch_nr = radio->supp_opclass[j].num_exclude_channels;
-		if (p->operating_class[j].non_op_ch_nr > 0) {
-			p->operating_class[j].channel =
-					(uint8_t *)calloc(p->operating_class[j].non_op_ch_nr,
-					sizeof(uint8_t));
-			if (p->operating_class[j].channel) {
-				memcpy(p->operating_class[j].channel, radio->supp_opclass[j].exclude_chanlist,
-						p->operating_class[j].non_op_ch_nr);
-			}
-		}
-	}
 }
 
 int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
-	trace("%s: --->\n", __func__);
+	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	uint16_t tlv_index = 0;
 	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
+	struct cmdu_cstruct *cmdu;
+	struct tlv_ap_cap *p2;
 	int ret;
 
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+	cmdu = (struct cmdu_cstruct *)calloc(1,
 			sizeof(struct cmdu_cstruct));
-	if (!cmdu_data) {
+	if (!cmdu) {
 		fprintf(stderr, "Out of memory!\n");
 		return -1;
 	}
 
-	cmdu_data->message_type = CMDU_AP_CAPABILITY_REPORT;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	cmdu_data->message_id = rec_cmdu->message_id;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
+	cmdu->message_type = CMDU_AP_CAPABILITY_REPORT;
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	cmdu->message_id = rec_cmdu->message_id;
 
-	cmdu_data->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+	cmdu->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
 			sizeof(uint8_t *));
 
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
+	if (!cmdu->tlvs) {
+		map_free_cmdu(cmdu);
 		return -1;
 	}
 
 	/* AP basic Radio Capability TLV*/
 	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_ap_radio_basic_cap *p =
-			(struct tlv_ap_radio_basic_cap *)calloc(1,
-					sizeof(struct tlv_ap_radio_basic_cap));
-		if (p) {
-			p->tlv_type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
-			get_ap_radio_basic_cap(a, p, j);
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-		}
+		struct tlv_ap_radio_basic_cap *p;
+
+		p = agent_gen_ap_radio_basic_cap(a, cmdu, j);
+		if (!p)
+			continue;
+		//cmdu->num_tlvs++;
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p;
 	}
 	/* Collection Interval TLV*/
 /*	struct tlv_metric_collection_interval *p1 =
@@ -405,52 +648,52 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
  *	if (p1) {
  *		p1->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
  *		get_collection_interval(a, p1);
- *		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+ *		cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
  *	}
  */
 
 	/* AP capability TLV */
-	struct tlv_ap_cap *p2 = (struct tlv_ap_cap *)calloc(1,
-			sizeof(struct tlv_ap_cap));
-	if (p2) {
-		p2->tlv_type = MAP_TLV_AP_CAPABILITY;
-		p2->op_ch_metric_reporting = 0;
-		p2->non_op_ch_metric_reporting = 0;
-		p2->agent_init_rcpi_steering = 0;
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
-	}
+	p2 = agent_gen_ap_caps(a, cmdu);
+	if (!p2)
+		return -1;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+	//cmdu->num_tlvs++;
 
 	/* HT Capability */
 	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_ap_ht_cap *p3 = (struct tlv_ap_ht_cap *)calloc(1,
-				sizeof(struct tlv_ap_ht_cap));
-		if (p3) {
-			p3->tlv_type = MAP_TLV_AP_HT_CAPABILITIES;
-			get_ap_ht_caps(a, p3, j);
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
-		}
+		struct tlv_ap_ht_cap *p3;
+
+		p3 = agent_gen_ap_ht_caps(a, cmdu, j);
+		if (!p3)
+			continue;
+		//cmdu->num_tlvs++;
+
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
 	}
 
 	/*VHT Capability */
 	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_ap_vht_cap *p4 = (struct tlv_ap_vht_cap *)calloc(1,
-				sizeof(struct tlv_ap_vht_cap));
-		if (p4) {
-			p4->tlv_type = MAP_TLV_AP_VHT_CAPABILITIES;
-			get_ap_vht_caps(a, p4, j);
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p4;
-		}
+		struct tlv_ap_vht_cap *p4;
+
+		p4 = agent_gen_ap_vht_caps(a, cmdu, j);
+		if (!p4)
+			continue;
+		//cmdu->num_tlvs++;
+
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
 	}
 
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
+	ret = agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
 
 	return ret;
 }
 
 int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 {
-	struct tlv *t;
+	//struct tlv *t;
 
 	trace("%s: --->\n", __func__);
 
@@ -945,8 +1188,8 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	[0x02] = handle_topology_query,
 	[0x03] = handle_topology_response,
 	/* hole */
-	[0x07] = handle_ap_autoconfig_search,
-	/* [0x08] = handle_ap_autoconfig_response, */
+	/* [0x07] = handle_ap_autoconfig_search, */
+	[0x08] = handle_ap_autoconfig_response,
 	[0x09] = handle_ap_autoconfig_wsc,
 };
 
@@ -1149,14 +1392,14 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 	struct blob_buf b = { 0 };
 	char dst_addr[18] = { 0 };
 	char *tlv_str = NULL;
-	uint8_t is_store_mid = 1;
 	uint8_t *ss = NULL;
 	uint16_t msgid = 0;
 	uint16_t len;
 	int ret = 0;
 	size_t i;
 	uint32_t id;
-	struct ieee1905_cmdu_msg *cmsg = NULL;
+	//uint8_t is_store_mid = 1;
+	//struct ieee1905_cmdu_msg *cmsg = NULL;
 
 	trace("|%s:%d| Entry\n", __func__, __LINE__);
 
@@ -1249,7 +1492,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			   char *rxif, uint8_t *src, uint8_t *tlvs, int len)
 {
 	const map_cmdu_handler_t *f;
-	struct cmdu_cstruct *cmdu;
+	struct cmdu_cstruct *cmdu = NULL;
 	int ret = -1;
 	int idx;
 
@@ -1270,7 +1513,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			ret = f[idx](a, cmdu);
 			map_free_cmdu(cmdu);
 		} else {
-			dbg("%s: map_build_cmdu() failed!\n");
+			dbg("agent: %s: map_build_cmdu() failed!\n", __func__);
 		}
 	}
 

@@ -16,6 +16,8 @@
 #include <libubus.h>
 #include <uci.h>
 
+#include <map1905/map2.h>
+#include <map1905/maputils.h>
 
 #include <easy/easy.h>
 #include <wifi.h>
@@ -92,7 +94,6 @@ static const struct blobmsg_policy cmd_params[_CMD_MAX] = {
 	[CMD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
 };
 
-
 enum {
 	CFG_POLICY_AGENT,
 	CFG_POLICY_BSSID,
@@ -102,6 +103,17 @@ enum {
 static const struct blobmsg_policy config_policy_params[__CFG_POLICY_MAX] = {
 	[CFG_POLICY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
 	[CFG_POLICY_BSSID] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+};
+
+enum {
+	SEARCH_POLICY_AGENT,
+	SEARCH_POLICY_EGRESS,
+	__SEARCH_POLICY_MAX,
+};
+
+static const struct blobmsg_policy search_policy_params[__SEARCH_POLICY_MAX] = {
+	[SEARCH_POLICY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
+	[SEARCH_POLICY_EGRESS] = { .name = "egress", .type = BLOBMSG_TYPE_STRING }
 };
 
 static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
@@ -363,13 +375,9 @@ static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[__CFG_POLICY_MAX];
 	char agent[18] = {0}, bssidstr[18] = {0};
-
+	struct wifi_radio_element *radio, *found = NULL;
 	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
-	struct cmdu_cstruct *cmdu;
-	struct tlv_ap_radio_identifier *p = NULL;
-	struct tlv_default_8021q_settings *p1;
-	struct tlv_traffic_sep_policy *p2;
-	int i, tlv_index = 0;
+	int i;
 
 	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
 			blob_data(msg), blob_len(msg));
@@ -389,26 +397,121 @@ static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 	if (!hwaddr_aton(bssidstr, bssid))
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
-	build_ap_autoconfig_wsc(a, hwaddr, bssid);
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
 
-	/*
-	else if (tb[CFG_POLICY_RADIO]) {
-		char radio[18] = {0};
-		struct netif_radio *r;
-
-		strncpy(radio, blobmsg_data(tb[CFG_POLICY_RADIO]),
-				sizeof(radio) - 1);
-		r = cntlr_radio_to_bssid(c, radio);
-		if (!r) {
-			free(cmdu);
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-
-		p = cntlr_gen_config_ap_tlv(c, cmdu, r->hwaddr);
+		if (memcmp(radio->macaddr, bssid, 6))
+			continue;
+		found = radio;
 	}
-	*/
+	if (!found)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	build_ap_autoconfig_wsc(a, hwaddr, radio, i);
 
 	return 0;
+}
+
+
+static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_attr *tb[__SEARCH_POLICY_MAX];
+	struct cmdu_cstruct *cmdu;
+	struct tlv_supp_service *p = NULL;
+	struct tlv_searched_service *p1;
+	struct tlv_map_profile *p2;
+	int i, tlv_index = 0;
+
+	blobmsg_parse(config_policy_params, __SEARCH_POLICY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
+	cmdu = (struct cmdu_cstruct *)calloc(1,	sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "failed to malloc cmdu\n");
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	if (tb[SEARCH_POLICY_AGENT]) {
+		char agent[18] = {0};
+
+		strncpy(agent, blobmsg_data(tb[SEARCH_POLICY_AGENT]),
+				sizeof(agent) - 1);
+		if (!hwaddr_aton(agent, cmdu->origin))
+			return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	if (tb[SEARCH_POLICY_EGRESS])
+		strncpy(cmdu->intf_name, blobmsg_data(tb[SEARCH_POLICY_EGRESS]),
+				sizeof(cmdu->intf_name) - 1);
+	else
+		strncpy(cmdu->intf_name, "br-lan", sizeof(cmdu->intf_name) - 1);
+
+	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH;
+
+	p = calloc(1, sizeof(struct tlv_supp_service));
+	if (!p)
+		goto fail_cmdu;
+
+	cmdu->num_tlvs++;
+	p->tlv_type = MAP_TLV_SUPPORTED_SERVICE;
+	p->supported_services_list = 1;
+	p->supported_services = calloc(p->supported_services_list,
+			sizeof(*p->supported_services));
+	if (!p->supported_services)
+		goto fail_p;
+
+	for (i = 0; i < p->supported_services_list; i++)
+		p->supported_services[i].service = SUPPORTED_SERVICE_MULTIAP_AGENT;
+
+	p1 = calloc(1, sizeof(struct tlv_searched_service));
+	if (!p1)
+		goto fail_p;
+
+	cmdu->num_tlvs++;
+	p1->tlv_type = MAP_TLV_SEARCHED_SERVICE;
+	p1->searched_services_list = 1;
+	p1->service = calloc(p1->searched_services_list, sizeof(*p1->service));
+	if (!p1->service)
+		goto fail_p1;
+
+	for (i = 0; i < p->supported_services_list; i++)
+		p->supported_services[i].service = SEARCHED_SERVICE_MULTIAP_CONTROLLER;
+
+	p2 = calloc(1, sizeof(struct tlv_map_profile));
+	if (!p2)
+		goto fail_p1;
+
+	cmdu->num_tlvs++;
+	p2->tlv_type = MAP_TLV_MULTIAP_PROFILE;
+	p2->profile = 0x02;
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
+			sizeof(uint8_t *));
+
+	if (!cmdu->tlvs)
+		goto fail_p2;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+
+	agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
+	return 0;
+
+fail_p2:
+	map_free_tlv_cstruct((uint8_t *) p2);
+fail_p1:
+	map_free_tlv_cstruct((uint8_t *) p1);
+fail_p:
+	map_free_tlv_cstruct((uint8_t *) p);
+fail_cmdu:
+	free(cmdu);
+	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
 int agent_publish_object(struct agent *a, const char *objname)
@@ -416,7 +519,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 	struct ubus_object *obj;
 	struct ubus_object_type *obj_type;
 	struct ubus_method *obj_methods;
-	struct ubus_method m[7] = {
+	struct ubus_method m[8] = {
+		UBUS_METHOD("ap_search", agent_ap_search, search_policy_params),
 		UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
 		UBUS_METHOD("steer", steer, steer_params),
@@ -505,8 +609,11 @@ int agent_publish_object(struct agent *a, const char *objname)
 
 void agent_remove_object(struct agent *a)
 {
-	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID)
+	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID) {
 		ubus_remove_object(a->ubus_ctx, &a->obj);
+		free(a->obj.type);
+		free((void *) a->obj.methods);
+	}
 }
 
 /*

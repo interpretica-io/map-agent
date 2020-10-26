@@ -13,6 +13,10 @@
 #include <easy/easy.h>
 #include <wifi.h>
 
+// TODO: TODO: fixme: remove this include
+//#include <ieee1905/1905_tlvs.h>
+
+
 typedef char timestamp_t[32];
 
 typedef struct ip_address {
@@ -318,6 +322,7 @@ struct wifi_unassoc_sta_element {
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
+	enum wifi_band band;
 	bool enabled;
 	int anpi;
 	uint8_t total_utilization;   /** in %age, linearly scaled 0..255 */
@@ -345,6 +350,12 @@ struct wifi_radio_element {
 	struct wifi_bss_element *bsslist;
 	struct wifi_scanres_element *scanlist;
 	struct wifi_unassoc_sta_element *unassoc_stalist;
+
+	struct {
+		uint8_t *m1_frame;
+		uint16_t m1_size;
+		struct wsc_key *key;
+	} autconfig;
 };
 
 struct wifi_netdev {
@@ -358,6 +369,7 @@ struct wifi_netdev {
 /** struct agent - wifi agent */
 struct agent {
 	int debug;
+	uint8_t al_mac[6];
 	struct uloop_timeout heartbeat;
 	struct list_head fhlist;
 	struct list_head bklist;
@@ -412,6 +424,7 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 #endif
 
 extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
+extern int plugins_unload(struct list_head *plugins);
 
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 

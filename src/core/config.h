@@ -10,6 +10,10 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
+// TODO: try to get rid of these
+#include <easy/easy.h>
+#include <wifi.h>
+
 #if 0
 enum steer_action {
 	STEER_DISABLE,     /** steer disallowed */
@@ -51,6 +55,7 @@ void stax_del_entry(struct list_head *h, char *sta_macstr);
  */
 struct netif_fhcfg {
 	char name[16];
+	enum wifi_band band;
 	bool enabled;
 	bool sta_steer_enabled;
 	bool assoc_control;
@@ -86,6 +91,7 @@ struct netif_fhcfg {
 
 struct netif_bkcfg {
 	char name[16];
+	enum wifi_band band;
 	bool enabled;
 	bool onboarded;
 	/* TODO: others as needed */
@@ -121,7 +127,16 @@ union config {
 
 struct agent;
 
+enum m2_process_status {
+	M2_PROCESS_OK,
+	M2_PROCESS_ERROR,
+	M2_PROCESS_TEARDOWN
+};
+
+
+int agent_config_init(struct agent_config *cfg);
 int agent_config_reload(struct agent_config *cfg);
+int agent_config_clean(struct agent_config *cfg);
 int agent_config_defaults(struct agent *a, struct agent_config *cfg);
 void agent_config_dump(struct agent_config *cfg);
 
@@ -138,5 +153,18 @@ int config_update2(const char *confname, struct agent_config *cfg,
 
 int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 		const char *ssid, const char *key);
+int config_del_iface(const char *config, const char *type, const char *ifname);
+int config_add_section(const char *config, const char *type, const char *ifname);
+int config_add_default_wifi_iface(const char *config, const char *type,
+		const char *ifname, const char *device, const char *network,
+		const char *mode);
 
+void clean_bk(struct netif_bkcfg *p);
+int clean_all_bk(struct agent_config *cfg);
+void clean_fh(struct netif_fhcfg *p);
+int clean_all_fh(struct agent_config *cfg);
+
+int uci_apply_m2(char *interface_name, uint8_t *ssid, uint8_t *bssid,
+		uint16_t auth_type, uint16_t encryption_type,
+		uint8_t *network_key, uint8_t mapie, uint8_t band);
 #endif

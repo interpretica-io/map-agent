@@ -221,5 +221,6 @@ void log_cmdu(int level, void *var)
 			continue;
 
 		log_test(level, btlv, len);
+		free(btlv);
 	}
 }
