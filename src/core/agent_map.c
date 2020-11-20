@@ -509,10 +509,199 @@ int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_channel_pref_query(void *agent, struct cmdu_cstruct *cmdu)
+static void get_radio_channel_preference(struct agent *a,
+					struct tlv_channel_pref *p,
+					uint32_t radio_index)
+{
+	uint32_t j;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->ch_preference_op_class_nr = radio->num_supp_opclass;
+
+	if (p->ch_preference_op_class_nr > 0)
+		p->op_class = calloc(p->ch_preference_op_class_nr,
+				sizeof(*p->op_class));
+	if (!p->op_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->ch_preference_op_class_nr = 0;
+		return;
+	}
+
+	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
+		p->op_class[j].op_class = radio->supp_opclass[j].id;
+		p->op_class[j].channel_nr = 0;
+		p->op_class[j].channel_list = NULL;
+		p->op_class[j].preference = 0xff;
+		p->op_class[j].preference_reason = 0x00;
+	}
+}
+
+static void get_radio_restrict_channel(struct agent *a,
+				struct tlv_radio_oper_restrict *p,
+				uint32_t radio_index)
+{
+	uint32_t j, k, l, m;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_restricted_op_class_nr = 1;
+
+	if (p->op_restricted_op_class_nr > 0)
+		p->restricted_op_class = calloc(p->op_restricted_op_class_nr,
+			sizeof(*p->restricted_op_class));
+	if (!p->restricted_op_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->op_restricted_op_class_nr = 0;
+		return;
+	}
+
+	for (j = 0, m = 0; j < radio->num_supp_opclass; j++) {
+		if (radio->supp_opclass[j].id != radio->current_opclass)
+			continue;
+		p->restricted_op_class[m].op_class = radio->current_opclass;
+		p->restricted_op_class[m].channel_nr = (radio->supp_opclass[j].num_supported_channels) - 1;
+
+		if (p->restricted_op_class[m].channel_nr > 0)
+			p->restricted_op_class[m].restricted_channels = calloc(p->restricted_op_class[j].channel_nr,
+				sizeof(*p->restricted_op_class[m].restricted_channels));
+
+		if (!p->restricted_op_class[m].restricted_channels) {
+			fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+			p->restricted_op_class[m].channel_nr = 0;
+			return;
+		}
+
+		for (k = 0, l = 0; k <  radio->supp_opclass[j].num_supported_channels; k++) {
+			if (radio->supp_opclass[j].supp_chanlist[k] == radio->current_channel)
+				continue;
+			p->restricted_op_class[m].restricted_channels[l].channel =
+						radio->supp_opclass[j].supp_chanlist[k];
+			p->restricted_op_class[m].restricted_channels[l].min_freq_sep = 0; //TODO dummy value
+			l++;
+		}
+		m++;
+	}
+}
+
+static void get_cac_comp_report(struct agent *a,
+				struct tlv_cac_comp_report *p)
+{
+	uint32_t j;
+	struct wifi_radio_element *radio = NULL;
+
+	trace("%s -----> Inside\n", __func__);
+	p->nbr_radios = a->num_radios;
+
+	if (p->nbr_radios > 0)
+		p->radio_data = calloc(p->nbr_radios,
+		sizeof(*p->radio_data));
+	if (!p->radio_data) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->nbr_radios = 0;
+		return;
+	}
+
+	for (j = 0; j < a->num_radios; j++) {
+		radio = a->radios + j;
+		memcpy(p->radio_data[j].radio_id, radio->macaddr, 6);
+
+		p->radio_data[j].op_class = 0x01;	//dummy value TODO
+		p->radio_data[j].ch = 0x01;	// dummy value TODO
+
+		p->radio_data[j].completion_status = 0x05;// dummy value TODO
+		p->radio_data[j].nbr_pairs = 0;	//dummy value TODO
+	}
+}
+
+int handle_channel_pref_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	return 0;
+	struct agent *a = (struct agent *) agent;
+	uint16_t tlv_index = 0;
+	uint32_t j;
+	struct cmdu_cstruct *cmdu_data;
+	int ret = 0;
+
+	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	cmdu_data->message_type = CMDU_CHANNEL_PREFERENCE_REPORT;
+	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
+	cmdu_data->message_id = rec_cmdu->message_id;
+	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
+
+	cmdu_data->num_tlvs = 2 * a->num_radios + 1 + 1; /* (Preference TLV + Restriction TLV)+(CAC status + CAC_report) */
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+			sizeof(uint8_t *));
+	if (!cmdu_data->tlvs) {
+		map_free_cmdu(cmdu_data);
+		return -1;
+	}
+
+	/* Channel Preference TLV 17.2.13 */
+	for (j = 0; j < a->num_radios; j++) {
+		struct tlv_channel_pref *p =
+			(struct tlv_channel_pref *)calloc(1,
+				sizeof(struct tlv_channel_pref));
+		if (p) {
+			p->tlv_type = MAP_TLV_CHANNEL_PREFERENCE;
+			get_radio_channel_preference(a, p, j);
+			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+		}
+	}
+
+	/* Radio Operation Restriction TLV 17.2.14*/
+	for (j = 0; j < a->num_radios; j++) {
+		struct tlv_radio_oper_restrict *p1 =
+			(struct tlv_radio_oper_restrict *)calloc(1,
+				sizeof(struct tlv_radio_oper_restrict));
+		if (p1) {
+			p1->tlv_type = MAP_TLV_RADIO_OPERATION_RESTRICTION;
+			get_radio_restrict_channel(a, p1, j);
+			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+		}
+	}
+
+
+//#ifdef profile2
+	/*TODO CAC Completion Report TLV (section 17.2.44). [Profile-2]*/
+	struct tlv_cac_comp_report *p2 =
+		(struct tlv_cac_comp_report *)calloc(1,
+			sizeof(struct tlv_cac_comp_report));
+	if (p2) {
+		p2->tlv_type = MAP_TLV_CAC_COMPLETION_REPORT;
+		get_cac_comp_report(a, p2);
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
+	}
+
+	/*TODO CAC Status Report TLV (section 17.2.45). [Profile-2]*/
+	struct tlv_cac_status_report *p3 =
+		(struct tlv_cac_status_report *)calloc(1,
+			sizeof(struct tlv_cac_status_report));
+	if (p3) {
+		p3->tlv_type = MAP_TLV_CAC_STATUS_REPORT;
+		p3->nbr_available_ch = 0;	//TODO dummy value
+		p3->ch_data = NULL;		//TODO dummy value
+		p3->nbr_pairs_duration = 0;	//TODO dummy value
+		p3->duration_pair_data = NULL;	//TODO dummy value
+		p3->nbr_pairs_coundown = 0;	//TODO dummy value
+		p3->count_pair_data = NULL;	//TODO dummy value
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
+	}
+//#endif
+	ret = agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+
+	return ret;
 }
 
 int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
@@ -880,7 +1069,7 @@ const char *tlv_friendlyname[] = {
 };
 
 
-bool is_cmdu_for_us(struct agent *a, uint8_t type)
+bool is_cmdu_for_us(struct agent *a, uint16_t type)
 {
 	// TODO: handle only cmdu types relevant for module's role/profile.
 	//
@@ -983,7 +1172,6 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 
 	trace("|%s:%d|cmdu:%s|dst:%s|\n", __func__, __LINE__,
 			map_stringify_cmdu_type(cmdu->message_type), dst_addr);
-
 	if (cmdu->num_tlvs > 0) {
 		for (i = 0; i < cmdu->num_tlvs; i++) {
 			len = 0;

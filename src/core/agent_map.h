@@ -3,7 +3,7 @@
 #define AGENT_MAP_H
 
 
-extern bool is_cmdu_for_us(struct agent *a, uint8_t type);
+extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
 
 extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 

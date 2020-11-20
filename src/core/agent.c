@@ -2264,22 +2264,23 @@ static int run_agent(struct agent *a)
 	return 0;
 }
 
-
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
-	struct blob_attr *tb[5], *cur;
-	int rem, j = 0;
-	static const struct blobmsg_policy radio_attr[5] = {
+	struct blob_attr *tb[7], *cur, *cur1;
+	int rem, j = 0, rem1, k = 0;
+	static const struct blobmsg_policy radio_attr[7] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
 		[2] = { .name = "rx_streams", .type = BLOBMSG_TYPE_INT8 },
 		[3] = { .name = "tx_streams", .type = BLOBMSG_TYPE_INT8 },
 		[4] = { .name = "supp_channels", .type = BLOBMSG_TYPE_ARRAY },
+		[5] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
+		[6] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 }
 	};
 
-	blobmsg_parse(radio_attr, 5, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(radio_attr, 7, tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
@@ -2302,12 +2303,14 @@ static void parse_radio(struct ubus_request *req, int type,
 		}
 
 		blobmsg_for_each_attr(cur, tb[4], rem) {
-			struct blob_attr *data[2];
-			static const struct blobmsg_policy supp_attrs[2] = {
+			struct blob_attr *data[3];
+			static const struct blobmsg_policy supp_attrs[3] = {
 				[0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
-				[1] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 }
+				[1] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
+				[2] = { .name = "channels", .type = BLOBMSG_TYPE_ARRAY }
 			};
 
+			k = 0;
 			if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
 				continue;
 
@@ -2315,31 +2318,46 @@ static void parse_radio(struct ubus_request *req, int type,
 			if (!data[0] || !data[1] || j >= re->num_supp_opclass)
 				continue;
 
-			blobmsg_parse(supp_attrs, 2, data, blobmsg_data(cur),
-					blobmsg_data_len(cur));
+			blobmsg_parse(supp_attrs, 3, data, blobmsg_data(cur),
+				blobmsg_data_len(cur));
 			if (data[0])
-				re->supp_opclass[j].id = blobmsg_get_u32(data[0]);
+				re->supp_opclass[j].id = (uint8_t) blobmsg_get_u32(data[0]);
 
 			if (data[1])
 				re->supp_opclass[j].max_txpower = blobmsg_get_u32(data[1]);
 
+			if (data[2])
+				re->supp_opclass[j].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
+
+			re->supp_opclass[j].supp_chanlist = calloc(re->supp_opclass[j].num_supported_channels, sizeof(uint8_t));
+			if (!re->supp_opclass[j].supp_chanlist) {
+				fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+				return;
+			}
+
+			blobmsg_for_each_attr(cur1, data[2], rem1) {
+				//struct blob_attr *data1;
+				re->supp_opclass[j].supp_chanlist[k++] = blobmsg_get_u32(cur1);
+			}
+
 			re->supp_opclass[j].num_exclude_channels = 1;
 			if (re->supp_opclass[j].num_exclude_channels > 0) {
 				re->supp_opclass[j].exclude_chanlist =
-						(uint8_t *)calloc(re->supp_opclass[j].num_exclude_channels,
+					(uint8_t *)calloc(re->supp_opclass[j].num_exclude_channels,
 						sizeof(uint8_t));
 				if (re->supp_opclass[j].exclude_chanlist) {
-					memcpy(re->supp_opclass[j].exclude_chanlist,
-							"\x5d",
-							re->supp_opclass[j].num_exclude_channels * sizeof(uint8_t));
+					 memcpy(re->supp_opclass[j].exclude_chanlist,
+						"\x5d",
+						re->supp_opclass[j].num_exclude_channels * sizeof(uint8_t));
 				}
 			}
-
 			j++;
+		}
 	}
-
-
-	}
+	if (tb[5])
+		re->current_opclass = (uint8_t) blobmsg_get_u32(tb[5]);
+	if (tb[6])
+		re->current_channel = (uint8_t) blobmsg_get_u32(tb[6]);
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,

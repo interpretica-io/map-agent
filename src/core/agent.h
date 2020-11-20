@@ -216,6 +216,8 @@ struct wifi_opclass_supported_element {
 	int8_t max_txpower;
 	uint32_t num_exclude_channels;
 	uint8_t *exclude_chanlist;      /* list of non-operable channels */
+	uint32_t num_supported_channels;
+	uint8_t *supp_chanlist;         /*list of supporting channels for each class*/
 };
 
 struct wifi_opclass_current_element {
@@ -324,6 +326,8 @@ struct wifi_radio_element {
 	uint8_t other_utilization;
 	uint8_t rx_streams;
 	uint8_t tx_streams;
+	uint8_t current_opclass;
+	uint8_t current_channel;
 
 	uint8_t max_bss;
 
@@ -336,7 +340,7 @@ struct wifi_radio_element {
 
 	//struct wifi_caps_element caps;
 	struct wifi_opclass_supported_element *supp_opclass;
-	struct wifi_opclass_current_element *curr_opclass;
+	//struct wifi_opclass_current_element *curr_opclass;
 
 	struct wifi_bss_element *bsslist;
 	struct wifi_scanres_element *scanlist;
