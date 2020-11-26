@@ -53,7 +53,7 @@
 
 int verbose;
 
-static int set_value(struct uci_context *ctx, struct uci_package *pkg,
+int set_value(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *section, const char *key,
 		const char *value, enum uci_option_type type)
 {
@@ -73,10 +73,9 @@ static int set_value(struct uci_context *ctx, struct uci_package *pkg,
 	return -1;
 }
 
-static struct uci_section *config_get_iface_section(struct uci_context *ctx,
+struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname)
 {
-
 	struct uci_element *e;
 	struct uci_section *section;
 
@@ -94,6 +93,54 @@ static struct uci_section *config_get_iface_section(struct uci_context *ctx,
 	}
 
 	return NULL;
+}
+
+struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config)
+{
+	struct uci_package *pkg;
+
+	if (!*ctx) {
+		*ctx = uci_alloc_context();
+		if (!*ctx)
+			return NULL;
+	}
+	if (uci_load(*ctx, config, &pkg) != UCI_OK) {
+		free(*ctx);
+		return NULL;
+	}
+
+	return pkg;
+}
+
+/* TODO: can it be generalized? */
+int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	char bssid_str[18] = {0};
+	int ret = -1;
+
+	pkg = uci_load_pkg(&ctx, "wireless");
+	if (!pkg)
+		return ret;
+
+	section = config_get_iface_section(ctx, pkg, "wifi-iface", ifname);
+	if (!section)
+		goto out_pkg;
+
+	if (bssid && !hwaddr_ntoa(bssid, bssid_str))
+		goto out_pkg;
+
+	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
+
+	uci_commit(ctx, &pkg, false);
+
+	uci_reload_services();
+out_pkg:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return ret;
 }
 
 int config_del_iface(const char *config, const char *type, const char *ifname)
@@ -492,7 +539,7 @@ static int ubus_call(const char *object, const char *method,
 	return UBUS_STATUS_OK;
 }
 
-static bool uci_reload_services(void)
+bool uci_reload_services(void)
 {
 	struct blob_buf bb;
 

@@ -199,6 +199,12 @@ struct netif_bk {
 	wifi_object_t wifi;
 	wifi_object_t radio;
 	struct agent *agent;
+	struct {
+		uint8_t new_bssid[6];
+		uint8_t prev_bssid[6];
+		struct cmdu_cstruct *cmdu;
+	} bsta_steer;
+	struct uloop_timeout connect_timer;
 };
 
 struct agent_msg {
@@ -392,6 +398,7 @@ struct agent {
 	struct list_head pluginlist;
 };
 
+struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
 
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);
@@ -399,7 +406,6 @@ extern void stop_agent(struct agent *a);
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta, int bsscnt, unsigned char *bsss,
 		int optime);
-
 
 extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 		int enable, int tmo);

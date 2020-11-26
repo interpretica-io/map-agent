@@ -36,6 +36,9 @@
 
 #include <wsc.h>
 
+#include <uci.h>
+
+
 #include "utils/utils.h"
 #include "map_module.h"
 #include "utils.h"
@@ -53,6 +56,17 @@
 
 static struct agent *this_agent;
 static int signal_pending;
+
+static void bsta_steer_cb(struct uloop_timeout *t)
+{
+	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
+	uint8_t *bssid = NULL;
+
+	if (memcmp(bk->bsta_steer.prev_bssid, "\x00\x00\x00\x00\x00\x00", 6))
+		bssid = bk->bsta_steer.prev_bssid;
+
+	wifi_set_iface_bssid(bk->name, bssid);
+}
 
 static void agent_terminate(void)
 {
@@ -214,6 +228,32 @@ static struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)
 			if (!memcmp(s->macaddr, mac, 6))
 				return s;
 		}
+	}
+
+	return NULL;
+}
+
+/* find bkhaul by hwaddr */
+struct netif_bk *find_bkhaul_by_ifname(struct agent *a, char *ifname)
+{
+	struct netif_bk *p;
+
+	list_for_each_entry(p, &a->bklist, list) {
+		if (!strncmp(p->name, ifname, sizeof(p->name)))
+			return p;
+	}
+
+	return NULL;
+}
+
+/* find bkhaul by hwaddr */
+struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid)
+{
+	struct netif_bk *p;
+
+	list_for_each_entry(p, &a->bklist, list) {
+		if (!memcmp(p->bssid, bssid, 6))
+			return p;
 	}
 
 	return NULL;
@@ -1639,6 +1679,88 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	dbg("%s: Unhandled!!! TODO\n", __func__);
 }
 
+static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
+{
+	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
+	struct agent *a = (struct agent *) c;
+	struct blob_attr *tb[3];
+	static const struct blobmsg_policy ev_attr[3] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+	};
+	struct netif_bk *bk;
+	struct tlv_backhaul_steer_resp *p;
+	uint8_t bssid[6] = {0};
+	struct cmdu_cstruct *cmdu;
+
+	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1] || !tb[2])
+		return;
+
+	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname));
+	strncpy(event, blobmsg_data(tb[1]), sizeof(event));
+
+	if (tb[2]) {
+		struct blob_attr *data[1];
+		static const struct blobmsg_policy data_attr[1] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		};
+
+		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		strncpy(bssid_str, blobmsg_data(data[0]), sizeof(bssid_str));
+	}
+
+	bk = find_bkhaul_by_ifname(a, ifname);
+	if (!bk)
+		return;
+
+	cmdu = bk->bsta_steer.cmdu;
+	if (!cmdu)
+		goto fail_cmdu;
+
+	p = (struct tlv_backhaul_steer_resp *) extract_tlv_by_type(cmdu,
+			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
+	if (!p)
+		goto fail_cmdu;
+
+	hwaddr_aton(bssid_str, bssid);
+
+	if (memcmp(bssid, p->bssid, 6)) {
+		struct tlv_error_code *p1;
+		uint8_t **tlvs;
+
+		p->res_code = 0x01;
+		p1 = (struct tlv_error_code *) calloc(1,
+				sizeof(struct tlv_error_code));
+		if (!p1)
+			goto fail_cmdu;
+
+		p1->tlv_type = MAP_TLV_ERROR_CODE;
+		p1->reason_code = 0x05;
+
+		cmdu->num_tlvs++;
+
+		tlvs = (uint8_t **)realloc(cmdu->tlvs,
+				cmdu->num_tlvs * sizeof(uint8_t *));
+		if (!tlvs) {
+			free(p1);
+			goto fail_cmdu;
+		}
+		cmdu->tlvs = tlvs;
+		cmdu->tlvs[cmdu->num_tlvs - 1] = (uint8_t *) p1;
+	}
+
+	uloop_timeout_cancel(&bk->connect_timer);
+	agent_send_cmdu(a, cmdu);
+fail_cmdu:
+	map_free_cmdu(cmdu);
+	bk->bsta_steer.cmdu = NULL;
+}
+
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 {
 	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
@@ -1681,6 +1803,7 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 		{ "wifi.radio", wifi_radio_event_handler },
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
+		{ "wifi.bsta", wifi_bsta_event_handler }
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -2468,6 +2591,7 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 		return NULL;
 
 	snprintf(n->name, 15, "%s", ifname);
+	n->connect_timer.cb = bsta_steer_cb;
 
 	return n;
 }
@@ -2596,28 +2720,50 @@ static void parse_dot11ac(struct netif_fh *fh, struct blob_attr *arg)
 	fh->tx_spatial_streams = 0x08;
 }
 
+static void parse_bk(struct ubus_request *req, int type,
+		struct blob_attr *msg)
+{
+	struct netif_bk *bk = (struct netif_bk *)req->priv;
+	char bssid[18] = { 0 };
+	struct blob_attr *tb[1];
+	static const struct blobmsg_policy ap_attr[1] = {
+		[0] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING }
+	};
+
+	blobmsg_parse(ap_attr, 1, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0])
+		return;
+
+	strncpy(bssid, blobmsg_data(tb[0]), 17);
+	hwaddr_aton(bssid, bk->bssid);
+}
+
 static void parse_ap(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_radio_element *radio;
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	char bssid[18] = { 0 }, ifname[16] = { 0 };
-	struct blob_attr *tb[3];
-	static const struct blobmsg_policy ap_attr[3] = {
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy ap_attr[4] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
+		[3] = { .name = "channel", .type = BLOBMSG_TYPE_INT8 },
 	};
 
-	blobmsg_parse(ap_attr, 3, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, 4, tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1])
+	if (!tb[0] || !tb[1] || !tb[2])
 		return;
 
 	strncpy(ifname, blobmsg_data(tb[0]), 15);
 
 	strncpy(bssid, blobmsg_data(tb[1]), 17);
 	hwaddr_aton(bssid, fh->bssid);
+
+	fh->channel = blobmsg_get_u8(tb[2]);
 
 	if (tb[2]) {
 		struct blob_attr *data[2];
@@ -2643,7 +2789,6 @@ static void parse_ap(struct ubus_request *req, int type,
 		return;
 
 	memcpy(radio->macaddr, fh->bssid, 6);
-
 }
 
 /* Initialize netif_fh/bk structs from ubus wifi objects */
@@ -2718,7 +2863,6 @@ static int agent_init_interfaces(struct agent *a)
 	}
 
 	list_for_each_entry(b, &cfg->bklist, list) {
-
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		wifi_object_t wobj = WIFI_OBJECT_INVALID;
 		const char *r_fmt = "wifi.radio.%s";
@@ -2755,6 +2899,8 @@ static int agent_init_interfaces(struct agent *a)
 			bn->cfg = b;
 			bn->agent = a;
 			list_add(&bn->list, &a->bklist);
+
+			ubus_call_object(a, wobj, "status", parse_bk, bn);
 		}
 	}
 

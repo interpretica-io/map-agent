@@ -22,6 +22,7 @@
 #endif
 
 #define TMP_WIFI_IFACE_MAX_NUM 16
+#define BSTA_STEER_TIMEOUT (7 * 1000)
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -33,7 +34,6 @@
 #include <libubox/ustream.h>
 #include <libubox/utils.h>
 #include <libubus.h>
-
 
 #include <uci.h>
 
@@ -1138,10 +1138,65 @@ int handle_hld_message(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_backhaul_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_backhaul_sta_steer_request(void *agent,
+		struct cmdu_cstruct *rec_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv_backhaul_steer_resp *p;
+	struct tlv_backhaul_steer_req *req;
+	struct cmdu_cstruct *cmdu;
+	struct netif_bk *bk;
+	int ret;
+
+	req = (struct tlv_backhaul_steer_req *) extract_tlv_by_type(rec_cmdu,
+			MAP_TLV_BACKHAUL_STEERING_REQUEST);
+	if (!req)
+		return -1;
+
+	bk = find_bkhaul_by_bssid(a, req->addr);
+	if (!bk)
+		return -1;
+
+	cmdu = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	cmdu->message_type = CMDU_BACKHAUL_STEER_RESPONSE;
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	cmdu->message_id = rec_cmdu->message_id;
+	strncpy(cmdu->intf_name, rec_cmdu->intf_name, sizeof(cmdu->intf_name));
+
+	p = calloc(1, sizeof(struct tlv_backhaul_steer_resp));
+	if (!p)
+		goto out_cmdu;
+
+	p->tlv_type = MAP_TLV_BACKHAUL_STEERING_RESPONSE;
+	memcpy(p->bssid, req->bssid, 6);
+	memcpy(p->addr, req->addr, 6);
+
+	cmdu->num_tlvs++;
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu->tlvs)
+		goto out_p;
+
+	cmdu->tlvs[0] = (uint8_t *) p;
+
+	if (bk->bsta_steer.cmdu)
+		map_free_cmdu(bk->bsta_steer.cmdu);
+	bk->bsta_steer.cmdu = cmdu;
+
+	wifi_set_iface_bssid(bk->name, req->bssid);
+	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
 	return 0;
+out_p:
+	free(p);
+out_cmdu:
+	free(cmdu);
+	return -1;
 }
 
 int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
@@ -1413,8 +1468,9 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 	hwaddr_ntoa(cmdu->origin, dst_addr);
 	blobmsg_add_string(&b, "dst_macaddr", dst_addr);
 
-	trace("|%s:%d|cmdu:%s|dst:%s|\n", __func__, __LINE__,
-			map_stringify_cmdu_type(cmdu->message_type), dst_addr);
+	trace("|%s:%d|cmdu:%s|egress:%s|dst:%s|\n", __func__, __LINE__,
+			map_stringify_cmdu_type(cmdu->message_type),
+			cmdu->intf_name, dst_addr);
 	if (cmdu->num_tlvs > 0) {
 		for (i = 0; i < cmdu->num_tlvs; i++) {
 			len = 0;

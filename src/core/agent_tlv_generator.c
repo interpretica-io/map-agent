@@ -30,6 +30,8 @@
 #include <map1905/maputils.h>
 #include <wsc.h>
 
+#include <uci.h>
+
 #include "map_module.h"
 #include "utils.h"
 #include "debug.h"
