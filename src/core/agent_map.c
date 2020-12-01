@@ -133,7 +133,7 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 		goto fail_cmdu;
 	cmdu->num_tlvs++;
 
-	p1 = agent_gen_profile2_ap_cap(a, cmdu);
+	p1 = agent_gen_profile2_ap_cap(a);
 	if (!p1)
 		goto fail_p;
 	cmdu->num_tlvs++;
@@ -608,6 +608,10 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	uint32_t j;
 	struct cmdu_cstruct *cmdu;
 	struct tlv_ap_cap *p2;
+	struct tlv_ch_scan_cap *p5;
+	struct tlv_cac_cap *p6;
+	struct tlv_profile2_ap_cap *p7;
+	struct tlv_metric_collection_interval *p8;
 	int ret;
 
 	cmdu = (struct cmdu_cstruct *)calloc(1,
@@ -622,9 +626,12 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	cmdu->message_id = rec_cmdu->message_id;
 
 	cmdu->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
-			sizeof(uint8_t *));
 
+//#ifdef PROFILE2
+	cmdu->num_tlvs += 1 + 1 + 1 + 1; /* Channel scan, CAC, profile-2 AP capabilities and metric collection interval TLV  */
+//#endif PROFILE2
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
 	if (!cmdu->tlvs) {
 		map_free_cmdu(cmdu);
 		return -1;
@@ -641,23 +648,13 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 
 		cmdu->tlvs[tlv_index++] = (uint8_t *)p;
 	}
-	/* Collection Interval TLV*/
-/*	struct tlv_metric_collection_interval *p1 =
- *			(struct tlv_metric_collection_interval *)calloc(1,
- *			sizeof(struct tlv_metric_collection_interval));
- *	if (p1) {
- *		p1->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
- *		get_collection_interval(a, p1);
- *		cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
- *	}
- */
 
 	/* AP capability TLV */
 	p2 = agent_gen_ap_caps(a, cmdu);
 	if (!p2)
-		return -1;
+		goto fail;
+
 	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-	//cmdu->num_tlvs++;
 
 	/* HT Capability */
 	for (j = 0; j < a->num_radios; j++) {
@@ -672,23 +669,54 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 		cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
 	}
 
-	/*VHT Capability */
+	/* VHT Capability */
 	for (j = 0; j < a->num_radios; j++) {
 		struct tlv_ap_vht_cap *p4;
 
 		p4 = agent_gen_ap_vht_caps(a, cmdu, j);
 		if (!p4)
 			continue;
-		//cmdu->num_tlvs++;
-
 
 		cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
 	}
+
+//#ifdef PROFILE2
+	/* Channel Scan Capability */
+	p5 = agent_gen_ch_scan_cap(a);
+	if (!p5)
+		goto fail;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p5;
+
+	/* CAC Capability */
+	p6 = agent_gen_cac_cap(a);
+	if (!p6)
+		goto fail;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p6;
+
+	/* Profile Capability */
+	p7 = agent_gen_profile2_ap_cap(a);
+	if (!p7)
+		goto fail;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p7;
+
+	/* Metric Collection Interval */
+	p8 = agent_gen_metric_collection_interval(a);
+	if (!p8)
+		goto fail;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p8;
+//#endif PROFILE2
 
 	ret = agent_send_cmdu(a, cmdu);
 	map_free_cmdu(cmdu);
 
 	return ret;
+fail:
+	map_free_cmdu(cmdu);
+	return -1;
 }
 
 int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)

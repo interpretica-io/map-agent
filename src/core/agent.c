@@ -2383,8 +2383,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
-	struct blob_attr *tb[8];
-	static const struct blobmsg_policy radio_attr[8] = {
+	struct blob_attr *tb[9];
+	static const struct blobmsg_policy radio_attr[9] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
@@ -2393,9 +2393,10 @@ static void parse_radio(struct ubus_request *req, int type,
 		[5] = { .name = "supp_channels", .type = BLOBMSG_TYPE_ARRAY },
 		[6] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
 		[7] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+		[8] = { .name = "regdomain", .type = BLOBMSG_TYPE_STRING },
 	};
 
-	blobmsg_parse(radio_attr, 8, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(radio_attr, 9, tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
@@ -2485,6 +2486,9 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[7])
 		re->current_channel = (uint8_t) blobmsg_get_u32(tb[7]);
+
+	if (tb[8])
+		memcpy(re->country_code, blobmsg_data(tb[8]), 2);
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,

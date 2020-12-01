@@ -328,6 +328,7 @@ struct wifi_unassoc_sta_element {
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
+	uint8_t country_code[2];
 	enum wifi_band band;
 	bool enabled;
 	int anpi;
@@ -339,7 +340,6 @@ struct wifi_radio_element {
 	uint8_t tx_streams;
 	uint8_t current_opclass;
 	uint8_t current_channel;
-
 	uint8_t max_bss;
 
 	uint32_t num_supp_opclass;
