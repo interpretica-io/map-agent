@@ -1375,72 +1375,115 @@ out:
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
-	const char *macstr, *vifname, *action;
-	unsigned char mac[6];
-	struct json_object *jmsg;
-	char *str;
+	const char ifname[16] = {0}, event[16] = {0};
+	struct blob_attr *tb[3];
+	static const struct blobmsg_policy ev_attr[3] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+	};
+	bool add = false, del = false;
 
-	trace("%s: ------------>\n", __func__);
+	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
-	str = blobmsg_format_json(msg, true);
-	if (!str)
+	if (!tb[0] || !tb[1] || !tb[2])
 		return;
 
-	jmsg = json_tokener_parse(str);
-	if (!jmsg)
-		goto out_str;
+	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname));
+	strncpy(event, blobmsg_data(tb[1]), sizeof(event));
 
-	if (!json_object_is_type(jmsg, json_type_object))
-		goto out_json;
+	add = !strcmp(event, "connected");
+	del = !strcmp(event, "disconnected");
 
-	macstr = json_get_string(jmsg, "macaddr");
-	if (!macstr)
-		goto out_json;
-	hwaddr_aton(macstr, mac);
+	if (add || del) {
+		struct blob_attr *data[2];
+		static const struct blobmsg_policy data_attr[2] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+		};
+		const char mac_str[18] = {0}, bssid_str[18] = {0};
+		uint8_t mac[6] = {0}, bssid[6] = {0};
 
-	vifname = json_get_string(jmsg, "vif");
-	if (!vifname)
-		goto out_json;
+		blobmsg_parse(data_attr, 2, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
 
-	action = json_get_string(jmsg, "action");
-	if (!action)
-		goto out_json;
+		if (!data[0] || !data[1])
+			return;
 
-	if (!strcmp(action, "associated"))
-		wifi_add_sta(a, vifname, mac);
-	else if (!strcmp(action, "disassociated"))
-		wifi_del_sta(a, vifname, mac);
-	else if (!strcmp(action, "beacon_report")) {
-		struct sta *s;
+		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str));
+		strncpy(bssid_str, blobmsg_data(data[1]), sizeof(bssid_str));
 
-		s = find_sta_by_mac(a, mac);
-		if (!s)
-			goto out_json;
+		if (!hwaddr_aton(mac_str, mac))
+			return;
+		if (!hwaddr_aton(bssid_str, bssid))
+			return;
 
-		if (!s->supports_bcnreport)
-			s->supports_bcnreport = true;
-	} else if (!strcmp(action, "steer_btmresp")) {
-		const char *status;
+		if (add)
+			wifi_add_sta(a, ifname, mac);
+		else if (del)
+			wifi_del_sta(a, ifname, mac);
 
-		status = json_get_string(jmsg, "status");
-		if (!status)
-			goto out_json;
+	} else if (!strcmp(event, "btm-resp")) {
+		struct blob_attr *data[3];
+		static const struct blobmsg_policy data_attr[3] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "target_bssid", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
+		};
+		const char mac_str[18] = {0}, bssid_str[18] = {0};
+		uint8_t mac[6] = {0}, bssid[6] = {0};
+		int status;
 
-		if (!strcmp(status, "accept")) {
+		blobmsg_parse(data_attr, 3, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1] || !data[2])
+			return;
+
+		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str));
+		strncpy(bssid_str, blobmsg_data(data[1]), sizeof(bssid_str));
+
+		status = atoi(blobmsg_data(data[2]));
+
+		if (!hwaddr_aton(mac_str, mac))
+			return;
+		if (!hwaddr_aton(bssid_str, bssid))
+			return;
+
+		/* TODO: which status toggle corresponds to what? */
+		if (status) {
 			/* TODO:
 			 * simulate sta disconnect
 			 */
-		} else if (!strcmp(status, "reject")) {
+		} else if (!status) {
 			/* TODO:
 			 * update reject counter and retry steer later
 			 */
 		}
-	}
+	} else if (!strcmp(event, "bcn-report")) {
+		struct blob_attr *data[1];
+		static const struct blobmsg_policy data_attr[1] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		};
+		const char mac_str[18] = {0};
+		uint8_t mac[6] = {0};
+		struct sta *s;
 
-out_json:
-	json_object_put(jmsg);
-out_str:
-	free(str);
+		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str));
+
+		if (!hwaddr_aton(mac_str, mac))
+			return;
+
+		s = find_sta_by_mac(a, mac);
+		if (!s)
+			return;
+
+		if (!s->supports_bcnreport)
+			s->supports_bcnreport = true;
+	}
 }
 
 static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
