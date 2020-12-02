@@ -1,0 +1,109 @@
+
+/*
+ * compile:
+ *   gcc -I/usr/include/libnl3 -o nl_rtlink nl_rtlink.c -lnl-3 -lnl-route-3
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/socket.h>
+#include <net/if.h>
+#include <uci.h>
+#include <string.h>
+
+#include <netlink/netlink.h>
+#include <netlink/socket.h>
+#include <netlink/msg.h>
+
+#include <sys/ioctl.h>
+#include <net/if.h>
+
+#include <libubox/blobmsg.h>
+#include <libubox/blobmsg_json.h>
+#include <libubox/uloop.h>
+#include <libubox/ustream.h>
+#include <libubox/utils.h>
+#include <libubus.h>
+
+#include <easy/easy.h>
+
+#define UCI_WIRELESS "wireless"
+#define UCI_WLAN_IFACE "wifi-iface"
+
+static bool get_bridge(char *ifname, char *bridge)
+{
+	strncpy(bridge, "br-lan", 15);
+	return true;
+}
+
+static int func(struct nl_msg *msg, void *arg)
+{
+	struct nlmsghdr *nlh = nlmsg_hdr(msg);
+
+	switch (nlh->nlmsg_type) {
+	case RTM_NEWLINK:
+	case RTM_DELLINK:
+		{
+			struct ifinfomsg *ifi;
+			char ifname[16] = {0};
+			char bridge[16] = {0};
+			int ret;
+
+			ifi = NLMSG_DATA(nlh);
+
+			if_indextoname(ifi->ifi_index, ifname);
+
+			//printf("ifname = %s  ifindex = %d  status = %s\n",
+			//	ifname,
+			//	ifi->ifi_index,
+			//	!!(ifi->ifi_flags & IFF_UP) ? "up" : "down");
+
+			//if (!(ifi->ifi_flags & IFF_UP))
+			//	break;
+
+			if (!strstr(ifname, "wds"))
+				break;
+
+			if (!get_bridge(ifname, bridge))
+				break;
+
+			/* add wds iface to bridge */
+			ret = br_addif(bridge, ifname);
+			if (!ret)
+				printf("Successfully added interface %s to " \
+						"bridge %s\n", ifname, bridge);
+
+			/* bring up wds interface */
+			ret = if_setflags(ifname, IFF_UP);
+			if (!ret)
+				printf("Successfully brought up interface %s",
+						ifname);
+			break;
+		}
+	default:
+		break;
+
+	}
+
+	return 0;
+}
+
+int brcm_nl_loop(void)
+{
+	struct nl_sock *sk;
+
+	sk = nl_socket_alloc();
+	if (!sk)
+		return 1;
+
+	nl_socket_disable_seq_check(sk);
+
+	nl_socket_modify_cb(sk, NL_CB_VALID, NL_CB_CUSTOM, func, NULL);
+
+	nl_connect(sk, NETLINK_ROUTE);
+	nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);
+
+	for (;;)
+		nl_recvmsgs_default(sk);
+
+	return 0;
+}

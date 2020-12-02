@@ -2,6 +2,7 @@
 #ifndef AGENT_MAP_H
 #define AGENT_MAP_H
 
+struct channel_response;
 
 uint8_t *extract_tlv_by_type(struct cmdu_cstruct *cmdu, uint8_t tlv_type);
 

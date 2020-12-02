@@ -106,14 +106,12 @@ static const struct blobmsg_policy config_policy_params[__CFG_POLICY_MAX] = {
 };
 
 enum {
-	SEARCH_POLICY_AGENT,
-	SEARCH_POLICY_EGRESS,
+	SEARCH_POLICY_BAND,
 	__SEARCH_POLICY_MAX,
 };
 
 static const struct blobmsg_policy search_policy_params[__SEARCH_POLICY_MAX] = {
-	[SEARCH_POLICY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
-	[SEARCH_POLICY_EGRESS] = { .name = "egress", .type = BLOBMSG_TYPE_STRING }
+	[SEARCH_POLICY_BAND] = { .name = "band", .type = BLOBMSG_TYPE_INT32 },
 };
 
 static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
@@ -290,7 +288,7 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 #endif
 
-	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, i, bsslist, optime) != 0)
+	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, i, bsslist, optime))
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;
@@ -412,106 +410,51 @@ static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 	return 0;
 }
 
-
 static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[__SEARCH_POLICY_MAX];
-	struct cmdu_cstruct *cmdu;
-	struct tlv_supp_service *p = NULL;
-	struct tlv_searched_service *p1;
-	struct tlv_map_profile *p2;
-	int i, tlv_index = 0;
+	int i, tlv_index = 0, band, ieee1905band;
 
-	blobmsg_parse(config_policy_params, __SEARCH_POLICY_MAX, tb,
+	blobmsg_parse(search_policy_params, __SEARCH_POLICY_MAX, tb,
 			blob_data(msg), blob_len(msg));
 
-	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
-	cmdu = (struct cmdu_cstruct *)calloc(1,	sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		fprintf(stderr, "failed to malloc cmdu\n");
-		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
+	if (tb[SEARCH_POLICY_BAND]) {
+		band = blobmsg_get_u32(tb[SEARCH_POLICY_BAND]);
 
-	if (tb[SEARCH_POLICY_AGENT]) {
-		char agent[18] = {0};
-
-		strncpy(agent, blobmsg_data(tb[SEARCH_POLICY_AGENT]),
-				sizeof(agent) - 1);
-		if (!hwaddr_aton(agent, cmdu->origin))
+		if (band == 2)
+			band = BAND_2;
+		else if (band == 5)
+			band = BAND_5;
+		else {
+			trace("|%s:%d| Please provide band as '2', '5' or N/A\n",
+					__func__, __LINE__);
 			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
 	}
 
-	if (tb[SEARCH_POLICY_EGRESS])
-		strncpy(cmdu->intf_name, blobmsg_data(tb[SEARCH_POLICY_EGRESS]),
-				sizeof(cmdu->intf_name) - 1);
-	else
-		strncpy(cmdu->intf_name, "br-lan", sizeof(cmdu->intf_name) - 1);
+	for (i = 0; i < a->num_radios; i++) {
+		struct cmdu_cstruct *cmdu;
+		struct wifi_radio_element *radio = &a->radios[i];
 
-	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH;
+		if (tb[SEARCH_POLICY_BAND])
+			if (band != radio->band)
+				continue;
 
-	p = calloc(1, sizeof(struct tlv_supp_service));
-	if (!p)
-		goto fail_cmdu;
+		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
+		if (!cmdu)
+			continue;
 
-	cmdu->num_tlvs++;
-	p->tlv_type = MAP_TLV_SUPPORTED_SERVICE;
-	p->supported_services_list = 1;
-	p->supported_services = calloc(p->supported_services_list,
-			sizeof(*p->supported_services));
-	if (!p->supported_services)
-		goto fail_p;
+		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
+				__func__, __LINE__, radio->name,
+				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
+		agent_send_cmdu(a, cmdu);
+		map_free_cmdu(cmdu);
+	}
 
-	for (i = 0; i < p->supported_services_list; i++)
-		p->supported_services[i].service = SUPPORTED_SERVICE_MULTIAP_AGENT;
-
-	p1 = calloc(1, sizeof(struct tlv_searched_service));
-	if (!p1)
-		goto fail_p;
-
-	cmdu->num_tlvs++;
-	p1->tlv_type = MAP_TLV_SEARCHED_SERVICE;
-	p1->searched_services_list = 1;
-	p1->service = calloc(p1->searched_services_list, sizeof(*p1->service));
-	if (!p1->service)
-		goto fail_p1;
-
-	for (i = 0; i < p->supported_services_list; i++)
-		p->supported_services[i].service = SEARCHED_SERVICE_MULTIAP_CONTROLLER;
-
-	p2 = calloc(1, sizeof(struct tlv_map_profile));
-	if (!p2)
-		goto fail_p1;
-
-	cmdu->num_tlvs++;
-	p2->tlv_type = MAP_TLV_MULTIAP_PROFILE;
-	p2->profile = 0x02;
-
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
-			sizeof(uint8_t *));
-
-	if (!cmdu->tlvs)
-		goto fail_p2;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-
-	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
 	return 0;
-
-fail_p2:
-	map_free_tlv_cstruct((uint8_t *) p2);
-fail_p1:
-	map_free_tlv_cstruct((uint8_t *) p1);
-fail_p:
-	map_free_tlv_cstruct((uint8_t *) p);
-fail_cmdu:
-	free(cmdu);
-	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
 int agent_publish_object(struct agent *a, const char *objname)
@@ -519,9 +462,9 @@ int agent_publish_object(struct agent *a, const char *objname)
 	struct ubus_object *obj;
 	struct ubus_object_type *obj_type;
 	struct ubus_method *obj_methods;
-	struct ubus_method m[8] = {
-		UBUS_METHOD("ap_search", agent_ap_search, search_policy_params),
-		UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
+	struct ubus_method m[7] = {
+		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
+		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
 		UBUS_METHOD("steer", steer, steer_params),
 		UBUS_METHOD("assoc_control", assoc_control,
@@ -616,27 +559,6 @@ void agent_remove_object(struct agent *a)
 	}
 }
 
-/*
-struct ubus_method wifiagent_methods[] = {
-	UBUS_METHOD("config_ap", agent_config_ap, config_ap_params),
-	UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
-	UBUS_METHOD("steer", steer, steer_params),
-	UBUS_METHOD("assoc_control", assoc_control, assoc_control_params),
-	UBUS_METHOD("cmd", cmd, cmd_params),
-	UBUS_METHOD("cmd_async", cmd_async, cmd_params),
-	UBUS_METHOD_NOARG("status", agent_status),
-};
-
-struct ubus_object_type wifiagent_type =
-	UBUS_OBJECT_TYPE("map.agent", wifiagent_methods);
-
-struct ubus_object wifiagent_object = {
-	.name = "map.agent",
-	.type = &wifiagent_type,
-	.methods = wifiagent_methods,
-	.n_methods = ARRAY_SIZE(wifiagent_methods),
-};
-*/
 #ifdef NOTIFY_EVENTS
 void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 {

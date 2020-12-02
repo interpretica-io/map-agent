@@ -21,6 +21,9 @@
 #include <libubox/list.h>
 #include <json-c/json.h>
 
+#include <easy/easy.h>
+#include <wifi.h>
+
 #include "debug.h"
 
 bool match_oui0(unsigned char *oui, unsigned char *hwaddr, int ouis)
@@ -443,4 +446,25 @@ bool json_get_bool(struct json_object *object, const char *key)
 
 	return json_object_get_boolean(value) ? 1 : 0;
 
+}
+
+uint8_t wifi_band_to_ieee1905band(uint8_t band)
+{
+	uint8_t ieee1905band = -1;
+
+	switch (band) {
+	case BAND_2:
+		ieee1905band = 0x00;
+		break;
+	case BAND_5:
+		ieee1905band = 0x01;
+		break;
+	case BAND_60:
+		ieee1905band = 0x02;
+		break;
+	default:
+		break;
+	}
+
+	return ieee1905band;
 }

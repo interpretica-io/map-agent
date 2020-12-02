@@ -155,5 +155,6 @@ int list_dup(struct list_head *h, struct list_head *new,
 int set_sighandler(int sig, void (*handler)(int));
 int unset_sighandler(int sig);
 void do_daemonize(const char *pidfile);
+uint8_t wifi_band_to_ieee1905band(uint8_t band);
 
 #endif /* UTILS_H */

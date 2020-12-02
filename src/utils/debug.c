@@ -200,7 +200,6 @@ void log_test(int level, void *var, int len)
 
 	fprintf(testfile, "%s\n", bstr);
 	fflush(testfile);
-out:
 	free(bstr);
 }
 

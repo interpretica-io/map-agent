@@ -126,7 +126,10 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 	struct tlv_ap_radio_adv_cap *p2;
 	struct tlv_wsc *p3;
 	int tlv_index = 0;
-	uint16_t len = 0;
+
+	/* don't trigger autoconfig for bSTA radios */
+	if (radio->onboarded)
+		return -1;
 
 	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
 	if (!cmdu) {
@@ -525,12 +528,53 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio;
+	struct tlv_supp_service *supp_serv;
+	struct tlv_supported_freq_band *supp_freq;
+	char mac_str[18] = {0};
+	bool cntlr = false;
 	int i;
 
+	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
+			MAP_TLV_SUPPORTED_SERVICE);
+	if (!supp_serv)
+		return -1;
+
+	for (i = 0; i < supp_serv->supported_services_list; i++) {
+		if (supp_serv->supported_services[i].service == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+			cntlr = true;
+			break;
+		}
+	}
+
+	if (!cntlr) {
+		trace("agent: Autoconfig response was not from controller\n");
+		return -1;
+	}
+
+	memcpy(a->cntlr_almac, cmdu->origin, 6);
+	if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+		return -1;
+
+	set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
+			UCI_TYPE_STRING);
+	uloop_timeout_cancel(&a->autocfg_dispatcher);
+
+	supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
+			TLV_TYPE_SUPPORTED_FREQ_BAND);
+	if (!supp_freq)
+		return -1;
+
 	for (i = 0; i < a->num_radios; i++) {
+		uint8_t band;
+
 		radio = a->radios + i;
+		band = wifi_band_to_ieee1905band(radio->band);
+		if (band != supp_freq->freq_band)
+			continue;
+
 		build_ap_autoconfig_wsc(a, cmdu, radio, i);
 	}
+
 	return 0;
 }
 
@@ -555,9 +599,35 @@ static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 int wifi_teardown_iface(const char *ifname)
 {
 	config_del_iface("wireless", "wifi-iface", ifname);
-	config_del_iface("ieee1905", "wifi-iface", ifname);
-	config_del_iface("agent", "fh-iface", ifname);
+	//config_del_iface("ieee1905", "wifi-iface", ifname);
+	config_del_iface("mapagent", "fh-iface", ifname);
+	config_del_iface("mapagent", "bk-iface", ifname);
 
+	return 0;
+}
+
+int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
+{
+	struct netif_fhcfg *fh, *fh_tmp;
+	struct netif_bkcfg *bk, *bk_tmp;
+
+	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
+		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
+			continue;
+
+		wifi_teardown_iface(fh->name);
+		clean_fh(fh);
+	}
+
+	list_for_each_entry_safe(bk, bk_tmp, &a->cfg.bklist, list) {
+		if (strncmp(bk->device, device, sizeof(bk->device) - 1))
+			continue;
+
+		wifi_teardown_iface(bk->name);
+		clean_bk(bk);
+	}
+
+	agent_config_reload(&a->cfg);
 	return 0;
 }
 
@@ -658,6 +728,8 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 {
 	int i;
 
+	strncpy(ifname, device, IFNAMSIZ);
+
 	/* maximum number of interface per BSSID is currently 4
 	 * setting a higher number may cause segfault within libwsc.so,
 	 * caused by DH_free() from platform_cyrpto.c in
@@ -665,9 +737,14 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 	 */
 	/* TODO: should work with 16 instead of 4 */
 	for (i = 1; i <= TMP_WIFI_IFACE_MAX_NUM; i++) {
-		snprintf(ifname, IFNAMSIZ, "%s_%d", device, i);
+
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
+
+		snprintf(ifname, IFNAMSIZ, "%s%s%d",
+				device,
+				(a->cfg.brcm_setup ? "." : "_"),
+				i);
 	}
 
 	return NULL;
@@ -695,9 +772,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 	if (!radio)
 		return -1;
 
-	wifi_teardown_map_ifaces_by_band(a, radio->band);
+	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
 
-	// need iterate every TLV_TYPE_WSC, may be multiple
+	wifi_teardown_map_ifaces_by_radio(a, radio->name);
+	/* iterate every TLV_TYPE_WSC, may be multiple */
 	for (i = 0; i < cmdu->num_tlvs; i++) {
 		tlv = cmdu->tlvs[i];
 		switch (*tlv) {
@@ -723,11 +801,14 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 					m2->wsc_frame,
 					m2->wsc_frame_size, &out, ifname);
 			if (!rv) {
-				err("Failed to process M2 target for interface"\
+				err("Failed to process M2 target for interface "\
 						MACFMT "!\n", MAC2STR(bssid));
-				//wifi_teardown_iface(ifname);
-				wifi_teardown_map_ifaces_by_band(a, radio->band);
-				// Return rather than freeing because it may belong to an updated frame
+
+				wifi_teardown_map_ifaces_by_radio(a,
+						radio->name);
+				/* Return rather than freeing because it may
+				 * belong to an updated frame
+				 */
 				return -1;
 			}
 
@@ -736,16 +817,16 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 						"tearing down all MAP interfaces"\
 						" for bssid" MACFMT "\n",
 						MAC2STR(bssid));
-				wifi_teardown_map_ifaces_by_band(a, radio->band);
+				wifi_teardown_map_ifaces_by_radio(a,
+						radio->name);
 				goto teardown;
 			}
 
-			uci_apply_m2(ifname, out.output.ssid, out.output.bssid,
+			uci_apply_m2(ifname, radio->name, out.output.ssid,
 					out.output.auth_types,
 					out.output.encryption_types,
 					out.output.network_key,
 					out.output.mapie, radio->band);
-
 			break;
 		}
 		default:
@@ -754,16 +835,32 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 		}
 	}
 
+	a->configured = true;
+	agent_config_reload(&a->cfg);
+	uci_apply_wps_credentials(&a->cfg, radio->band);
 teardown:
 	// TODO: freeing from here risks freeing an updated frame
-	free(radio->autconfig.m1_frame);
-	free(radio->autconfig.key->key);
-	free(radio->autconfig.key);
+	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
+	uci_reload_services();
 	return 0;
 }
 
+int handle_ap_autoconfig_renew(void *agent, struct cmdu_cstruct *cmdu)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+	}
+
+	return 0;
+}
 
 int handle_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
 {
@@ -776,7 +873,7 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	uint16_t tlv_index = 0;
-	uint32_t j;
+	uint32_t i;
 	struct cmdu_cstruct *cmdu;
 	struct tlv_ap_cap *p2;
 	struct tlv_ch_scan_cap *p5;
@@ -795,6 +892,7 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	cmdu->message_type = CMDU_AP_CAPABILITY_REPORT;
 	memcpy(cmdu->origin, rec_cmdu->origin, 6);
 	cmdu->message_id = rec_cmdu->message_id;
+	strcpy(cmdu->intf_name, rec_cmdu->intf_name);
 
 	cmdu->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
 
@@ -809,10 +907,10 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	}
 
 	/* AP basic Radio Capability TLV*/
-	for (j = 0; j < a->num_radios; j++) {
+	for (i = 0; i < a->num_radios; i++) {
 		struct tlv_ap_radio_basic_cap *p;
 
-		p = agent_gen_ap_radio_basic_cap(a, cmdu, j);
+		p = agent_gen_ap_radio_basic_cap(a, cmdu, i);
 		if (!p)
 			continue;
 		//cmdu->num_tlvs++;
@@ -828,10 +926,10 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
 
 	/* HT Capability */
-	for (j = 0; j < a->num_radios; j++) {
+	for (i = 0; i < a->num_radios; i++) {
 		struct tlv_ap_ht_cap *p3;
 
-		p3 = agent_gen_ap_ht_caps(a, cmdu, j);
+		p3 = agent_gen_ap_ht_caps(a, cmdu, i);
 		if (!p3)
 			continue;
 		//cmdu->num_tlvs++;
@@ -841,10 +939,10 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	}
 
 	/* VHT Capability */
-	for (j = 0; j < a->num_radios; j++) {
+	for (i = 0; i < a->num_radios; i++) {
 		struct tlv_ap_vht_cap *p4;
 
-		p4 = agent_gen_ap_vht_caps(a, cmdu, j);
+		p4 = agent_gen_ap_vht_caps(a, cmdu, i);
 		if (!p4)
 			continue;
 
@@ -1037,182 +1135,6 @@ int handle_channel_pref_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	return ret;
 }
 
-int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
-{
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	struct channel_response channel_resp[MAX_RADIO];
-	uint32_t channel_resp_nr = 0, match = 0, found = 0;
-	int i, j, k, l, m;
-	uint8_t *tlv = NULL;
-	struct wifi_radio_element *radio;
-	uint32_t pref_tlv_present = 0;
-
-	//Here we first need to update the channel preference values
-	//from the channel selection request
-	//then send the CMDU for channel selection response
-
-	if (cmdu->num_tlvs != 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			tlv = (uint8_t *) cmdu->tlvs[i];
-			switch (*tlv) {
-			case MAP_TLV_CHANNEL_PREFERENCE:
-				{
-					struct tlv_channel_pref  *p =
-						(struct tlv_channel_pref *)tlv;
-					pref_tlv_present = 1;
-
-					ret = agent_process_channel_pref_tlv
-						(agent, p, channel_resp,
-						&channel_resp_nr);
-				}
-			case MAP_TLV_TRANSMIT_POWER_LIMIT:
-				{
-					struct tlv_tx_power_limit  *p =
-						(struct tlv_tx_power_limit *)tlv;
-
-					trace("tlv radio_id: " MACFMT "\n",
-						MAC2STR(p->radio_id));
-					for (l = 0; l < a->num_radios; l++) {
-						radio = a->radios + l;
-						match = memcmp(radio->macaddr, p->radio_id, 6);
-						if (match == 0) {
-							//Here we set the
-							//transmit_power_limit of the radio
-							radio->transmit_power_limit =
-								p->tx_power_limit;
-							trace("transmit power %d\n",
-								p->tx_power_limit);
-							break;
-						}
-					}
-				}
-			default:
-				break;
-			}
-		}
-	}
-
-	if (cmdu->num_tlvs == 0 || pref_tlv_present == 0) {
-		//Here the condition is that the
-		//channel selection request have no tlvs or only transmit power tlv
-		//so we need to set all the prefernce in all radios to max 15
-		agent_fill_radio_max_preference(agent,
-			channel_resp, &channel_resp_nr);
-	}
-
-	ret = send_channel_sel_response(agent, cmdu,
-		channel_resp, channel_resp_nr);
-
-	return ret;
-}
-
-int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
-		struct channel_response *channel_resp,
-		uint32_t *channel_resp_nr)
-{
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	uint32_t  match = 0, found = 0;
-	int i, j, k, l, m;
-	struct wifi_radio_element *radio;
-	uint32_t pref_tlv_present = 0;
-
-	trace("\tradio_id: " MACFMT "\n",
-		MAC2STR(p->radio_id));
-	for (l = 0; l < a->num_radios; l++) {
-		radio = a->radios + l;
-		match = memcmp(radio->macaddr, p->radio_id, 6);
-		if (match == 0) {
-			found = 1;
-			memcpy(channel_resp[*channel_resp_nr].radio_id,
-				radio->macaddr, 6);
-			channel_resp[*channel_resp_nr].response = 0x00;
-			break;
-		}
-	}
-	if (found == 0) {
-		memcpy(channel_resp[*channel_resp_nr].radio_id,
-			p->radio_id, 6);
-		//Here response code is a Reserved code
-		//to decline the request
-		channel_resp[*channel_resp_nr].response = 0x04;
-		*channel_resp_nr = *channel_resp_nr + 1;
-		return ret;
-	}
-	trace("ch_preference_op_class_nr: %d\n",
-		p->ch_preference_op_class_nr);
-
-	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
-		//Here we need to search the operating class in the radio
-		for (l = 0; l < radio->num_supp_opclass; l++) {
-			if (radio->supp_opclass[l].id ==  p->op_class[j].op_class) {
-				//Here we reset all the channels preferences in the
-				//operating class as 15 highest prefernce
-				trace("op_class : %d channel_nr %d\n",
-					p->op_class[j].op_class,
-					p->op_class[j].channel_nr);
-
-				for (k = 0; k <
-					radio->supp_opclass[l].num_supported_channels;
-						k++)
-					radio->supp_opclass[l].
-						supp_chanlist[k].pref = 0xff;
-
-				for (k = 0; k < p->op_class[j].channel_nr; k++) {
-					for (m = 0; m <
-						radio->supp_opclass[l].
-						num_supported_channels ; m++) {
-						trace("channel  %d\n",
-							p->op_class[j].channel_list[k]);
-						if (p->op_class[j].channel_list[k] ==
-							radio->supp_opclass[l].
-							supp_chanlist[m].channel) {
-							radio->supp_opclass[l].
-								supp_chanlist[m].pref =
-								p->op_class[j].preference;
-
-							trace("channel pref is %d\n",
-								p->op_class[j].preference);
-						}
-					}
-				}
-				break;
-			}
-		}
-	}
-	*channel_resp_nr = *channel_resp_nr + 1;
-	return ret;
-}
-
-int agent_fill_radio_max_preference(void *agent,
-		struct channel_response *channel_resp,
-		uint32_t *channel_response_nr)
-{
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint32_t j = 0, k = 0, l = 0;
-	struct wifi_radio_element *radio = NULL;
-
-	*channel_response_nr = a->num_radios;
-
-	for (j = 0; j < a->num_radios; j++) {
-		radio = a->radios + j;
-		memcpy(channel_resp[j].radio_id, radio->macaddr, 6);
-
-		for (k = 0; k < radio->num_supp_opclass; k++) {
-			for (l = 0; l < radio->supp_opclass[k].
-				num_supported_channels; l++)
-				radio->supp_opclass[k].supp_chanlist[l].pref =
-				0xff;
-		}
-		channel_resp[j].response = 0x00;
-	}
-	return 0;
-}
-
 int send_channel_sel_response(void *agent, struct cmdu_cstruct *rec_cmdu,
 		struct channel_response *channel_resp,
 		uint32_t channel_response_nr)
@@ -1248,8 +1170,9 @@ int send_channel_sel_response(void *agent, struct cmdu_cstruct *rec_cmdu,
 	/* Operating Channel Response TLV 17.2.16 */
 	for (j = 0; j < channel_response_nr; j++) {
 		struct tlv_ch_selection_resp *p = NULL;
-		//Here we need to check that the radio
-		//response is for the radio for which we get request
+		/* Here we need to check that the radio
+		 *response is for the radio for which we get request
+		 */
 		p = agent_gen_operate_channel_response(a, rec_cmdu,
 			channel_resp[j].radio_id, channel_resp[j].response);
 		if (!p)
@@ -1259,10 +1182,195 @@ int send_channel_sel_response(void *agent, struct cmdu_cstruct *rec_cmdu,
 	ret = agent_send_cmdu(a, cmdu_data);
 	map_free_cmdu(cmdu_data);
 
-	//TODO send a report message for each radio. This will be
-	//sent not here but on receiving of the event when the
-	//actually radio channel poreference have been changed
+	/* TODO send a report message for each radio. This will be
+	 * sent not here but on receiving of the event when the
+	 * actually radio channel poreference have been changed
+	 */
 	send_oper_channel_report(agent, rec_cmdu);
+	return ret;
+}
+
+int agent_fill_radio_max_preference(void *agent,
+		struct channel_response *channel_resp,
+		uint32_t *channel_response_nr)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	uint32_t j = 0, k = 0, l = 0;
+	struct wifi_radio_element *radio = NULL;
+
+	*channel_response_nr = a->num_radios;
+
+	for (j = 0; j < a->num_radios; j++) {
+		radio = a->radios + j;
+		memcpy(channel_resp[j].radio_id, radio->macaddr, 6);
+
+		for (k = 0; k < radio->num_supp_opclass; k++) {
+			for (l = 0; l < radio->supp_opclass[k].
+				num_supported_channels; l++)
+				radio->supp_opclass[k].supp_chanlist[l].pref =
+				0xff;
+		}
+		channel_resp[j].response = 0x00;
+	}
+	return 0;
+}
+
+int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
+		struct channel_response *channel_resp,
+		uint32_t *channel_resp_nr)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	int ret = 0;
+	uint32_t  match = 0, found = 0;
+	int j, l;
+	struct wifi_radio_element *radio;
+
+	trace("\tradio_id: " MACFMT "\n", MAC2STR(p->radio_id));
+	for (l = 0; l < a->num_radios; l++) {
+		radio = a->radios + l;
+		match = memcmp(radio->macaddr, p->radio_id, 6);
+		if (match == 0) {
+			found = 1;
+			memcpy(channel_resp[*channel_resp_nr].radio_id,
+					radio->macaddr, 6);
+			channel_resp[*channel_resp_nr].response = 0x00;
+			break;
+		}
+	}
+	if (found == 0) {
+		memcpy(channel_resp[*channel_resp_nr].radio_id,
+				p->radio_id, 6);
+		/* Here response code is a Reserved code
+		 * to decline the request
+		 */
+		channel_resp[*channel_resp_nr].response = 0x04;
+		*channel_resp_nr = *channel_resp_nr + 1;
+		return ret;
+	}
+	trace("ch_preference_op_class_nr: %d\n", p->ch_preference_op_class_nr);
+
+	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
+		/* Here we need to search the operating class in the radio */
+		for (l = 0; l < radio->num_supp_opclass; l++) {
+			if (radio->supp_opclass[l].id ==  p->op_class[j].op_class) {
+				int k;
+
+				/* Here we reset all the channels preferences
+				 * in the operating class as 15 highest
+				 * preference
+				 */
+				trace("op_class : %d channel_nr %d\n",
+						p->op_class[j].op_class,
+						p->op_class[j].channel_nr);
+
+				for (k = 0; k <
+					radio->supp_opclass[l].num_supported_channels;
+						k++)
+					radio->supp_opclass[l].
+						supp_chanlist[k].pref = 0xff;
+
+				for (k = 0; k < p->op_class[j].channel_nr; k++) {
+					int m;
+
+					for (m = 0; m <
+						radio->supp_opclass[l].
+						num_supported_channels ; m++) {
+						trace("channel  %d\n",
+								p->op_class[j].channel_list[k]);
+						if (p->op_class[j].channel_list[k] ==
+							radio->supp_opclass[l].
+							supp_chanlist[m].channel) {
+							radio->supp_opclass[l].
+								supp_chanlist[m].pref =
+								p->op_class[j].preference;
+
+							trace("channel pref is %d\n",
+									p->op_class[j].preference);
+						}
+					}
+				}
+				break;
+			}
+		}
+	}
+	*channel_resp_nr = *channel_resp_nr + 1;
+	return ret;
+}
+
+int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	int ret = 0;
+	struct channel_response channel_resp[MAX_RADIO];
+	uint32_t channel_resp_nr = 0, match = 0;
+	int i;
+	uint8_t *tlv = NULL;
+	struct wifi_radio_element *radio;
+	uint32_t pref_tlv_present = 0;
+
+	/* Here we first need to update the channel preference values
+	 * from the channel selection request
+	 * then send the CMDU for channel selection response
+	 */
+	if (cmdu->num_tlvs != 0) {
+		for (i = 0; i < cmdu->num_tlvs; i++) {
+			tlv = (uint8_t *) cmdu->tlvs[i];
+			switch (*tlv) {
+			case MAP_TLV_CHANNEL_PREFERENCE:
+				{
+					struct tlv_channel_pref  *p =
+						(struct tlv_channel_pref *)tlv;
+					pref_tlv_present = 1;
+
+					ret = agent_process_channel_pref_tlv
+						(agent, p, channel_resp,
+						&channel_resp_nr);
+				}
+			case MAP_TLV_TRANSMIT_POWER_LIMIT:
+				{
+					struct tlv_tx_power_limit  *p =
+						(struct tlv_tx_power_limit *)tlv;
+					int l;
+
+					trace("tlv radio_id: " MACFMT "\n",
+						MAC2STR(p->radio_id));
+					for (l = 0; l < a->num_radios; l++) {
+						radio = a->radios + l;
+						match = memcmp(radio->macaddr, p->radio_id, 6);
+						if (match == 0) {
+							/* Here we set the
+							 * transmit_power_limit
+							 * of the radio
+							 */
+							radio->transmit_power_limit =
+								p->tx_power_limit;
+							trace("transmit power %d\n",
+								p->tx_power_limit);
+							break;
+						}
+					}
+				}
+			default:
+				break;
+			}
+		}
+	}
+
+	if (cmdu->num_tlvs == 0 || pref_tlv_present == 0) {
+		/* Here the condition is that the
+		 * channel selection request have no tlvs or only transmit power tlv
+		 * so we need to set all the prefernce in all radios to max 15
+		 */
+		agent_fill_radio_max_preference(agent,
+			channel_resp, &channel_resp_nr);
+	}
+
+	ret = send_channel_sel_response(agent, cmdu,
+		channel_resp, channel_resp_nr);
+
 	return ret;
 }
 
@@ -1346,12 +1454,14 @@ int handle_sta_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 		goto send_cmdu;
 	}
 
-	// if bit is set, HT Control section is included and should be skipped
+	/* if bit is set, HT Control section is included and
+	 * should be skipped
+	 */
 	if (!(s->assoc_frame->frame[0] & 0x80))
 		offset += 4;
 
 	body = s->assoc_frame->frame + offset;
-	// subtract 4 from remaining len to not include FCS section
+	/* subtract 4 from remaining len to not include FCS section */
 	len = s->assoc_frame->len - offset - 4;
 
 	cmdu->num_tlvs--;
@@ -1360,7 +1470,7 @@ int handle_sta_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	if (!p1->frame_body)
 		goto fail_cmdu;
 
-	// first byte annotates length of frame
+	/* first byte annotates length of frame */
 	*(p1->frame_body) = (1 + len);
 
 	memcpy(p1->frame_body + 1, body, len);
@@ -1934,7 +2044,6 @@ int handle_backhaul_sta_steer_request(void *agent,
 	struct tlv_backhaul_steer_req *req;
 	struct cmdu_cstruct *cmdu;
 	struct netif_bk *bk;
-	int ret;
 
 	req = (struct tlv_backhaul_steer_req *) extract_tlv_by_type(rec_cmdu,
 			MAP_TLV_BACKHAUL_STEERING_REQUEST);
@@ -2033,6 +2142,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	/* [0x07] = handle_ap_autoconfig_search, */
 	[0x08] = handle_ap_autoconfig_response,
 	[0x09] = handle_ap_autoconfig_wsc,
+	[0x0a] = handle_ap_autoconfig_renew,
 };
 
 
@@ -2157,15 +2267,15 @@ const char *tlv_friendlyname[] = {
 bool is_cmdu_for_us(struct agent *a, uint16_t type)
 {
 	// TODO: handle only cmdu types relevant for module's role/profile.
-	//
-	// Since map-plugin now sends cmdu events, agent must filter out cmdus
-	// that it is not supposed to handle.
-	// When map-plugin directly call's map-module's 'cmd', then the
-	// additonal cmdu type validation/filtering it does becomes useful. In
-	// the latter case, agent doesn't need to do additonal checks for valid
-	// cmdu types.
+	/* Since map-plugin now sends cmdu events, agent must filter out cmdus
+	 * that it is not supposed to handle.
+	 * When map-plugin directly call's map-module's 'cmd', then the
+	 * additonal cmdu type validation/filtering it does becomes useful. In
+	 * the latter case, agent doesn't need to do additonal checks for valid
+	 * cmdu types.
+	 */
 
-	// until then, the following should be okay..
+	/* until then, the following should be okay.. */
 
 	if (type >= CMDU_TYPE_1905_START && type <= CMDU_TYPE_1905_END) {
 		if (i1905ftable[type])
@@ -2250,7 +2360,8 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 
 	blobmsg_add_u32(&b, "type", cmdu->message_type);
 	blobmsg_add_string(&b, "egress", cmdu->intf_name);
-	blobmsg_add_u32(&b, "mid", cmdu->message_id);
+	if (cmdu->message_id)
+		blobmsg_add_u32(&b, "mid", cmdu->message_id);
 
 	hwaddr_ntoa(cmdu->origin, dst_addr);
 	blobmsg_add_string(&b, "dst_macaddr", dst_addr);

@@ -19,11 +19,6 @@
 #define MAX_STA 20
 typedef char timestamp_t[32];
 
-typedef struct ipaddress {
-	uint8_t ver;
-	uint8_t addr[16];
-} ipaddr_t;
-
 /* defined in agent/main.c */
 extern const char *ubus_socket;
 extern const char *pidfile;
@@ -193,6 +188,7 @@ struct netif_bk {
 	int channel;
 	unsigned char bssid[6];
 	char ssid[33];
+	bool connected;
 	struct netif_bkcfg *cfg;
 	/* enum netif_type iftype; */
 	struct list_head list;
@@ -261,7 +257,7 @@ struct wifi_sta_element {
 	uint32_t tx_errors;
 	uint32_t rx_errors;
 	uint32_t rtx_pkts;            /* total retransmitted packets */
-	ipaddr_t ipaddr;
+	struct ip_address ipaddr;
 	char hostname[128];
 	uint8_t num_bcn_reports;
 	uint8_t *bcn_reportlist;      /* list of beacon reports */
@@ -330,10 +326,17 @@ struct wifi_unassoc_sta_element {
 	uint8_t rssi;
 };
 
+struct wsc_data {
+	uint8_t *m1_frame;
+	uint16_t m1_size;
+	struct wsc_key *key;
+};
+
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
 	uint8_t country_code[2];
+	bool onboarded;
 	enum wifi_band band;
 	bool enabled;
 	int anpi;
@@ -365,11 +368,7 @@ struct wifi_radio_element {
 	struct wifi_scanres_element *scanlist;
 	struct wifi_unassoc_sta_element *unassoc_stalist;
 
-	struct {
-		uint8_t *m1_frame;
-		uint16_t m1_size;
-		struct wsc_key *key;
-	} autconfig;
+	struct wsc_data autconfig;
 };
 
 struct wifi_netdev {
@@ -385,11 +384,18 @@ struct wifi_sta_steer_list {
 	uint8_t complete;
 };
 
+#define CMDU_QUEUE_MAX 8
+
 /** struct agent - wifi agent */
 struct agent {
 	int debug;
-	uint8_t al_mac[6];
+	uint8_t almac[6];
+	uint8_t cntlr_almac[6];
 	struct uloop_timeout heartbeat;
+	bool configured;
+	time_t autocfg;
+	struct uloop_timeout autocfg_dispatcher;
+	struct cmdu_cstruct *cmdu_queue[CMDU_QUEUE_MAX];
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -418,6 +424,7 @@ struct agent {
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
+struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);

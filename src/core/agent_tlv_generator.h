@@ -43,4 +43,9 @@ struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
 struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
+struct tlv_al_mac *agent_gen_al_mac(struct agent *a, uint8_t *hwaddr);
+struct tlv_autoconf_freq_band *agent_gen_autoconf_freq_band(struct agent *a,
+		uint8_t band);
+struct tlv_searched_role *agent_gen_searched_role(struct agent *a,
+		uint8_t role);
 #endif

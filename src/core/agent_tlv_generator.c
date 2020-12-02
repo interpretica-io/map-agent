@@ -111,7 +111,7 @@ struct tlv_ap_radio_basic_cap *agent_gen_ap_radio_basic_cap(struct agent *a,
 
 	p->tlv_type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
 	memcpy(p->radio_id, radio->macaddr, 6);
-	p->max_bss_nr = 4; // Max BSS per Radio
+	p->max_bss_nr = 4; /* Max BSS per Radio */
 	p->operating_classes_nr = radio->num_supp_opclass;
 
 	if (p->operating_classes_nr > 0)
@@ -222,16 +222,15 @@ struct tlv_wsc *agent_gen_wsc(struct agent *a, struct cmdu_cstruct *cmdu,
 	p->tlv_type = TLV_TYPE_WSC;
 
 	// TODO: auth_type uses dummy value (WPA2PSK)
-	// TODO: remove iface name from wscbuildm1 lib func
-	rv = wscBuildM1(radio->name, &p->wsc_frame, &len, &key, a->al_mac,
-			radio->band, 0x0020, 0);
+	rv = wscBuildM1(radio->name, &p->wsc_frame, &len, (void **)&key,
+			a->almac, radio->band, 0x0020, 0);
 	if (!rv)
 		goto fail_p;
 
 	p->wsc_frame_size = len;
 	radio->autconfig.m1_size = len;
 
-	// discard previous frame if it has not been used
+	/* discard previous frame if it has not been used */
 	if (radio->autconfig.m1_frame)
 		free(radio->autconfig.m1_frame);
 	radio->autconfig.m1_frame = calloc(1, len);
@@ -239,7 +238,8 @@ struct tlv_wsc *agent_gen_wsc(struct agent *a, struct cmdu_cstruct *cmdu,
 		goto fail_key;
 
 	memcpy(radio->autconfig.m1_frame, p->wsc_frame, len);
-	// discard previous key if it has not been used
+
+	/* discard previous key if it has not been used */
 	if (radio->autconfig.key) {
 		free(radio->autconfig.key->key);
 		free(radio->autconfig.key);
@@ -323,8 +323,6 @@ fail_p:
 struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a)
 {
 	struct tlv_cac_cap *p;
-	struct wifi_radio_element *radio = NULL;
-	struct wifi_opclass_supported_element *opclass = NULL;
 	int i;
 
 	p = (struct tlv_cac_cap *) calloc(1, sizeof(*p));
@@ -361,7 +359,7 @@ struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a)
 			int k;
 
 			p->radio_data[i].cac_data[j].cac_method_supported = CAC_CAP_METHOD_CONTI_CAC;
-			p->radio_data[i].cac_data[j].duration = 60; //Default duration is 60, 600 for channels (120, 124 & 128)
+			p->radio_data[i].cac_data[j].duration = 60; /* Default duration is 60, 600 for channels (120, 124 & 128) */
 			// TODO: Assumption, All the supporting op_class supported continuous CAC method,
 			// Currently no parmaeter/method to classify the same.
 			p->radio_data[i].cac_data[j].nbr_op_classes = radio->num_supp_opclass;
@@ -449,7 +447,7 @@ struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
 	if (!p->op_ch_op_class) {
 		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
 		p->op_ch_op_class_nr = 0;
-		return;
+		return NULL;
 	}
 
 	for (j = 0; j < p->op_ch_op_class_nr; j++) {
@@ -457,8 +455,9 @@ struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
 		p->op_ch_op_class[j].channel = radio->current_channel;
 	}
 
-	//current transmit power is the (operating class tx power) *
-	//	(current_tx_power_percent)/100
+	/* current transmit power is the (operating class tx power) *
+	 *	(current_tx_power_percent)/100
+	 */
 	for (j = 0; j < radio->num_supp_opclass; j++) {
 		if (radio->supp_opclass[j].id == radio->current_opclass)
 			p->curr_tx_power =
@@ -512,7 +511,7 @@ void agent_gen_radio_channel_preference(struct agent *a,
 		p->op_class[j].op_class = radio->supp_opclass[j].id;
 		count = 0;
 
-		//Here we fill all the channels that are not having max preference 15
+		/* Here we fill all the channels that are not having max preference 15 */
 		for (k = 0; k < radio->supp_opclass[j].num_supported_channels; k++) {
 			if (radio->supp_opclass[j].supp_chanlist[k].pref != 0xff)
 				count++;
@@ -649,6 +648,20 @@ struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
 	return p;
 }
 
+struct tlv_al_mac *agent_gen_al_mac(struct agent *a, uint8_t *hwaddr)
+{
+	struct tlv_al_mac *p;
+
+	p = calloc(1, sizeof(struct tlv_al_mac));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_AL_MAC_ADDRESS_TYPE;
+	memcpy(p->al_mac_address, hwaddr, 6);
+
+	return p;
+}
+
 struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code)
@@ -669,6 +682,46 @@ struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
 		memcpy(p->target_bssid, target_bssid, 6);
 
 	memcpy(p->sta_mac_addr, sta, 6);
+
+	return p;
+}
+
+/**
+ * band -
+ *	0x00 2.4GHz
+ *	0x01 5GHz
+ *	0x02 60GHz
+ */
+struct tlv_autoconf_freq_band *agent_gen_autoconf_freq_band(struct agent *a,
+		uint8_t band)
+{
+	struct tlv_autoconf_freq_band *p;
+
+	p = calloc(1, sizeof(struct tlv_autoconf_freq_band));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_AUTOCONFIG_FREQ_BAND;
+	p->freq_band = band;
+
+	return p;
+}
+
+/**
+ *  role -
+ *	0x00 registrar
+ */
+struct tlv_searched_role *agent_gen_searched_role(struct agent *a,
+		uint8_t role)
+{
+	struct tlv_searched_role *p;
+
+	p = calloc(1, sizeof(struct tlv_searched_role));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_SEARCHED_ROLE;
+	p->role = role;
 
 	return p;
 }

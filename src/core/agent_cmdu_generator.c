@@ -1,0 +1,162 @@
+/*
+ * agent_tlv_generator.c - tlv building function
+ *
+ * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
+ *
+ * Author: jakob.olsson@iopsys.eu
+ *
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <signal.h>
+#include <arpa/inet.h>
+#include <sys/ioctl.h>
+#include <net/if_arp.h>
+#include <pthread.h>
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <json-c/json.h>
+#include <libubox/blobmsg.h>
+#include <libubox/blobmsg_json.h>
+#include <libubox/uloop.h>
+#include <libubox/ustream.h>
+#include <libubox/utils.h>
+#include <libubus.h>
+
+#include <map1905/map2.h>
+#include <map1905/maputils.h>
+#include <wsc.h>
+
+#include <uci.h>
+
+#include "map_module.h"
+#include "utils.h"
+#include "debug.h"
+#include "liblist.h"
+#include "steer_rules.h"
+#include "config.h"
+#include "comm.h"
+#include "msgqueue.h"
+#include "worker.h"
+#include "agent.h"
+//#include "platform_interfaces.h"
+#include "agent_tlv_generator.h"
+#include "agent_cmdu_generator.h"
+
+struct cmdu_cstruct *agent_gen_ap_autoconfig_search(struct agent *a,
+		struct wifi_radio_element *radio, char *intf_name,
+		uint8_t profile)
+{
+	struct cmdu_cstruct *cmdu;
+	struct tlv_supp_service *p = NULL;
+	struct tlv_searched_service *p1;
+	struct tlv_map_profile *p2;
+	struct tlv_al_mac *p3;
+	struct tlv_autoconf_freq_band *p4;
+	struct tlv_searched_role *p5;
+	int i, tlv_index = 0;
+	uint8_t band = 0;
+
+	cmdu = (struct cmdu_cstruct *)calloc(1,	sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "failed to malloc cmdu\n");
+		return NULL;
+	}
+
+	memcpy(cmdu->origin, "\x01\x80\xc2\x00\x00\x13", 6);
+	if (intf_name)
+		strncpy(cmdu->intf_name, intf_name,
+				sizeof(cmdu->intf_name) - 1);
+	else
+		strncpy(cmdu->intf_name, "br-lan", sizeof(cmdu->intf_name) - 1);
+
+	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH;
+
+	p = calloc(1, sizeof(struct tlv_supp_service));
+	if (!p)
+		goto fail_cmdu;
+
+	cmdu->num_tlvs++;
+	p->tlv_type = MAP_TLV_SUPPORTED_SERVICE;
+	p->supported_services_list = 1;
+	p->supported_services = calloc(p->supported_services_list,
+			sizeof(*p->supported_services));
+	if (!p->supported_services)
+		goto fail_p;
+
+	for (i = 0; i < p->supported_services_list; i++)
+		p->supported_services[i].service =
+				SUPPORTED_SERVICE_MULTIAP_AGENT;
+
+	p1 = calloc(1, sizeof(struct tlv_searched_service));
+	if (!p1)
+		goto fail_p;
+
+	cmdu->num_tlvs++;
+	p1->tlv_type = MAP_TLV_SEARCHED_SERVICE;
+	p1->searched_services_list = 1;
+	p1->service = calloc(p1->searched_services_list, sizeof(*p1->service));
+	if (!p1->service)
+		goto fail_p1;
+
+	for (i = 0; i < p->supported_services_list; i++)
+		p->supported_services[i].service =
+				SEARCHED_SERVICE_MULTIAP_CONTROLLER;
+
+	p2 = calloc(1, sizeof(struct tlv_map_profile));
+	if (!p2)
+		goto fail_p1;
+
+	cmdu->num_tlvs++;
+	p2->tlv_type = MAP_TLV_MULTIAP_PROFILE;
+	p2->profile = profile;
+
+	p3 = agent_gen_al_mac(a, a->almac);
+	if (!p3)
+		goto fail_p2;
+	cmdu->num_tlvs++;
+
+	band = wifi_band_to_ieee1905band(radio->band);
+
+	p4 = agent_gen_autoconf_freq_band(a, band);
+	if (!p4)
+		goto fail_p3;
+	cmdu->num_tlvs++;
+
+	p5 = agent_gen_searched_role(a, 0x00); /* registrar */
+	if (!p5)
+		goto fail_p4;
+	cmdu->num_tlvs++;
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
+			sizeof(uint8_t *));
+	if (!cmdu->tlvs)
+		goto fail_p5;
+
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
+	cmdu->tlvs[tlv_index++] = (uint8_t *)p5;
+
+	return cmdu;
+fail_p5:
+	map_free_tlv_cstruct((uint8_t *) p5);
+fail_p4:
+	map_free_tlv_cstruct((uint8_t *) p4);
+fail_p3:
+	map_free_tlv_cstruct((uint8_t *) p3);
+fail_p2:
+	map_free_tlv_cstruct((uint8_t *) p2);
+fail_p1:
+	map_free_tlv_cstruct((uint8_t *) p1);
+fail_p:
+	map_free_tlv_cstruct((uint8_t *) p);
+fail_cmdu:
+	free(cmdu);
+	return NULL;
+}

@@ -55,6 +55,10 @@ void stax_del_entry(struct list_head *h, char *sta_macstr);
  */
 struct netif_fhcfg {
 	char name[16];
+	char device[16];
+	char ssid[33];
+	char key[65];
+	char encryption[32];
 	enum wifi_band band;
 	bool enabled;
 	bool sta_steer_enabled;
@@ -92,6 +96,10 @@ struct netif_fhcfg {
 struct netif_bkcfg {
 	char name[16];
 	enum wifi_band band;
+	char device[16];
+	char ssid[33];
+	char key[65];
+	char encryption[32];
 	bool enabled;
 	bool onboarded;
 	/* TODO: others as needed */
@@ -116,6 +124,9 @@ struct agent_config {
 	unsigned char oui0[32];
 	int ouis;
 	uint8_t profile;
+	bool brcm_setup;
+	bool configured;
+	uint8_t cntlr_almac[6];
 };
 
 #if 0
@@ -137,11 +148,14 @@ enum m2_process_status {
 int set_value(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *section, const char *key,
 		const char *value, enum uci_option_type type);
+int set_value_by_string(const char *package, const char *section,
+		const char *key, const char *value, enum uci_option_type type);
 struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname);
 bool uci_reload_services(void);
 struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
 int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid);
+char *uci_get_bridge(char *ifname, char *bridge);
 
 /* END TODO */
 
@@ -170,12 +184,20 @@ int config_add_default_wifi_iface(const char *config, const char *type,
 		const char *ifname, const char *device, const char *network,
 		const char *mode);
 
+bool uci_check_wifi_iface(char *package_name, char *ifname,
+		char *section);
+bool uci_set_wireless_interface_option(char *package_name,
+		char *section_type, char *ifname, char *option, char *value);
+bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
+		char *section_name);
+
 void clean_bk(struct netif_bkcfg *p);
 int clean_all_bk(struct agent_config *cfg);
 void clean_fh(struct netif_fhcfg *p);
 int clean_all_fh(struct agent_config *cfg);
 
-int uci_apply_m2(char *interface_name, uint8_t *ssid, uint8_t *bssid,
+int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 		uint16_t auth_type, uint16_t encryption_type,
 		uint8_t *network_key, uint8_t mapie, uint8_t band);
+int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 #endif

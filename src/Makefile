@@ -5,6 +5,7 @@ CFLAGS+= -g -Wall
 OBJS = \
 	utils/debug.o \
 	utils/liblist.o \
+	utils/brcm_nl.o \
 	utils/utils.o \
 
 IPC_OBJS = \
@@ -19,11 +20,13 @@ AGENT_OBJS = \
 	core/agent.o \
 	core/agent_map.o \
 	core/agent_tlv_generator.o \
+	core/agent_cmdu_generator.o \
 	core/config.o \
 	core/main.o \
 	core/plugin.o
 
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-6 -leasy -pthread
+LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl
 LIBS += -lmaputils
 LIBS += -lwsc
