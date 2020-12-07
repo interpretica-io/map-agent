@@ -2386,8 +2386,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
-	struct blob_attr *tb[9];
-	static const struct blobmsg_policy radio_attr[9] = {
+	struct blob_attr *tb[10];
+	static const struct blobmsg_policy radio_attr[10] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
@@ -2397,9 +2397,10 @@ static void parse_radio(struct ubus_request *req, int type,
 		[6] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
 		[7] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
 		[8] = { .name = "regdomain", .type = BLOBMSG_TYPE_STRING },
+		[9] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
 	};
 
-	blobmsg_parse(radio_attr, 9, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(radio_attr, 10, tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
@@ -2460,15 +2461,17 @@ static void parse_radio(struct ubus_request *req, int type,
 			if (data[2])
 				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
 
-			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(uint8_t));
+			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(struct supp_channel));
 			if (!re->supp_opclass[i].supp_chanlist) {
 				fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
 				return;
 			}
 
-			blobmsg_for_each_attr(cur1, data[2], rem1)
-				re->supp_opclass[i].supp_chanlist[k++] = blobmsg_get_u32(cur1);
-
+			blobmsg_for_each_attr(cur1, data[2], rem1) {
+				re->supp_opclass[i].supp_chanlist[k].channel = blobmsg_get_u32(cur1);
+				re->supp_opclass[i].supp_chanlist[k].pref = 0xff;
+				k++;
+			}
 			re->supp_opclass[i].num_exclude_channels = 1;
 			if (re->supp_opclass[i].num_exclude_channels > 0) {
 				re->supp_opclass[i].exclude_chanlist =
@@ -2492,6 +2495,9 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[8])
 		memcpy(re->country_code, blobmsg_data(tb[8]), 2);
+
+	if (tb[9])
+		re->current_txpower_percent = (uint8_t) blobmsg_get_u32(tb[9]);
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
@@ -3142,8 +3148,10 @@ void agent_free_radios(struct agent *a)
 
 		re = &a->radios[i];
 
-		for (j = 0; j < re->num_supp_opclass; j++)
+		for (j = 0; j < re->num_supp_opclass; j++) {
+			free(re->supp_opclass[j].supp_chanlist);
 			free(re->supp_opclass[j].exclude_chanlist);
+		}
 
 		free(re->supp_opclass);
 

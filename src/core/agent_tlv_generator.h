@@ -26,5 +26,16 @@ struct tlv_wsc *agent_gen_wsc(struct agent *a, struct cmdu_cstruct *cmdu,
 struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a);
 struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a);
 struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(struct agent *a);
-
+struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
+		struct cmdu_cstruct *cmdu, uint32_t radio_index);
+struct tlv_ch_selection_resp *agent_gen_operate_channel_response(struct agent *a,
+		struct cmdu_cstruct *cmdu, uint8_t *radio_recvd, uint8_t reason_code);
+void agent_gen_radio_channel_preference(struct agent *a,
+		struct tlv_channel_pref *p,
+		uint32_t radio_index);
+void agent_gen_radio_restrict_channel(struct agent *a,
+		struct tlv_radio_oper_restrict *p,
+		uint32_t radio_index);
+void agent_gen_cac_comp_report(struct agent *a,
+		struct tlv_cac_comp_report *p);
 #endif

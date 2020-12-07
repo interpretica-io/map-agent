@@ -310,7 +310,7 @@ struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a)
 				continue;
 
 			for (k = 0; k < p->radio[i].op_class[j].nbr_ch; k++)
-				p->radio[i].op_class[j].ch[k] = opclass->supp_chanlist[k];
+				p->radio[i].op_class[j].ch[k] = opclass->supp_chanlist[k].channel;
 		}
 	}
 
@@ -387,7 +387,7 @@ struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a)
 					continue;
 
 				p->radio_data[i].cac_data[j].op_class_data[k].ch =
-						calloc(opclass->num_supported_channels, sizeof(uint8_t));
+						calloc(opclass->num_supported_channels, sizeof(struct supp_channel));
 
 				if (!p->radio_data[i].cac_data[j].op_class_data[k].ch)
 					continue;
@@ -395,7 +395,7 @@ struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a)
 				for (l = 0; l < opclass->num_supported_channels; l++) {
 					uint8_t ch;
 
-					p->radio_data[i].cac_data[j].op_class_data[k].ch[l] = opclass->supp_chanlist[l];
+					p->radio_data[i].cac_data[j].op_class_data[k].ch[l] = opclass->supp_chanlist[l].channel;
 
 					ch = p->radio_data[i].cac_data[j].op_class_data[k].ch[l];
 					if (ch == 120 || ch == 124 || ch == 128)
@@ -422,4 +422,211 @@ struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(stru
 	p->collection_interval = AP_COLLECTION_INTERVAL;
 
 	return p;
+}
+
+struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
+		struct cmdu_cstruct *cmdu, uint32_t radio_index)
+{
+	struct tlv_oper_ch_report *p;
+	struct wifi_radio_element *radio;
+	uint32_t j = 0;
+
+	radio = a->radios + radio_index;
+
+	p = (struct tlv_oper_ch_report *)calloc(1,
+		sizeof(struct tlv_oper_ch_report));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_OPERATING_CHANNEL_REPORT;
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_ch_op_class_nr = 1;
+
+	if (p->op_ch_op_class_nr > 0)
+		p->op_ch_op_class = calloc(p->op_ch_op_class_nr,
+			sizeof(*p->op_ch_op_class));
+
+	if (!p->op_ch_op_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->op_ch_op_class_nr = 0;
+		return;
+	}
+
+	for (j = 0; j < p->op_ch_op_class_nr; j++) {
+		p->op_ch_op_class[j].op_class = radio->current_opclass;
+		p->op_ch_op_class[j].channel = radio->current_channel;
+	}
+
+	//current transmit power is the (operating class tx power) *
+	//	(current_tx_power_percent)/100
+	for (j = 0; j < radio->num_supp_opclass; j++) {
+		if (radio->supp_opclass[j].id == radio->current_opclass)
+			p->curr_tx_power =
+				radio->supp_opclass[j].max_txpower *
+					((radio->current_txpower_percent)/100);
+	}
+	return p;
+}
+
+struct tlv_ch_selection_resp *agent_gen_operate_channel_response(struct agent *a,
+		struct cmdu_cstruct *cmdu, uint8_t *radio_recvd, uint8_t reason_code)
+{
+	struct tlv_ch_selection_resp *p;
+
+	p = (struct tlv_ch_selection_resp *)calloc(1,
+		sizeof(struct tlv_ch_selection_resp));
+
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_CHANNEL_SELECTION_RESPONSE;
+	memcpy(p->radio_id, radio_recvd, 6);
+	p->response_code = reason_code;
+
+	return p;
+}
+
+void agent_gen_radio_channel_preference(struct agent *a,
+		struct tlv_channel_pref *p,
+		uint32_t radio_index)
+{
+	uint32_t j = 0, k = 0, count = 0, l = 0;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->ch_preference_op_class_nr = radio->num_supp_opclass;
+
+	if (p->ch_preference_op_class_nr > 0)
+		p->op_class = calloc(p->ch_preference_op_class_nr,
+				sizeof(*p->op_class));
+	if (!p->op_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->ch_preference_op_class_nr = 0;
+		return;
+	}
+
+	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
+
+		p->op_class[j].op_class = radio->supp_opclass[j].id;
+		count = 0;
+
+		//Here we fill all the channels that are not having max preference 15
+		for (k = 0; k < radio->supp_opclass[j].num_supported_channels; k++) {
+			if (radio->supp_opclass[j].supp_chanlist[k].pref != 0xff)
+				count++;
+		}
+		p->op_class[j].channel_nr = count;
+
+		if (p->op_class[j].channel_nr > 0) {
+			p->op_class[j].channel_list = calloc(p->op_class[j].channel_nr,
+					sizeof(*p->op_class[j].channel_list));
+
+			if (!p->op_class[j].channel_list) {
+				fprintf(stderr, "|%s:%d| out of memory!\n",
+							__func__, __LINE__);
+				p->op_class[j].channel_nr = 0;
+				return;
+			}
+			l = 0;
+
+			for (k = 0; k < radio->supp_opclass[j].num_supported_channels; k++) {
+				if (radio->supp_opclass[j].supp_chanlist[k].pref != 0xff) {
+					p->op_class[j].channel_list[l] =
+						radio->supp_opclass[j].supp_chanlist[k].channel;
+					p->op_class[j].preference =
+						radio->supp_opclass[j].supp_chanlist[k].pref;
+					l++;
+				}
+			}
+
+			p->op_class[j].preference_reason = 0x00;
+		} else {
+			p->op_class[j].channel_list = NULL;
+			p->op_class[j].preference = 0xff;
+			p->op_class[j].preference_reason = 0x00;
+		}
+	}
+}
+
+void agent_gen_radio_restrict_channel(struct agent *a,
+		struct tlv_radio_oper_restrict *p,
+		uint32_t radio_index)
+{
+	uint32_t j, k, l, m;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	trace("%s -----> parsing radio %s\n", __func__, radio->name);
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_restricted_op_class_nr = 1;
+
+	if (p->op_restricted_op_class_nr > 0)
+		p->restricted_op_class = calloc(p->op_restricted_op_class_nr,
+			sizeof(*p->restricted_op_class));
+	if (!p->restricted_op_class) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->op_restricted_op_class_nr = 0;
+		return;
+	}
+
+	for (j = 0, m = 0; j < radio->num_supp_opclass; j++) {
+		if (radio->supp_opclass[j].id != radio->current_opclass)
+			continue;
+		p->restricted_op_class[m].op_class = radio->current_opclass;
+		p->restricted_op_class[m].channel_nr = (radio->supp_opclass[j].num_supported_channels) - 1;
+
+		if (p->restricted_op_class[m].channel_nr > 0)
+			p->restricted_op_class[m].restricted_channels =
+					calloc(p->restricted_op_class[j].channel_nr,
+						sizeof(*p->restricted_op_class[m].restricted_channels));
+
+		if (!p->restricted_op_class[m].restricted_channels) {
+			fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+			p->restricted_op_class[m].channel_nr = 0;
+			return;
+		}
+
+		for (k = 0, l = 0; k <  radio->supp_opclass[j].num_supported_channels; k++) {
+			if (radio->supp_opclass[j].supp_chanlist[k].channel == radio->current_channel)
+				continue;
+			p->restricted_op_class[m].restricted_channels[l].channel =
+				radio->supp_opclass[j].supp_chanlist[k].channel;
+			p->restricted_op_class[m].restricted_channels[l].min_freq_sep = 0; //TODO dummy value
+			l++;
+		}
+		m++;
+	}
+}
+
+void agent_gen_cac_comp_report(struct agent *a,
+		struct tlv_cac_comp_report *p)
+{
+	uint32_t j;
+	struct wifi_radio_element *radio = NULL;
+
+	trace("%s -----> Inside\n", __func__);
+	p->nbr_radios = a->num_radios;
+
+	if (p->nbr_radios > 0)
+		p->radio_data = calloc(p->nbr_radios,
+					sizeof(*p->radio_data));
+
+	if (!p->radio_data) {
+		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+		p->nbr_radios = 0;
+		return;
+	}
+
+	for (j = 0; j < a->num_radios; j++) {
+		radio = a->radios + j;
+		memcpy(p->radio_data[j].radio_id, radio->macaddr, 6);
+
+		p->radio_data[j].op_class = 0x01;       //dummy value TODO
+		p->radio_data[j].ch = 0x01;     // dummy value TODO
+
+		p->radio_data[j].completion_status = 0x05;// dummy value TODO
+		p->radio_data[j].nbr_pairs = 0; //dummy value TODO
+	}
 }

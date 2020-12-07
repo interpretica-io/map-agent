@@ -221,13 +221,18 @@ enum {
 	WIFI_IFACE_BK,
 };
 
+struct supp_channel {
+	uint8_t channel;
+	uint8_t pref;
+};
+
 struct wifi_opclass_supported_element {
 	uint8_t id;                     /* class number */
 	int8_t max_txpower;
 	uint32_t num_exclude_channels;
 	uint8_t *exclude_chanlist;      /* list of non-operable channels */
 	uint32_t num_supported_channels;
-	uint8_t *supp_chanlist;         /*list of supporting channels for each class*/
+	struct supp_channel *supp_chanlist;         /*list of supporting channels for each class*/
 };
 
 struct wifi_opclass_current_element {
@@ -340,7 +345,10 @@ struct wifi_radio_element {
 	uint8_t tx_streams;
 	uint8_t current_opclass;
 	uint8_t current_channel;
+	uint8_t current_txpower_percent;
+	uint8_t transmit_power_limit; /* set in the channel selection message */
 	uint8_t max_bss;
+
 
 	uint32_t num_supp_opclass;
 	uint32_t num_curr_opclass;

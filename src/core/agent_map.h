@@ -15,6 +15,13 @@ extern int agent_handle_map_event(struct agent *a, uint16_t cmdutype,
 int build_ap_autoconfig_wsc(void *agent, uint8_t *hwaddr,
 		struct wifi_radio_element *radio, int idx);
 int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
+int send_channel_sel_response(void *agent, struct cmdu_cstruct *cmdu,
+		struct channel_response *rec_cmdu, uint32_t channel_response_nr);
+int agent_fill_radio_max_preference(void *agent,
+		struct channel_response *channel_resp, uint32_t *channel_response_nr);
+int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
+		struct channel_response *channel_resp,
+		uint32_t *channel_response_nr);
 
 
 #endif /* AGENT_MAP_H */
