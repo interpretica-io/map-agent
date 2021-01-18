@@ -836,6 +836,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 	}
 
 	a->configured = true;
+	wifi_reorder_interfaces(&a->cfg);
 	agent_config_reload(&a->cfg);
 	uci_apply_wps_credentials(&a->cfg, radio->band);
 teardown:

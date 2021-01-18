@@ -114,10 +114,19 @@ enum runfreq {
 	AGENT_RUN_LOW = 10,
 };
 
+struct agent_config_radio {
+	char name[16];
+	uint8_t band;
+	bool configured;
+	bool onboarded;
+	struct list_head list;
+};
+
 struct agent_config {
 	bool enabled;
 	int debug_level;
 	enum runfreq runfreq;
+	struct list_head radiolist;
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
 	unsigned char mobility_domain[2];
@@ -179,7 +188,9 @@ int config_update2(const char *confname, struct agent_config *cfg,
 int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 		const char *ssid, const char *key);
 int config_del_iface(const char *config, const char *type, const char *ifname);
-int config_add_section(const char *config, const char *type, const char *ifname);
+struct uci_section *config_add_section(struct uci_context *ctx,
+		struct uci_package *pkg, const char *config, const char *type,
+		const char *key, const char *value);
 int config_add_default_wifi_iface(const char *config, const char *type,
 		const char *ifname, const char *device, const char *network,
 		const char *mode);
@@ -200,4 +211,7 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 		uint16_t auth_type, uint16_t encryption_type,
 		uint8_t *network_key, uint8_t mapie, uint8_t band);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
+int wifi_reorder_interfaces_by_device(struct agent_config *a,
+		struct uci_context *ctx, struct uci_package *pkg, char *device);
+int wifi_reorder_interfaces(struct agent_config *a);
 #endif

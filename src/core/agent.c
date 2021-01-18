@@ -2001,7 +2001,7 @@ fail_cmdu:
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 {
 	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
-			key[64] = {0};
+			key[65] = {0};
 	struct blob_attr *tb[4];
 	struct wifi_radio_element *radio;
 	struct agent *a = (struct agent *) c;
