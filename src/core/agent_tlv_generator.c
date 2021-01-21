@@ -630,3 +630,45 @@ void agent_gen_cac_comp_report(struct agent *a,
 		p->radio_data[j].nbr_pairs = 0; //dummy value TODO
 	}
 }
+
+struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
+	struct cmdu_cstruct *cmdu, uint8_t *sta_mac, uint8_t reason_code)
+{
+	struct tlv_error_code *p;
+
+	p = (struct tlv_error_code *)calloc(1,
+		sizeof(struct tlv_error_code));
+
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ERROR_CODE;
+	p->reason_code = reason_code;
+	memcpy(p->addr, sta_mac, 6);
+
+	return p;
+}
+
+struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
+		uint8_t *target_bssid, uint8_t *src_bssid,
+		uint8_t *sta, uint8_t status_code)
+{
+	struct tlv_steer_btm_report *p;
+
+	p = (struct tlv_steer_btm_report *)calloc(1,
+		sizeof(struct tlv_steer_btm_report));
+
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_STEERING_BTM_REPORT;
+	memcpy(p->bssid, src_bssid, 6);
+	p->status_code = status_code;
+
+	if (p->status_code == 0x00)
+		memcpy(p->target_bssid, target_bssid, 6);
+
+	memcpy(p->sta_mac_addr, sta, 6);
+
+	return p;
+}

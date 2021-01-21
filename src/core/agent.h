@@ -16,10 +16,10 @@
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
 
-
+#define MAX_STA 20
 typedef char timestamp_t[32];
 
-typedef struct ip_address {
+typedef struct ipaddress {
 	uint8_t ver;
 	uint8_t addr[16];
 } ipaddr_t;
@@ -380,6 +380,11 @@ struct wifi_netdev {
 	} iface[WIFI_IFACE_MAX_NUM];
 };
 
+struct wifi_sta_steer_list {
+	uint8_t sta_mac[6];
+	uint8_t complete;
+};
+
 /** struct agent - wifi agent */
 struct agent {
 	int debug;
@@ -404,6 +409,12 @@ struct agent {
 
 	/* plugins */
 	struct list_head pluginlist;
+
+	/* steering opportunity */
+	bool is_sta_steer_start; /* To know whether STA steering is on going */
+	struct uloop_timeout sta_steer_req_timer; /** steer opportunity timer */
+	uint32_t sta_steerlist_count;
+	struct wifi_sta_steer_list sta_steer_list[MAX_STA];
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

@@ -38,4 +38,9 @@ void agent_gen_radio_restrict_channel(struct agent *a,
 		uint32_t radio_index);
 void agent_gen_cac_comp_report(struct agent *a,
 		struct tlv_cac_comp_report *p);
+struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
+		struct cmdu_cstruct *cmdu, uint8_t *sta_mac, uint8_t reason_code);
+struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
+		uint8_t *target_bssid, uint8_t *src_bssid,
+		uint8_t *sta, uint8_t status_code);
 #endif

@@ -150,7 +150,7 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			s->tx_pkts, s->rx_pkts,
 			s->tx_fail_pkts, s->rx_fail_pkts);
 
-	trace("stainfo: %s\n", ev);
+	//trace("stainfo: %s\n", ev);
 	wifiagent_notify_event(a, "wifi.sta", ev);
 }
 
@@ -569,11 +569,10 @@ static int update_sta_entry(struct netif_fh *vif, struct sta *e)
 			s->tx_fail_pkts = e->tx_fail_pkts;
 			s->rx_fail_pkts = e->rx_fail_pkts;
 
-			loud("STA: " MACFMT " (rssi = %d)   " \
+		/*loud("STA: " MACFMT " (rssi = %d)   " \
 				"Tx-bytes/sec = %u    Rx-bytes/sec = %u\n",
 				MAC2STR(s->macaddr), s->rssi[0],
-				s->tx_thput, s->rx_thput);
-
+				s->tx_thput, s->rx_thput);*/
 			wifiagent_log_stainfo(vif->agent, s);
 			return 0;
 		}
@@ -1121,8 +1120,8 @@ static void wifi_sta_periodic_run(struct uloop_timeout *t)
 	if (!vif->cfg->enabled)
 		return;
 
-	trace("%s: STA = " MACFMT " ref = %d\n", __func__,
-					MAC2STR(s->macaddr), s->ref);
+	//trace("%s: STA = " MACFMT " ref = %d\n", __func__,
+	//					MAC2STR(s->macaddr), s->ref);
 
 	if (s->legacy_steered && s->ref == 2)
 		goto rearm_periodic;
@@ -1155,6 +1154,37 @@ err_out:
 	blob_buf_free(&bb);
 rearm_periodic:
 	uloop_timeout_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
+}
+
+static int wifi_send_sta_report(struct agent *a, const char *vif,
+		uint8_t *macaddr, uint32_t status, uint8_t *bssid)
+{
+	uint8_t src_bssid[6] = { 0 };
+	char ifname[IFNAMESIZE] = {0};
+	uint8_t origin[6] = { 0 };
+	uint8_t ret = 0;
+	struct netif_fh *ifptr;
+	bool ifready = false;
+
+	list_for_each_entry(ifptr, &a->fhlist, list) {
+		if (!strcmp(ifptr->name, vif)) {
+			ifready = true;
+			memcpy(src_bssid, ifptr->bssid, 6);
+			break;
+		}
+	}
+
+	if (!ifready)
+		return -1;
+
+	//TODO use the cntl ifname and origin address
+	strcpy(ifname, "lo");
+
+	/* Here we get need to send the steering report */
+	ret = send_steer_btm_report(a, origin, ifname,
+		bssid, src_bssid, macaddr, status);
+
+	return ret;
 }
 
 static int wifi_add_sta(struct agent *a, const char *vif,
@@ -1451,6 +1481,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			return;
 		if (!hwaddr_aton(bssid_str, bssid))
 			return;
+
+		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
 		/* TODO: which status toggle corresponds to what? */
 		if (status) {
@@ -2815,6 +2847,7 @@ static void parse_ap(struct ubus_request *req, int type,
 		return;
 
 	strncpy(ifname, blobmsg_data(tb[0]), 15);
+	strncpy(fh->name, blobmsg_data(tb[0]), 15);
 
 	strncpy(bssid, blobmsg_data(tb[1]), 17);
 	hwaddr_aton(bssid, fh->bssid);
@@ -2983,6 +3016,24 @@ static void agent_periodic_run(struct uloop_timeout *t)
 	}
 }
 
+/* send the steering compled message this function also resets the value of
+ * steering opportunity
+ */
+static void agent_steering_opp_timeout(struct uloop_timeout *t)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = container_of(t, struct agent, sta_steer_req_timer);
+	uint8_t src_bssid[6] = { 0 };
+	char ifname[IFNAMESIZE] = { 0 };
+	uint8_t origin[6] = { 0 };
+
+	//TODO here we need to fill the controller
+	//src and interface to which the message needs to be sent
+
+	strcpy(ifname, "lo");
+	send_sta_steer_complete((void *)a, origin, ifname);
+}
+
 static struct msg *agent_msg_enqueue(struct agent *a, int id,
 						char *data, int len)
 {
@@ -3120,6 +3171,11 @@ int start_agent(void)
 		/* set the ball rolling */
 		run_agent(w);
 	}
+
+	/*Here we need to set the callback for the steering opportunity timer */
+	w->is_sta_steer_start = 0;
+	w->sta_steerlist_count = 0;
+	w->sta_steer_req_timer.cb = agent_steering_opp_timeout;
 
 	uloop_run();
 
