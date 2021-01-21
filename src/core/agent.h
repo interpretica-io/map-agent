@@ -16,7 +16,7 @@
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
 
-#define MAX_STA 20
+#define MAX_STA 32
 typedef char timestamp_t[32];
 
 /* defined in agent/main.c */
@@ -384,8 +384,6 @@ struct wifi_sta_steer_list {
 	uint8_t complete;
 };
 
-#define CMDU_QUEUE_MAX 8
-
 /** struct agent - wifi agent */
 struct agent {
 	int debug;
@@ -395,7 +393,6 @@ struct agent {
 	bool configured;
 	time_t autocfg;
 	struct uloop_timeout autocfg_dispatcher;
-	struct cmdu_cstruct *cmdu_queue[CMDU_QUEUE_MAX];
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;

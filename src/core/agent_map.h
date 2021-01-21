@@ -23,6 +23,9 @@ int agent_fill_radio_max_preference(void *agent,
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_response_nr);
-
+int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
+		uint8_t *target_bssid, uint8_t *src_bssid,
+		uint8_t *sta, uint8_t status_code);
+int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
 
 #endif /* AGENT_MAP_H */

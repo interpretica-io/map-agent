@@ -58,7 +58,7 @@
 #define UBUS_TIMEOUT            1000
 
 #define MAX_RADIO 20
-#define MAX_STA 30
+
 struct channel_response {
 	uint8_t radio_id[6];
 	uint8_t response;
@@ -85,6 +85,8 @@ typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
 int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
+int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
+	int l, int m);
 
 uint8_t *extract_tlv_by_type(struct cmdu_cstruct *cmdu, uint8_t tlv_type)
 {
@@ -279,6 +281,44 @@ int send_oper_channel_report(void *agent, struct cmdu_cstruct *rec_cmdu)
 	return ret;
 }
 
+int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_cstruct *cmdu_data;
+	int ret = 0;
+
+	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	cmdu_data->message_type = CMDU_STEERING_COMPLETED;
+	memcpy(cmdu_data->origin, origin, 6);
+	//cmdu_data->message_id = 19;
+	strcpy(cmdu_data->intf_name, intf_name);
+
+	cmdu_data->num_tlvs = 0; /* (No TLVs) */
+	if (a->is_sta_steer_start) {
+		/**
+		 * Here we are sending the steering completed message
+		 * so we need to reset all the values of the
+		 * steering opportunity
+		 */
+		a->is_sta_steer_start = 0;
+		a->sta_steerlist_count = 0;
+		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
+		/* stop the timer if it is running */
+		uloop_timeout_cancel(&a->sta_steer_req_timer);
+	}
+
+	agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+	return ret;
+}
+
 int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code)
@@ -287,7 +327,6 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	uint16_t tlv_index = 0;
-	uint32_t j;
 	struct cmdu_cstruct *cmdu_data;
 	int ret = 0, all_complete = 1;
 
@@ -391,46 +430,6 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 int send_beacon_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	return 0;
-}
-
-int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
-{
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0, res = 0, i = 0;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_STEERING_COMPLETED;
-	memcpy(cmdu_data->origin, origin, 6);
-	//cmdu_data->message_id = 19;
-	strcpy(cmdu_data->intf_name, intf_name);
-
-	cmdu_data->num_tlvs = 0; /* (No TLVs) */
-	if (a->is_sta_steer_start) {
-		/**
-		 * Here we are sending the steering completed message
-		 * so we need to reset all the values of the
-		 * steering opportunity
-		 */
-		a->is_sta_steer_start = 0;
-		a->sta_steerlist_count = 0;
-		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
-		/* stop the timer if it is running */
-		uloop_timeout_cancel(&a->sta_steer_req_timer);
-	}
-
-	agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	return ret;
 }
 
 int send_backhaul_sta_steer_response(void *agent, struct cmdu_cstruct *cmdu)
@@ -1537,46 +1536,16 @@ int handle_combined_infra_metrics(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
+/* Add the rcpi based check according to section
+ * 11.3
+ */
+bool agent_rcpi_steer(void)
 {
-	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	struct channel_response channel_resp[MAX_RADIO];
-	uint32_t channel_resp_nr = 0, match = 0, found = 0;
-	int i, j, k, l, m;
-	uint8_t *tlv = NULL;
-	struct wifi_radio_element *radio;
-	uint32_t pref_tlv_present = 0;
-
-	/* Here we first parse the steer request */
-	if (cmdu->num_tlvs != 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			tlv = (uint8_t *) cmdu->tlvs[i];
-			switch (*tlv) {
-			case MAP_TLV_STEERING_REQUEST:
-				{
-					struct tlv_steer_Req  *p =
-						(struct tlv_steer_Req *)tlv;
-
-					ret = agent_process_steer_request_tlv(agent,
-							p, cmdu);
-				}
-//#ifdef profile2
-			case MAP_TLV_PROFILE2_STEERING_REQ:
-				{
-					//TODO here we need to call the request transmission for the
-					//STAs are Agile Multiband capable
-					struct tlv_profile2_steer_req  *p =
-						(struct tlv_profile2_steer_req *)tlv;
-				}
-//#endif
-			default:
-				break;
-			}
-		}
-	}
-	return ret;
+	/**
+	 * TODO: Implement proper logic to trigger steer
+	 */
+	trace("agent: %s: --->\n", __func__);
+	return false;
 }
 
 int validate_sta_bssid_assoc(struct netif_fh *fh, struct tlv_steer_Req *p,
@@ -1618,54 +1587,120 @@ int validate_sta_bssid_assoc(struct netif_fh *fh, struct tlv_steer_Req *p,
 	return 0;
 }
 
-int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
-	int l, int m)
+int agent_send_request_transition(void *agent, uint8_t *client_sta,
+	struct netif_fh *fh, uint8_t *bssid, uint32_t timeout)
 {
-	uint8_t wildcard[6];
-	uint8_t wildcard_bssid[6];
-	int result = 0;
-	char wildcard_str[18] = { 0x0 };
+	struct agent *a = (struct agent *) agent;
+	char client_macstr[18] = { 0 };
+	char bssid_str[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	int ret = 0;
+	void *tbl;
+
+	trace("agent: %s: --->\n", __func__);
+	if (!client_sta || !bssid)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(client_sta, client_macstr);
+	blobmsg_add_string(&bb, "client", client_macstr);
+
+	hwaddr_ntoa(bssid, bssid_str);
+	tbl = blobmsg_open_array(&bb, "bssid");
+	blobmsg_add_string(&bb, NULL, bssid_str);
+	blobmsg_close_table(&bb, tbl);
+
+	if (timeout) {
+		//fill the timeout
+	}
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "request_transition", bb.head,
+		NULL, NULL, UBUS_TIMEOUT);
+	if (ret) {
+		trace("[%s:%d] ubus call failed for |wifi.ap. send|",
+			__func__, __LINE__);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+//TODO search BSSID incase of wildcard or in case need to get the
+//implementation specific policy section 11.4
+int agent_search_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *bssid,
+		uint8_t *src_bssid)
+{
+
+	struct netif_fh *p;
 	int ret = 0;
 
 	trace("agent: %s: --->\n", __func__);
-	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
-	hwaddr_aton(wildcard_str, wildcard);
-
-	result = memcmp(p->steering_req_target_bssids[l].bssid, wildcard, 6);
-	if (result == 0) {
-		/**
-		 * code to search bssid as the bssid is a
-		 * wildcard
-		 */
-		trace("[%s:%d] bssid id wildcard\n",
-				__func__, __LINE__);
-		ret = agent_search_bssid_for_sta(a,
-			p->steering_req_macs[l].addr,
-			wildcard_bssid, p->bssid);
-		if (ret == 0)
-			ret = agent_send_request_transition(a,
-				p->steering_req_macs[l].addr,
-				fh, wildcard_bssid, 0);
-	} else {
-		ret = agent_send_request_transition(a,
-			p->steering_req_macs[l].addr,
-			fh, p->steering_req_target_bssids[m].bssid, 0);
+	list_for_each_entry(p, &a->fhlist, list) {
+		trace("bssid = " MACFMT " pbssid = " MACFMT "\n",
+			MAC2STR(bssid), MAC2STR(p->bssid));
+		ret = memcmp(src_bssid, p->bssid, 6);
+		if (ret != 0) {
+			memcpy(bssid, p->bssid, 6);
+			return 0;
+		}
 	}
+	memcpy(bssid, src_bssid, 6);
 	return 0;
 }
 
-/* Add the rcpi based check according to section
- * 11.3
- */
-bool agent_rcpi_steer(void)
+int send_1905_acknowledge(void *agent,
+	struct cmdu_cstruct *rec_cmdu,
+	struct sta_error_response *sta_resp, uint32_t sta_count)
 {
-	/**
-	 * TODO: Implement proper logic to trigger steer
-	 */
-	trace("agent: %s: --->\n", __func__);
-	return false;
-}
+	struct agent *a = (struct agent *) agent;
+	uint16_t tlv_index = 0;
+	uint32_t j;
+	struct cmdu_cstruct *cmdu_data;
+	int ret = 0;
 
+	trace("agent: %s: --->\n", __func__);
+	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+
+	if (!cmdu_data) {
+		fprintf(stderr, "Out of memory!\n");
+		return -1;
+	}
+
+	cmdu_data->message_type = CMDU_1905_ACK;
+	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
+	//cmdu_data->message_id = 11;
+	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
+
+	cmdu_data->num_tlvs = sta_count; /* (TLV for error) */
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+				sizeof(uint8_t *));
+
+	if (!cmdu_data->tlvs) {
+		map_free_cmdu(cmdu_data);
+		return -1;
+	}
+
+	/* Error Code TLV 17.2.36 */
+	for (j = 0; j < sta_count; j++) {
+		struct tlv_error_code *p = NULL;
+		/**
+		 * Here we need to check that the sta error
+		 * response
+		 */
+		p = agent_gen_tlv_error_code(a, rec_cmdu,
+			sta_resp[j].sta_mac, sta_resp[j].response);
+		if (!p)
+			continue;
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+	}
+	ret = agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+	return ret;
+}
 
 int agent_process_steer_request_tlv(void *agent, struct tlv_steer_Req *p,
 		struct cmdu_cstruct *cmdu)
@@ -1673,8 +1708,7 @@ int agent_process_steer_request_tlv(void *agent, struct tlv_steer_Req *p,
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int ret = 0, result = 0;
-	uint32_t  match = 0, found = 0;
-	int i, j, k, l, m;
+	int l, m;
 	struct netif_fh *fh;
 	struct sta *s;
 	struct sta_error_response  sta_resp[MAX_STA];
@@ -1902,125 +1936,85 @@ int agent_process_steer_request_tlv(void *agent, struct tlv_steer_Req *p,
 	}
 
 send_ack:
-	send_1905_acknowledge(agent, p, cmdu, sta_resp, count);
+	send_1905_acknowledge(agent, cmdu, sta_resp, count);
 	return ret;
 }
 
-//TODO search BSSID incase of wildcard or in case need to get the
-//implementation specific policy section 11.4
-int agent_search_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *bssid,
-		uint8_t *src_bssid)
+int handle_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
 {
-
-	struct netif_fh *p;
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
 	int ret = 0;
+	int i;
+	uint8_t *tlv = NULL;
 
-	trace("agent: %s: --->\n", __func__);
-	list_for_each_entry(p, &a->fhlist, list) {
-		trace("bssid = " MACFMT " pbssid = " MACFMT "\n",
-			MAC2STR(bssid), MAC2STR(p->bssid));
-		ret = memcmp(src_bssid, p->bssid, 6);
-		if (ret != 0) {
-			memcpy(bssid, p->bssid, 6);
-			return 0;
+	/* Here we first parse the steer request */
+	if (cmdu->num_tlvs != 0) {
+		for (i = 0; i < cmdu->num_tlvs; i++) {
+			tlv = (uint8_t *) cmdu->tlvs[i];
+			switch (*tlv) {
+			case MAP_TLV_STEERING_REQUEST:
+				{
+					struct tlv_steer_Req  *p =
+						(struct tlv_steer_Req *)tlv;
+
+					ret = agent_process_steer_request_tlv(agent,
+							p, cmdu);
+					break;
+				}
+//#ifdef profile2
+			case MAP_TLV_PROFILE2_STEERING_REQ:
+				{
+					//TODO here we need to call the request transmission for the
+					//STAs are Agile Multiband capable
+					struct tlv_profile2_steer_req  *p =
+						(struct tlv_profile2_steer_req *)tlv;
+
+					break;
+				}
+//#endif
+			default:
+				break;
+			}
 		}
 	}
-	memcpy(bssid, src_bssid, 6);
-	return 0;
-}
-
-int send_1905_acknowledge(void *agent, struct tlv_error_code *p,
-	struct cmdu_cstruct *rec_cmdu,
-	struct sta_error_response *sta_resp, uint32_t sta_count)
-{
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_1905_ACK;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	//cmdu_data->message_id = 11;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
-
-	cmdu_data->num_tlvs = sta_count; /* (TLV for error) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-				sizeof(uint8_t *));
-
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Error Code TLV 17.2.36 */
-	for (j = 0; j < sta_count; j++) {
-		struct tlv_error_code *p = NULL;
-		/**
-		 * Here we need to check that the sta error
-		 * response
-		 */
-		p = agent_gen_tlv_error_code(a, rec_cmdu,
-			sta_resp[j].sta_mac, sta_resp[j].response);
-		if (!p)
-			continue;
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-	}
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	return 0;
-}
-
-int agent_send_request_transition(void *agent, uint8_t *client_sta,
-	struct netif_fh *fh, uint8_t *bssid, uint32_t timeout)
-{
-	struct agent *a = (struct agent *) agent;
-	char client_macstr[18] = { 0 };
-	char bssid_str[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	int ret = 0;
-	uint32_t id;
-	char ap_ifname[30] = { 0 };
-	void *tbl;
-
-	trace("agent: %s: --->\n", __func__);
-	if (!client_sta || !bssid)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(client_sta, client_macstr);
-	blobmsg_add_string(&bb, "client", client_macstr);
-
-	hwaddr_ntoa(bssid, bssid_str);
-	tbl = blobmsg_open_array(&bb, "bssid");
-	blobmsg_add_string(&bb, NULL, bssid_str);
-	blobmsg_close_table(&bb, tbl);
-
-	if (timeout) {
-		//fill the timeout
-	}
-
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "request_transition", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-	if (ret) {
-		trace("[%s:%d] ubus call failed for |wifi.ap. send|",
-			__func__, __LINE__);
-		goto out;
-	}
-
-out:
-	blob_buf_free(&bb);
 	return ret;
+}
+
+int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
+	int l, int m)
+{
+	uint8_t wildcard[6];
+	uint8_t wildcard_bssid[6];
+	int result = 0;
+	char wildcard_str[18] = { 0x0 };
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
+	hwaddr_aton(wildcard_str, wildcard);
+
+	result = memcmp(p->steering_req_target_bssids[l].bssid, wildcard, 6);
+	if (result == 0) {
+		/**
+		 * code to search bssid as the bssid is a
+		 * wildcard
+		 */
+		trace("[%s:%d] bssid id wildcard\n",
+				__func__, __LINE__);
+		ret = agent_search_bssid_for_sta(a,
+			p->steering_req_macs[l].addr,
+			wildcard_bssid, p->bssid);
+		if (ret == 0)
+			ret = agent_send_request_transition(a,
+				p->steering_req_macs[l].addr,
+				fh, wildcard_bssid, 0);
+	} else {
+		ret = agent_send_request_transition(a,
+			p->steering_req_macs[l].addr,
+			fh, p->steering_req_target_bssids[m].bssid, 0);
+	}
+	return 0;
 }
 
 int handle_sta_assoc_control_request(void *agent, struct cmdu_cstruct *cmdu)

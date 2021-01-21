@@ -1939,8 +1939,6 @@ static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
 	}
 
 	if (add) {
-		struct cmdu_cstruct *autoconfig_cmdu;
-
 		bk->connected = true;
 		if (!a->configured) {
 			time(&a->autocfg);
@@ -3194,6 +3192,10 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	//src and interface to which the message needs to be sent
 
 	strcpy(ifname, "lo");
+#if 0 // TODO: needs to be enabled for proper DUT behavior
+	strncpy(ifname, "br-lan");
+	mempcy(origin, a->cntlr_almac, 6);
+#endif
 	send_sta_steer_complete((void *)a, origin, ifname);
 }
 
@@ -3314,7 +3316,6 @@ void clear_fhlist(struct agent *a)
 
 int start_agent(void)
 {
-	struct cmdu_cstruct *autoconfig_cmdu;
 	struct agent *w;
 	struct ubus_context *ctx;
 	pthread_t tid[1];
@@ -3419,9 +3420,6 @@ int start_agent(void)
 	w->sta_steerlist_count = 0;
 	w->sta_steer_req_timer.cb = agent_steering_opp_timeout;
 
-	autoconfig_cmdu = agent_gen_ap_autoconfig_search(w,
-			MULTICAST_ADDR_HEX, NULL, 0x02);
-	agent_add_cmdu(w, autoconfig_cmdu);
 	time(&w->autocfg);
 	uloop_timeout_set(&w->autocfg_dispatcher, 2 * 1000); // 2 seconds
 

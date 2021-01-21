@@ -31,6 +31,7 @@
 #include "agent.h"
 #include "agent_map.h"
 #include "agent_ubus.h"
+#include "agent_cmdu_generator.h"
 
 #define OBJECT_INVALID	((uint32_t)-1)
 
@@ -416,7 +417,7 @@ static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[__SEARCH_POLICY_MAX];
-	int i, tlv_index = 0, band, ieee1905band;
+	int i, band = 0;
 
 	blobmsg_parse(search_policy_params, __SEARCH_POLICY_MAX, tb,
 			blob_data(msg), blob_len(msg));
