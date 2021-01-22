@@ -1474,27 +1474,22 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 	del = !strcmp(event, "disconnected");
 
 	if (add || del) {
-		struct blob_attr *data[2];
-		static const struct blobmsg_policy data_attr[2] = {
+		struct blob_attr *data[1];
+		static const struct blobmsg_policy data_attr[1] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-			[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 		};
 		char mac_str[18] = {0}, bssid_str[18] = {0};
 		uint8_t mac[6] = {0}, bssid[6] = {0};
 
-		blobmsg_parse(data_attr, 2, data, blobmsg_data(tb[2]),
+		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
-		if (!data[0] || !data[1])
+		if (!data[0])
 			return;
 
 		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str) - 1);
-		strncpy(bssid_str, blobmsg_data(data[1]),
-				sizeof(bssid_str) - 1);
 
 		if (!hwaddr_aton(mac_str, mac))
-			return;
-		if (!hwaddr_aton(bssid_str, bssid))
 			return;
 
 		if (add)
