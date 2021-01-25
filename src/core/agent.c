@@ -3227,6 +3227,13 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		struct cmdu_cstruct *cmdu;
 		struct wifi_radio_element *radio = &a->radios[i];
 
+		if (radio->onboarded) {
+			dbg("radio %s has been onboarded, don't trigger search\n",
+					radio->name);
+			continue;
+		}
+
+
 		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
 		if (!cmdu)
 			continue;
