@@ -133,7 +133,8 @@ struct neighbor {
 
 struct restrict_sta_entry {
 	uint8_t sta[6];
-	char fh_ifname[16];
+	char fh_ifname[16]; /*TODO remove as param not needed*/
+	struct netif_fh *vif;
 	struct uloop_timeout restrict_timer;
 	struct list_head list;
 };
