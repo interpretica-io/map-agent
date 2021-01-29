@@ -2033,8 +2033,6 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		if (!ret)
 			return;
 	}
-	uci_set_wireless_interface_option("mapagent", "bk-iface", ifname,
-			"onboarded", "1");
 
 	uci_reload_services();
 
@@ -2043,6 +2041,8 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		return;
 
 	radio->onboarded = 1;
+	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
+			radio->name, "onboarded", "1");
 }
 
 static void ubus_wifi_event_handler(struct ubus_context *ctx,
@@ -2761,12 +2761,26 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		char r_objname[32] = {0};
 		const char *r_fmt = "wifi.radio.%s";
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
-
+		struct agent_config_radio *r_cfg;
 		radio_obj = json_object_array_get_idx(radio_array, i);
 		json_object_object_get_ex(radio_obj, "name", &radio_obj_name);
 		radio_name = json_object_get_string(radio_obj_name);
 		strncpy(a->ifs[i].radio, radio_name, 15);
 		strncpy(a->radios[i].name, radio_name, 15);
+
+		list_for_each_entry(r_cfg, &a->cfg.radiolist, list) {
+			if (strncmp(r_cfg->name, a->radios[i].name, 15))
+				continue;
+
+			a->radios[i].onboarded = r_cfg->onboarded;
+			a->radios[i].configured = r_cfg->configured;
+			break;
+		}
+
+		// parse channel range
+		// if channel range is stricly beneath <= 64, assign low
+		// else if channel rangei stricly above 100, >= 100, assign high
+		// else if both ranges, no assignation
 
 		json_object_object_get_ex(radio_obj, "accesspoints", &fh_array);
 		fh_len = json_object_array_length(fh_array);
@@ -3366,7 +3380,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		struct cmdu_cstruct *cmdu;
 		struct wifi_radio_element *radio = &a->radios[i];
 
-		if (radio->onboarded) {
+		if (radio->onboarded || radio->configured) {
 			dbg("radio %s has been onboarded, don't trigger search\n",
 					radio->name);
 			continue;

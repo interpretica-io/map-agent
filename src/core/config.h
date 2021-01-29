@@ -198,7 +198,8 @@ int config_add_default_wifi_iface(const char *config, const char *type,
 bool uci_check_wifi_iface(char *package_name, char *ifname,
 		char *section);
 bool uci_set_wireless_interface_option(char *package_name,
-		char *section_type, char *ifname, char *option, char *value);
+		char *section_type, char *search_key, char *search_val,
+		char *option, char *value);
 bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
 		char *section_name);
 
@@ -209,9 +210,12 @@ int clean_all_fh(struct agent_config *cfg);
 
 int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 		uint16_t auth_type, uint16_t encryption_type,
-		uint8_t *network_key, uint8_t mapie, uint8_t band);
+		uint8_t *network_key, uint8_t mapie, uint8_t band,
+		uint8_t *bridge, uint8_t *proto, uint8_t vid, uint32_t br_ip,
+		uint8_t *bk_ssid, uint8_t *bk_key);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int wifi_reorder_interfaces_by_device(struct agent_config *a,
 		struct uci_context *ctx, struct uci_package *pkg, char *device);
 int wifi_reorder_interfaces(struct agent_config *a);
+int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
 #endif

@@ -826,7 +826,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 					out.output.auth_types,
 					out.output.encryption_types,
 					out.output.network_key,
-					out.output.mapie, radio->band);
+					out.output.mapie, radio->band,
+					out.output.bridge, out.output.proto,
+					out.output.vid, out.output.br_ip,
+					out.output.bk_ssid, out.output.bk_key);
 			break;
 		}
 		default:
@@ -834,11 +837,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 
 		}
 	}
-
-	a->configured = true;
+	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
+			radio->name, "configured", "1");
+	radio->configured = 1;
+	//a->configured = true;
 	wifi_reorder_interfaces(&a->cfg);
 	agent_config_reload(&a->cfg);
-	uci_apply_wps_credentials(&a->cfg, radio->band);
+	//uci_apply_wps_credentials(&a->cfg, radio->band);
 teardown:
 	// TODO: freeing from here risks freeing an updated frame
 	agent_free_wsc_data(&radio->autconfig);

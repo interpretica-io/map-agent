@@ -338,6 +338,7 @@ struct wifi_radio_element {
 	uint8_t macaddr[6];
 	uint8_t country_code[2];
 	bool onboarded;
+	bool configured;
 	enum wifi_band band;
 	bool enabled;
 	int anpi;
