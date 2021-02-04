@@ -160,3 +160,230 @@ fail_cmdu:
 	free(cmdu);
 	return NULL;
 }
+
+struct cmdu_cstruct *agent_gen_ap_metrics_response(struct agent *a,
+		struct cmdu_cstruct *rec_cmdu)
+{
+	int i, j;
+	int tlv_index = 0;
+	uint8_t *tmp;
+	struct cmdu_cstruct *cmdu;
+
+	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		dbg("Out of memory.!\n");
+		return NULL;
+	}
+
+	cmdu->message_type = CMDU_AP_METRICS_RESPONSE;
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	strncpy(cmdu->intf_name, rec_cmdu->intf_name, IFNAMESIZE - 1);
+	cmdu->message_id = rec_cmdu->message_id;
+
+	/* Calculate number of TLVs required for the response
+	 * based on the received CMDU
+	 */
+	for (i = 0; i < rec_cmdu->num_tlvs; i++) {
+		tmp = (uint8_t *)rec_cmdu->tlvs[i];
+
+		switch (*tmp) {
+		case MAP_TLV_AP_RADIO_IDENTIFIER:
+			{
+				int radio_index;
+				struct tlv_ap_radio_identifier *p =
+					(struct tlv_ap_radio_identifier *)tmp;
+
+				radio_index = get_radio_index(a, p->radio_id);
+				if (radio_index != -1) {
+// #ifdef PROFILE2
+					/* Radio Metrics TLV */
+					cmdu->num_tlvs++;
+// #endif
+				}
+				break;
+			}
+
+		case MAP_TLV_AP_METRIC_QUERY:
+			{
+				int radio_index;
+				int bss_index;
+				struct wifi_radio_element *radio;
+				struct netif_fh *fh;
+				struct tlv_ap_metric_query *p =
+					(struct tlv_ap_metric_query *)tmp;
+
+				for (j = 0; j < p->bssid_nr; j++) {
+					int num_sta = 0;
+					struct sta *s;
+
+					bss_index = get_radio_and_bss_index(a,
+							p->ap_metric_query_bssid[j].bssid,
+							&radio_index);
+
+					if (bss_index == -1)
+						continue;
+
+					/* AP Metrics TLV */
+					cmdu->num_tlvs++;
+// #ifdef PROFILE2
+					/* AP Extended Metrics TLV */
+					cmdu->num_tlvs++;
+// #endif
+
+					radio = a->radios + radio_index;
+					fh = wifi_radio_to_ap(a, radio->name);
+					if (fh == NULL)
+						continue;
+
+					list_for_each_entry(s, &fh->stalist, list)
+						num_sta++;
+
+					// if (fh->cfg->include_sta_stats) {
+						/* Associated STA Traffic Stats TLV */
+						cmdu->num_tlvs += num_sta;
+					// }
+
+					// if (fh->cfg->include_sta_metric) {
+						/* Associated STA Link Metrics TLV */
+						cmdu->num_tlvs += num_sta;
+
+// #ifdef PROFILE2
+						/* Associated STA Extended Link Metrics TLV */
+						cmdu->num_tlvs += num_sta;
+// #endif
+					// }
+
+				}
+				break;
+			}
+
+		default:
+			dbg("Unsupported tlv in cmdu:%s\n",
+					map_stringify_cmdu_type(rec_cmdu->message_type));
+			break;
+		}
+	}
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu->tlvs) {
+		cmdu->num_tlvs = 0;
+		goto error;
+	}
+
+	/* Process response based on received CMDU */
+	for (i = 0; i < rec_cmdu->num_tlvs; i++) {
+		tmp = (uint8_t *)rec_cmdu->tlvs[i];
+
+		switch (*tmp) {
+		case MAP_TLV_AP_RADIO_IDENTIFIER:
+			{
+				int radio_index;
+				struct tlv_radio_metrics *p1;
+				struct tlv_ap_radio_identifier *p =
+					(struct tlv_ap_radio_identifier *)tmp;
+
+				radio_index = get_radio_index(a, p->radio_id);
+				if (radio_index != -1) {
+// #ifdef PROFILE2
+					/* Radio Metrics TLV */
+					p1 = agent_gen_radio_metrics(a,
+							radio_index);
+					if (!p1)
+						goto error;
+
+					cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+// #endif
+				}
+				break;
+			}
+
+		case MAP_TLV_AP_METRIC_QUERY:
+			{
+				int radio_index;
+				int bss_index;
+				struct wifi_radio_element *radio;
+				struct wifi_bss_element *bss;
+				struct netif_fh *fh;
+				struct tlv_ap_metrics *p2;
+				struct tlv_ap_ext_metrics *p3;
+				struct tlv_ap_metric_query *p =
+					(struct tlv_ap_metric_query *)tmp;
+
+				for (j = 0; j < p->bssid_nr; j++) {
+					struct sta *s;
+
+					bss_index = get_radio_and_bss_index(a,
+							p->ap_metric_query_bssid[j].bssid,
+							&radio_index);
+
+					if (bss_index == -1)
+						continue;
+
+					radio = a->radios + radio_index;
+					bss = radio->bsslist + bss_index;
+					/* AP Metrics TLV */
+					p2 = agent_gen_ap_metrics(a,
+							radio_index, bss_index);
+					if (!p2)
+						goto error;
+
+					cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+// #ifdef PROFILE2
+					/* AP Extended Metrics TLV */
+					p3 = agent_gen_ap_ext_metrics(a,
+							radio_index, bss_index);
+					if (!p3)
+						goto error;
+
+					cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
+// #endif
+
+					fh = wifi_radio_to_ap(a, radio->name);
+					if (fh == NULL)
+						continue;
+
+
+					list_for_each_entry(s, &fh->stalist, list) {
+						// if (fh->cfg->include_sta_stats) {
+							/* Associated STA Traffic Stats TLV */
+							struct tlv_assoc_sta_traffic_stats *p4;
+
+							p4 = agent_gen_assoc_sta_traffic_stats(a, s);
+							if (!p4)
+								goto error;
+
+							cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
+						// }
+
+						// if (fh->cfg->include_sta_metric) {
+							struct tlv_assoc_sta_link_metrics *p5;
+							struct tlv_assoc_sta_ext_link_metric *p6;
+
+							p5 = agent_gen_assoc_sta_link_metrics(a, s, bss->bssid);
+							if (!p5)
+								goto error;
+
+							cmdu->tlvs[tlv_index++] = (uint8_t *)p5;
+
+// #ifdef PROFILE2
+							p6 = agent_gen_assoc_sta_ext_link_metric(a, s, bss->bssid);
+							if (!p6)
+								goto error;
+
+							cmdu->tlvs[tlv_index++] = (uint8_t *)p6;
+// #endif
+						// }
+
+					}
+				}
+				break;
+			}
+		}
+	}
+
+	return cmdu;
+
+error:
+	map_free_cmdu(cmdu);
+	return NULL;
+}

@@ -48,4 +48,16 @@ struct tlv_autoconf_freq_band *agent_gen_autoconf_freq_band(struct agent *a,
 		uint8_t band);
 struct tlv_searched_role *agent_gen_searched_role(struct agent *a,
 		uint8_t role);
+struct tlv_radio_metrics *agent_gen_radio_metrics(struct agent *a,
+		int radio_index);
+struct tlv_ap_metrics *agent_gen_ap_metrics(struct agent *a,
+		int radio_index, int bss_index);
+struct tlv_ap_ext_metrics *agent_gen_ap_ext_metrics(struct agent *a,
+		int radio_index, int bss_index);
+struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats(
+		struct agent *a, struct sta *s);
+struct tlv_assoc_sta_link_metrics *agent_gen_assoc_sta_link_metrics(
+		struct agent *a, struct sta *s, uint8_t *bssid);
+struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
+		struct agent *a, struct sta *s, uint8_t *bssid);
 #endif

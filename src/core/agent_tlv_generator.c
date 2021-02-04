@@ -725,3 +725,166 @@ struct tlv_searched_role *agent_gen_searched_role(struct agent *a,
 
 	return p;
 }
+
+struct tlv_radio_metrics *agent_gen_radio_metrics(struct agent *a,
+		int radio_index)
+{
+	struct tlv_radio_metrics *p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	p = (struct tlv_radio_metrics *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_RADIO_METRICS;
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->noise = radio->anpi;
+	/*
+	 * TODO/FIXME:
+	 * transmit, receive_self & receive_other;
+	 * these params need to be exposed in wifi.radio.<intf>.
+	 */
+	p->transmit = radio->tx_utilization;
+	p->receive_self = radio->rx_utilization;
+	p->receive_other = radio->other_utilization;
+
+	return p;
+}
+
+struct tlv_ap_metrics *agent_gen_ap_metrics(struct agent *a,
+		int radio_index, int bss_index)
+{
+	struct tlv_ap_metrics *p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct wifi_bss_element *bss = radio->bsslist + bss_index;
+
+	p = (struct tlv_ap_metrics *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_AP_METRICS;
+	memcpy(p->bssid, bss->bssid, 6);
+	if (bss->is_ac_be) {
+		p->is_ac_be = bss->is_ac_be;
+		memcpy(p->service_param_info_be, bss->est_wmm_be, 3);
+	}
+	if (bss->is_ac_bk) {
+		p->is_ac_bk = bss->is_ac_bk;
+		memcpy(p->service_param_info_bk, bss->est_wmm_bk, 3);
+	}
+	if (bss->is_ac_vo) {
+		p->is_ac_vo = bss->is_ac_vo;
+		memcpy(p->service_param_info_vo, bss->est_wmm_vo, 3);
+	}
+	if (bss->is_ac_vi) {
+		p->is_ac_vi = bss->is_ac_vi;
+		memcpy(p->service_param_info_vi, bss->est_wmm_vi, 3);
+	}
+
+	return p;
+}
+
+struct tlv_ap_ext_metrics *agent_gen_ap_ext_metrics(struct agent *a,
+		int radio_index, int bss_index)
+{
+	struct tlv_ap_ext_metrics *p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct wifi_bss_element *bss = radio->bsslist + bss_index;
+
+	p = (struct tlv_ap_ext_metrics *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_AP_EXTENDED_METRICS;
+	memcpy(p->bssid, bss->bssid, 6);
+	p->uni_bytes_sent = bss->tx_ucast_bytes;
+	p->uni_bytes_recv = bss->rx_ucast_bytes;
+	p->multi_bytes_sent = bss->tx_mcast_bytes;
+	p->multi_bytes_recv = bss->rx_mcast_bytes;
+	p->bro_bytes_sent = bss->tx_bcast_bytes;
+	p->bro_bytes_recv = bss->rx_bcast_bytes;
+
+	return p;
+}
+
+struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats(
+		struct agent *a, struct sta *s)
+{
+	struct tlv_assoc_sta_traffic_stats *p;
+
+	p = (struct tlv_assoc_sta_traffic_stats *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_STA_TRAFFIC_STATS;
+	memcpy(p->addr, s->macaddr, 6);
+	p->bytes_sent = s->tx_bytes;
+	p->bytes_received = s->rx_bytes;
+	p->packets_sent = s->tx_pkts;
+	p->packets_received = s->rx_pkts;
+	p->tx_packets_err = s->tx_fail_pkts;
+	p->rx_packets_err = s->rx_fail_pkts;
+
+	return p;
+}
+
+struct tlv_assoc_sta_link_metrics *agent_gen_assoc_sta_link_metrics(
+		struct agent *a, struct sta *s, uint8_t *bssid)
+{
+	int i;
+	struct tlv_assoc_sta_link_metrics *p;
+
+	p = (struct tlv_assoc_sta_link_metrics *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_STA_LINK_METRICS;
+	memcpy(p->addr, s->macaddr, 6);
+	/* Reported BSS for specific STA */
+	p->bssid_nr = 1;
+	p->sta_link_metrics_bssid = calloc(p->bssid_nr, sizeof(*p->sta_link_metrics_bssid));
+	if (p->sta_link_metrics_bssid) {
+		for (i = 0; i < p->bssid_nr; i++) {
+			memcpy(p->sta_link_metrics_bssid[i].bssid, bssid, 6);
+			p->sta_link_metrics_bssid[i].time_delta = s->connected_ms;
+			p->sta_link_metrics_bssid[i].dl_mac_data_rate = s->rx_thput;
+			p->sta_link_metrics_bssid[i].ul_mac_data_rate = s->tx_thput;
+			p->sta_link_metrics_bssid[i].ul_rcpi = s->rssi[0];
+		}
+	}
+
+	return p;
+}
+
+struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
+		struct agent *a, struct sta *s, uint8_t *bssid)
+{
+	int i;
+	struct tlv_assoc_sta_ext_link_metric *p;
+
+	p = (struct tlv_assoc_sta_ext_link_metric *)calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_STA_EXT_LINK_METRICS;
+	memcpy(p->mac, s->macaddr, 6);
+	/* Reported BSS for specific STA */
+	p->nbr_bssid = 1;
+	p->data = calloc(p->nbr_bssid, sizeof(*p->data));
+	if (p->data) {
+		for (i = 0; i < p->nbr_bssid; i++) {
+			memcpy(p->data[i].bssid, bssid, 6);
+			p->data[i].last_data_dwn_rate = s->rx_rate;
+			p->data[i].last_data_up_rate = s->tx_rate;
+			/*
+			 * TODO/FIXME:
+			 * Need to add parameters for uti_recv, uti_transmit in
+			 * wifi.ap.<intf> stations UBUS method.
+			 */
+			p->data[i].uti_recv = 101;
+			p->data[i].uti_transmit = 101;
+		}
+	}
+
+	return p;
+}
