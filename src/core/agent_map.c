@@ -822,7 +822,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 				goto teardown;
 			}
 
-			uci_apply_m2(ifname, radio->name, out.output.ssid,
+			rv = uci_apply_m2(ifname, radio->name, out.output.ssid,
 					out.output.auth_types,
 					out.output.encryption_types,
 					out.output.network_key,
@@ -830,6 +830,15 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 					out.output.bridge, out.output.proto,
 					out.output.vid, out.output.br_ip,
 					out.output.bk_ssid, out.output.bk_key);
+			if (rv) {
+				err("Failure to process M2, tearing down all "\
+						" MAP interfaces"\
+						" for bssid" MACFMT "\n",
+						MAC2STR(bssid));
+				wifi_teardown_map_ifaces_by_radio(a,
+						radio->name);
+				goto teardown;
+			}
 			break;
 		}
 		default:

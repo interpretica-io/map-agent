@@ -23,6 +23,8 @@
 #include <libubus.h>
 #include <uci.h>
 
+#include <wsc.h>
+
 #include "debug.h"
 #include "utils.h"
 #include "config.h"
@@ -31,17 +33,6 @@
 #include "msgqueue.h"
 #include "worker.h"
 #include "agent.h"
-
-#define WPS_AUTH_OPEN          (0x0001)
-#define WPS_AUTH_WPAPSK        (0x0002)
-#define WPS_AUTH_SHARED        (0x0004)	/* deprecated */
-#define WPS_AUTH_WPA           (0x0008)
-#define WPS_AUTH_WPA2          (0x0010)
-#define WPS_AUTH_WPA2PSK       (0x0020)
-#define WPS_ENCR_NONE          (0x0001)
-#define WPS_ENCR_WEP           (0x0002)	/* deprecated */
-#define WPS_ENCR_TKIP          (0x0004)
-#define WPS_ENCR_AES           (0x0008)
 
 // UCI sections
 #define UCI_BK_AGENT "bk-iface"
@@ -506,6 +497,8 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		strncat(encrypt_val, "wpa", elen);
 	else if (auth_type & WPS_AUTH_WPA2)
 		strncat(encrypt_val, "wpa2", elen);
+	else if (auth_type & WPS_AUTH_OPEN)
+		strncat(encrypt_val, "none", elen);
 	else
 		return false;
 
@@ -675,7 +668,6 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 	char ipaddr_str[INET_ADDRSTRLEN] = {0};
 
 	inet_ntop(AF_INET, &br_ip, ipaddr_str, INET_ADDRSTRLEN);
-
 
 	dbg("Applying WSC configuration (%s):\n", interface_name);
 	dbg("  - SSID            : %s\n", ssid);
@@ -1849,7 +1841,7 @@ int agent_config_prepare(struct agent_config *cfg)
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 		struct uci_section *wl_s;
-		char *device, *ifname;
+		const char *device, *ifname;
 		uint8_t band = 0;
 		char obj_name[64] = {0};
 		int rv;
@@ -2070,7 +2062,6 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 	}
 
 	uci_commit(ctx, &pkg, false);
-out:
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
 	return false;
