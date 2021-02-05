@@ -65,12 +65,6 @@ int if_updown(const char *ifname, bool up)
 	return 0;
 }
 
-static bool get_bridge(char *ifname, char *bridge)
-{
-	strncpy(bridge, "br-lan", 15);
-	return true;
-}
-
 static int func(struct nl_msg *msg, void *arg)
 {
 	struct nlmsghdr *nlh = nlmsg_hdr(msg);
@@ -81,7 +75,7 @@ static int func(struct nl_msg *msg, void *arg)
 		{
 			struct ifinfomsg *ifi;
 			char ifname[16] = {0};
-			char bridge[16] = {0};
+			char *bridge = (char *) arg;
 			int ret;
 
 			ifi = NLMSG_DATA(nlh);
@@ -99,8 +93,8 @@ static int func(struct nl_msg *msg, void *arg)
 			if (!strstr(ifname, "wds"))
 				break;
 
-			if (!get_bridge(ifname, bridge))
-				break;
+
+			printf("Adding interface %s to bridge %s!\n", ifname, bridge);
 
 			/* add wds iface to bridge */
 			ret = br_addif(bridge, ifname);
@@ -124,7 +118,7 @@ static int func(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
-int brcm_nl_loop(void)
+int brcm_nl_loop(void *arg)
 {
 	struct nl_sock *sk;
 
@@ -134,7 +128,7 @@ int brcm_nl_loop(void)
 
 	nl_socket_disable_seq_check(sk);
 
-	nl_socket_modify_cb(sk, NL_CB_VALID, NL_CB_CUSTOM, func, NULL);
+	nl_socket_modify_cb(sk, NL_CB_VALID, NL_CB_CUSTOM, func, arg);
 
 	nl_connect(sk, NETLINK_ROUTE);
 	nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);

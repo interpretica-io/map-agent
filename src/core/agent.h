@@ -201,8 +201,10 @@ struct netif_bk {
 	char name[16];
 	int channel;
 	unsigned char bssid[6];
+	unsigned char wan_bssid[6];
 	char ssid[33];
 	bool connected;
+	time_t connect_t;
 	struct netif_bkcfg *cfg;
 	/* enum netif_type iftype; */
 	struct list_head list;
@@ -347,12 +349,15 @@ struct wsc_data {
 	struct wsc_key *key;
 };
 
+enum acs_state {
+	ACS_ACTIVE,
+	ACS_HEARTBEAT
+};
+
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
 	uint8_t country_code[2];
-	bool onboarded;
-	bool configured;
 	enum wifi_band band;
 	bool enabled;
 	int anpi;
@@ -367,7 +372,6 @@ struct wifi_radio_element {
 	uint8_t current_txpower_percent;
 	uint8_t transmit_power_limit; /* set in the channel selection message */
 	uint8_t max_bss;
-
 
 	uint32_t num_supp_opclass;
 	uint32_t num_curr_opclass;
@@ -384,6 +388,11 @@ struct wifi_radio_element {
 	struct wifi_scanres_element *scanlist;
 	struct wifi_unassoc_sta_element *unassoc_stalist;
 
+	/** AP-Autoconfig */
+	enum acs_state state;
+	bool onboarded;
+	bool configured;
+	uint16_t mid;
 	struct wsc_data autconfig;
 };
 
@@ -406,8 +415,6 @@ struct agent {
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
 	struct uloop_timeout heartbeat;
-	bool configured;
-	time_t autocfg;
 	struct uloop_timeout autocfg_dispatcher;
 	struct list_head fhlist;
 	struct list_head bklist;

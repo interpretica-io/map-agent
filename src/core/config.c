@@ -90,7 +90,7 @@ int set_value_by_string(const char *package, const char *section,
 	uci_commit(ctx, &ptr.p, false);
 
 	uci_free_context(ctx);
-	return -1;
+	return rv;
 }
 
 struct uci_section *config_get_section(struct uci_context *ctx,
@@ -200,7 +200,7 @@ int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid)
 
 	uci_commit(ctx, &pkg, false);
 
-	uci_reload_services();
+	uci_reload_services("wireless");
 out_pkg:
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
@@ -585,20 +585,22 @@ static int ubus_call(const char *object, const char *method,
 	return UBUS_STATUS_OK;
 }
 
-bool uci_reload_services(void)
+bool uci_reload_services(char *services)
 {
 	struct blob_buf bb;
-	int rv;
+	int rv = 0;
 	memset(&bb, 0, sizeof(struct blob_buf));
 	blob_buf_init(&bb, 0);
 
-	blobmsg_add_string(&bb, "config", "wireless");
+	blobmsg_add_string(&bb, "config", services);
 
 	rv = ubus_call("uci", "commit", &bb, NULL, NULL);
 
 	info("## Reloading uci config %d\n", rv);
 	//if (!ubus_call("uci", "reload_config", &bb, NULL, NULL))
 	//	return true;
+
+	//ubus_call("uci", "reload_config", &bb, NULL, NULL);
 
 	blob_buf_free(&bb);
 
@@ -652,20 +654,23 @@ int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
 
 
 /* TODO: batch the changes arther than commit oneby one */
-int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
-		uint16_t auth_type, uint16_t encryption_type,
+int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
+		uint8_t *ssid, uint16_t auth_type, uint16_t encryption_type,
 		uint8_t *network_key, uint8_t mapie, uint8_t band,
 		uint8_t *bridge, uint8_t *proto, uint8_t vid, uint32_t br_ip,
-		uint8_t *bk_ssid, uint8_t *bk_key)
+		uint8_t *bk_ssid, uint8_t *bk_key, bool onboarded)
 {
 	bool ret;
 	char auth_type_str[20] = {0};
 	char multiap_str[2] = {0};
 	uint8_t multi_ap = 0;
-	bool bk_mode;
 	char band_str[2] = {0};
 	char agent_section[16] = {0};
 	char ipaddr_str[INET_ADDRSTRLEN] = {0};
+
+	/* step past br- prefix if present*/
+	if (!strncmp("br-", bridge, 3))
+		bridge += 3;
 
 	inet_ntop(AF_INET, &br_ip, ipaddr_str, INET_ADDRSTRLEN);
 
@@ -687,7 +692,6 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 
 	multi_ap |= (BIT(5, mapie) << 1);
 	multi_ap |= BIT(6, mapie);
-	bk_mode = BIT(6, mapie);
 
 	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 
@@ -706,9 +710,7 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 		return M2_PROCESS_ERROR;
 	}
 
-
-	strncpy(agent_section, (bk_mode ? UCI_BK_AGENT : UCI_FH_AGENT),
-			sizeof(agent_section));
+	strncpy(agent_section, UCI_FH_AGENT, sizeof(agent_section));
 
 	// Set uci in agent
 	ret = uci_check_wifi_iface(UCI_AGENT, interface_name,
@@ -730,8 +732,6 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
 			interface_name, "band",	band_str);
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
-			interface_name, "band",	band_str);
-	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
 			interface_name,	"device", device);
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
 			interface_name,	"ssid", ssid);
@@ -739,13 +739,13 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 			interface_name,	"key", network_key);
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
 			interface_name,	"encryption", auth_type_str);
-	if (bk_mode) {
+	if (multi_ap & 0x01) {
 		char disallow_str[2] = {0};
 
 		snprintf(disallow_str, sizeof(disallow_str), "%d",
 				((mapie >> 2) & 0x03));
 		uci_set_wireless_interface_option(UCI_AGENT,
-				UCI_BK_AGENT, "ifname",
+				agent_section, "ifname",
 				interface_name,
 				"disallow_bsta", disallow_str);
 	}
@@ -779,7 +779,10 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap_backhaul_ssid", bk_ssid);
 
-	if (bk_mode) {
+	if (onboarded)
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+			interface_name, "disabled", "1");
+	if (multi_ap == 0x01) {
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 			"ifname", interface_name, "hidden", "1");
 	} else {
@@ -789,6 +792,11 @@ int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
 			UCI_WLAN_IFACE,	"ifname", interface_name,
 			"wps_pushbutton", "1");
 	}
+
+	/* TODO: don't support guest network for the moment */
+	//uci_add_dhcp(bridge);
+	//uci_add_fw(cfg, bridge);
+
 	return M2_PROCESS_OK;
 }
 /* end of functions taken from ieee1905d */
@@ -1233,6 +1241,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_CNTLR_MAC,
 		A_EXCLUDE,
 		A_EXCLUDE_BTM,
+		A_AL_BRIDGE,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1244,6 +1253,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
 		{ .name = "exclude", .type = UCI_TYPE_LIST },
 		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
+		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1291,6 +1301,14 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		}
 		dbg("\n");
 	}
+
+	if (tb[A_AL_BRIDGE]) {
+		const char *iface;
+
+		iface = tb[A_AL_BRIDGE]->v.string;
+		strncpy(a->al_bridge, iface, sizeof(a->al_bridge) - 1);
+	} else /* Default to br-lan if non-specfied */
+		strncpy(a->al_bridge, "br-lan", sizeof(a->al_bridge) - 1);
 
 	return 0;
 }
@@ -1798,7 +1816,7 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 }
 
 int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
-		char *device, char *ifname,
+		const char *device, const char *ifname,
 		uint8_t band)
 {
 	struct uci_section *s;
@@ -1907,7 +1925,7 @@ bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 }
 
 struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
-		struct uci_context *ctx, struct uci_package *pkg, char *device)
+		struct uci_context *ctx, struct uci_package *pkg, const char *device)
 {
 	struct uci_element *e;
 	int rv;
@@ -2184,3 +2202,107 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 	uci_free_context(ctx);
 	return false;
 }
+
+int uci_add_dhcp(char *iface)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	struct uci_section *section = NULL;
+	struct uci_ptr ptr = {0};
+
+	/** if bridge starts with br prefix, step past */
+	if (!strncmp(iface, "br-", 3))
+		iface += 3;
+
+	pkg = uci_load_pkg(&ctx, "dhcp");
+	if (!pkg)
+		return -1;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (strncmp(s->e.name, iface, 16))
+			continue;
+
+		trace("Existing section found for ifname %s\n", iface);
+		goto out;
+	}
+
+	trace("Adding DHCP section for ifname %s\n", iface);
+
+	ptr.p = pkg;
+	ptr.section = iface;
+	ptr.value = "dhcp";
+	ptr.option = NULL;
+	uci_set(ctx, &ptr);
+	section = ptr.s;
+
+	set_value(ctx, pkg, section, "interface", iface, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "start", "100", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "limit", "150", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "leasetime", "1h", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "dhcpv6", "server", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "ra", "server", UCI_TYPE_STRING);
+
+	uci_commit(ctx, &pkg, false);
+out:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return false;
+}
+
+int uci_add_fw(struct agent_config *cfg, char *iface)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	struct uci_section *section = NULL;
+	int rv;
+
+	/** if bridge starts with br prefix, step past */
+	if (!strncmp(iface, "br-", 3))
+		iface += 3;
+
+	pkg = uci_load_pkg(&ctx, "firewall");
+	if (!pkg)
+		return -1;
+
+	section = config_get_section(ctx, pkg, "zone", "name", iface);
+	if (!section) {
+		trace("No fw section found for %s\n", iface);
+		rv = uci_add_section(ctx, pkg, "zone", &section);
+		if (rv)
+			goto out_pkg;
+
+		set_value(ctx, pkg, section, "name", iface, UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "network", iface, UCI_TYPE_LIST);
+		set_value(ctx, pkg, section, "input", "ACCEPT", UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "output", "ACCEPT", UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "forward", "ACCEPT", UCI_TYPE_STRING);
+		rv = uci_save(ctx, pkg);
+		if (rv)
+			goto out_pkg;
+		uci_commit(ctx, &pkg, false);
+	}
+
+	section = config_get_section(ctx, pkg, "forwarding", "src", iface);
+	if (!section) {
+		//section = config_add_section(ctx, pkg, "firewall", "forwarding", "src", iface);
+		//if (!section)
+		//	goto out;
+		rv = uci_add_section(ctx, pkg, "forwarding", &section);
+		if (rv)
+			goto out_pkg;
+
+		set_value(ctx, pkg, section, "src", iface, UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "dest", cfg->al_bridge, UCI_TYPE_STRING);
+		uci_commit(ctx, &pkg, false);
+	}
+
+out_pkg:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return false;
+}
+

@@ -1226,7 +1226,7 @@ static int wifi_send_sta_report(struct agent *a, const char *vif,
 		return -1;
 
 	//TODO use the cntl ifname and origin address
-	strcpy(ifname, "br-lan");
+	strncpy(ifname, a->cfg.al_bridge, sizeof(ifname));
 	memcpy(origin, a->cntlr_almac, 6);
 
 	/* Here we get need to send the steering report */
@@ -1890,10 +1890,10 @@ static void agent_add_to_bridge(struct agent *a, char *ifname)
 	}
 }
 
-static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
+static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
-	struct agent *a = (struct agent *) c;
+	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[3];
 	static const struct blobmsg_policy ev_attr[3] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
@@ -1910,7 +1910,6 @@ static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
 
 	if (!tb[0] || !tb[1] || !tb[2])
 		return;
-
 
 	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
@@ -1933,19 +1932,51 @@ static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
 
 		strncpy(bssid_str, blobmsg_data(data[0]),
 				sizeof(bssid_str) - 1);
+
+		hwaddr_aton(bssid_str, bssid);
 	}
 
 	if (add) {
+		int i;
+		time_t now;
+		char pid[8] = {0};
+
+		time(&now);
+
 		bk->connected = true;
-		if (!a->configured) {
-			time(&a->autocfg);
-			uloop_timeout_set(&a->autocfg_dispatcher, 2 * 1000); // 2 seconds
-		} else {
-			trace("Autoconfig already completed, will not trigger" \
-					" again on bsta connection\n");
-			/* if (a->cfg.brcm_setup) */
-				agent_add_to_bridge(a, ifname);
+
+		/** TODO: use pidfile */
+		chrCmd(pid, sizeof(pid), "pidof mapcontroller");
+		if (strlen(pid)) {
+			set_value_by_string("mapcontroller", "controller", "enabled", "0",
+				UCI_TYPE_STRING);
+			trace("found pid %s of mapcontroller, sending SIGHUP\n", pid);
+			kill(atoi(pid), SIGHUP);
 		}
+
+		dbg("|%s:%d| connect event received\n", __func__, __LINE__);
+
+		dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
+				" difftime %.2f(s)\n", __func__, __LINE__,
+				MAC2STR(bssid),	MAC2STR(bk->wan_bssid),
+				difftime(now, bk->connect_t));
+
+		if (memcmp(bssid, bk->wan_bssid, 6) ||
+				difftime(now, bk->connect_t) > 15) {
+			dbg("|%s:%d| new bssid or difftime exceeded 15s,"\
+					"setting radio states to ACTIVE\n",
+					__func__, __LINE__);
+			/** upon connecting to new network - allow radios to be
+			 * reconfigured
+			 */
+			for (i = 0; i < a->num_radios; i++)
+				a->radios[i].state = ACS_ACTIVE;
+		}
+		hwaddr_aton(bssid_str, bk->wan_bssid);
+
+		time(&bk->connect_t);
+		uloop_timeout_set(&a->autocfg_dispatcher, 5 * 1000);
+		agent_add_to_bridge(a, ifname);
 	} else if (del) {
 		bk->connected = false;
 		wifi_mod_bridge(a, ifname, "remove");
@@ -1959,8 +1990,6 @@ static void wifi_bsta_event_handler(void *c, struct blob_attr *msg)
 			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
 	if (!p)
 		goto fail_cmdu;
-
-	hwaddr_aton(bssid_str, bssid);
 
 	/**
 	 * if event bssid and tlv target bssid differ, that means steering
@@ -2035,7 +2064,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 			return;
 	}
 
-	uci_reload_services();
+	uci_reload_services("wireless");
 
 	radio = wifi_ifname_to_radio_element(a, ifname);
 	if (!radio)
@@ -2641,7 +2670,7 @@ static void parse_radio(struct ubus_request *req, int type,
 		re->rx_streams = blobmsg_get_u8(tb[3]);
 
 	if (tb[4])
-		re->rx_streams = blobmsg_get_u8(tb[4]);
+		re->tx_streams = blobmsg_get_u8(tb[4]);
 
 	if (tb[5]) {
 		struct blob_attr *cur, *cur1;
@@ -3470,7 +3499,7 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	char ifname[IFNAMESIZE] = { 0 };
 	uint8_t origin[6] = { 0 };
 
-	strncpy(ifname, "br-lan", sizeof(ifname));
+	strncpy(ifname, a->cfg.al_bridge, sizeof(ifname));
 	memcpy(origin, a->cntlr_almac, 6);
 	send_sta_steer_complete((void *)a, origin, ifname);
 }
@@ -3480,23 +3509,21 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
 	int diff;
-	time_t now;
 	struct netif_bk *bk;
 	int i;
 
-	time(&now);
+	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
 
-	trace("|%s:%d| Attempting to trigger AP-Autoconfig\n", __func__, __LINE__);
-
+#if 0
 	diff = difftime(now, a->autocfg);
 	dbg("|%s:%d| Time since AP-Auotconfig was triggered %d(s)\n", __func__, __LINE__, diff);
 	/* if more than 2 minutes has passed since triggered, stop */
-	if (a->configured && diff > 2 * 60) {
+	if (diff > 2 * 60) {
 		dbg("|%s:%d| Diff exceeds 2 minutes and agent is configured, "\
 				"will not retrigger\n", __func__, __LINE__);
 		return;
 	}
-
+#endif
 	/* Only applicable for bSTA interfaces */
 	list_for_each_entry(bk, &a->bklist, list) {
 		if (!bk->connected)
@@ -3508,14 +3535,14 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 	for (i = 0; i < a->num_radios; i++) {
 		struct cmdu_cstruct *cmdu;
 		struct wifi_radio_element *radio = &a->radios[i];
-
-		if (radio->onboarded || radio->configured) {
-			dbg("radio %s has been onboarded, don't trigger search\n",
+		int mid;
+#if 0
+		if (/* radio->onboarded || */radio->configured) {
+			dbg("radio %s has been configured, don't trigger search\n",
 					radio->name);
 			continue;
 		}
-
-
+#endif
 		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
 		if (!cmdu)
 			continue;
@@ -3523,7 +3550,9 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
 				__func__, __LINE__, radio->name,
 				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
-		agent_send_cmdu(a, cmdu);
+		mid = agent_send_cmdu(a, cmdu);
+		if (mid >= 0)
+			radio->mid = mid;
 		map_free_cmdu(cmdu);
 	}
 
@@ -3651,7 +3680,7 @@ int start_agent(void)
 
 		/* TODO: memory management of thread on cleaup */
 		ret = pthread_create(&(tid[0]), NULL, (void *)&brcm_nl_loop,
-				NULL);
+				w->cfg.al_bridge);
 		if (ret) {
 			fprintf(stderr, "Failed to create thread\n");
 			return -1;
@@ -3675,6 +3704,7 @@ int start_agent(void)
 			if (flags & IFF_UP)
 				break;
 
+			trace("Interface %s (found in mapagent UCI) is not up, waiting for it to come up\n", f->name);
 			sleep(2);
 		}
 	}
@@ -3703,8 +3733,7 @@ int start_agent(void)
 	w->sta_steerlist_count = 0;
 	w->sta_steer_req_timer.cb = agent_steering_opp_timeout;
 
-	time(&w->autocfg);
-	uloop_timeout_set(&w->autocfg_dispatcher, 2 * 1000); // 2 seconds
+	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
 
 	uloop_run();
 

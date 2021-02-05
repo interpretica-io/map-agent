@@ -157,6 +157,7 @@ struct agent_config {
 	bool brcm_setup;
 	bool configured;
 	uint8_t cntlr_almac[6];
+	char al_bridge[16];
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct uloop_timeout metric_report_timer;
@@ -166,7 +167,6 @@ struct agent_config {
 
 	/** STAs excluded from BTM req steering; list of stax structs */
 	struct list_head steer_btm_excludelist;
-
 };
 
 #if 0
@@ -192,7 +192,7 @@ int set_value_by_string(const char *package, const char *section,
 		const char *key, const char *value, enum uci_option_type type);
 struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname);
-bool uci_reload_services(void);
+bool uci_reload_services(char *services);
 struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
 int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid);
 char *uci_get_bridge(char *ifname, char *bridge);
@@ -239,14 +239,16 @@ int clean_all_bk(struct agent_config *cfg);
 void clean_fh(struct netif_fhcfg *p);
 int clean_all_fh(struct agent_config *cfg);
 
-int uci_apply_m2(char *interface_name, char *device, uint8_t *ssid,
-		uint16_t auth_type, uint16_t encryption_type,
+int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
+		uint8_t *ssid, uint16_t auth_type, uint16_t encryption_type,
 		uint8_t *network_key, uint8_t mapie, uint8_t band,
 		uint8_t *bridge, uint8_t *proto, uint8_t vid, uint32_t br_ip,
-		uint8_t *bk_ssid, uint8_t *bk_key);
+		uint8_t *bk_ssid, uint8_t *bk_key, bool onboaded);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int wifi_reorder_interfaces_by_device(struct agent_config *a,
 		struct uci_context *ctx, struct uci_package *pkg, char *device);
 int wifi_reorder_interfaces(struct agent_config *a);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
+int uci_add_dhcp(char *interface);
+int uci_add_fw(struct agent_config *cfg, char *interface);
 #endif

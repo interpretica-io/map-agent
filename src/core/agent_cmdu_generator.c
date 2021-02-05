@@ -71,7 +71,7 @@ struct cmdu_cstruct *agent_gen_ap_autoconfig_search(struct agent *a,
 		strncpy(cmdu->intf_name, intf_name,
 				sizeof(cmdu->intf_name) - 1);
 	else
-		strncpy(cmdu->intf_name, "br-lan", sizeof(cmdu->intf_name) - 1);
+		strncpy(cmdu->intf_name, a->cfg.al_bridge, sizeof(cmdu->intf_name) - 1);
 
 	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH;
 
@@ -120,7 +120,7 @@ struct cmdu_cstruct *agent_gen_ap_autoconfig_search(struct agent *a,
 	cmdu->num_tlvs++;
 
 	band = wifi_band_to_ieee1905band(radio->band);
-
+	trace("radio band = %d, band = %d\n", radio->band, band);
 	p4 = agent_gen_autoconf_freq_band(a, band);
 	if (!p4)
 		goto fail_p3;

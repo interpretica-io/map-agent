@@ -135,8 +135,8 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 	int tlv_index = 0;
 
 	/* don't trigger autoconfig for bSTA radios */
-	if (radio->onboarded)
-		return -1;
+	//if (radio->onboarded)
+	//	return -1;
 
 	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
 	if (!cmdu) {
@@ -150,7 +150,7 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 	strncpy(cmdu->intf_name, rec_cmdu->intf_name,
 			sizeof(cmdu->intf_name) - 1);
 
-	p = agent_gen_ap_radio_basic_cap(a, cmdu, idx);
+	p = agent_gen_ap_radio_basic_cap(a, cmdu, radio);
 	if (!p)
 		goto fail_cmdu;
 	cmdu->num_tlvs++;
@@ -531,12 +531,27 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct wifi_radio_element *radio;
+	struct wifi_radio_element *radio = NULL;
 	struct tlv_supp_service *supp_serv;
 	struct tlv_supported_freq_band *supp_freq;
 	char mac_str[18] = {0};
 	bool cntlr = false;
+	uint8_t band;
 	int i;
+
+	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
+
+	/* If MID is not the one we sent, discard response */
+	for (i = 0; i < a->num_radios; i++) {
+		trace("radio %s has mid %d\n", a->radios[i].name, a->radios[i].mid);
+		if (a->radios[i].mid != cmdu->message_id)
+			continue;
+
+		radio = &a->radios[i];
+		break;
+	}
+	if (!radio)
+		return -1;
 
 	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
 			MAP_TLV_SUPPORTED_SERVICE);
@@ -555,27 +570,40 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		return -1;
 	}
 
-	memcpy(a->cntlr_almac, cmdu->origin, 6);
-	if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
-		return -1;
+	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
+			MAC2STR(a->cntlr_almac), MAC2STR(cmdu->origin));
 
-	set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
+	/* if it is a new controller, update cntlr_almac and uci */
+	if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
+		memcpy(a->cntlr_almac, cmdu->origin, 6);
+		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+			return -1;
+
+		set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
 			UCI_TYPE_STRING);
-	uloop_timeout_cancel(&a->autocfg_dispatcher);
+		dbg("|%s:%d| new controller found! Activate ACS configuration"\
+				" for all radios\n", __func__, __LINE__);
+		for (i = 0; i < a->num_radios; i++)
+			a->radios[i].state = ACS_ACTIVE;
+	}
 
-	supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
-			TLV_TYPE_SUPPORTED_FREQ_BAND);
-	if (!supp_freq)
-		return -1;
+	/* return if it was just heartbeat and no activity */
+	if (radio->state == ACS_HEARTBEAT) {
+		/** TODO: active own controller if no controller has been
+		 * observed for certain time period
+		 */
+	} else if (radio->state == ACS_ACTIVE) {
+		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
+				TLV_TYPE_SUPPORTED_FREQ_BAND);
+		if (!supp_freq)
+			return -1;
 
-	for (i = 0; i < a->num_radios; i++) {
-		uint8_t band;
-
-		radio = a->radios + i;
 		band = wifi_band_to_ieee1905band(radio->band);
 		if (band != supp_freq->freq_band)
-			continue;
+			return -1;
 
+		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
+				radio->name);
 		build_ap_autoconfig_wsc(a, cmdu, radio, i);
 	}
 
@@ -652,14 +680,6 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 		clean_fh(fh);
 	}
 
-	list_for_each_entry_safe(bk, bk_tmp, &a->cfg.bklist, list) {
-		if (strncmp(bk->device, device, sizeof(bk->device) - 1))
-			continue;
-
-		wifi_teardown_iface(bk->name);
-		clean_bk(bk);
-	}
-
 	agent_config_reload(&a->cfg);
 	return 0;
 }
@@ -675,14 +695,6 @@ int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
 
 		wifi_teardown_iface(fh->name);
 		clean_fh(fh);
-	}
-
-	list_for_each_entry_safe(bk, bk_tmp, &a->cfg.bklist, list) {
-		if (bk->band != band)
-			continue;
-
-		wifi_teardown_iface(bk->name);
-		clean_bk(bk);
 	}
 
 	agent_config_reload(&a->cfg);
@@ -808,6 +820,14 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
+
+	if (radio->onboarded) {
+		dbg("|%s:%d| radio (%s) was onboarded, do not apply m2, apply heartbeat for this radio\n",
+				__func__, __LINE__, radio->name);
+		radio->configured = 1; /* not necessarily true */
+		radio->state = ACS_HEARTBEAT;
+		goto teardown;
+	}
 	/* iterate every TLV_TYPE_WSC, may be multiple */
 	for (i = 0; i < cmdu->num_tlvs; i++) {
 		tlv = cmdu->tlvs[i];
@@ -852,17 +872,21 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 						MAC2STR(bssid));
 				wifi_teardown_map_ifaces_by_radio(a,
 						radio->name);
+				uci_set_wireless_interface_option("mapagent",
+						"wifi-radio", "device",
+						radio->name, "configured", "0");
 				goto teardown;
 			}
 
-			rv = uci_apply_m2(ifname, radio->name, out.output.ssid,
-					out.output.auth_types,
+			rv = uci_apply_m2(&a->cfg, ifname, radio->name,
+					out.output.ssid, out.output.auth_types,
 					out.output.encryption_types,
 					out.output.network_key,
 					out.output.mapie, radio->band,
 					out.output.bridge, out.output.proto,
 					out.output.vid, out.output.br_ip,
-					out.output.bk_ssid, out.output.bk_key);
+					out.output.bk_ssid, out.output.bk_key,
+					radio->onboarded);
 			if (rv) {
 				err("Failure to process M2, tearing down all "\
 						" MAP interfaces"\
@@ -872,26 +896,30 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 						radio->name);
 				goto teardown;
 			}
+
 			break;
 		}
 		default:
 			break;
-
 		}
 	}
+
 	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
 			radio->name, "configured", "1");
+	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
+				__func__, __LINE__, radio->name);
 	radio->configured = 1;
-	//a->configured = true;
 	wifi_reorder_interfaces(&a->cfg);
 	agent_config_reload(&a->cfg);
+	radio->state = ACS_HEARTBEAT;
 	//uci_apply_wps_credentials(&a->cfg, radio->band);
 teardown:
 	// TODO: freeing from here risks freeing an updated frame
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
-	uci_reload_services();
+	uci_reload_services("wireless");
+	//uci_reload_services("dhcp");
 	return 0;
 }
 
@@ -1157,7 +1185,7 @@ int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 	for (i = 0; i < a->num_radios; i++) {
 		struct tlv_ap_radio_basic_cap *p;
 
-		p = agent_gen_ap_radio_basic_cap(a, cmdu, i);
+		p = agent_gen_ap_radio_basic_cap(a, cmdu, &a->radios[i]);
 		if (!p)
 			continue;
 		//cmdu->num_tlvs++;
@@ -3207,8 +3235,6 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 	int ret = 0;
 	size_t i;
 	uint32_t id;
-	//uint8_t is_store_mid = 1;
-	//struct ieee1905_cmdu_msg *cmsg = NULL;
 
 	trace("|%s:%d| Entry\n", __func__, __LINE__);
 
@@ -3280,19 +3306,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 		goto out;
 	}
 
-	//TODO: improve /////////////////////////
-	//if (is_store_mid) {
-	//	cmsg = &priv->cmsg;
-	//	for (i = 0; i < MAX_CMDU_MSG; i++) {
-	//		if (cmsg->msg_id[i] == -1) {
-	//			cmsg->msg_id[i] = msgid;
-	//			cmsg->msg_ts[i] = time(NULL);
-	//			break;
-	//		}
-	//	}
-	//}
-	/////////////////////////////////////////
-
+	ret = msgid;
 out:
 	blob_buf_free(&b);
 

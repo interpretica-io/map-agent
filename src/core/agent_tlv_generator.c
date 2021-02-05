@@ -98,13 +98,10 @@ struct tlv_ap_cap *agent_gen_ap_caps(struct agent *a,
 }
 
 struct tlv_ap_radio_basic_cap *agent_gen_ap_radio_basic_cap(struct agent *a,
-		struct cmdu_cstruct *cmdu, uint32_t radio_index)
+		struct cmdu_cstruct *cmdu, struct wifi_radio_element *radio)
 {
 	uint32_t j;
-	struct wifi_radio_element *radio;
 	struct tlv_ap_radio_basic_cap *p;
-
-	radio = a->radios + radio_index;
 
 	p = (struct tlv_ap_radio_basic_cap *)calloc(1,
 			sizeof(struct tlv_ap_radio_basic_cap));
