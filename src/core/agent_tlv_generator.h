@@ -10,6 +10,11 @@
 #ifndef CNTLR_TLV_GEN_H
 #define CNTLR_TLV_GEN_H
 
+int get_radio_index(struct agent *a, uint8_t *mac);
+int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
+int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
+struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
+
 struct tlv_ap_ht_cap *agent_gen_ap_ht_caps(struct agent *a,
 		struct cmdu_cstruct *cmdu, uint32_t radio_index);
 struct tlv_ap_cap *agent_gen_ap_caps(struct agent *a,
@@ -60,4 +65,30 @@ struct tlv_assoc_sta_link_metrics *agent_gen_assoc_sta_link_metrics(
 		struct agent *a, struct sta *s, uint8_t *bssid);
 struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
 		struct agent *a, struct sta *s, uint8_t *bssid);
+struct tlv_ap_radio_identifier *agent_gen_ap_radio_identifier(
+		struct agent *a, uint8_t *radio_id);
+
+/* Policy config related functions */
+int agent_fill_steering_policy(struct agent *a,
+		struct tlv_steering_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_metric_report_policy(struct agent *a,
+		struct tlv_metric_report_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_8021q_setting(struct agent *a,
+		struct tlv_default_8021q_settings *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_traffic_sep_policy(struct agent *a,
+		struct tlv_traffic_sep_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_ch_scan_rep_policy(struct agent *a,
+		struct tlv_ch_scan_rep_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_unsuccess_assoc_policy(struct agent *a,
+		struct tlv_unsuccess_assoc_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_backhaul_bss_config(struct agent *a,
+		struct tlv_backhaul_bss_config *p,
+		struct uci_context *ctx, struct uci_package *pkg);
+
 #endif

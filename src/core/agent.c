@@ -1055,7 +1055,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 					struct pref_neighbor **nbr)
 {
 	struct netif_fh *vif = s->vif;
-	struct netif_fhcfg *cfg = vif->cfg;
+	struct agent *a = vif->agent;
 	struct stax *x;
 
 	/* dbg("%s: vif = %p  cfg = %p ifname = %s\n",
@@ -1065,7 +1065,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	/* TODO: don't check here ..
 	 * flag exclude whenever cfg is updated to exclude a STA.
 	 */
-	list_for_each_entry(x, &cfg->steer_excludelist, list) {
+	list_for_each_entry(x, &a->cfg.steer_excludelist, list) {
 		unsigned char xmac[6] = {0};
 		int m_len;
 
@@ -1272,7 +1272,7 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	}
 
 //	TODO: test more thorouhgly and comment back in
-//	list_for_each_entry(x, &cfg->steer_excludelist, list) {
+//	list_for_each_entry(x, &a->cfg.steer_excludelist, list) {
 //		unsigned char xmac[6] = {0};
 //		int m_len;
 //
@@ -3912,33 +3912,25 @@ int wifiagent_process_cmd(struct ubus_context *ctx,
 		{
 			int num = len / 17;
 			int i;
-			struct netif_fh *n;
+			struct agent_config *cfg = &a->cfg;
 
-			list_for_each_entry(n, &a->fhlist, list) {
-				struct netif_fhcfg *ncfg = n->cfg;
+			if (!cfg->enabled)
+				break;
 
-				if (!n->cfg || !n->cfg->enabled)
-					continue;
+			dbg("Cmd '%d': num addresses = %d\n", cmd_id, num);
+			for (i = 0; i < num; i++) {
+				char p[18] = {0};
 
-				dbg("Cmd '%d': num addresses = %d\n", cmd_id,
-						num);
-				for (i = 0; i < num; i++) {
-					char p[18] = {0};
-
-					snprintf(p, 18, "%s", &cmd_data[i * 17]);
-					ret = config_update2("wifiagent",
-							&a->cfg,
-							"fh-iface", "ifname",
-							n->name,
-							"exclude", add,	p, 18);
-					if (add)
-						stax_add_entry(&ncfg->steer_excludelist,
-								p);
-					else
-						stax_del_entry(&ncfg->steer_excludelist,
-								p);
-				}
+				snprintf(p, 18, "%s", &cmd_data[i * 17]);
+				ret = config_update("agent", &a->cfg,
+						"wifiagent", "exclude",
+						add, p, 18);
+				if (add)
+					stax_add_entry(&cfg->steer_excludelist, p);
+				else
+					stax_del_entry(&cfg->steer_excludelist, p);
 			}
+
 		}
 		break;
 	case CMD_STEER:

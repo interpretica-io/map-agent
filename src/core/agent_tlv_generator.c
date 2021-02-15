@@ -888,3 +888,606 @@ struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
 
 	return p;
 }
+
+struct tlv_ap_radio_identifier *agent_gen_ap_radio_identifier(
+		struct agent *a, uint8_t *radio_id)
+{
+	struct tlv_ap_radio_identifier *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_AP_RADIO_IDENTIFIER;
+	memcpy(p->radio_id, radio_id, 6);
+
+	return p;
+}
+
+int agent_fill_steering_policy(struct agent *a,
+		struct tlv_steering_policy *p,
+		struct uci_context *ctx, struct uci_package *pkg)
+{
+	int ret, i;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64] = {0};
+	char addr[18] = {0};
+
+	/* Add exclude list & btm exclude list in 'agent' section */
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (strcmp(s->type, "agent"))
+			continue;
+
+		for (i = 0; i < p->local_disallowed_sta_nr; i++) {
+			memset(buf, 0, sizeof(buf));
+			memset(addr, 0, sizeof(addr));
+			hwaddr_ntoa(p->local_disallowed_sta_macs[i].addr, addr);
+			snprintf(buf, sizeof(buf) - 1,
+					"%s.%s.steer_exclude=%s",
+					pkg->e.name, s->e.name, addr);
+			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+			if (ret != UCI_OK)
+				return -1;
+
+			uci_add_list(ctx, &ptr);
+			uci_save(ctx, ptr.p);
+		}
+
+		for (i = 0; i < p->btm_disallowed_sta_nr; i++) {
+			memset(buf, 0, sizeof(buf));
+			memset(addr, 0, sizeof(addr));
+			hwaddr_ntoa(p->btm_disallowed_sta_macs[i].addr, addr);
+			snprintf(buf, sizeof(buf) - 1,
+					"%s.%s.steer_exclude_btm=%s",
+					pkg->e.name, s->e.name, addr);
+			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+			if (ret != UCI_OK)
+				return -1;
+
+			uci_add_list(ctx, &ptr);
+			uci_save(ctx, ptr.p);
+		}
+
+		break;
+	}
+
+	for (i = 0; i < p->control_policy_radio_nr; i++) {
+		int j, k;
+		int radio_index;
+		struct wifi_radio_element *radio;
+		int ifs_index = -1;
+
+		radio_index = get_radio_index(a, p->control_policy[i].radio_id);
+		if (radio_index == -1)
+			continue;
+
+		radio = a->radios + radio_index;
+		for (j = 0; j < WIFI_DEVICE_MAX_NUM; j++) {
+			if (!strcmp(a->ifs[j].radio, radio->name)) {
+				ifs_index = j;
+				break;
+			}
+		}
+
+		if (ifs_index == -1)
+			continue;
+
+		/* add the configuration in each iface section for specific radio */
+		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
+			uci_foreach_element(&pkg->sections, e) {
+				char iface_name[16] = {0};
+				struct uci_section *s = uci_to_section(e);
+				struct uci_element *e1;
+
+				if (strcmp(s->type, "fh-iface"))
+					continue;
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+						pkg->e.name, s->e.name);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ptr.value && (ret != UCI_OK)) {
+					fprintf(stderr, "value not found\n");
+					continue;
+				}
+
+				e1 = ptr.last;
+				if (e1->type == UCI_TYPE_OPTION)
+					strncpy(iface_name, ptr.o->v.string, 15);
+
+				if (strcmp(iface_name, a->ifs[ifs_index].iface[k].name))
+					continue;
+
+				/* Add the policy config params */
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.policy=%d",
+						pkg->e.name, s->e.name,
+						p->control_policy[i].steering_policy);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.util_threshold=%d",
+						pkg->e.name, s->e.name,
+						p->control_policy[i].channel_utilization_thres);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.rcpi_threshold=%d",
+						pkg->e.name, s->e.name,
+						p->control_policy[i].rcpi_steering_thres);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				break;
+			}
+		}
+	}
+
+	return 0;
+}
+
+int agent_fill_metric_report_policy(struct agent *a,
+		struct tlv_metric_report_policy *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	int ret, i;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64] = {0};
+	bool is_section_found = false;
+	struct uci_section *s;
+
+	uci_foreach_element(&pkg->sections, e) {
+		s = uci_to_section(e);
+
+		if (!strcmp(s->type, "policy")) {
+			is_section_found = true;
+			break;
+		}
+	}
+
+	if (!is_section_found) {
+		/* add a new section 'policy' */
+		ret = uci_add_section(ctx, pkg, "policy", &s);
+		if (ret != UCI_OK)
+			return -1;
+
+		uci_save(ctx, pkg);
+	}
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.report_interval=%d",
+			pkg->e.name, s->e.name, p->interval);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	/* Add radio specific params in fh-iface section */
+	for (i = 0; i < p->metric_reporting_policy_radio_nr; i++) {
+		int j, k;
+		int ifs_index = -1;
+		int radio_index;
+		struct wifi_radio_element *radio;
+
+		radio_index = get_radio_index(a,
+				p->metric_reporting_policy[i].radio_id);
+		if (radio_index == -1)
+			continue;
+
+		radio = a->radios + radio_index;
+		for (j = 0; j < WIFI_DEVICE_MAX_NUM; j++) {
+			if (!strcmp(a->ifs[j].radio, radio->name)) {
+				ifs_index = j;
+				break;
+			}
+		}
+
+		if (ifs_index == -1)
+			continue;
+
+		/* add configuration in each iface section for specific radio */
+		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
+			uci_foreach_element(&pkg->sections, e) {
+				char iface_name[16] = {0};
+				struct uci_section *s = uci_to_section(e);
+				struct uci_element *e1;
+
+				if (strcmp(s->type, "fh-iface"))
+					continue;
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+						pkg->e.name, s->e.name);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ptr.value && (ret != UCI_OK)) {
+					fprintf(stderr, "value not found\n");
+					continue;
+				}
+
+				e1 = ptr.last;
+				if (e1->type == UCI_TYPE_OPTION)
+					strncpy(iface_name, ptr.o->v.string, 15);
+
+				if (strcmp(iface_name, a->ifs[ifs_index].iface[k].name))
+					continue;
+
+				/* Add the policy config params */
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.report_rcpi_threshold=%d",
+						pkg->e.name, s->e.name,
+						p->metric_reporting_policy[i].rcpi_thres);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.rcpi_hysteresis_margin=%d",
+						pkg->e.name, s->e.name,
+						p->metric_reporting_policy[i].rcpi_hysteresis_margin);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.report_util_threshold=%d",
+						pkg->e.name, s->e.name,
+						p->metric_reporting_policy[i].channel_utilization_thres);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.include_sta_stats=%d",
+						pkg->e.name, s->e.name,
+						p->metric_reporting_policy[i].is_assoc_sta_traffic_stats);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1,
+						"%s.%s.include_sta_metric=%d",
+						pkg->e.name, s->e.name,
+						p->metric_reporting_policy[i].is_assoc_sta_link_metrics);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					return -1;
+
+				uci_set(ctx, &ptr);
+				uci_save(ctx, ptr.p);
+
+				break;
+			}
+		}
+
+	}
+
+	return 0;
+}
+
+int agent_fill_8021q_setting(struct agent *a,
+		struct tlv_default_8021q_settings *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	int ret;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64] = {0};
+	struct uci_section *s;
+	bool is_section_found = false;
+
+	uci_foreach_element(&pkg->sections, e) {
+		s = uci_to_section(e);
+
+		if (!strcmp(s->type, "policy")) {
+			is_section_found = true;
+			break;
+		}
+	}
+
+	if (!is_section_found) {
+		/* add a new section 'policy' */
+		ret = uci_add_section(ctx, pkg, "policy", &s);
+		if (ret != UCI_OK)
+			return -1;
+
+		uci_save(ctx, pkg);
+	}
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1, "%s.%s.pvid=%d",
+			pkg->e.name, s->e.name,
+			p->primary_vid);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1, "%s.%s.pcp_default=%d",
+			pkg->e.name, s->e.name, p->pcp);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	return 0;
+}
+
+int agent_fill_traffic_sep_policy(struct agent *a,
+		struct tlv_traffic_sep_policy *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	int ret, i;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64];
+
+	for (i = 0; i < p->nbr_ssid; i++) {
+		uci_foreach_element(&pkg->sections, e) {
+			struct uci_element *e1;
+			struct uci_section *s = uci_to_section(e);
+			char section_ssid[32] = {0};
+
+			if (strcmp(s->type, "fh-iface") &&
+					strcmp(s->type, "bk-iface"))
+				continue;
+
+			memset(buf, 0, sizeof(buf));
+			snprintf(buf, sizeof(buf) - 1, "%s.%s.ssid",
+					pkg->e.name, s->e.name);
+			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+			if (ret != UCI_OK)
+				return -1;
+
+
+			e1 = ptr.last;
+			if (e1->type == UCI_TYPE_OPTION)
+				strncpy(section_ssid, ptr.o->v.string, 31);
+
+			if (strcmp(section_ssid, p->data[i].ssid))
+				continue;
+
+			memset(buf, 0, sizeof(buf));
+			snprintf(buf, sizeof(buf) - 1, "%s.%s.vid=%d",
+					pkg->e.name, s->e.name,
+					p->data[i].vid);
+			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+			if (ret != UCI_OK)
+				return -1;
+
+			uci_set(ctx, &ptr);
+			uci_save(ctx, ptr.p);
+			break;
+		}
+	}
+
+	return 0;
+}
+
+int agent_fill_ch_scan_rep_policy(struct agent *a,
+		struct tlv_ch_scan_rep_policy *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	int ret;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64] = {0};
+	bool is_section_found = false;
+	struct uci_section *s;
+
+	uci_foreach_element(&pkg->sections, e) {
+		s = uci_to_section(e);
+
+		if (!strcmp(s->type, "policy")) {
+			is_section_found = true;
+			break;
+		}
+	}
+
+	if (!is_section_found) {
+		/* add a new section 'policy' */
+		ret = uci_add_section(ctx, pkg, "policy", &s);
+		if (ret != UCI_OK)
+			return -1;
+
+		uci_save(ctx, pkg);
+	}
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1, "%s.%s.report_scan=%d",
+			pkg->e.name, s->e.name,
+			p->ch_scans);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	return 0;
+}
+
+int agent_fill_unsuccess_assoc_policy(struct agent *a,
+		struct tlv_unsuccess_assoc_policy *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	int ret;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	char buf[64] = {0};
+	bool is_section_found = false;
+	struct uci_section *s;
+
+	uci_foreach_element(&pkg->sections, e) {
+		s = uci_to_section(e);
+
+		if (!strcmp(s->type, "policy")) {
+			is_section_found = true;
+			break;
+		}
+	}
+
+	if (!is_section_found) {
+		/* add a new section 'policy' */
+		ret = uci_add_section(ctx, pkg, "policy", &s);
+		if (ret != UCI_OK)
+			return -1;
+
+		uci_save(ctx, pkg);
+	}
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.report_sta_assocfails=%d",
+			pkg->e.name, s->e.name, p->report);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.report_sta_assocfails_rate=%d",
+			pkg->e.name, s->e.name,
+			p->max_reporting_rate);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	return 0;
+}
+
+int agent_fill_backhaul_bss_config(struct agent *a,
+		struct tlv_backhaul_bss_config *p, struct uci_context *ctx,
+		struct uci_package *pkg)
+{
+	struct netif_fh *fh;
+	struct uci_element *e;
+	struct uci_ptr ptr;
+	int ret;
+	bool is_bksec_found = false;
+	struct uci_section *s;
+	char buf[64] = {0};
+
+	fh = wifi_get_netif_by_bssid(a, p->bssid);
+	if (fh == NULL)
+		return -1;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_element *e1;
+		char section_ifname[16] = {0};
+
+		s = uci_to_section(e);
+		if (strcmp(s->type, "bk-iface"))
+			continue;
+
+		memset(buf, 0, sizeof(buf));
+		snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+				pkg->e.name, s->e.name);
+		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+		if (ptr.value && (ret != UCI_OK))
+			return -1;
+
+		e1 = ptr.last;
+		if (e1->type == UCI_TYPE_OPTION)
+			strncpy(section_ifname, ptr.o->v.string, 15);
+
+		if (!strcmp(section_ifname, fh->name)) {
+			is_bksec_found = true;
+			break;
+		}
+	}
+
+	if (!is_bksec_found) {
+		/* Add a new 'bk-iface section' */
+		ret = uci_add_section(ctx, pkg, "bk-iface", &s);
+		if (ret != UCI_OK)
+			return -1;
+
+		uci_save(ctx, pkg);
+	}
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname=%s",
+			pkg->e.name, s->e.name, fh->name);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.disallow_bsta_p1=%d",
+			pkg->e.name, s->e.name, p->p1);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.disallow_bsta_p2=%d",
+			pkg->e.name, s->e.name, p->p2);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	return 0;
+}

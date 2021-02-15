@@ -859,7 +859,7 @@ void stax_del_entry(struct list_head *h, char *sta_macstr)
 	}
 }
 
-static int clean_steer_btm_excl(struct netif_fhcfg *p)
+static int clean_steer_btm_excl(struct agent_config *p)
 {
 	struct stax *n, *tmp;
 
@@ -870,7 +870,7 @@ static int clean_steer_btm_excl(struct netif_fhcfg *p)
 
 	return 0;
 }
-static int clean_steer_excl(struct netif_fhcfg *p)
+static int clean_steer_excl(struct agent_config *p)
 {
 	struct stax *n, *tmp;
 
@@ -891,6 +891,16 @@ void agent_config_dump(struct agent_config *cfg)
 	if (!cfg)
 		return;
 
+	dbg("  Steer Exclude Lists -------\n");
+	list_for_each_entry(x, &cfg->steer_excludelist, list) {
+		dbg("    mac: %s\n", x->macstring);
+	}
+
+	dbg("  Steer BTM Exclude Lists -------\n");
+	list_for_each_entry(x, &cfg->steer_btm_excludelist, list) {
+		dbg("    mac: %s\n", x->macstring);
+	}
+
 	list_for_each_entry(n, &cfg->fhlist, list) {
 		dbg("name: %s\n", n->name);
 		dbg("  enabled  : %s\n", n->enabled ? "true" : "false");
@@ -904,16 +914,6 @@ void agent_config_dump(struct agent_config *cfg)
 			/* if (pol->dump_config)
 			 *	pol->dump_config(pol, pol->policy);
 			 */
-		}
-
-		dbg("  Steer Exclude Lists -------\n");
-		list_for_each_entry(x, &n->steer_excludelist, list) {
-			dbg("    mac: %s\n", x->macstring);
-		}
-
-		dbg("  Steer BTM Exclude Lists -------\n");
-		list_for_each_entry(x, &n->steer_btm_excludelist, list) {
-			dbg("    mac: %s\n", x->macstring);
 		}
 
 		dbg("  Assoc Ctrl Lists -------\n");
@@ -963,8 +963,6 @@ struct netif_fhcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 		list_add(&pol->list, &new->steer_policylist);
 	}
 
-	INIT_LIST_HEAD(&new->steer_excludelist);
-	INIT_LIST_HEAD(&new->steer_btm_excludelist);
 	INIT_LIST_HEAD(&new->assoc_ctrllist);
 
 	/* f->cfg = new; */
@@ -1233,6 +1231,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_BRCM_SETUP,
 		/*A_CONFIGURED,*/
 		A_CNTLR_MAC,
+		A_EXCLUDE,
+		A_EXCLUDE_BTM,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1242,6 +1242,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
 		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
 		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
+		{ .name = "exclude", .type = UCI_TYPE_LIST },
+		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1267,6 +1269,28 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_CNTLR_MAC])
 		hwaddr_aton(tb[A_CNTLR_MAC]->v.string, a->cntlr_almac);
+
+	if (tb[A_EXCLUDE]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude: ");
+		uci_foreach_element(&tb[A_EXCLUDE]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&a->steer_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
+
+	if (tb[A_EXCLUDE_BTM]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude_btm: ");
+		uci_foreach_element(&tb[A_EXCLUDE_BTM]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&a->steer_btm_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
 
 	return 0;
 }
@@ -1348,6 +1372,8 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		BK_SSID,
 		BK_KEY,
 		BK_ENCRYPTION,
+		BK_DISALLOWED_BSTA_P1,
+		BK_DISALLOWED_BSTA_P2,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1358,7 +1384,9 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING }
+		{ .name = "encryption", .type = UCI_TYPE_STRING },
+		{ .name = "disallow_bsta_p1", .type = UCI_TYPE_STRING },
+		{ .name = "disallow_bsta_p2", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -1427,6 +1455,14 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		strncpy(bk->encryption, encryption, sizeof(bk->encryption) - 1);
 	}
 
+	if (tb[BK_DISALLOWED_BSTA_P1])
+		bk->disallowed_bsta_p1 =
+			atoi(tb[BK_DISALLOWED_BSTA_P1]->v.string);
+
+	if (tb[BK_DISALLOWED_BSTA_P2])
+		bk->disallowed_bsta_p2 =
+			atoi(tb[BK_DISALLOWED_BSTA_P2]->v.string);
+
 	return 0;
 }
 
@@ -1438,8 +1474,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_BAND,
 		FH_STEER,
 		FH_DEVICE,
-		FH_EXCLUDE,
-		FH_EXCLUDE_BTM,
 		FH_ASSOC_CTRL,
 		FH_BTM_RETRY,
 		FH_BTM_RETRY_SECS,
@@ -1450,6 +1484,14 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_SSID,
 		FH_KEY,
 		FH_ENCRYPTION,
+		FH_POLICY,
+		FH_UTIL_THRESHOLD,
+		FH_RCPI_THRESHOLD,
+		FH_REPORT_RCPI_THRESHOLD,
+		FH_RCPI_HYSTERESIS_MARGIN,
+		FH_REPORT_UTIL_THRESHOLD,
+		FH_INCLUDE_STA_STATS,
+		FH_INCLUDE_STA_METRIC,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -1457,8 +1499,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "steer", .type = UCI_TYPE_LIST },
 		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "exclude", .type = UCI_TYPE_LIST },
-		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
 		{ .name = "assoc_ctrl", .type = UCI_TYPE_LIST },
 		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
 		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
@@ -1468,7 +1508,15 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING },
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING }
+		{ .name = "encryption", .type = UCI_TYPE_STRING },
+		{ .name = "policy", .type = UCI_TYPE_STRING },
+		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
+		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
+		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -1488,8 +1536,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 				return -1;
 			}
 		} else {
-			clean_steer_btm_excl(fh);
-			clean_steer_excl(fh);
 			warn("Duplicate 'fh-iface %s' config!! ignore\n",
 					ifname);
 		}
@@ -1538,28 +1584,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		strncpy(fh->device, device, sizeof(fh->device) - 1);
 	}
 
-	if (tb[FH_EXCLUDE]) {
-		struct uci_element *xi;
-
-		dbg("Steer: exclude: ");
-		uci_foreach_element(&tb[FH_EXCLUDE]->v.list, xi) {
-			dbg("%s ", xi->name);
-			stax_add_entry(&fh->steer_excludelist, xi->name);
-		}
-		dbg("\n");
-	}
-
-	if (tb[FH_EXCLUDE_BTM]) {
-		struct uci_element *xi;
-
-		dbg("Steer: exclude_btm: ");
-		uci_foreach_element(&tb[FH_EXCLUDE_BTM]->v.list, xi) {
-			dbg("%s ", xi->name);
-			stax_add_entry(&fh->steer_btm_excludelist, xi->name);
-		}
-		dbg("\n");
-	}
-
 	if (tb[FH_BTM_RETRY])
 		fh->steer_btm_retry = atoi(tb[FH_BTM_RETRY]->v.string);
 
@@ -1602,6 +1626,35 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		strncpy(fh->encryption, encryption, sizeof(fh->encryption) - 1);
 	}
 
+	if (tb[FH_POLICY])
+		fh->policy = atoi(tb[FH_POLICY]->v.string);
+
+	if (tb[FH_UTIL_THRESHOLD])
+		fh->util_threshold = atoi(tb[FH_UTIL_THRESHOLD]->v.string);
+
+	if (tb[FH_RCPI_THRESHOLD])
+		fh->rcpi_threshold = atoi(tb[FH_RCPI_THRESHOLD]->v.string);
+
+	if (tb[FH_REPORT_RCPI_THRESHOLD])
+		fh->report_rcpi_threshold =
+			atoi(tb[FH_REPORT_RCPI_THRESHOLD]->v.string);
+
+	if (tb[FH_RCPI_HYSTERESIS_MARGIN])
+		fh->rcpi_hysteresis_margin =
+			atoi(tb[FH_RCPI_HYSTERESIS_MARGIN]->v.string);
+
+	if (tb[FH_REPORT_UTIL_THRESHOLD])
+		fh->report_util_threshold =
+			atoi(tb[FH_REPORT_UTIL_THRESHOLD]->v.string);
+
+	if (tb[FH_INCLUDE_STA_STATS])
+		fh->include_sta_stats =
+			atoi(tb[FH_INCLUDE_STA_STATS]->v.string);
+
+	if (tb[FH_INCLUDE_STA_METRIC])
+		fh->include_sta_metric =
+			atoi(tb[FH_INCLUDE_STA_METRIC]->v.string);
+
 	return 0;
 }
 
@@ -1617,6 +1670,64 @@ static int agent_config_get_steer_param(struct agent_config *a,
 
 	dbg("Rule to handle steer-param '%s' available\n", s->e.name);
 	r->config(r, a, s);
+
+	return 0;
+}
+
+static int agent_config_get_policy_param(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		POL_REPORT_INTERVAL,
+		POL_PVID,
+		POL_PCP_DEFAULT,
+		POL_REPORT_SCAN,
+		POL_REPORT_STA_ASSOCFAILS,
+		POL_REPORT_STA_ASSOCFAILS_RATE,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "report_interval", .type = UCI_TYPE_STRING },
+		{ .name = "pvid", .type = UCI_TYPE_STRING },
+		{ .name = "pcp_default", .type = UCI_TYPE_STRING },
+		{ .name = "repost_scan", .type = UCI_TYPE_STRING },
+		{ .name = "report_sta_assocfails", .type = UCI_TYPE_STRING },
+		{ .name = "report_sta_assocfails_rate", .type = UCI_TYPE_STRING },
+	};
+
+	struct uci_option *tb[NUM_POLICIES];
+	struct policy_cfg *cfg;
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	cfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
+	if (!cfg)
+		return -1;
+
+	if (tb[POL_REPORT_INTERVAL])
+		cfg->report_interval = atoi(tb[POL_REPORT_INTERVAL]->v.string);
+
+	if (tb[POL_PVID])
+		cfg->pvid = atoi(tb[POL_PVID]->v.string);
+
+	if (tb[POL_PCP_DEFAULT])
+		cfg->pcp_default = atoi(tb[POL_PCP_DEFAULT]->v.string);
+
+	if (tb[POL_REPORT_SCAN])
+		cfg->report_scan = atoi(tb[POL_REPORT_SCAN]->v.string);
+
+	if (tb[POL_REPORT_STA_ASSOCFAILS])
+		cfg->report_sta_assocfails =
+			atoi(tb[POL_REPORT_STA_ASSOCFAILS]->v.string);
+
+	if (tb[POL_REPORT_STA_ASSOCFAILS_RATE])
+		cfg->report_sta_assocfails_rate =
+			atoi(tb[POL_REPORT_STA_ASSOCFAILS_RATE]->v.string);
+
+	if (a->pcfg)
+		free(a->pcfg);
+
+	a->pcfg = cfg;
 
 	return 0;
 }
@@ -1652,6 +1763,8 @@ int agent_config_reload(struct agent_config *cfg)
 			agent_config_get_bk_iface(cfg, s);
 		else if (!strcmp(s->type, "steer"))
 			agent_config_get_steer_param(cfg, s);
+		else if (!strcmp(s->type, "policy"))
+			agent_config_get_policy_param(cfg, s);
 	}
 
 	uci_free_context(ctx);
@@ -1886,6 +1999,8 @@ int agent_config_init(struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
 	INIT_LIST_HEAD(&cfg->radiolist);
+	INIT_LIST_HEAD(&cfg->steer_excludelist);
+	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
 
 	agent_config_prepare(cfg);
 	agent_config_reload(cfg);
@@ -1910,8 +2025,6 @@ int clean_all_bk(struct agent_config *cfg)
 
 void clean_fh(struct netif_fhcfg *p)
 {
-	clean_steer_btm_excl(p);
-	clean_steer_excl(p);
 	list_del(&p->list);
 	free(p);
 }
@@ -1930,6 +2043,11 @@ int agent_config_clean(struct agent_config *cfg)
 {
 	clean_all_fh(cfg);
 	clean_all_bk(cfg);
+	clean_steer_btm_excl(cfg);
+	clean_steer_excl(cfg);
+
+	if (cfg->pcfg)
+		free(cfg->pcfg);
 
 	return 0;
 }

@@ -167,6 +167,13 @@ struct netif_fh {
 	struct uloop_timeout rdr_timer; /** radar nop timer */
 	struct uloop_timeout nbr_timer; /** refresh neighbor list timer */
 	struct uloop_timeout bss_timer; /** refresh own bss timer */
+
+	/* Channel utilization threshold timer */
+	struct uloop_timeout util_threshold_timer;
+
+	/* STA Metrics Reporting RCPI Threshold timer */
+	struct uloop_timeout rcpi_threshold_timer;
+
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
 	int nbr_nr;
@@ -181,6 +188,12 @@ struct netif_fh {
 	uint8_t tx_spatial_streams;
 
 	struct wifi_caps_element caps;
+
+	/* previous rcpi threshold value */
+	uint8_t prev_rcpi;
+
+	/* previous channel utilization threshold value */
+	uint8_t prev_util;
 };
 
 /* backhaul wifi (sta) interface */
@@ -458,5 +471,7 @@ extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 extern int plugins_unload(struct list_head *plugins);
 
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
+struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
+		char *ifname);
 
 #endif /* AGENT_H */

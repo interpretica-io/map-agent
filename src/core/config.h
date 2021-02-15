@@ -50,6 +50,12 @@ struct stax {
 void stax_add_entry(struct list_head *h, char *sta_macstr);
 void stax_del_entry(struct list_head *h, char *sta_macstr);
 
+enum agent_steer_policy {
+	AGENT_STEER_DISALLOW,		/* agent shall not steer based on rcpi */
+	AGENT_STEER_RCPI_MANDATE,	/* agent shall steer based on rcpi */
+	AGENT_STEER_RCPI_ALLOW,		/* agent may steer based on rcpi */
+};
+
 /* per-bss interface config is good for now.
  * per-sta config is overkill, or maybe not ;)
  */
@@ -81,14 +87,17 @@ struct netif_fhcfg {
 	/** ordered list of policies effective on per-bss interface */
 	struct list_head steer_policylist;
 
-	/** STAs excluded from steering; list of stax structs */
-	struct list_head steer_excludelist;
-
-	/** STAs excluded from BTM req steering; list of stax structs */
-	struct list_head steer_btm_excludelist;
-
 	/** STAs assoc controlled; list of stax structs */
 	struct list_head assoc_ctrllist;
+
+	enum agent_steer_policy policy;
+	uint8_t util_threshold;
+	uint8_t rcpi_threshold;
+	uint8_t report_rcpi_threshold;
+	uint8_t rcpi_hysteresis_margin;
+	uint8_t report_util_threshold;
+	bool include_sta_stats;
+	bool include_sta_metric;
 
 	struct list_head list;  /* link to next netif_config */
 };
@@ -102,8 +111,20 @@ struct netif_bkcfg {
 	char encryption[32];
 	bool enabled;
 	bool onboarded;
+	bool disallowed_bsta_p1;
+	bool disallowed_bsta_p2;
 	/* TODO: others as needed */
 	struct list_head list;  /* link to next netif_bkcfg */
+};
+
+
+struct policy_cfg {
+	uint8_t report_interval;
+	uint16_t pvid;
+	uint8_t pcp_default;
+	bool report_scan;
+	bool report_sta_assocfails;
+	uint32_t report_sta_assocfails_rate;
 };
 
 enum runfreq {
@@ -136,6 +157,16 @@ struct agent_config {
 	bool brcm_setup;
 	bool configured;
 	uint8_t cntlr_almac[6];
+
+	struct policy_cfg *pcfg;  /* policy section */
+	struct uloop_timeout metric_report_timer;
+
+	/** STAs excluded from steering; list of stax structs */
+	struct list_head steer_excludelist;
+
+	/** STAs excluded from BTM req steering; list of stax structs */
+	struct list_head steer_btm_excludelist;
+
 };
 
 #if 0
