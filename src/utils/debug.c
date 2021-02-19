@@ -196,7 +196,7 @@ void log_test(int level, void *var, int len)
 
 	btostr(var, len, bstr);
 
-	printf("%s %d bstr = %s\n", __func__, __LINE__, bstr);
+	printf("%s %d agent bstr = %s\n", __func__, __LINE__, bstr);
 
 	fprintf(testfile, "%s\n", bstr);
 	fflush(testfile);

@@ -321,6 +321,7 @@ struct wifi_scanres_channel_element {
 
 struct wifi_scanres_opclass_element {
 	uint8_t opclass;
+	uint32_t bandwidth;
 	uint32_t num_channels_scanned;
 	struct wifi_scanres_channel_element *channel_scanlist;
 };

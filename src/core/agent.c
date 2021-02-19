@@ -2600,6 +2600,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	fprintf(stdout, "%s ---> %s\n", __func__, re->name);
+	int rem, remm, rem1, j = 0, i  = 0;
 	struct blob_attr *tb[11];
 	static const struct blobmsg_policy radio_attr[11] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
@@ -2642,46 +2644,78 @@ static void parse_radio(struct ubus_request *req, int type,
 		re->rx_streams = blobmsg_get_u8(tb[4]);
 
 	if (tb[5]) {
-		int rem, rem1, i = 0;
-		struct blob_attr *cur;
-
+		struct blob_attr *cur, *cur1;
 		re->num_supp_opclass = blobmsg_check_array(tb[5], BLOBMSG_TYPE_TABLE);
 		re->supp_opclass = calloc(re->num_supp_opclass, sizeof(*re->supp_opclass));
 		if (!re->supp_opclass) {
-			fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 			return;
 		}
-
+		re->num_scanresult = 1;
+		re->scanlist = calloc(re->num_scanresult, sizeof(*re->scanlist));
+		if (!re->scanlist) {
+			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+			return;
+		}
+		re->scanlist->num_opclass_scanned = re->num_supp_opclass;
+		re->scanlist->opclass_scanlist = calloc(re->scanlist->num_opclass_scanned, sizeof(struct wifi_scanres_opclass_element));
+		if (!re->scanlist->opclass_scanlist) {
+			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+			return;
+		}
+		// Iterate through all supp_channels (opclasses) in radio
+		// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
 		blobmsg_for_each_attr(cur, tb[5], rem) {
-			struct blob_attr *data[3], *cur1;
-			static const struct blobmsg_policy supp_attrs[3] = {
+			// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
+			struct blob_attr *data[4];
+			static const struct blobmsg_policy supp_attrs[4] = {
 				[0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
 				[1] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
-				[2] = { .name = "channels", .type = BLOBMSG_TYPE_ARRAY }
+				[2] = { .name = "channels", .type = BLOBMSG_TYPE_ARRAY },
+				[3] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32}
 			};
 			int k = 0;
 
 			if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
 				continue;
 
-			blobmsg_parse(supp_attrs, 3, data, blobmsg_data(cur),
+			blobmsg_parse(supp_attrs, 4, data, blobmsg_data(cur),
 					blobmsg_data_len(cur));
-
-			if (!data[0] || !data[1] || i >= re->num_supp_opclass)
+			// for whatever reason it may continue parsing next object
+			if (!data[0] || !data[1] || !data[2] || !data[3] || i >= re->num_supp_opclass)
 				continue;
-
 			re->supp_opclass[i].id = (uint8_t) blobmsg_get_u32(data[0]);
 			re->supp_opclass[i].max_txpower = (int8_t) blobmsg_get_u32(data[1]);
 
-			if (data[2])
-				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
+			if (data[2]) {
+				struct blob_attr *attr;
 
+				j = 0; // reset iterator through channels for current opclass
+				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
+				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32); //lejla
+				//fprintf(stdout,"\t debug num_of_ch: %d\n", re->scanlist->opclass_scanlist[i].num_channels_scanned);
+				re->scanlist->opclass_scanlist[i].channel_scanlist = calloc(re->scanlist->opclass_scanlist[i].num_channels_scanned,
+						sizeof(struct wifi_scanres_channel_element));
+				if (!re->scanlist->opclass_scanlist[i].channel_scanlist) {
+					dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+					return;
+				}
+				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
+				re->scanlist->opclass_scanlist[i].opclass = blobmsg_get_u32(data[0]);
+				// Iterate through all channels of the opclass
+				blobmsg_for_each_attr(attr, data[2], remm) {
+					if (blobmsg_type(attr) != BLOBMSG_TYPE_INT32)
+						continue;
+					re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel = blobmsg_get_u32(attr);
+					j++;
+				}
+				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
+			}
 			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(struct supp_channel));
 			if (!re->supp_opclass[i].supp_chanlist) {
-				fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
+				dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 				return;
 			}
-
 			blobmsg_for_each_attr(cur1, data[2], rem1) {
 				re->supp_opclass[i].supp_chanlist[k].channel = blobmsg_get_u32(cur1);
 				re->supp_opclass[i].supp_chanlist[k].pref = 0xff;
@@ -2698,11 +2732,11 @@ static void parse_radio(struct ubus_request *req, int type,
 							re->supp_opclass[i].num_exclude_channels * sizeof(uint8_t));
 				}
 			}
-
+			if (data[3])
+				re->scanlist->opclass_scanlist[i].bandwidth = blobmsg_get_u32(data[3]);
 			i++;
 		}
 	}
-
 	if (tb[6])
 		re->current_opclass = (uint8_t) blobmsg_get_u32(tb[6]);
 
@@ -2722,6 +2756,98 @@ static void parse_radio(struct ubus_request *req, int type,
 		if (!hwaddr_aton(macaddr, re->macaddr))
 			return;
 	}
+}
+
+static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch, uint8_t num_sr)
+{
+	uint32_t num_all_channels, opc;
+
+	for (int i = 0; i < num_sr; i++) {
+		num_all_channels = re->scanlist->opclass_scanlist[i].num_channels_scanned;
+		opc = re->scanlist->opclass_scanlist[i].opclass;
+		for (int j = 0; j < num_all_channels; j++) {
+			if (re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == ch  && re->scanlist->opclass_scanlist[i].bandwidth == 20)
+				return &re->scanlist->opclass_scanlist[i].channel_scanlist[j];
+		}
+	}
+	fprintf(stderr, "No operating class with channel %d\n", ch);
+	return 0;
+}
+
+static void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
+{
+	fprintf(stdout, "%s --->\n", __func__);
+	int rem, i = 0; // i iterator through scanresults
+	int f = 0; // index for filling neighbors
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	struct blob_attr *tb[1], *cur;
+
+	static const struct blobmsg_policy scan_attr[1] = {
+		[0] = { .name = "accesspoints", .type = BLOBMSG_TYPE_ARRAY }
+	};
+
+	blobmsg_parse(scan_attr, 1, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0])
+		fprintf(stderr, "%s | Scanresults not parsed.", __func__);
+	int num_sr = blobmsg_check_array(tb[0], BLOBMSG_TYPE_TABLE);
+
+	// Iterate through all access points (neighbors) from *scanresult*
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+		struct blob_attr *data[7];
+		static const struct blobmsg_policy ap_attrs[7] = {
+			[0] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+			[3] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+			[4] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
+			[5] = { .name = "load_stas", .type = BLOBMSG_TYPE_INT32 },
+			[6] = { .name = "load_utilization", .type = BLOBMSG_TYPE_INT32 }
+		};
+
+		// Conditions for parsing the object
+		if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE) {
+			fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+			continue;
+		}
+
+		//if (missing data){
+		if (!data[0] || !data[1] || !data[2] || !data[3] || !data[4] || !data[5] || !data[6] || i >= num_sr) {
+			fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+			continue;
+		}
+
+		// Now if the conditions are passed we can parse the object
+		blobmsg_parse(ap_attrs, 7, data, blobmsg_data(cur), blobmsg_data_len(cur));
+		int current_channel_of_scanres_el = blobmsg_get_u32(data[2]);
+		struct wifi_scanres_channel_element *scanres_el;
+		scanres_el = wifi_get_scanres_ch_element(re, current_channel_of_scanres_el, num_sr);
+		if (!scanres_el)
+			continue;
+		// if no neighbors, allocated
+		if (scanres_el->num_neighbors == 0) {
+			scanres_el->num_neighbors++;
+			scanres_el->nbrlist = malloc(1 * sizeof(*(scanres_el->nbrlist)));
+		}
+		// If has neighbors, allocate one addiotnal neighbor
+		else {
+			scanres_el->num_neighbors++;
+			scanres_el->nbrlist = realloc(scanres_el->nbrlist, scanres_el->num_neighbors * sizeof(*(scanres_el->nbrlist)));
+		}
+		f = scanres_el->num_neighbors - 1; // fill index
+		// Fill in the neoghbour data
+		char bssid_string[18] = {0};
+		char ssid_string[33] = {0};
+
+		strncpy(scanres_el->nbrlist[f].ssid, blobmsg_data(data[0]), sizeof(scanres_el->nbrlist->ssid) - 1);
+		strncpy(bssid_string, blobmsg_data(data[1]), sizeof(bssid_string) - 1);
+		hwaddr_aton(bssid_string, scanres_el->nbrlist[f].bssid);
+		scanres_el->nbrlist[f].rssi = blobmsg_get_u32(data[4]);
+		scanres_el->nbrlist[f].bw = blobmsg_get_u32(data[3]);
+		scanres_el->nbrlist[f].utilization = blobmsg_get_u32(data[6]);
+		scanres_el->nbrlist[f].num_stations = blobmsg_get_u32(data[5]);
+		i++;
+	};
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
@@ -2816,9 +2942,17 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			//			r_objname, f->name);
 			continue;
 		}
+		// ubus call wifi.radio.wl0 status
+		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
-		ubus_call_object(a, r_wobj, "status", parse_radio,
-				&a->radios[i]);
+		// ubus call wifi.radio.wl0 scan
+		ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
+		fprintf(stderr, "Scaning neighbors.....");
+		sleep(5); // TODO : week 8
+		fprintf(stderr, "DONE\n");
+
+		// ubus call wifi.radio.wl0 scanresults
+		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[i]);
 	}
 
 out_json:

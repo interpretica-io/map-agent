@@ -7,7 +7,7 @@
  *
  */
 
-
+#include <time.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -608,6 +608,22 @@ struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	list_for_each_entry(fh, &a->fhlist, list) {
 		if (hwaddr_equal(fh->bssid, bssid))
 			return fh;
+	}
+}
+
+static struct wifi_radio_element *wifi_get_radio_index_by_mac(struct agent *a,
+		uint8_t *hwaddr)
+{
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+
+		if (memcmp(radio->macaddr, hwaddr, 6))
+			continue;
+
+		return i;
 	}
 
 	return NULL;
@@ -2778,10 +2794,168 @@ out_cmdu:
 	return -1;
 }
 
+char *get_timestamp(time_t *t, char **tbuf)
+{
+	char tmpbuf[64] = {0};
+	struct tm res;
+	char sign;
+	long toff, toff_hour, toff_min;
+	const time_t now = time(t);
+
+	//if (!tbuf)
+	//        return NULL;
+
+	/* E.g. "2019-02-11T06:42:31.23039-08:00" */
+
+	localtime_r(&now, &res);
+	tzset();
+	toff = timezone;
+	sign = toff > 0 ? '-' : '+';
+	toff *= -1L;
+
+	toff_hour = toff / 3600;
+	toff_min = (toff % 3600) / 60;
+
+	snprintf(tmpbuf, 63, "%04d-%02d-%02dT%02d:%02d:%02d%c%02ld:%02ld",
+			res.tm_year + 1900, res.tm_mon, res.tm_mday, res.tm_hour, res.tm_min, res.tm_sec, sign, toff_hour, toff_min);
+	if (!*tbuf) {
+		*tbuf = calloc(1, strlen(tmpbuf) + 1);
+		if (!*tbuf)
+			return NULL;
+	}
+
+	sprintf(*tbuf, "%s", tmpbuf);
+	return *tbuf;
+}
+
+static void scan_results(struct agent *a, struct tlv_ch_scan_res *p, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index)
+{
+	
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
+	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
+	int i;
+	char bw_str[16] = {0};
+
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_class = op->opclass;
+	p->ch = ch->channel;
+	p->scan_res = CH_SCAN_STATUS_SUCCESS;
+	if (p->scan_res == CH_SCAN_STATUS_SUCCESS) {
+		get_timestamp(NULL, &p->timestamp); 
+		p->time_len = strlen(p->timestamp);
+		p->utilization = ch->utilization;
+		p->noise = ch->anpi;
+		p->nbr_neighbors = ch->num_neighbors;
+		p->neighbor_data = calloc(p->nbr_neighbors, sizeof(*(p->neighbor_data)));
+		if (p->neighbor_data) {
+			for (i = 0; i < p->nbr_neighbors; i++) {
+				struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
+
+				memcpy(p->neighbor_data[i].bssid, nbr->bssid, 6);
+				p->neighbor_data[i].ssid = strdup(nbr->ssid); 
+				p->neighbor_data[i].ssid_len = strlen(p->neighbor_data[i].ssid);
+				p->neighbor_data[i].signal_strength = nbr->rssi;
+				p->neighbor_data[i].bss_load_elm_present = 1;
+
+				snprintf(bw_str, 15, "%d", nbr->bw);
+				p->neighbor_data[i].ch_bandwidth = strdup(bw_str);
+				p->neighbor_data[i].ch_band_len = strlen(p->neighbor_data[i].ch_bandwidth);
+
+				if (p->neighbor_data[i].bss_load_elm_present == 1) {
+					p->neighbor_data[i].ch_util = nbr->utilization;
+					p->neighbor_data[i].sta_count = nbr->num_stations;
+				}
+			}
+		}
+	}
+}
+
 int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	return 0;
+	struct agent *a = (struct agent *) agent;
+	uint16_t tlv_index = 0;
+	uint32_t i, j, k;
+
+	int radio_index;
+	int opclass_index;
+	int channel_index;
+
+	struct cmdu_cstruct *cmdu_data;
+	int ret;
+	// The received TLV 
+	uint8_t *tmp = NULL;
+
+	tmp = cmdu->tlvs[0];
+	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+		dbg("Wrong received TLV type!\n");
+		return -1;
+	}
+	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+	// Allocate the cmdu
+	cmdu_data = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		dbg("Out of memory!\n");
+		return -1;
+	}
+	// Define the cmdu
+	cmdu_data->message_type = CMDU_CHANNEL_SCAN_REPORT;
+	cmdu_data->message_id = cmdu->message_id;
+	strcpy(cmdu_data->intf_name, cmdu->intf_name);
+	memcpy(cmdu_data->origin, cmdu->origin, 6);
+	cmdu_data->num_tlvs = 1 + query->radio_data->op_class_data->nbr_ch;
+
+	// Allocate the TLVs
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu_data->tlvs) {
+		map_free_cmdu(cmdu_data);
+		return -1;
+	}
+	// Define the TLVs
+	/* Timestamp */
+	struct tlv_timestamp *p = (struct tlv_timestamp *)calloc(1, sizeof(struct tlv_timestamp));
+
+	if (p) {
+		p->tlv_type = MAP_TLV_TIMESTAMP;
+		get_timestamp(NULL, &p->time);
+		p->time_len = strlen(p->time);
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+		trace("|%s:%d| Added %s\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
+	}
+
+	/* Channel scan result */
+	struct wifi_radio_element *radio = a->radios;
+	/* Assuming one radio */
+	radio_index = wifi_get_radio_index_by_mac(a, query->radio_data->radio_id);
+	// Go through the channel list from the query
+	for (int k = 0; k < query->radio_data->op_class_data->nbr_ch; k++) {
+		uint8_t query_channel = query->radio_data->op_class_data->ch[k];
+
+		for (int i = 0; i < radio->scanlist->num_opclass_scanned; i++) {
+			for (int j = 0; j < radio->scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+				if (radio->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == query_channel) {
+					opclass_index = i;
+					channel_index = j; 
+					struct tlv_ch_scan_res *p1 = (struct tlv_ch_scan_res *)calloc(1, sizeof(struct tlv_ch_scan_res));
+
+					if (p1) {
+						p1->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
+						scan_results(a, p1, radio_index, opclass_index, channel_index);
+						cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+						trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]), query_channel);
+						goto found;
+					}
+				}
+			}
+		}
+found:
+		continue;
+	}
+	// Send cmdu
+	ret = agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+	return ret;
 }
 
 int handle_cac_request(void *agent, struct cmdu_cstruct *cmdu)
@@ -3012,7 +3186,7 @@ static void send_cmdu_cb(struct ubus_request *req,
 
 	if (json_object_object_get_ex(jobj, "mid", &tmp)) {
 		*mid = json_object_get_int(tmp);
-		fprintf(stdout, "%s:%d map-mid:%d\n", __func__, __LINE__, *mid);
+		fprintf(stdout, "%s:%d agent map-mid:%d\n", __func__, __LINE__, *mid);
 	}
 
 	json_object_put(jobj);
@@ -3095,7 +3269,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 		trace("[%s:%d] not present", __func__, __LINE__);
 		goto out;
 	}
-	test_cmdu(cmdu);
+	fprintf(stderr, " %s -", __func__); test_cmdu(cmdu);
 	ret = ubus_invoke(a->ubus_ctx, id, "send",
 				b.head, send_cmdu_cb,
 				(void *)&msgid,
@@ -3146,7 +3320,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (f[idx]) {
 		cmdu = map_build_cmdu(cmdutype, mid, rxif, src, tlvs);
 		if (cmdu) {
-			test_cmdu(cmdu);
+			fprintf(stderr, " %s -", __func__); test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
 			map_free_cmdu(cmdu);
 		} else {
