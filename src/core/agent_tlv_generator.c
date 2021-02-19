@@ -901,6 +901,61 @@ struct tlv_ap_radio_identifier *agent_gen_ap_radio_identifier(
 	return p;
 }
 
+struct tlv_source_info *agent_gen_source_info(
+		struct agent *a, uint8_t *mac)
+{
+	struct tlv_source_info *p;
+
+	if (!mac)
+		return NULL;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_SOURCE_INFO;
+	memcpy(p->mac, mac, 6);
+	return p;
+}
+
+struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
+		struct agent *a, uint8_t protocol)
+{
+	struct tlv_tunnel_msg_type *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_TUNNELED_MSG_TYPE;
+	p->tunnel_protocol_type = protocol;
+	return p;
+}
+
+struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
+		int frame_len, uint8_t *frame_body)
+{
+	struct tlv_tunneled *p;
+
+	if ((!frame_body) || (frame_len <= 0))
+		return NULL;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_TUNNELED;
+	p->tlv_len = frame_len;
+	p->frame_body = calloc(frame_len, sizeof(uint8_t));
+	if (!p->frame_body) {
+		free(p);
+		return NULL;
+	}
+
+	memcpy(p->frame_body, frame_body, frame_len);
+	return p;
+}
+
 int agent_fill_steering_policy(struct agent *a,
 		struct tlv_steering_policy *p,
 		struct uci_context *ctx, struct uci_package *pkg)

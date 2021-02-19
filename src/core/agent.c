@@ -223,6 +223,34 @@ static int ubus_call_object(struct agent *a, wifi_object_t wobj,
 	return 0;
 }
 
+static int ubus_call_object_subscribe_unsubscribe(struct agent *a, wifi_object_t wobj,
+		const char *method,
+		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+		void *priv)
+{
+	struct blob_buf bb = {};
+	int ret;
+	struct subscribe_fr {
+		uint8_t type;
+		uint8_t stype;
+	} *subfr;
+
+	subfr = (struct subscribe_fr *)priv;
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "type", subfr->type);
+	blobmsg_add_u32(&bb, "stype", subfr->stype);
+	ret = ubus_invoke(a->ubus_ctx, wobj, method, bb.head,
+			response_cb, priv, 2 * 1000);
+	if (ret) {
+		err("Failed to get '%s' (ret = %d)\n", method, ret);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+}
+
 static uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
 {
 	uint32_t id;
@@ -1624,6 +1652,71 @@ out_frame:
 	return -1;
 }
 
+static int get_frame_type(struct agent *a, struct json_object *frameobj)
+{
+	const char *framestr;
+	int frame_type = -1;
+
+	framestr = json_object_to_json_string(frameobj);
+	if (!framestr)
+		return -1;
+
+	if (strstr(framestr, "reassoc"))
+		frame_type = WIFI_FRAME_REASSOC_REQ;
+	else if (strstr(framestr, "assoc"))
+		frame_type = WIFI_FRAME_ASSOC_REQ;
+	else if (strstr(framestr, "deauth"))
+		frame_type = WIFI_FRAME_DEAUTH;
+	else if (strstr(framestr, "auth"))
+		frame_type = WIFI_FRAME_AUTH;
+	else if (strstr(framestr, "action"))
+		frame_type = WIFI_FRAME_ACTION;
+
+	return frame_type;
+}
+
+static int wifi_parse_all_frame(struct agent *a, struct json_object *frameobj)
+{
+	trace("%s\n", __func__);
+	const char *framestr;
+	int stype;
+	uint8_t protocol = 0xff;
+
+	stype = get_frame_type(a, frameobj);
+	if (stype == -1)
+		return -1;
+
+	switch (stype) {
+	case WIFI_FRAME_REASSOC_REQ:
+		protocol = 0x01;
+		framestr = json_get_string(frameobj, "reassoc");
+		break;
+	case WIFI_FRAME_ASSOC_REQ:
+		protocol = 0x00;
+		framestr = json_get_string(frameobj, "assoc");
+		break;
+	case WIFI_FRAME_DEAUTH:
+		framestr = json_get_string(frameobj, "deauth");
+		break;
+	case WIFI_FRAME_AUTH:
+		framestr = json_get_string(frameobj, "auth");
+		break;
+	case WIFI_FRAME_ACTION:
+		framestr = json_get_string(frameobj, "action");
+		break;
+	default:
+		framestr = NULL;
+		break;
+	}
+
+	if (!framestr)
+		return -1;
+
+	prepare_tunneled_message((void *)a, protocol, framestr);
+
+	return 0;
+}
+
 static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -1656,8 +1749,14 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 	if (!event)
 		goto out_json;
 
-	if (!strcmp(event, "frame-rx"))
+	if (!strcmp(event, "frame-rx")) {
 		wifi_parse_frame(a, data);
+
+		/* parse all tunneled type message
+		 * (assoc, reassoc, BTM, WNM, ANQP)
+		 */
+		wifi_parse_all_frame(a, data);
+	}
 
 out_json:
 	json_object_put(jmsg);
@@ -3398,6 +3497,14 @@ static int agent_init_interfaces(struct agent *a)
 
 		fn = netif_alloc_fh(f->name);
 		if (fn) {
+			struct subscribe_fr {
+				uint8_t type;
+				uint8_t stype;
+			} subfr[] = {{0, 0}, {0, 2}, {0, 10},
+				{0, 11}, {0, 12}, {0, 13}};
+			int num_subfr = ARRAY_SIZE(subfr);
+			int k;
+
 			fn->wifi = wobj;
 			fn->radio = r_wobj;
 			fn->cfg = f;
@@ -3405,8 +3512,11 @@ static int agent_init_interfaces(struct agent *a)
 			list_add(&fn->list, &a->fhlist);
 
 			ubus_call_object(a, wobj, "status", parse_ap, fn);
-			ubus_call_object(a, wobj, "subscribe_frame",
-					NULL, NULL);
+
+			for (k = 0; k < num_subfr; k++)
+				ubus_call_object_subscribe_unsubscribe(a, wobj,
+						"subscribe_frame", NULL, &subfr[k]);
+
 			ubus_call_object(a, wobj, "stats", parse_ap_stats, fn);
 		}
 	}

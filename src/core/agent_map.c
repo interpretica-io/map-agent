@@ -3013,6 +3013,57 @@ int handle_error_response(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
+int prepare_tunneled_message(void *agent,
+		uint8_t protocol, const char *framestr)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *)agent;
+	struct cmdu_cstruct *cmdu;
+	uint8_t *frame;
+	uint8_t sta_mac[6] = { 0 };
+	int len;
+	int index;
+
+	if (!framestr)
+		return -1;
+
+	/* TODO/FIXME: add other protocol
+	 * checking (BTM/WNM/ANQP)
+	 * as of now checking assoc/reassoc
+	 * type only.
+	 */
+	if ((protocol != 0x00) && (protocol != 0x01))
+		return -1;
+
+	len = strlen(framestr);
+	len = (len - 1) / 2;
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return -1;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto error;
+
+	index = 2 + 2 + 6;	/* sta mac index */
+	memcpy(sta_mac, frame + index, 6);
+
+	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
+			len, frame);
+	if (!cmdu)
+		goto error;
+
+	agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
+	free(frame);
+
+	return 0;
+
+error:
+	free(frame);
+
+	return -1;
+}
+
 int handle_backhaul_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);

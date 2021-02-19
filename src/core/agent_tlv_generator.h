@@ -67,6 +67,11 @@ struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
 		struct agent *a, struct sta *s, uint8_t *bssid);
 struct tlv_ap_radio_identifier *agent_gen_ap_radio_identifier(
 		struct agent *a, uint8_t *radio_id);
+struct tlv_source_info *agent_gen_source_info(struct agent *a, uint8_t *mac);
+struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
+		struct agent *a, uint8_t protocol);
+struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
+		int frame_len, uint8_t *frame_body);
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,

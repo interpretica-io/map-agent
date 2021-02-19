@@ -19,5 +19,7 @@ struct cmdu_cstruct *agent_gen_assoc_sta_metric_response_per_intf(
 		struct agent *a, char *ifname);
 struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_cstruct *rec_cmdu);
+struct cmdu_cstruct *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
+		uint8_t *sta, int frame_len, uint8_t *frame_body);
 
 #endif
