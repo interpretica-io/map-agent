@@ -2975,10 +2975,10 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
 		// ubus call wifi.radio.wl0 scan
-		ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
-		fprintf(stderr, "Scaning neighbors.....");
-		sleep(5); // TODO : week 8
-		fprintf(stderr, "DONE\n");
+		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
+		//fprintf(stderr, "Scaning neighbors.....");
+		//sleep(5); // TODO : week 8
+		//fprintf(stderr, "DONE\n");
 
 		// ubus call wifi.radio.wl0 scanresults
 		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[i]);
