@@ -15,7 +15,9 @@ struct cmdu_cstruct *agent_gen_ap_autoconfig_search(struct agent *a,
 		uint8_t profile);
 struct cmdu_cstruct *agent_gen_ap_metrics_response(struct agent *a,
 		struct cmdu_cstruct *rec_cmdu);
-struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
+struct cmdu_cstruct *agent_gen_assoc_sta_metric_response_per_intf(
 		struct agent *a, char *ifname);
+struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
+		struct agent *a, struct cmdu_cstruct *rec_cmdu);
 
 #endif

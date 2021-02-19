@@ -1126,7 +1126,7 @@ static int prepare_assoc_sta_metric_response(void *agent, char *ifname)
 	struct cmdu_cstruct *cmdu;
 	struct agent *a = (struct agent *)agent;
 
-	cmdu = agent_gen_assoc_sta_metric_response(a, ifname);
+	cmdu = agent_gen_assoc_sta_metric_response_per_intf(a, ifname);
 	if (!cmdu)
 		return -1;
 
@@ -1988,9 +1988,19 @@ int handle_ap_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_sta_link_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_sta_link_metrics_query(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	struct cmdu_cstruct *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_assoc_sta_metric_response(a, rec_cmdu);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
+
 	return 0;
 }
 
@@ -2858,7 +2868,6 @@ char *get_timestamp(time_t *t, char **tbuf)
 
 static void scan_results(struct agent *a, struct tlv_ch_scan_res *p, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index)
 {
-	
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
 	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
@@ -2870,7 +2879,7 @@ static void scan_results(struct agent *a, struct tlv_ch_scan_res *p, uint32_t ra
 	p->ch = ch->channel;
 	p->scan_res = CH_SCAN_STATUS_SUCCESS;
 	if (p->scan_res == CH_SCAN_STATUS_SUCCESS) {
-		get_timestamp(NULL, &p->timestamp); 
+		get_timestamp(NULL, &p->timestamp);
 		p->time_len = strlen(p->timestamp);
 		p->utilization = ch->utilization;
 		p->noise = ch->anpi;
@@ -2881,7 +2890,7 @@ static void scan_results(struct agent *a, struct tlv_ch_scan_res *p, uint32_t ra
 				struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
 
 				memcpy(p->neighbor_data[i].bssid, nbr->bssid, 6);
-				p->neighbor_data[i].ssid = strdup(nbr->ssid); 
+				p->neighbor_data[i].ssid = strdup(nbr->ssid);
 				p->neighbor_data[i].ssid_len = strlen(p->neighbor_data[i].ssid);
 				p->neighbor_data[i].signal_strength = nbr->rssi;
 				p->neighbor_data[i].bss_load_elm_present = 1;
@@ -2912,7 +2921,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 
 	struct cmdu_cstruct *cmdu_data;
 	int ret;
-	// The received TLV 
+	// The received TLV
 	uint8_t *tmp = NULL;
 
 	tmp = cmdu->tlvs[0];
@@ -2964,7 +2973,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 			for (int j = 0; j < radio->scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
 				if (radio->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == query_channel) {
 					opclass_index = i;
-					channel_index = j; 
+					channel_index = j;
 					struct tlv_ch_scan_res *p1 = (struct tlv_ch_scan_res *)calloc(1, sizeof(struct tlv_ch_scan_res));
 
 					if (p1) {

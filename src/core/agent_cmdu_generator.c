@@ -378,7 +378,7 @@ error:
 	return NULL;
 }
 
-struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
+struct cmdu_cstruct *agent_gen_assoc_sta_metric_response_per_intf(
 		struct agent *a, char *ifname)
 {
 	int i;
@@ -459,6 +459,117 @@ struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
 // #endif
 		}
 
+	}
+
+	return cmdu;
+
+error:
+	map_free_cmdu(cmdu);
+
+	return NULL;
+}
+
+struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
+		struct agent *a, struct cmdu_cstruct *rec_cmdu)
+{
+	struct cmdu_cstruct *cmdu;
+	struct tlv_sta_mac *query;
+	struct netif_fh *fh;
+	struct sta *s;
+	struct tlv_assoc_sta_link_metrics *p1;
+	struct tlv_assoc_sta_ext_link_metric *p2;
+	struct tlv_error_code *p3;
+	uint8_t *tmp;
+	uint8_t reason_code;
+	int tlv_index = 0;
+	bool is_sta_found = false;
+
+	if (!rec_cmdu)
+		return NULL;
+
+	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu) {
+		fprintf(stderr, "failed to malloc cmdu\n");
+		return NULL;
+	}
+
+	cmdu->message_type = CMDU_ASSOC_STA_LINK_METRICS_RESPONSE;
+	memcpy(cmdu->origin, rec_cmdu->origin, 6);
+	strncpy(cmdu->intf_name, rec_cmdu->intf_name, IFNAMESIZE - 1);
+	cmdu->message_id = rec_cmdu->message_id;
+
+	if (!rec_cmdu->num_tlvs || (rec_cmdu->num_tlvs > 1))
+		goto error;
+
+	tmp = (uint8_t *)rec_cmdu->tlvs[0];
+	if (*tmp != MAP_TLV_STA_MAC_ADDRESS)
+		goto error;
+
+	query = (struct tlv_sta_mac *)tmp;
+	list_for_each_entry(fh, &a->fhlist, list) {
+		list_for_each_entry(s, &fh->stalist, list) {
+			if (hwaddr_equal(query->addr, s->macaddr)) {
+				is_sta_found = true;
+				break;
+			}
+		}
+		if (is_sta_found)
+			break;
+	}
+
+	/* Associated STA Link Metrics TLV */
+	cmdu->num_tlvs = 1;
+	if (is_sta_found) {
+// #ifdef PROFILE2
+		/* Associated STA Extended Link Metrics TLV */
+		cmdu->num_tlvs++;
+// #endif
+	} else
+		cmdu->num_tlvs++; /* Error Code TLV*/
+
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu->tlvs) {
+		cmdu->num_tlvs = 0;
+		goto error;
+	}
+
+	if (is_sta_found) {
+		/* Associated STA Link Metrics TLV */
+		p1 = agent_gen_assoc_sta_link_metrics(a, s, fh->bssid);
+		if (!p1)
+			goto error;
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+
+// #ifdef PROFILE2
+		/* Associated STA Extended Link Metrics TLV */
+		p2 = agent_gen_assoc_sta_ext_link_metric(a, s, fh->bssid);
+		if (!p2)
+			goto error;
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+// #endif
+
+	} else {
+		/* Associated STA Link Metrics TLV */
+		p1 = calloc(1, sizeof(*p1));
+		if (!p1)
+			goto error;
+
+		p1->tlv_type = MAP_TLV_ASSOCIATED_STA_LINK_METRICS;
+		memcpy(p1->addr, query->addr, 6);
+		/* Reported BSS for STA */
+		p1->bssid_nr = 0;
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+
+		/* Error Code TLV */
+		reason_code = 0x02;	/* STA not associated with any BSS */
+		p3 = agent_gen_tlv_error_code(a, NULL, query->addr, reason_code);
+		if (!p3)
+			goto error;
+
+		cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
 	}
 
 	return cmdu;
