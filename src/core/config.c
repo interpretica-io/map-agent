@@ -10,6 +10,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+
+#ifndef IFNAMSIZ
+#define IFNAMSIZ 16
+#endif
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -1242,6 +1247,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_EXCLUDE,
 		A_EXCLUDE_BTM,
 		A_AL_BRIDGE,
+		A_NETDEV,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1254,6 +1260,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "exclude", .type = UCI_TYPE_LIST },
 		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
+		{ .name = "netdev", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1309,6 +1316,14 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		strncpy(a->al_bridge, iface, sizeof(a->al_bridge) - 1);
 	} else /* Default to br-lan if non-specfied */
 		strncpy(a->al_bridge, "br-lan", sizeof(a->al_bridge) - 1);
+
+	if (tb[A_NETDEV]) {
+		const char *ifname;
+		ifname = tb[A_NETDEV]->v.string;
+		strncpy(a->netdev, ifname, sizeof(a->netdev) - 1);
+	} else { /* Default to wl/wlan if not specfied */
+		strncpy(a->netdev, (a->brcm_setup)?"wl":"wlan", sizeof(a->netdev) - 1);
+	}
 
 	return 0;
 }
@@ -2070,11 +2085,12 @@ int agent_config_clean(struct agent_config *cfg)
 	return 0;
 }
 
-int wifi_reorder_interfaces_by_device(struct agent_config *a,
+int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 		struct uci_context *ctx, struct uci_package *pkg, char *device)
 {
 	int i, j = 0;
-	char ifname[16] = {0};
+	int devnum = 0;
+	char ifname[IFNAMSIZ] = {0};
 	enum {
 		W_IFNAME,
 		NUM_POLICIES
@@ -2087,7 +2103,10 @@ int wifi_reorder_interfaces_by_device(struct agent_config *a,
 
 	trace("reordering interfaces for device %s\n", device);
 
-	strncpy(ifname, device, sizeof(ifname));
+	devnum = get_device_num_from_name(device);
+	snprintf(ifname, IFNAMSIZ, "%s%d",
+			ac->netdev,
+			devnum);
 
 	for (i = 1; i < 16; i++) {
 		trace("iterating in search of %s\n", ifname);
@@ -2111,16 +2130,17 @@ int wifi_reorder_interfaces_by_device(struct agent_config *a,
 			break;
 		}
 
-		snprintf(ifname, sizeof(ifname), "%s%s%d",
-				device,
-				(a->brcm_setup ? "." : "_"),
+		snprintf(ifname, IFNAMSIZ, "%s%d%s%d",
+				ac->netdev,
+				devnum,
+				(ac->brcm_setup ? "." : "_"),
 				i);
 	}
 
 	return 0;
 }
 
-int wifi_reorder_interfaces(struct agent_config *a)
+int wifi_reorder_interfaces(struct agent_config *ac)
 {
 
 	struct uci_context *ctx;
@@ -2142,7 +2162,7 @@ int wifi_reorder_interfaces(struct agent_config *a)
 		if (strncmp(s->type, UCI_WL_DEVICE, strlen(UCI_WL_DEVICE)))
 			continue;
 
-		wifi_reorder_interfaces_by_device(a, ctx, pkg, s->e.name);
+		wifi_reorder_interfaces_by_device(ac, ctx, pkg, s->e.name);
 	}
 
 	uci_commit(ctx, &pkg, false);

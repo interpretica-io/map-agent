@@ -468,3 +468,13 @@ uint8_t wifi_band_to_ieee1905band(uint8_t band)
 
 	return ieee1905band;
 }
+
+uint8_t get_device_num_from_name(char *device)
+{
+	char *p = device;
+
+	while (*p && !isdigit(*p))
+		p++;
+
+	return atoi(p);
+}

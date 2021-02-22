@@ -772,8 +772,11 @@ int check_wireless_ifname(struct agent *a, const char *device,
 char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 {
 	int i;
+	int devnum = get_device_num_from_name(device);
 
-	strncpy(ifname, device, IFNAMSIZ);
+	snprintf(ifname, IFNAMSIZ, "%s%d",
+			a->cfg.netdev,
+			devnum);
 
 	/* maximum number of interface per BSSID is currently 4
 	 * setting a higher number may cause segfault within libwsc.so,
@@ -786,8 +789,9 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
 
-		snprintf(ifname, IFNAMSIZ, "%s%s%d",
-				device,
+		snprintf(ifname, IFNAMSIZ, "%s%d%s%d",
+				a->cfg.netdev,
+				devnum,
 				(a->cfg.brcm_setup ? "." : "_"),
 				i);
 	}

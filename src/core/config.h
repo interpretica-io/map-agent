@@ -158,6 +158,7 @@ struct agent_config {
 	bool configured;
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
+	char netdev[16];
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct uloop_timeout metric_report_timer;
@@ -245,9 +246,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uint8_t *bridge, uint8_t *proto, uint8_t vid, uint32_t br_ip,
 		uint8_t *bk_ssid, uint8_t *bk_key, bool onboaded);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
-int wifi_reorder_interfaces_by_device(struct agent_config *a,
+int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 		struct uci_context *ctx, struct uci_package *pkg, char *device);
-int wifi_reorder_interfaces(struct agent_config *a);
+int wifi_reorder_interfaces(struct agent_config *ac);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
 int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
