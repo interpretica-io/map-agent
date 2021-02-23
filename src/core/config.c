@@ -281,6 +281,33 @@ out:
 	return rv;
 }
 
+char *agent_config_get_ethwan(char *ifname)
+{
+	struct uci_context *ctx;
+	struct uci_ptr ptr = {0};
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return NULL;
+
+	//ptr.value = value;
+	ptr.package = "ports";
+	ptr.section = "WAN";
+	ptr.option = "ifname";
+	ptr.target = UCI_TYPE_OPTION;
+
+	if (uci_lookup_ptr(ctx, &ptr, NULL, false)) {
+		uci_free_context(ctx);
+		return NULL;
+	}
+
+	strncpy(ifname, ptr.o->v.string, 15);
+
+	uci_free_context(ctx);
+	return ifname;
+}
+
+
 struct uci_section *config_add_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *config, const char *type,
 		const char *key, const char *value)
@@ -1248,6 +1275,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_EXCLUDE_BTM,
 		A_AL_BRIDGE,
 		A_NETDEV,
+		A_DISCOVERY_PROTO,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1261,6 +1289,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
+		{ .name = "discovery_proto", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1323,6 +1352,15 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		strncpy(a->netdev, ifname, sizeof(a->netdev) - 1);
 	} else { /* Default to wl/wlan if not specfied */
 		strncpy(a->netdev, (a->brcm_setup)?"wl":"wlan", sizeof(a->netdev) - 1);
+	}
+
+	if (tb[A_DISCOVERY_PROTO]) {
+		const char *proto = tb[A_DISCOVERY_PROTO]->v.string;
+
+		if (!strncmp(proto, "static", 6))
+			a->discovery_proto = DISCOVERY_STATIC;
+		if (!strncmp(proto, "auto", 4)) /* defaults to auto */
+			a->discovery_proto = DISCOVERY_AUTOMATIC;
 	}
 
 	return 0;

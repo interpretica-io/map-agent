@@ -143,6 +143,11 @@ struct agent_config_radio {
 	struct list_head list;
 };
 
+enum discovery_protocol {
+	DISCOVERY_AUTOMATIC,        /* controller will disable itself upon various network events */
+	DISCOVERY_STATIC,           /* controller shall not have any dynamic handling */
+};
+
 struct agent_config {
 	bool enabled;
 	int debug_level;
@@ -168,6 +173,9 @@ struct agent_config {
 
 	/** STAs excluded from BTM req steering; list of stax structs */
 	struct list_head steer_btm_excludelist;
+
+	enum discovery_protocol discovery_proto;
+
 };
 
 #if 0
@@ -199,6 +207,7 @@ int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid);
 char *uci_get_bridge(char *ifname, char *bridge);
 
 /* END TODO */
+char *agent_config_get_ethwan(char *ifname);
 
 int agent_config_init(struct agent_config *cfg);
 int agent_config_reload(struct agent_config *cfg);

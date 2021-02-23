@@ -1989,6 +1989,72 @@ static void agent_add_to_bridge(struct agent *a, char *ifname)
 	}
 }
 
+static void agent_disable_local_cntlr(struct agent *a)
+{
+	char pid[8] = {0};
+
+	/** TODO: use pidfile */
+	chrCmd(pid, sizeof(pid), "pidof mapcontroller");
+	if (strlen(pid)) {
+		set_value_by_string("mapcontroller", "controller",
+				"enabled", "0",	UCI_TYPE_STRING);
+		trace("found pid %s of mapcontroller, sending SIGHUP\n",
+				pid);
+		kill(atoi(pid), SIGHUP);
+	}
+}
+
+static void ethport_event_handler(void *agent, struct blob_attr *msg)
+{
+	char ifname[16] = {0}, link[8] = {0};
+	struct agent *a = (struct agent *) agent;
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy ev_attr[4] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "link", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "speed", .type = BLOBMSG_TYPE_TABLE },
+		[3] = { .name = "duplex", .type = BLOBMSG_TYPE_TABLE },
+	};
+	bool up, down;
+
+	blobmsg_parse(ev_attr, 4, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1]) /* only need ifname and link status */
+		return;
+
+	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
+	strncpy(link, blobmsg_data(tb[1]), sizeof(link) - 1);
+
+	up = !strcmp(link, "up");
+	down = !strcmp(link, "down");
+
+	if (up) {
+		int i;
+
+		/* if is wan port getting a link up, active acs and do cntlr discovery*/
+		if (!strncmp(a->ethwan, ifname, IFNAMSIZ)) {
+			if (a->cfg.discovery_proto == DISCOVERY_AUTOMATIC)
+				agent_disable_local_cntlr(a);
+
+			dbg("|%s:%d| link up event received\n", __func__,
+					__LINE__);
+
+			/** upon connecting to new network - allow radios to be
+			 * reconfigured
+				*/
+			for (i = 0; i < a->num_radios; i++) {
+				dbg("|%s:%d| setting radio %s into active state\n",
+						__func__, __LINE__, a->radios[i].name);
+				a->radios[i].state = ACS_ACTIVE;
+			}
+
+			uloop_timeout_set(&a->autocfg_dispatcher, 5 * 1000);
+		}
+	} else if (down) {
+		// TODO
+	}
+}
+
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
@@ -2038,20 +2104,13 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	if (add) {
 		int i;
 		time_t now;
-		char pid[8] = {0};
 
 		time(&now);
 
 		bk->connected = true;
 
-		/** TODO: use pidfile */
-		chrCmd(pid, sizeof(pid), "pidof mapcontroller");
-		if (strlen(pid)) {
-			set_value_by_string("mapcontroller", "controller", "enabled", "0",
-				UCI_TYPE_STRING);
-			trace("found pid %s of mapcontroller, sending SIGHUP\n", pid);
-			kill(atoi(pid), SIGHUP);
-		}
+		if (a->cfg.discovery_proto == DISCOVERY_AUTOMATIC)
+			agent_disable_local_cntlr(a);
 
 		dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
@@ -2191,7 +2250,8 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 		{ "wifi.radio", wifi_radio_event_handler },
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
-		{ "wifi.bsta", wifi_bsta_event_handler }
+		{ "wifi.bsta", wifi_bsta_event_handler },
+		{ "ethport", ethport_event_handler }
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -3787,7 +3847,7 @@ int start_agent(void)
 	ubus_add_uloop(ctx);
 
 	agent_config_init(&w->cfg);
-
+	agent_config_get_ethwan(w->ethwan);
 	memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 	if (w->cfg.brcm_setup) {
 		int ret;
@@ -3825,6 +3885,7 @@ int start_agent(void)
 
 	agent_init_interfaces(w);
 
+	ubus_register_event_handler(ctx, &w->wifi_evh, "ethport");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->ieee1905_evh, "ieee1905.*");
