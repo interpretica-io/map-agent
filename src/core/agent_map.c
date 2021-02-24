@@ -3081,7 +3081,7 @@ int handle_backhaul_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
  */
 
 #define CMDU_TYPE_1905_START	0x0001
-#define CMDU_TYPE_1905_END	0x0009
+#define CMDU_TYPE_1905_END	0x000a
 
 static const map_cmdu_handler_t i1905ftable[] = {
 	[0x01] = handle_topology_notification,
