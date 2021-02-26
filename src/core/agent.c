@@ -1956,36 +1956,44 @@ static int if_setip(const char *name, uint32_t ipaddr)
 	return 0;
 }
 
-static void agent_add_to_bridge(struct agent *a, char *ifname)
+static void agent_manage_bsta(struct agent *a, char *ifname)
 {
 	struct ip_address addrs[32] = {0};
-	int no_addrs = 32;
-	char buf[256] = {0};
+	int no_addrs = 32, i = 0;
 
-	if (if_isbridge_interface(ifname) > 0)
-		return;
+//	if (if_isbridge_interface(ifname) > 0)
+//		return;
 
 	trace("|%s:%d| Triggering dhcp on %s\n", __func__, __LINE__,
 			ifname);
 
-	/* TODO: can we figure a better solution for chrCmd? */
-	chrCmd(buf, sizeof(buf),
-			"timeout 2 udhcpc -i %s > /dev/null 2>&1",
-			ifname);
+	runCmd("timeout 2 udhcpc -i %s > /dev/null 2>&1", ifname);
 
 	if_getaddrs(ifname, addrs, &no_addrs);
 
 	dbg("|%s:%d| no_addrs: %d\n", __func__, __LINE__, no_addrs);
 
 	if (no_addrs > 0) {
-		trace("|%s:%d| first ip addr: %s\n", __func__, __LINE__,
-				inet_ntoa(addrs[0].addr.ip4));
-		trace("|%s:%d| Attempting to add interface (%s) "\
-				" to the bridge\n", __func__, __LINE__,
-				ifname);
-		wifi_mod_bridge(a, ifname, "add");
+		if (!if_isbridge_interface(ifname)) {
+			for (i = 0; i < no_addrs; i++) {
+				char buf[256] = {0};
+				size_t sz = 256;
 
-		if_setip(ifname, 0);
+				if (addrs[i].family == AF_INET)
+					inet_ntop(AF_INET, &addrs[i].addr.ip4, buf, sz);
+				else
+					inet_ntop(AF_INET6, &addrs[i].addr.ip6, buf, sz);
+				dbg("|%s:%d| Address %d: %s\n", __func__, __LINE__, i, buf);
+			}
+			trace("|%s:%d| Attempting to add interface (%s) "\
+					" to the bridge\n", __func__, __LINE__,
+					ifname);
+			wifi_mod_bridge(a, ifname, "add");
+			if_setip(ifname, 0);
+		}
+	} else {
+		if (if_isbridge_interface(ifname))
+			wifi_mod_bridge(a, ifname, "remove");
 	}
 }
 
@@ -2129,7 +2137,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		time(&bk->connect_t);
 		uloop_timeout_set(&a->autocfg_dispatcher, 5 * 1000);
-		agent_add_to_bridge(a, ifname);
+		agent_manage_bsta(a, ifname);
 	} else if (del) {
 		bk->connected = false;
 		wifi_mod_bridge(a, ifname, "remove");
@@ -2195,6 +2203,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		[3] = { .name = "key", .type = BLOBMSG_TYPE_STRING },
 	};
 	int ret;
+	struct netif_bk *bk;
 
 	blobmsg_parse(ap_attr, 4, tb, blob_data(msg), blob_len(msg));
 
@@ -2206,6 +2215,10 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	strncpy(ssid, blobmsg_data(tb[2]), sizeof(ssid) - 1);
 	strncpy(key, blobmsg_data(tb[3]), sizeof(key) - 1);
 
+	bk = find_bkhaul_by_ifname(a, ifname);
+	if (!bk)
+		return;
+
 	wifi_apply_iface_cfg(ifname, encryption, ssid, key);
 
 	/* set agent section to onboarded */
@@ -2216,6 +2229,11 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		if (!ret)
 			return;
 	}
+
+	uci_set_wireless_interface_option("mapagent", "bk-iface", "ifname",
+			ifname, "onboarded", "1");
+
+	bk->cfg->onboarded = true;
 
 	uci_reload_services("wireless");
 
@@ -3626,6 +3644,7 @@ static int agent_init_interfaces(struct agent *a)
 
 			re->onboarded = 1;
 			trace("radio (%s) has been onboarded\n", re->name);
+			agent_manage_bsta(a, b->name);
 		}
 
 	}
@@ -3694,7 +3713,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		if (!bk->connected)
 			continue;
 
-		agent_add_to_bridge(a, bk->name);
+		agent_manage_bsta(a, bk->name);
 	}
 
 	for (i = 0; i < a->num_radios; i++) {
