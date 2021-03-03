@@ -1942,6 +1942,109 @@ static void wifi_radio_status_cb(struct ubus_request *req, int type,
 		*band = BAND_UNKNOWN;
 }
 
+void config_disable_bstas(struct agent_config *cfg)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	struct netif_bkcfg *bk;
+	bool reload = false;
+
+
+	list_for_each_entry(bk, &cfg->bklist, list) {
+		/* only disable onboarded bsta */
+//		if (!bk->cfg->onboarded)
+//			continue;
+
+		/* disable from wireless config */
+		pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+		if (!pkg)
+			continue;
+
+		section = config_get_section(ctx, pkg, UCI_WLAN_IFACE, "ifname", bk->name);
+		if (!section) {
+			uci_unload(ctx, pkg);
+			continue;
+		}
+
+		set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
+		uci_save(ctx, pkg);
+		reload = true;
+	}
+
+	if (reload) {
+		uci_commit(ctx, &pkg, false);
+		uci_unload(ctx, pkg);
+	}
+
+
+	list_for_each_entry(bk, &cfg->bklist, list) {
+		pkg = uci_load_pkg(&ctx, UCI_AGENT);
+		if (!pkg)
+			continue;
+
+		section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->name);
+		if (!section) {
+			uci_unload(ctx, pkg);
+			continue;
+		}
+
+		set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
+		uci_save(ctx, pkg);
+		bk->enabled = 0;
+	}
+
+	if (reload) {
+		uci_commit(ctx, &pkg, false);
+		uci_reload_services("wireless");
+	}
+
+	uci_free_context(ctx);
+}
+
+int config_disable_bsta(struct netif_bkcfg *bk)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	int ret = -1;
+
+	/* disable mapagent bk-iface section */
+	pkg = uci_load_pkg(&ctx, UCI_AGENT);
+	if (!pkg)
+		return -1;
+
+	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->name);
+	if (!section)
+		goto out_pkg;
+
+	set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
+	uci_save(ctx, pkg);
+	bk->enabled = 0;
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+
+	/* disable wireless config bsta wifi-iface section */
+	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+	if (!pkg)
+		goto out;
+
+	section = config_get_section(ctx, pkg, UCI_WLAN_IFACE, "ifname", bk->name);
+	if (!section)
+		goto out_pkg;
+
+	set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
+	uci_save(ctx, pkg);
+	uci_commit(ctx, &pkg, false);
+	ret = 0;
+
+out_pkg:
+	uci_unload(ctx, pkg);
+out:
+	uci_free_context(ctx);
+	return ret;
+}
+
 bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 		char *device)
 {

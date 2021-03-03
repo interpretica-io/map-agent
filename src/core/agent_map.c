@@ -89,7 +89,7 @@ struct tlv {
 typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
 
-int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
 int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
 	int l, int m);
 
@@ -503,6 +503,24 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 	[0x33] = send_failed_connection_msg,
 };
 
+
+int handle_topology_discovery(void *agent, struct cmdu_cstruct *cmdu)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+
+	if (!memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		if (!memcmp(a->cntlr_almac, a->almac, 6))
+			a->depth = 0;
+		else
+			a->depth = 1;
+	}
+
+	dbg("|%s:%d| depth %d\n", __func__, __LINE__, a->depth);
+
+	return 0;
+}
+
 int handle_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
@@ -518,6 +536,72 @@ int handle_topology_query(void *agent, struct cmdu_cstruct *cmdu)
 int handle_topology_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
+	return 0;
+}
+
+
+int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv_vendor_specific *p;
+	time_t now;
+	uint8_t depth = 2;
+
+	time(&now);
+	p = extract_tlv_by_type(rec_cmdu, TLV_TYPE_VENDOR_SPECIFIC);
+	if (!p)
+		return -1;
+
+	trace("|%s:%d| num_tlvs = %d, type = %02x, len = %04x%04x, value = %d\n", __func__, __LINE__, (uint8_t) p->m[0], (uint8_t)p->m[1], (uint16_t)p->m[2], p->m[3], (uint8_t)p->m[4]);
+
+	depth = p->m[4];
+
+	/* no action if it is not IOPSYS oui */
+	if (memcmp(p->vendor_oui, "\x00\x22\x07", 3))
+		return -1;
+
+	trace("|%s:%d| iopsys vendor oui CMDU received %02x%02x%02x\n", __func__, __LINE__, p->vendor_oui[0], p->vendor_oui[1], p->vendor_oui[2]);
+
+	/* no action if it is local rec_cmdu */
+	if (!memcmp(a->almac, rec_cmdu->origin, 6))
+		return -1;
+
+	trace("|%s:%d| rec_cmdu->id = %d, rx_id = %d, tx_id = %d\n", __func__, __LINE__, rec_cmdu->message_id, a->loop_detection.rx_mid, a->loop_detection.tx_mid);
+	if (rec_cmdu->message_id == a->loop_detection.rx_mid && depth > a->depth) {
+		trace("|%s:%d| LOOP DETECTED\n", __func__, __LINE__);
+		if (difftime(now, a->loop_detection.rx_time) < 3) {
+			trace("|%s:%d| LOOP DETECTED WITHIN TIME FRAME LIMIT OF 3(s)\n", __func__, __LINE__);
+			struct cmdu_cstruct *cmdu;
+
+			cmdu = agent_gen_vendor_specific_cmdu(a, rec_cmdu->origin, a->depth);
+			if (cmdu) {
+				trace("|%s:%d| TRIGGERED LOOP DETECTION RESPONSE\n", __func__, __LINE__);
+				cmdu->message_id = rec_cmdu->message_id;
+				agent_send_cmdu(a, cmdu);
+				map_free_cmdu(cmdu);
+			}
+
+		}
+	} else if (rec_cmdu->message_id == a->loop_detection.tx_mid) {
+		struct netif_bk *bk;
+		bool reload = false;
+
+		trace("|%s:%d| Received response, loop has been detected! Disable bSTAs\n", __func__, __LINE__);
+
+		list_for_each_entry(bk, &a->bklist, list) {
+			if (!config_disable_bsta(bk->cfg))
+				reload = true;
+
+			wifi_mod_bridge(a, bk->name, "remove");
+		}
+
+		if (reload)
+			uci_reload_services("wireless");
+	}
+
+	a->loop_detection.rx_time = now;
+	a->loop_detection.rx_mid = rec_cmdu->message_id;
 	return 0;
 }
 
@@ -578,6 +662,10 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		memcpy(a->cntlr_almac, cmdu->origin, 6);
 		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
 			return -1;
+
+		/* set self as root node, used for loop detection */
+		if (!memcmp(a->cntlr_almac, a->almac, 6))
+			a->depth = 0;
 
 		set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
 			UCI_TYPE_STRING);
@@ -3087,19 +3175,28 @@ int handle_backhaul_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
+int handle_backhaul_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
+{
+	trace("%s: --->\n", __func__);
+	return 0;
+}
+
+
 /* Cmdu handlers commented out in the following two tables should be
  * handled in the controller.
  * Agent must implement the send cmdu functions corresponding to the
  * same.
  */
 
-#define CMDU_TYPE_1905_START	0x0001
+#define CMDU_TYPE_1905_START	0x0000
 #define CMDU_TYPE_1905_END	0x000a
 
 static const map_cmdu_handler_t i1905ftable[] = {
+	[0x00] = handle_topology_discovery,
 	[0x01] = handle_topology_notification,
 	[0x02] = handle_topology_query,
 	[0x03] = handle_topology_response,
+	[0x04] = handle_vendor_specific,
 	/* hole */
 	/* [0x07] = handle_ap_autoconfig_search, */
 	[0x08] = handle_ap_autoconfig_response,
@@ -3109,7 +3206,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 
 #define CMDU_TYPE_MAP_START	0x8000
-#define CMDU_TYPE_MAP_END	0x8033
+#define CMDU_TYPE_MAP_END	0x8027
 
 static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x00] = handle_1905_ack,
@@ -3150,7 +3247,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x25] = handle_assoc_status_notification, */
 	/* [0x26] = handle_tunneled_message, */
 	[0x27] = handle_backhaul_sta_caps_query,
-	/* [0x28] = handle_backhaul_sta_caps_report, */
+	[0x28] = handle_backhaul_sta_caps_report,
 	/* hole */
 	/* [0x33] = handle_failed_connection_msg, */
 };
@@ -3297,7 +3394,7 @@ static void send_cmdu_cb(struct ubus_request *req,
 	json_object_put(jobj);
 }
 
-int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 {
 	char *tlv_data = NULL;
 	uint16_t tlv_data_len = 1;
@@ -3372,7 +3469,7 @@ int agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 		trace("[%s:%d] not present", __func__, __LINE__);
 		goto out;
 	}
-	fprintf(stderr, " %s -", __func__); test_cmdu(cmdu);
+
 	ret = ubus_invoke(a->ubus_ctx, id, "send",
 				b.head, send_cmdu_cb,
 				(void *)&msgid,
@@ -3411,7 +3508,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (f[idx]) {
 		cmdu = map_build_cmdu(cmdutype, mid, rxif, src, tlvs);
 		if (cmdu) {
-			fprintf(stderr, " %s -", __func__); test_cmdu(cmdu);
+			test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
 			map_free_cmdu(cmdu);
 		} else {

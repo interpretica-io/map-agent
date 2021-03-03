@@ -417,6 +417,7 @@ struct agent {
 	char ethwan[16];
 	struct uloop_timeout heartbeat;
 	struct uloop_timeout autocfg_dispatcher;
+	struct uloop_timeout loop_detection_dispatcher;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -442,6 +443,15 @@ struct agent {
 	struct uloop_timeout sta_steer_req_timer; /** steer opportunity timer */
 	uint32_t sta_steerlist_count;
 	struct wifi_sta_steer_list sta_steer_list[MAX_STA];
+
+	/* immediate loop detection */
+	struct {
+		time_t rx_time;
+		uint16_t rx_mid;
+		uint16_t tx_mid;
+	} loop_detection;
+
+	uint8_t depth;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
@@ -484,5 +494,6 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
 int prepare_tunneled_message(void *agent, uint8_t protocol,
 		const char *framestr);
+int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
 
 #endif /* AGENT_H */

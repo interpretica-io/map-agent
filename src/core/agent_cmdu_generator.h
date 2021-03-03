@@ -21,5 +21,6 @@ struct cmdu_cstruct *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_cstruct *rec_cmdu);
 struct cmdu_cstruct *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		uint8_t *sta, int frame_len, uint8_t *frame_body);
+struct cmdu_cstruct *agent_gen_vendor_specific_cmdu(struct agent *a, uint8_t *origin, uint8_t depth);
 
 #endif

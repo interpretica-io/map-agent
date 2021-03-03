@@ -653,3 +653,33 @@ error:
 
 	return NULL;
 }
+
+
+struct cmdu_cstruct *agent_gen_vendor_specific_cmdu(struct agent *a,
+		uint8_t *origin, uint8_t depth)
+{
+	struct tlv_vendor_specific *p;
+	struct cmdu_cstruct *cmdu;
+	int tlv_index = 0;
+
+	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu)
+		return NULL;
+
+	cmdu->message_type = CMDU_TYPE_VENDOR_SPECIFIC;
+	memcpy(cmdu->origin, origin, 6);
+	strncpy(cmdu->intf_name, a->cfg.al_bridge, IFNAMESIZE - 1);
+
+	p = agent_gen_vendor_specific_tlv(a, depth);
+	if (!p)
+		goto error;
+
+	cmdu->num_tlvs++;
+	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
+			sizeof(uint8_t *));
+	cmdu->tlvs[tlv_index++] = p;
+	return cmdu;
+error:
+	map_free_cmdu(cmdu);
+	return NULL;
+}

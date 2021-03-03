@@ -1543,3 +1543,33 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 
 	return 0;
 }
+
+struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth)
+{
+	struct tlv_vendor_specific *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_VENDOR_SPECIFIC;
+	/* IOPSYS vendor oui */
+	p->vendor_oui[0] = 0x00;
+	p->vendor_oui[1] = 0x22;
+	p->vendor_oui[2] = 0x07;
+
+	p->m_nr = 1 + 1 + 2 + 1; // number of tlvs, type, len, val
+	p->m = calloc(1, p->m_nr);
+	if (!p->m)
+		goto error;
+
+	p->m[0] = 0x01;
+	p->m[1] = VENDOR_SPECIFIC_TYPE_DEPTH;
+	p->m[3] = 1;
+	p->m[4] = depth;
+
+	return p;
+error:
+	free(p);
+	return NULL;
+}

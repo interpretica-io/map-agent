@@ -261,4 +261,7 @@ int wifi_reorder_interfaces(struct agent_config *ac);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
 int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
+void config_disable_bstas(struct agent_config *cfg);
+int config_disable_bsta(struct netif_bkcfg *bk);
+
 #endif

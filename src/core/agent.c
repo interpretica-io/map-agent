@@ -1900,7 +1900,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	dbg("%s: Unhandled!!! TODO\n", __func__);
 }
 
-static int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
+int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 {
 	char bridge[16] = {0};
 	char cmd[256] = {0};
@@ -1956,6 +1956,11 @@ static int if_setip(const char *name, uint32_t ipaddr)
 	return 0;
 }
 
+static void agent_detect_loop(struct agent *a, int secs)
+{
+	uloop_timeout_set(&a->loop_detection_dispatcher, secs * 1000);
+}
+
 static void agent_manage_bsta(struct agent *a, char *ifname)
 {
 	struct ip_address addrs[32] = {0};
@@ -1990,6 +1995,7 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 					ifname);
 			wifi_mod_bridge(a, ifname, "add");
 			if_setip(ifname, 0);
+			agent_detect_loop(a, 2);
 		}
 	} else {
 		if (if_isbridge_interface(ifname))
@@ -2005,6 +2011,19 @@ static void agent_disable_local_cntlr(struct agent *a)
 			"enabled", "0",	UCI_TYPE_STRING);
 	trace("Reloading mapcontroller\n");
 	uci_reload_services("mapcontroller");
+}
+
+static void agent_trigger_vendor_specific(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
+	struct cmdu_cstruct *cmdu;
+	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+
+	cmdu = agent_gen_vendor_specific_cmdu(a, origin, a->depth);
+	if (cmdu) {
+		a->loop_detection.tx_mid = agent_send_cmdu(a, cmdu);
+		map_free_cmdu(cmdu);
+	}
 }
 
 static void ethport_event_handler(void *agent, struct blob_attr *msg)
@@ -2033,6 +2052,9 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 	if (up) {
 		int i;
+
+		/* find loop in network */
+		agent_detect_loop(a, 1);
 
 		/* if is wan port getting a link up, active acs and do cntlr discovery*/
 		if (!strncmp(a->ethwan, ifname, IFNAMSIZ)) {
@@ -3855,6 +3877,7 @@ int start_agent(void)
 
 	ubus_add_uloop(ctx);
 
+	w->depth = 2; /* default 2 hops from controller */
 	agent_config_init(&w->cfg);
 	agent_config_get_ethwan(w->ethwan);
 	memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
@@ -3894,13 +3917,14 @@ int start_agent(void)
 
 	agent_init_interfaces(w);
 
+	/* TODO: rename wifi_evh to evh */
 	ubus_register_event_handler(ctx, &w->wifi_evh, "ethport");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->ieee1905_evh, "ieee1905.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
-
+	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
 	w->heartbeat.cb = agent_periodic_run;
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 

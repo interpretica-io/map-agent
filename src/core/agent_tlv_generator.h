@@ -10,6 +10,8 @@
 #ifndef CNTLR_TLV_GEN_H
 #define CNTLR_TLV_GEN_H
 
+#define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
+
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
@@ -72,6 +74,8 @@ struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
 		struct agent *a, uint8_t protocol);
 struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
 		int frame_len, uint8_t *frame_body);
+struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,
