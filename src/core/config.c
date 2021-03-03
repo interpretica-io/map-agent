@@ -845,10 +845,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "uuid", buf);
 	} while(0);
 
-
-	if (onboarded)
-		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "disabled", "1");
 	if (multi_ap == 0x01) {
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 			"ifname", interface_name, "hidden", "1");

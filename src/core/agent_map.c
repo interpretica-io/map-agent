@@ -914,13 +914,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
-	if (radio->onboarded) {
-		dbg("|%s:%d| radio (%s) was onboarded, do not apply m2, apply heartbeat for this radio\n",
-				__func__, __LINE__, radio->name);
-		radio->configured = 1; /* not necessarily true */
-		radio->state = ACS_HEARTBEAT;
-		goto teardown;
-	}
 	/* iterate every TLV_TYPE_WSC, may be multiple */
 	for (i = 0; i < cmdu->num_tlvs; i++) {
 		tlv = cmdu->tlvs[i];
