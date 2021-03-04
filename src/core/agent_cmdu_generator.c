@@ -371,6 +371,13 @@ struct cmdu_cstruct *agent_gen_ap_metrics_response(struct agent *a,
 		}
 	}
 
+	/* if tlv_index is zero,
+	 * means no valid data is found
+	 * free the allocated memory for tlvs
+	 */
+	if (tlv_index == 0)
+		goto error;
+
 	return cmdu;
 
 error:
