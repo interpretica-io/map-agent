@@ -2858,7 +2858,7 @@ static void parse_radio(struct ubus_request *req, int type,
 	}
 
 	if (tb[2])
-		re->anpi = (int) blobmsg_get_u32(tb[2]);
+		re->anpi = (int) blobmsg_get_u32(tb[2]); // no get int?
 
 	if (tb[3])
 		re->rx_streams = blobmsg_get_u8(tb[3]);
@@ -2887,7 +2887,9 @@ static void parse_radio(struct ubus_request *req, int type,
 			return;
 		}
 		// Iterate through all supp_channels (opclasses) in radio
+		// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
 		blobmsg_for_each_attr(cur, tb[5], rem) {
+			// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
 			struct blob_attr *data[4];
 			static const struct blobmsg_policy supp_attrs[4] = {
 				[0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
@@ -2910,9 +2912,10 @@ static void parse_radio(struct ubus_request *req, int type,
 
 			if (data[2]) {
 				struct blob_attr *attr;
+
 				j = 0; // reset iterator through channels for current opclass
 				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
-				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
+				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32); //lejla
 				//fprintf(stdout,"\t debug num_of_ch: %d\n", re->scanlist->opclass_scanlist[i].num_channels_scanned);
 				re->scanlist->opclass_scanlist[i].channel_scanlist = calloc(re->scanlist->opclass_scanlist[i].num_channels_scanned,
 						sizeof(struct wifi_scanres_channel_element));
@@ -2920,6 +2923,7 @@ static void parse_radio(struct ubus_request *req, int type,
 					dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 					return;
 				}
+				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
 				re->scanlist->opclass_scanlist[i].opclass = blobmsg_get_u32(data[0]);
 				// Iterate through all channels of the opclass
 				blobmsg_for_each_attr(attr, data[2], remm) {
@@ -2928,6 +2932,7 @@ static void parse_radio(struct ubus_request *req, int type,
 					re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel = blobmsg_get_u32(attr);
 					j++;
 				}
+				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
 			}
 			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(struct supp_channel));
 			if (!re->supp_opclass[i].supp_chanlist) {
@@ -3164,10 +3169,10 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
 		// ubus call wifi.radio.wl0 scan
-		// ubus_call_object(a,r_wobj, "scan", NULL, &a->radios[i]);
-		// fprintf(stderr, "Scaning neighbors.....");
-		// sleep(5); // TODO : week 8
-		// fprintf(stderr, "DONE\n");
+		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
+		//fprintf(stderr, "Scaning neighbors.....");
+		//sleep(5); // TODO : week 8
+		//fprintf(stderr, "DONE\n");
 
 		// ubus call wifi.radio.wl0 scanresults
 		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[i]);
