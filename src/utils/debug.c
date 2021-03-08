@@ -220,4 +220,28 @@ void log_cmdu(int level, void *var)
 		log_test(level, btlv, len);
 		free(btlv);
 	}
+<<<<<<< HEAD
 }
+=======
+	msgversion = json_object_new_int(cmdu->message_version);
+	msgtype = json_object_new_int(cmdu->message_type);
+	direction = json_object_new_boolean(flag);
+	msgid = json_object_new_int(cmdu->message_id);
+	intfname = json_object_new_string(cmdu->intf_name);
+	msg = json_object_new_string(map_stringify_cmdu_type(cmdu->message_type));
+
+	json_object_object_add(main_object, "message_version", msgversion);
+	json_object_object_add(main_object, "message_type", msgtype);
+	json_object_object_add(main_object, "message_id", msgid);
+	json_object_object_add(main_object, "interface_name", intfname);
+	json_object_object_add(main_object, "message", msg);
+	json_object_object_add(main_object, "direction", direction);
+	json_object_object_add(main_object, "tlvs", tlvarray);
+
+	fprintf(testfile, "%s\n", json_object_to_json_string(main_object));
+
+	fflush(testfile);
+
+	json_object_put(main_object);
+}
+>>>>>>> 77d3f2a... map-agent: some memory cleanup

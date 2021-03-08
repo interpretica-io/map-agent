@@ -2868,6 +2868,7 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[5]) {
 		struct blob_attr *cur, *cur1;
+
 		re->num_supp_opclass = blobmsg_check_array(tb[5], BLOBMSG_TYPE_TABLE);
 		re->supp_opclass = calloc(re->num_supp_opclass, sizeof(*re->supp_opclass));
 		if (!re->supp_opclass) {
@@ -2995,6 +2996,30 @@ static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct w
 	}
 	fprintf(stderr, "No operating class with channel %d\n", ch);
 	return 0;
+}
+
+static void free_scanresults(struct wifi_radio_element *re)
+{
+	int i;
+	struct wifi_scanres_element *scanres_el;
+	int j;
+
+	scanres_el = re->scanlist;
+	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
+		int k;
+		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
+
+		for (k = 0; k < opclass->num_channels_scanned; k++) {
+			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
+
+			free(ch_el->nbrlist);
+		}
+
+		free(opclass->channel_scanlist);
+	}
+
+	free(scanres_el->opclass_scanlist);
+	free(scanres_el);
 }
 
 static void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -3987,11 +4012,15 @@ void agent_free_radios(struct agent *a)
 
 		re = &a->radios[i];
 
+		free_scanresults(re);
+
+
 		for (j = 0; j < re->num_supp_opclass; j++) {
 			free(re->supp_opclass[j].supp_chanlist);
 			free(re->supp_opclass[j].exclude_chanlist);
 		}
 
+		free(re->bsslist);
 		free(re->supp_opclass);
 		agent_free_wsc_data(&re->autconfig);
 		re->autconfig.key = NULL;

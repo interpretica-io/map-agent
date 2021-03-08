@@ -875,6 +875,19 @@ static struct steer_policy *get_steer_policy_by_name(struct netif_fhcfg *c,
 	return NULL;
 }
 
+static struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
+							const char *ifname)
+{
+	struct agent_config_radio *p;
+
+	list_for_each_entry(p, &c->radiolist, list) {
+		if (!strcmp(ifname, p->name))
+			return p;
+	}
+
+	return NULL;
+}
+
 void stax_add_entry(struct list_head *h, char *sta_macstr)
 {
 	struct stax *n;
@@ -1406,11 +1419,17 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	}
 
 	if (ifname && band) {
-		n = calloc(1, sizeof(*n));
+		n = get_agent_config_radio(a, ifname);
 		if (!n) {
-			warn("-ENOMEM!\n");
-			return -1;
+			n = calloc(1, sizeof(*n));
+			if (!n) {
+				warn("-ENOMEM!\n");
+				return -1;
+			}
+
+			list_add_tail(&n->list, &a->radiolist);
 		}
+
 		strncpy(n->name, ifname, 16);
 		n->name[15] = '\0';
 		n->band = band;
@@ -1425,8 +1444,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		n->onboarded = atoi(tb[WIFI_RADIO_ONBOARDED]->v.string) == 1 ?
 								true : false;
 	}
-
-	list_add_tail(&n->list, &a->radiolist);
 
 	return 0;
 }
@@ -2213,13 +2230,29 @@ int clean_all_fh(struct agent_config *cfg)
 	return 0;
 }
 
+void clean_radio_cfg(struct agent_config_radio *p)
+{
+	list_del(&p->list);
+	free(p);
+}
+
+int clean_all_radios(struct agent_config *cfg)
+{
+	struct agent_config_radio *p, *tmp;
+
+	list_for_each_entry_safe(p, tmp, &cfg->radiolist, list)
+		clean_radio_cfg(p);
+
+	return 0;
+}
+
 int agent_config_clean(struct agent_config *cfg)
 {
 	clean_all_fh(cfg);
 	clean_all_bk(cfg);
 	clean_steer_btm_excl(cfg);
 	clean_steer_excl(cfg);
-
+	clean_all_radios(cfg);
 	if (cfg->pcfg)
 		free(cfg->pcfg);
 
