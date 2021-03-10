@@ -3059,6 +3059,7 @@ static void parse_scanresults(struct ubus_request *req, int type, struct blob_at
 			continue;
 		}
 
+		blobmsg_parse(ap_attrs, 7, data, blobmsg_data(cur), blobmsg_data_len(cur));
 		//if (missing data){
 		if (!data[0] || !data[1] || !data[2] || !data[3] || !data[4] || !data[5] || !data[6] || i >= num_sr) {
 			fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
@@ -3066,7 +3067,6 @@ static void parse_scanresults(struct ubus_request *req, int type, struct blob_at
 		}
 
 		// Now if the conditions are passed we can parse the object
-		blobmsg_parse(ap_attrs, 7, data, blobmsg_data(cur), blobmsg_data_len(cur));
 		int current_channel_of_scanres_el = blobmsg_get_u32(data[2]);
 		struct wifi_scanres_channel_element *scanres_el;
 		scanres_el = wifi_get_scanres_ch_element(re, current_channel_of_scanres_el, num_sr);
@@ -3076,11 +3076,18 @@ static void parse_scanresults(struct ubus_request *req, int type, struct blob_at
 		if (scanres_el->num_neighbors == 0) {
 			scanres_el->num_neighbors++;
 			scanres_el->nbrlist = malloc(1 * sizeof(*(scanres_el->nbrlist)));
+			if (!scanres_el)
+				continue;
 		}
 		// If has neighbors, allocate one addiotnal neighbor
 		else {
-			scanres_el->num_neighbors++;
-			scanres_el->nbrlist = realloc(scanres_el->nbrlist, scanres_el->num_neighbors * sizeof(*(scanres_el->nbrlist)));
+			struct wifi_scanres_neighbor_element *nbr;
+
+			nbr = realloc(scanres_el->nbrlist, (scanres_el->num_neighbors + 1) * sizeof(*(scanres_el->nbrlist)));
+			if (nbr) {
+				scanres_el->num_neighbors++;
+				scanres_el->nbrlist = nbr;
+			}
 		}
 		f = scanres_el->num_neighbors - 1; // fill index
 		// Fill in the neoghbour data
