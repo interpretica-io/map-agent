@@ -1573,3 +1573,37 @@ error:
 	free(p);
 	return NULL;
 }
+
+struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index)
+{
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct tlv_backhaul_sta_radio_cap *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY;
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->mac_include = 0;
+	struct netif_bk *bk;
+	struct wifi_radio_element *bk_radio;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		dbg("bk ifname: %s\n", bk->cfg->name);
+		bk_radio = wifi_ifname_to_radio_element(a,
+				bk->cfg->name);
+		if (!bk_radio)
+			return NULL;
+
+		dbg("bk radio name: %s\n", bk_radio->name);
+		dbg("bk radio mac: " MACFMT "\n",
+				MAC2STR(bk_radio->macaddr));
+		if (!strcmp(radio->name, bk_radio->name)) {
+			memcpy(p->mac, bk->bssid, 6);
+			p->mac_include = 1;
+		}
+		dbg("mac_included: %d", p->mac_include);
+	}
+	return p;
+}

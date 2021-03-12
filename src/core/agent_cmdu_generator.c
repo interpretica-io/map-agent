@@ -683,3 +683,48 @@ error:
 	map_free_cmdu(cmdu);
 	return NULL;
 }
+
+struct cmdu_cstruct *agent_gen_bk_caps_response(struct agent *a,
+		struct cmdu_cstruct *cmdu)
+{
+	struct cmdu_cstruct *cmdu_data;
+	struct tlv_backhaul_sta_radio_cap *p;
+	uint16_t tlv_index = 0;
+	uint32_t i;
+
+	// Allocate the cmdu
+	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+			sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		dbg("Out of memory!\n");
+		return NULL;
+	}
+	// Define the cmdu
+	cmdu_data->message_type = CMDU_BACKHAUL_STA_CAPABILITY_REPORT;
+	cmdu_data->message_id = cmdu->message_id;
+	strcpy(cmdu_data->intf_name, cmdu->intf_name);
+	memcpy(cmdu_data->origin, cmdu->origin, 6);
+	cmdu_data->num_tlvs = a->num_radios;
+	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
+
+	// Allocate the TLVs
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu_data->tlvs)
+		goto error;
+
+	// Define the TLVs
+	for (i = 0; i < a->num_radios; i++) {
+		/* Backhaul STA radio capabilities TLV */
+		p = agent_gen_bk_sta_radio_cap_tlv(a, i);
+		if (!p)
+			goto error;
+
+		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+		trace("|%s:%d| Added %s\n", __func__, __LINE__,
+				map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
+	}
+	return cmdu_data;
+error:
+	map_free_cmdu(cmdu_data);
+	return NULL;
+}
