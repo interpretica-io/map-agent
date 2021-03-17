@@ -418,6 +418,7 @@ struct agent {
 	struct uloop_timeout heartbeat;
 	struct uloop_timeout autocfg_dispatcher;
 	struct uloop_timeout loop_detection_dispatcher;
+	struct uloop_timeout reload_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;

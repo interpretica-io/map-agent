@@ -1012,7 +1012,8 @@ teardown:
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
-	uci_reload_services("wireless");
+	//uci_reload_services("wireless");
+	uloop_timeout_set(&a->reload_scheduler, 1 * 1000);
 	//uci_reload_services("dhcp");
 	return 0;
 }

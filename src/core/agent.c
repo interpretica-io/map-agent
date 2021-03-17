@@ -3727,6 +3727,14 @@ static void agent_periodic_run(struct uloop_timeout *t)
 	}
 }
 
+static void agent_reload_wireless(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, reload_scheduler);
+
+	uci_reload_services("wireless");
+
+}
+
 /* send the steering compled message this function also resets the value of
  * steering opportunity
  */
@@ -3964,6 +3972,7 @@ int start_agent(void)
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
 	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
 	w->heartbeat.cb = agent_periodic_run;
+	w->reload_scheduler.cb = agent_reload_wireless;
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 
 	if (1 /* w->cfg.enabled */) {
