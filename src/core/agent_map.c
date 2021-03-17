@@ -729,7 +729,7 @@ struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	return NULL;
 }
 
-static struct wifi_radio_element *wifi_get_radio_index_by_mac(struct agent *a,
+int wifi_get_radio_index_by_mac(struct agent *a,
 		uint8_t *hwaddr)
 {
 	struct wifi_radio_element *radio;
@@ -744,7 +744,7 @@ static struct wifi_radio_element *wifi_get_radio_index_by_mac(struct agent *a,
 		return i;
 	}
 
-	return NULL;
+	return -1;
 }
 
 int wifi_teardown_iface(const char *ifname)
@@ -3006,15 +3006,16 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
+	struct wifi_radio_element *radio = a->radios;
 	uint16_t tlv_index = 0;
-	uint32_t i, j, k;
+	uint32_t i, j, k, m;
 
 	int radio_index;
 	int opclass_index;
 	int channel_index;
 
 	struct cmdu_cstruct *cmdu_data;
-	int ret;
+	int ret, ri;
 	// The received TLV
 	uint8_t *tmp = NULL;
 
@@ -3024,6 +3025,38 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 		return -1;
 	}
 	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+
+	// Requested channel scan
+	char r_objname[32] = {0};
+	const char *r_fmt = "wifi.radio.%s";
+	char *radio_name;
+	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
+
+	for (i = 0; i < query->nbr_radios; i++) { // a->num_radios
+		radio_name = wifi_get_radio_by_mac(a, query->radio_data[i].radio_id);
+		if (!radio_name)
+			continue;
+		snprintf(r_objname, 31, r_fmt, radio_name); //a->radios[ri].name
+		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+		if (r_wobj == WIFI_OBJECT_INVALID)
+			continue;
+		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+		// ubus call wifi.radio.wl0 scan
+		ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[ri]);
+		trace("Scaning radio %s neighbors...\n", wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
+	}
+	sleep(5);
+	for (i = 0; i < query->nbr_radios; i++) {
+		snprintf(r_objname, 31, r_fmt, wifi_get_radio_by_mac(a, query->radio_data[i].radio_id)); //a->radios[ri].name
+		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+		if (r_wobj == WIFI_OBJECT_INVALID)
+			continue;
+		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+		trace("...done scanning radio %s neighbors.\n", wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
+		// ubus call wifi.radio.wl0 scanresults
+		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[ri]);
+	}
+
 	// Allocate the cmdu
 	cmdu_data = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
 	if (!cmdu_data) {
@@ -3035,8 +3068,20 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 	cmdu_data->message_id = cmdu->message_id;
 	strcpy(cmdu_data->intf_name, cmdu->intf_name);
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
-	cmdu_data->num_tlvs = 1 + query->radio_data->op_class_data->nbr_ch;
-
+	cmdu_data->num_tlvs = 1; // timestamp tlv
+	for (m = 0; m < query->nbr_radios; m++) { // for each radio
+		if (query->radio_data[m].op_class_data->nbr_ch == 0) { // all_ch_scan
+			radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
+			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
+					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++)
+						cmdu_data->num_tlvs++;
+				}
+			}
+		} else // specified channels
+			cmdu_data->num_tlvs += query->radio_data[m].op_class_data->nbr_ch; // ch scan res tlvs
+	}
+	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
 	// Allocate the TLVs
 	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
 	if (!cmdu_data->tlvs) {
@@ -3056,38 +3101,69 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 	}
 
 	/* Channel scan result */
-	struct wifi_radio_element *radio = a->radios;
-	/* Assuming one radio */
-	radio_index = wifi_get_radio_index_by_mac(a, query->radio_data->radio_id);
-	// Go through the channel list from the query
-	for (int k = 0; k < query->radio_data->op_class_data->nbr_ch; k++) {
-		uint8_t query_channel = query->radio_data->op_class_data->ch[k];
+	// Multiple radio
+	for (m = 0; m < query->nbr_radios; m++) {
+		dbg("\tRadio_id in %d iteration: " MACFMT "\n", m, MAC2STR(query->radio_data[m].radio_id));
+		radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
+		// All channels scan request
+		if (query->radio_data[m].op_class_data->nbr_ch == 0) {
+			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
+					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+						opclass_index = i;
+						channel_index = j;
+						struct tlv_ch_scan_res *p1 = (struct tlv_ch_scan_res *)calloc(1, sizeof(struct tlv_ch_scan_res));
 
-		for (int i = 0; i < radio->scanlist->num_opclass_scanned; i++) {
-			for (int j = 0; j < radio->scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
-				if (radio->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == query_channel) {
-					opclass_index = i;
-					channel_index = j;
-					struct tlv_ch_scan_res *p1 = (struct tlv_ch_scan_res *)calloc(1, sizeof(struct tlv_ch_scan_res));
-
-					if (p1) {
-						p1->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
-						scan_results(a, p1, radio_index, opclass_index, channel_index);
-						cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
-						trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]), query_channel);
-						goto found;
+						if (p1) {
+							p1->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
+							scan_results(a, p1, radio_index, opclass_index, channel_index);
+							cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+							trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]),
+									radio[radio_index].scanlist->opclass_scanlist[i].channel_scanlist[j].channel);
+						}
 					}
 				}
 			}
-		}
+		} else {
+			for (k = 0; k < query->radio_data[m].op_class_data->nbr_ch; k++) {
+				uint8_t query_channel = query->radio_data[m].op_class_data->ch[k];
+
+				for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+					dbg("Numbre of scaned channels for the radio %d\n", radio[radio_index].scanlist->num_opclass_scanned);
+					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+						if (radio[radio_index].scanlist->opclass_scanlist[i].channel_scanlist[j].channel == query_channel) {
+							opclass_index = i;
+							channel_index = j;
+							struct tlv_ch_scan_res *p1 = (struct tlv_ch_scan_res *)calloc(1, sizeof(struct tlv_ch_scan_res));
+
+							if (p1) {
+								p1->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
+								scan_results(a, p1, radio_index, opclass_index, channel_index);
+								cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+								trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]),
+										query_channel);
+								goto found;
+							}
+						}
+					}
+				}
 found:
-		continue;
+				continue;
+			}
+		}
 	}
 	// Send cmdu
 	ret = agent_send_cmdu(a, cmdu_data);
 	map_free_cmdu(cmdu_data);
 	return ret;
 }
+
+int handle_wifi_radio_scan_finished(void *agent) //, struct cmdu_cstruct *cmdu) // LEJLA
+{
+	trace("%s ---> scan_finished\n", __func__);
+	return 0;
+}
+
 
 int handle_cac_request(void *agent, struct cmdu_cstruct *cmdu)
 {

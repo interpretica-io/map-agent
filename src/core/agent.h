@@ -496,4 +496,11 @@ int prepare_tunneled_message(void *agent, uint8_t protocol,
 		const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
 
+uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
+int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
+		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
+void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
+struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
+		uint8_t ch, uint8_t num_sr);
+
 #endif /* AGENT_H */

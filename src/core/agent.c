@@ -202,7 +202,8 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 	wifiagent_notify_event(a, "wifi.sta", ev);
 }
 
-static int ubus_call_object(struct agent *a, wifi_object_t wobj,
+// static
+int ubus_call_object(struct agent *a, wifi_object_t wobj,
 		const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
 		void *priv)
@@ -251,7 +252,8 @@ static int ubus_call_object_subscribe_unsubscribe(struct agent *a, wifi_object_t
 	return 0;
 }
 
-static uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
+// static
+uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
 {
 	uint32_t id;
 	int status;
@@ -1897,7 +1899,7 @@ out_str:
 
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
-	dbg("%s: Unhandled!!! TODO\n", __func__);
+	dbg("%s --->\n", __func__);
 }
 
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
@@ -2858,7 +2860,7 @@ static void parse_radio(struct ubus_request *req, int type,
 	}
 
 	if (tb[2])
-		re->anpi = (int) blobmsg_get_u32(tb[2]); // no get int?
+		re->anpi = (int) blobmsg_get_u32(tb[2]);
 
 	if (tb[3])
 		re->rx_streams = blobmsg_get_u8(tb[3]);
@@ -2888,9 +2890,7 @@ static void parse_radio(struct ubus_request *req, int type,
 			return;
 		}
 		// Iterate through all supp_channels (opclasses) in radio
-		// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
 		blobmsg_for_each_attr(cur, tb[5], rem) {
-			// fprintf(stderr, "|%s:%d| DEBUG!\n", __func__, __LINE__); // DEBUG
 			struct blob_attr *data[4];
 			static const struct blobmsg_policy supp_attrs[4] = {
 				[0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
@@ -2916,7 +2916,7 @@ static void parse_radio(struct ubus_request *req, int type,
 
 				j = 0; // reset iterator through channels for current opclass
 				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
-				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32); //lejla
+				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
 				//fprintf(stdout,"\t debug num_of_ch: %d\n", re->scanlist->opclass_scanlist[i].num_channels_scanned);
 				re->scanlist->opclass_scanlist[i].channel_scanlist = calloc(re->scanlist->opclass_scanlist[i].num_channels_scanned,
 						sizeof(struct wifi_scanres_channel_element));
@@ -2924,7 +2924,6 @@ static void parse_radio(struct ubus_request *req, int type,
 					dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 					return;
 				}
-				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
 				re->scanlist->opclass_scanlist[i].opclass = blobmsg_get_u32(data[0]);
 				// Iterate through all channels of the opclass
 				blobmsg_for_each_attr(attr, data[2], remm) {
@@ -2933,7 +2932,6 @@ static void parse_radio(struct ubus_request *req, int type,
 					re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel = blobmsg_get_u32(attr);
 					j++;
 				}
-				//fprintf(stdout, "\t debug %s %d\n", __func__, __LINE__);
 			}
 			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(struct supp_channel));
 			if (!re->supp_opclass[i].supp_chanlist) {
@@ -2982,7 +2980,8 @@ static void parse_radio(struct ubus_request *req, int type,
 	}
 }
 
-static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch, uint8_t num_sr)
+// static
+struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch, uint8_t num_sr)
 {
 	uint32_t num_all_channels, opc;
 
@@ -3022,13 +3021,13 @@ static void free_scanresults(struct wifi_radio_element *re)
 	free(scanres_el);
 }
 
-static void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
+void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
 {
-	fprintf(stdout, "%s --->\n", __func__);
 	int rem, i = 0; // i iterator through scanresults
 	int f = 0; // index for filling neighbors
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 	struct blob_attr *tb[1], *cur;
+	trace("%s ---> %s\n", __func__, re->name);
 
 	static const struct blobmsg_policy scan_attr[1] = {
 		[0] = { .name = "accesspoints", .type = BLOBMSG_TYPE_ARRAY }
@@ -3197,6 +3196,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			//			r_objname, f->name);
 			continue;
 		}
+		// On-boot channel scan
 		// ubus call wifi.radio.wl0 status
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
@@ -3207,7 +3207,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		//fprintf(stderr, "DONE\n");
 
 		// ubus call wifi.radio.wl0 scanresults
-		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[i]);
+		//ubus_call_object(a, r_wobj, "scanresults",
+		//		parse_scanresults, &a->radios[i]);
 	}
 
 out_json:

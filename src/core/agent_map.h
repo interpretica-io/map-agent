@@ -13,6 +13,8 @@ extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 extern int agent_handle_map_event(struct agent *a, uint16_t cmdutype,
 		uint16_t mid, char *rxif, uint8_t *src,
 		uint8_t *tlvs, int len);
+extern int handle_wifi_radio_scan_finished(void *agent);
+
 int build_ap_autoconfig_wsc(void *agent, uint8_t *hwaddr,
 		struct wifi_radio_element *radio, int idx);
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
