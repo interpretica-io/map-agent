@@ -1904,18 +1904,18 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 {
-	char bridge[16] = {0};
 	char cmd[256] = {0};
+	int offset = 0;
 	struct blob_buf bb = {0};
 	int ret;
 	uint32_t id;
 
-	if (!uci_get_bridge(ifname, bridge))
-		return -1;
+	if (!strncmp(a->cfg.al_bridge, "br-", 3))
+		offset = 3;
 
 	/* add wds iface to bridge */
 
-	snprintf(cmd, sizeof(cmd), "network.interface.%s", bridge);
+	snprintf(cmd, sizeof(cmd), "network.interface.%s", (a->cfg.al_bridge + offset));
 
 	trace("%s interface %s to bridge %s using netifd API\n",
 			(!strcmp(action, "add") ? "Adding" : "Deleting"),
