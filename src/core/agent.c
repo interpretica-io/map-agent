@@ -1919,7 +1919,7 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 
 	trace("%s interface %s to bridge %s using netifd API\n",
 			(!strcmp(action, "add") ? "Adding" : "Deleting"),
-			ifname, bridge);
+			ifname, a->cfg.al_bridge + offset);
 
 	blob_buf_init(&bb, 0);
 
@@ -3732,7 +3732,6 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
 
 	uci_reload_services("wireless");
-
 }
 
 /* send the steering compled message this function also resets the value of
