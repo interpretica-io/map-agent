@@ -146,7 +146,6 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 
 	memcpy(cmdu->origin, rec_cmdu->origin, 6);
 	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_WSC;
-	cmdu->message_id = rec_cmdu->message_id;
 	strncpy(cmdu->intf_name, rec_cmdu->intf_name,
 			sizeof(cmdu->intf_name) - 1);
 
