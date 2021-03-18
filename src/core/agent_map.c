@@ -1357,7 +1357,7 @@ fail:
 	return -1;
 }
 
-static uint8_t rssi_to_rcpi(int rssi)
+uint8_t rssi_to_rcpi(int rssi)
 {
 	if (!rssi)
 		return 255;
@@ -3524,10 +3524,11 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
 			}
 		}
 
-		tlv_data[tlv_data_len - 1] = '\0';
-		blobmsg_add_string(&b, "data", tlv_data);
-		if (tlv_data)
+		if (tlv_data) {
+			tlv_data[tlv_data_len - 1] = '\0';
+			blobmsg_add_string(&b, "data", tlv_data);
 			free(tlv_data);
+		}
 	}
 
 	if (ubus_lookup_id(a->ubus_ctx, "map.1905", &id)) {

@@ -15,6 +15,7 @@
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
+uint8_t rssi_to_rcpi(int rssi);
 struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 
 struct tlv_ap_ht_cap *agent_gen_ap_ht_caps(struct agent *a,

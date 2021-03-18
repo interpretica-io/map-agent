@@ -92,7 +92,7 @@ struct tlv_ap_cap *agent_gen_ap_caps(struct agent *a,
 	p->tlv_type = MAP_TLV_AP_CAPABILITY;
 	p->op_ch_metric_reporting = 0;
 	p->non_op_ch_metric_reporting = 0;
-	p->agent_init_rcpi_steering = 0;
+	p->agent_init_rcpi_steering = 1;
 
 	return p;
 }
@@ -279,8 +279,8 @@ struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a)
 
 		memcpy(p->radio[i].radio_id, radio->macaddr, 6);
 		p->radio[i].on_boot = 0; // TODO: Dummy values
-		p->radio[i].scan_impact = 0x01; // TODO: Dummy values
-		p->radio[i].min_scan_interval = 300; // TODO: Dummy values
+		p->radio[i].scan_impact = 0x03; // TODO: Dummy values
+		p->radio[i].min_scan_interval = 30; // TODO: Dummy values
 		p->radio[i].nbr_op_classes = radio->num_supp_opclass;
 
 		if (p->radio[i].nbr_op_classes <= 0)
@@ -735,7 +735,7 @@ struct tlv_radio_metrics *agent_gen_radio_metrics(struct agent *a,
 
 	p->tlv_type = MAP_TLV_RADIO_METRICS;
 	memcpy(p->radio_id, radio->macaddr, 6);
-	p->noise = radio->anpi;
+	p->noise = rssi_to_rcpi(radio->anpi);
 	/*
 	 * TODO/FIXME:
 	 * transmit, receive_self & receive_other;
