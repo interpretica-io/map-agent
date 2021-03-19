@@ -1599,18 +1599,21 @@ static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
 {
 	struct wifi_assoc_frame *new, *old;
 	struct sta *s;
-	const char *framestr;
-	uint8_t *frame;
+	const char *framestr, *macaddr;
 	int len;
+	uint8_t *frame;
 
 	trace("|%s:%d| parsing wifi frame\n", __func__, __LINE__);
 
-	framestr = json_get_string(frameobj, "assoc");
+	macaddr = json_get_string(frameobj, "macaddr");
+	if (!macaddr)
+		return -1;
+
+	framestr = json_get_string(frameobj, "raw");
 	if (!framestr)
 		return -1;
 
 	len = strlen(framestr);
-
 	len = (len - 1) / 2;
 	frame = calloc(len, sizeof(uint8_t));
 	if (!frame)
@@ -1624,7 +1627,7 @@ static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
 		goto out_frame;
 
 	new->frame = frame;
-	new->macaddr = frame + 2 + 2 + 6;
+	hwaddr_aton(macaddr, new->macaddr);
 	new->len = len;
 
 	/* if frame for client exists in list, replace it */
@@ -1751,7 +1754,7 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 	if (!event)
 		goto out_json;
 
-	if (!strcmp(event, "frame-rx")) {
+	if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
 		wifi_parse_frame(a, data);
 
 		/* parse all tunneled type message

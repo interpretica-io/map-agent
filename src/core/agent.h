@@ -49,7 +49,7 @@ struct sta_neighbor {
 
 struct wifi_assoc_frame {
 	uint16_t len;
-	uint8_t *macaddr;
+	uint8_t macaddr[6];
 	uint8_t *frame;
 	struct list_head list;
 };
