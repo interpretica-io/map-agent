@@ -3717,10 +3717,8 @@ static void agent_periodic_run(struct uloop_timeout *t)
 	switch (signal_pending) {
 	case SIGTERM:
 	case SIGINT:
-		agent_terminate();
-		break;
 	case SIGHUP:
-		agent_reload();
+		agent_terminate();
 		break;
 	default:
 		break;
