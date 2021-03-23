@@ -1400,6 +1400,38 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 	return -2;
 }
 
+int wifi_topology_notification (struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_cstruct *cmdu;
+	struct netif_fh *fh;
+	fh = get_netif_by_name(a, ifname);
+	if (!fh)
+		return -1;
+
+	// Generate cmdu
+	cmdu = agent_gen_topology_notification(a, mac, fh->bssid, assoc_event);
+	if (!cmdu)
+		return -1;
+
+	// Send cmdu
+	agent_send_cmdu(a, cmdu);
+	map_free_cmdu(cmdu);
+
+	if (!assoc_event) {
+		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid);
+		if (!cmdu)
+			goto error;
+		agent_send_cmdu(a, cmdu);
+		map_free_cmdu(cmdu);
+	}
+	return 0;
+error:
+	map_free_cmdu(cmdu);
+	return -1;
+}
+
 static char *arp_get_ip_by_mac(const char *mac, char *ip)
 {
 	FILE *arpt;
@@ -1493,6 +1525,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
 	bool add = false, del = false;
+	uint8_t assoc_event = 0;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
@@ -1524,10 +1557,15 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!hwaddr_aton(mac_str, mac))
 			return;
 
-		if (add)
+		if (add) {
+			assoc_event = 1; // Client has joined the BSS
+			wifi_topology_notification(a, mac, ifname, assoc_event);
 			wifi_add_sta(a, ifname, mac);
-		else if (del)
+		} else if (del) {
+			assoc_event = 0; // Client has left the BSS
+			wifi_topology_notification(a, mac, ifname, assoc_event);
 			wifi_del_sta(a, ifname, mac);
+		}
 
 	} else if (!strcmp(event, "btm-resp")) {
 		struct blob_attr *data[3];

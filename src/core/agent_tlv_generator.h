@@ -76,6 +76,12 @@ struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
 struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index);
+struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *agent,
+		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
+struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);
+struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent);
+struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a, uint8_t *mac);
 
 
 /* Policy config related functions */

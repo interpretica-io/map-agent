@@ -1607,3 +1607,70 @@ struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *
 	}
 	return p;
 }
+
+struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *agent,
+		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event)
+{
+	struct tlv_client_assoc_event *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_CLIENT_ASSOCIATION_EVENT;
+	memcpy(p->client_addr, mac, 6);
+	memcpy(p->bssid, bssid, 6);
+	p->assoc_event = assoc_event;
+
+	return p;
+}
+
+struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac)
+{
+	struct tlv_sta_mac *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_STA_MAC_ADDRESS;
+	memcpy(p->addr, mac, 6);
+
+	return p;
+}
+
+struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent)
+{
+	struct tlv_reason_code *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_REASON_CODE;
+	p->reason_code = 1; // dummy ?
+
+	return p;
+}
+
+struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a,
+		uint8_t *mac)
+{
+	struct tlv_assoc_sta_traffic_stats *p;
+
+		p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_STA_TRAFFIC_STATS;
+	memcpy(p->addr, mac, 6);
+	p->bytes_sent = 0; // dummy ?
+	p->bytes_received = 0;
+	p->packets_sent = 0;
+	p->packets_received = 0;
+	p->tx_packets_err = 0;
+	p->rx_packets_err = 0;
+	p->retransmission_cnt = 0;
+
+	return p;
+}
