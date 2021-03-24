@@ -1420,7 +1420,7 @@ int wifi_topology_notification (struct agent *agent, uint8_t *mac, char *ifname,
 	map_free_cmdu(cmdu);
 
 	if (!assoc_event) {
-		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid);
+		cmdu = agent_gen_client_disassoc(a, mac, fh);
 		if (!cmdu)
 			goto error;
 		agent_send_cmdu(a, cmdu);

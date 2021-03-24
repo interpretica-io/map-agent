@@ -81,8 +81,6 @@ struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *ag
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
 struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);
 struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent);
-struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a, uint8_t *mac);
-
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,
