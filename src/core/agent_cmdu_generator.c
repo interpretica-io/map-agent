@@ -773,14 +773,13 @@ error:
 }
 
 struct cmdu_cstruct *agent_gen_client_disassoc(struct agent *a,
-		uint8_t *mac, struct netif_fh *fh)
+		uint8_t *mac, uint8_t *bssid)
 {
 	struct cmdu_cstruct *cmdu_data;
 	struct tlv_sta_mac *p;
 	struct tlv_reason_code *p1;
 	struct tlv_assoc_sta_traffic_stats *p2;
 	uint16_t tlv_index = 0;
-	struct sta *s;
 
 	// Allocate the cmdu
 	cmdu_data = (struct cmdu_cstruct *)calloc(1,
@@ -794,6 +793,7 @@ struct cmdu_cstruct *agent_gen_client_disassoc(struct agent *a,
 	strcpy(cmdu_data->intf_name, a->cfg.al_bridge);
 	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
 	cmdu_data->num_tlvs = 3;
+	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
 
 	// Allocate the TLVs
 	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
@@ -816,16 +816,12 @@ struct cmdu_cstruct *agent_gen_client_disassoc(struct agent *a,
 	trace("|%s:%d| Added %s\n", __func__, __LINE__,
 			map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
 	/* Associated STA Traffic Stats TLV */
-	list_for_each_entry(s, &fh->stalist, list) {
-		if (hwaddr_equal(mac, s->macaddr)) {
-			p2 = agent_gen_assoc_sta_traffic_stats(a, s);
-			if (!p2)
-				goto error;
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
-			trace("|%s:%d| Added %s\n", __func__, __LINE__,
-					map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
-		}
-	}
+	p2 = agent_gen_assoc_sta_traffic_stats_tlv(a, mac);
+	if (!p2)
+		goto error;
+	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
+	trace("|%s:%d| Added %s\n", __func__, __LINE__,
+			map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
 	return cmdu_data;
 
 error:

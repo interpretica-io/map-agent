@@ -503,4 +503,5 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch, uint8_t num_sr);
+
 #endif /* AGENT_H */

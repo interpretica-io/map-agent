@@ -1652,3 +1652,25 @@ struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent)
 
 	return p;
 }
+
+struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a,
+		uint8_t *mac)
+{
+	struct tlv_assoc_sta_traffic_stats *p;
+
+		p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_STA_TRAFFIC_STATS;
+	memcpy(p->addr, mac, 6);
+	p->bytes_sent = 0; // dummy ?
+	p->bytes_received = 0;
+	p->packets_sent = 0;
+	p->packets_received = 0;
+	p->tx_packets_err = 0;
+	p->rx_packets_err = 0;
+	p->retransmission_cnt = 0;
+
+	return p;
+}

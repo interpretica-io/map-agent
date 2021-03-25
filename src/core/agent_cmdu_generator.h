@@ -26,7 +26,5 @@ struct cmdu_cstruct *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_cstruct *cmdu);
 struct cmdu_cstruct *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
-struct cmdu_cstruct *agent_gen_client_disassoc(struct agent *a,
-		uint8_t *mac, struct netif_fh *fh);
 
 #endif
