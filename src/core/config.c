@@ -827,7 +827,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		if (buf[0] != '\0' && strlen(buf) == 17)
 			strncpy(basemacstr, buf, 17);
 
-		fprintf(stderr, "basemac: %s\n", basemacstr);
+		dbg("basemac: %s\n", basemacstr);
 		hwaddr_aton(buf, basemac);
 
 		memset(buf, 0, sizeof(buf));
@@ -835,12 +835,12 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		       "uuidgen -s --namespace @dns --name www.iopsys.eu");
 
 		if (buf[0] == '\0' || strlen(buf) != 36) {
-			fprintf(stderr, "uuidgen error!\n");
+			dbg("uuidgen error!\n");
 			//TODO
 		}
 
 		snprintf(buf + 24, 13, "%02x%02x%02x%02x%02x%02x", MAC2STR(basemac));
-		fprintf(stderr, "UUID: %s\n", buf);
+		dbg("UUID: %s\n", buf);
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 			interface_name, "uuid", buf);
 	} while(0);
