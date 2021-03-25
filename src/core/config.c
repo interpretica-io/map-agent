@@ -719,7 +719,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - BK_SSID         : %s\n", bk_ssid);
 	dbg("  - BK_KEY          : %s\n", bk_key);
 	// if teardown bit is set, return
-	if (BIT(3, mapie))
+	if (BIT(4, mapie))
 		return M2_PROCESS_TEARDOWN;
 
 	multi_ap |= (BIT(5, mapie) << 1);
