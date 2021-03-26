@@ -1485,6 +1485,13 @@ static int agent_process_policy_config(struct agent *a)
 	struct agent_config *cfg = &a->cfg;
 	struct policy_cfg *c = cfg->pcfg;
 
+	/* timer cleanup */
+	if (cfg->metric_report_timer.cb) {
+		uloop_timeout_cancel(&cfg->metric_report_timer);
+		cfg->metric_report_timer.cb = NULL;
+	}
+
+
 	if (c && (c->report_interval > 0)) {
 		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
 		uloop_timeout_set(&cfg->metric_report_timer,
@@ -1497,6 +1504,17 @@ static int agent_process_policy_config(struct agent *a)
 		p = wifi_radio_to_ap(a, a->radios[i].name);
 		if (!p)
 			continue;
+
+		/* timers cleanup fh specific */
+		if (p->util_threshold_timer.cb) {
+			uloop_timeout_cancel(&p->util_threshold_timer);
+			p->util_threshold_timer.cb = NULL;
+		}
+
+		if (p->rcpi_threshold_timer.cb) {
+			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+			p->rcpi_threshold_timer.cb = NULL;
+		}
 
 		if (p->cfg->util_threshold > 0) {
 			p->util_threshold_timer.cb =

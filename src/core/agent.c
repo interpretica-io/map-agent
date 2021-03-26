@@ -3906,11 +3906,36 @@ int agent_msgqueue_dispatcher(void *data)
 	return ret;
 }
 
+/* TODO:re-visit */
+void clear_stalist(struct netif_fh *p)
+{
+	struct sta *s, *tmp;
+
+	list_for_each_entry_safe(s, tmp, &p->stalist, list) {
+		dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
+		uloop_timeout_cancel(&s->sta_finalize_timer);
+		uloop_timeout_cancel(&s->sta_steer_timer);
+		uloop_timeout_cancel(&s->sta_nbr_timer);
+		uloop_timeout_cancel(&s->sta_timer);
+		list_del(&s->list);
+		free(s);
+	}
+}
+
 void clear_fhlist(struct agent *a)
 {
 	struct netif_fh *p, *tmp;
 
 	list_for_each_entry_safe(p, tmp,  &a->fhlist, list) {
+		/* clear stalist */
+		clear_stalist(p);
+
+		/* TODO/revisit */
+		if (p->util_threshold_timer.cb)
+			uloop_timeout_cancel(&p->util_threshold_timer);
+		if (p->rcpi_threshold_timer.cb)
+			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+
 		list_del(&p->list);
 		free(p);
 	}
