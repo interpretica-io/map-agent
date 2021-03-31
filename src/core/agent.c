@@ -3114,10 +3114,10 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 			continue;
 		// if no neighbors, allocated
 		if (scanres_el->num_neighbors == 0) {
-			scanres_el->num_neighbors++;
-			scanres_el->nbrlist = malloc(1 * sizeof(*(scanres_el->nbrlist)));
+			scanres_el->nbrlist = calloc(1, 1 * sizeof(*(scanres_el->nbrlist)));
 			if (!scanres_el)
 				continue;
+			scanres_el->num_neighbors++;
 		}
 		// If has neighbors, allocate one addiotnal neighbor
 		else {

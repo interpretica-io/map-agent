@@ -3019,7 +3019,9 @@ void free_scanresults_neighbors(struct wifi_radio_element *re)
 		for (k = 0; k < opclass->num_channels_scanned; k++) {
 			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
 
-			free(ch_el->nbrlist);
+			if (ch_el->nbrlist)
+				free(ch_el->nbrlist);
+			ch_el->nbrlist = NULL;
 			ch_el->num_neighbors = 0;
 		}
 	}
@@ -3055,8 +3057,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 	char *radio_name;
 	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 
-	free_scanresults_neighbors(radio);
-
 	for (i = 0; i < query->nbr_radios; i++) { // a->num_radios
 		radio_name = wifi_get_radio_by_mac(a, query->radio_data[i].radio_id);
 		if (!radio_name)
@@ -3067,6 +3067,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 			continue;
 		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
 		// ubus call wifi.radio.wl0 scan
+		free_scanresults_neighbors(&a->radios[ri]);
 		ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[ri]);
 		trace("Scaning radio %s neighbors...\n", wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
 	}
