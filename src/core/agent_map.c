@@ -37,7 +37,15 @@
 
 #include <uci.h>
 
-#include "map_module.h"
+#include <i1905_wsc.h>
+#include <timer_impl.h>
+#include <cmdu.h>
+#include <1905_tlvs.h>
+#include <map22.h>
+#include <easy/easy.h>
+#include <map_module22.h>
+
+//#include "map_module.h"
 #include "utils.h"
 #include "debug.h"
 #include "liblist.h"
@@ -47,14 +55,9 @@
 #include "msgqueue.h"
 #include "worker.h"
 #include "agent.h"
-//#include "platform_interfaces.h"
 
-#include <map1905/map2.h>
-#include <map1905/maputils.h>
-#include <wsc.h>
-
-#include "agent_tlv_generator.h"
 #include "agent_cmdu_generator.h"
+
 
 #define UBUS_TIMEOUT            1000
 
@@ -74,37 +77,16 @@ struct sta_error_response {
 	uint8_t response;
 };
 
-#define for_each_tlv(e, _buf, _len)					  \
-for ((e) = (struct tlv *)(_buf);					  \
-	(e)->len && (_buf) + (_len) - (uint8_t *)(e) - 3 - (e)->len >= 0; \
-		(e) = (struct tlv *)(_buf + 3 + (e)->len))
+typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_buff *cmdu);
+typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_buff *cmdu);
 
-struct tlv {
-	uint8_t type;
-	uint16_t len;
-	uint8_t value[];
-} __attribute__ ((packed));
-
-
-typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_cstruct *cmdu);
-typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_cstruct *cmdu);
-
-uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
-int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
+int agent_transition_sta(struct agent *a, uint8_t *p, struct netif_fh *fh,
 	int l, int m);
 
-uint8_t *extract_tlv_by_type(struct cmdu_cstruct *cmdu, uint8_t tlv_type)
+uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type)
 {
-	uint8_t *tlv;
-	int i;
-
-	for (i = 0; i < cmdu->num_tlvs; i++) {
-		tlv = cmdu->tlvs[i];
-		if (*tlv == tlv_type)
-			return tlv;
-	}
-
-	return NULL;
+	return 0;
 
 }
 
@@ -123,208 +105,208 @@ static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	return NULL;
 }
 
-int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
+int build_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		struct wifi_radio_element *radio, int idx)
 {
-	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu;
-	struct tlv_ap_radio_basic_cap *p;
-	struct tlv_profile2_ap_cap *p1;
-	struct tlv_ap_radio_adv_cap *p2;
-	struct tlv_wsc *p3;
-	int tlv_index = 0;
-	uint16_t wsc_mid;
-
-	/* don't trigger autoconfig for bSTA radios */
-	//if (radio->onboarded)
-	//	return -1;
-
-	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		fprintf(stderr, "failed to malloc cmdu\n");
-		return -1;
-	}
-
-	memcpy(cmdu->origin, rec_cmdu->origin, 6);
-	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_WSC;
-	strncpy(cmdu->intf_name, rec_cmdu->intf_name,
-			sizeof(cmdu->intf_name) - 1);
-
-	p = agent_gen_ap_radio_basic_cap(a, cmdu, radio);
-	if (!p)
-		goto fail_cmdu;
-	cmdu->num_tlvs++;
-
-	p1 = agent_gen_profile2_ap_cap(a);
-	if (!p1)
-		goto fail_p;
-	cmdu->num_tlvs++;
-
-	p2 = agent_gen_ap_radio_adv_cap(a, cmdu, radio);
-	if (!p2)
-		goto fail_p1;
-	cmdu->num_tlvs++;
-
-	p3 = agent_gen_wsc(a, cmdu, radio);
-	if (!p3)
-		goto fail_p2;
-	cmdu->num_tlvs++;
-
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-	if (!cmdu->tlvs)
-		goto fail_p3;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
-
-	agent_send_cmdu(a, cmdu);
-	wsc_mid = agent_send_cmdu(a, cmdu);
-	if (wsc_mid >= 0)
-		radio->wsc_mid = wsc_mid;
-	map_free_cmdu(cmdu);
+	trace("agent: %s: --->\n", __func__);
 	return 0;
-fail_p3:
-	map_free_tlv_cstruct((uint8_t *) p3);
-fail_p2:
-	map_free_tlv_cstruct((uint8_t *) p2);
-fail_p1:
-	map_free_tlv_cstruct((uint8_t *) p1);
-fail_p:
-	map_free_tlv_cstruct((uint8_t *) p);
-fail_cmdu:
-	free(cmdu);
-	return -1;
+//	struct agent *a = (struct agent *) agent;
+//	struct cmdu_buff *cmdu;
+//	struct tlv_ap_radio_basic_cap *p;
+//	struct tlv_profile2_ap_cap *p1;
+//	struct tlv_ap_radio_adv_cap *p2;
+//	struct tlv_wsc *p3;
+//	int tlv_index = 0;
+//
+//	/* don't trigger autoconfig for bSTA radios */
+//	//if (radio->onboarded)
+//	//	return -1;
+//
+//	cmdu = (struct cmdu_buff *)calloc(1, sizeof(struct cmdu_buff));
+//	if (!cmdu) {
+//		fprintf(stderr, "failed to malloc cmdu\n");
+//		return -1;
+//	}
+//
+//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
+//	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_WSC;
+//	strncpy(cmdu->intf_name, rx_cmdu->intf_name,
+//			sizeof(cmdu->intf_name) - 1);
+//
+//	p = agent_gen_ap_radio_basic_cap(a, cmdu, radio);
+//	if (!p)
+//		goto fail_cmdu;
+//	cmdu->num_tlvs++;
+//
+//	p1 = agent_gen_profile2_ap_cap(a);
+//	if (!p1)
+//		goto fail_p;
+//	cmdu->num_tlvs++;
+//
+//	p2 = agent_gen_ap_radio_adv_cap(a, cmdu, radio);
+//	if (!p2)
+//		goto fail_p1;
+//	cmdu->num_tlvs++;
+//
+//	p3 = agent_gen_wsc(a, cmdu, radio);
+//	if (!p3)
+//		goto fail_p2;
+//	cmdu->num_tlvs++;
+//
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//	if (!cmdu->tlvs)
+//		goto fail_p3;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
+//	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
+//
+//	agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//	return 0;
+//fail_p3:
+//	map_free_tlv_cstruct((uint8_t *) p3);
+//fail_p2:
+//	map_free_tlv_cstruct((uint8_t *) p2);
+//fail_p1:
+//	map_free_tlv_cstruct((uint8_t *) p1);
+//fail_p:
+//	map_free_tlv_cstruct((uint8_t *) p);
+//fail_cmdu:
+//	free(cmdu);
+//	return -1;
 }
 
-int send_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
+int send_topology_notification(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_topology_query(void *agent, struct cmdu_cstruct *cmdu)
+int send_topology_query(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_topology_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_topology_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
+int send_ap_autoconfig_search(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_ap_autoconfig_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
+int send_ap_autoconfig_wsc(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
+int send_1905_ack(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_ap_caps_report(void *agent, struct cmdu_cstruct *cmdu)
+int send_ap_caps_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_channel_pref_report(void *agent, struct cmdu_cstruct *cmdu)
+int send_channel_pref_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_oper_channel_report(void *agent, struct cmdu_cstruct *rec_cmdu)
+int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-		sizeof(struct cmdu_cstruct));
-
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_OPERATING_CHANNEL_REPORT;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	cmdu_data->message_id = 10;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
-
-	cmdu_data->num_tlvs = 1 * a->num_radios; /* (Operating Channel report) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-				sizeof(uint8_t *));
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Operating Channel Report TLV 17.2.17 */
-	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_oper_ch_report *p =
-		p = agent_gen_operate_channel_report(a, rec_cmdu, j);
-		if (!p)
-			continue;
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-	}
-
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	uint32_t j;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret = 0;
+//
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//		sizeof(struct cmdu_cstruct));
+//
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_OPERATING_CHANNEL_REPORT;
+//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
+//	cmdu_data->message_id = 10;
+//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
+//
+//	cmdu_data->num_tlvs = 1 * a->num_radios; /* (Operating Channel report) */
+//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+//				sizeof(uint8_t *));
+//	if (!cmdu_data->tlvs) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	/* Operating Channel Report TLV 17.2.17 */
+//	for (j = 0; j < a->num_radios; j++) {
+//		struct tlv_oper_ch_report *p =
+//		p = agent_gen_operate_channel_report(a, rx_cmdu, j);
+//		if (!p)
+//			continue;
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+//	}
+//
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//
+//	return ret;
 }
 
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_STEERING_COMPLETED;
-	memcpy(cmdu_data->origin, origin, 6);
-	//cmdu_data->message_id = 19;
-	strcpy(cmdu_data->intf_name, intf_name);
-
-	cmdu_data->num_tlvs = 0; /* (No TLVs) */
-	if (a->is_sta_steer_start) {
-		/**
-		 * Here we are sending the steering completed message
-		 * so we need to reset all the values of the
-		 * steering opportunity
-		 */
-		a->is_sta_steer_start = 0;
-		a->sta_steerlist_count = 0;
-		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
-		/* stop the timer if it is running */
-		uloop_timeout_cancel(&a->sta_steer_req_timer);
-	}
-
-	agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret = 0;
+//
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_STEERING_COMPLETED;
+//	memcpy(cmdu_data->origin, origin, 6);
+//	//cmdu_data->message_id = 19;
+//	strcpy(cmdu_data->intf_name, intf_name);
+//
+//	cmdu_data->num_tlvs = 0; /* (No TLVs) */
+//	if (a->is_sta_steer_start) {
+//		/**
+//		 * Here we are sending the steering completed message
+//		 * so we need to reset all the values of the
+//		 * steering opportunity
+//		 */
+//		a->is_sta_steer_start = 0;
+//		a->sta_steerlist_count = 0;
+//		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
+//		/* stop the timer if it is running */
+//		uloop_timeout_cancel(&a->sta_steer_req_timer);
+//	}
+//
+//	agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//	return ret;
 }
 
 int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
@@ -333,144 +315,145 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 {
 
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0, all_complete = 1;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_CLIENT_STEERING_BTM_REPORT;
-	memcpy(cmdu_data->origin, origin, 6);
-	//cmdu_data->message_id = 15;
-	strcpy(cmdu_data->intf_name, intf_name);
-
-	cmdu_data->num_tlvs = 1; /* (Steering BTM report) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-			sizeof(uint8_t *));
-
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Clent Steering BTM Report TLV 17.2.30 */
-	struct tlv_steer_btm_report *p =
-	p = agent_gen_steer_btm_report(a, target_bssid,
-			src_bssid, sta, status_code);
-	if (!p) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-
-	trace("is_steer is %d steer count %d\n",
-			a->is_sta_steer_start, a->sta_steerlist_count);
-
-	/**
-	 * Check that the report is sent for a steering opportunity.
-	 * Here we store the status in the sta list and check
-	 * if the steering completed message can be sent
-	 */
-	if (a->is_sta_steer_start) {
-		int i;
-
-		/* iterate list of clients attempted to be steered */
-		for (i = 0; i < a->sta_steerlist_count; i++) {
-
-			/* mark all steered clients as completed */
-			ret = memcmp(sta, a->sta_steer_list[i].sta_mac, 6);
-			if (ret == 0)
-				a->sta_steer_list[i].complete = 1;
-		}
-
-		/**
-		 * Now we need to check if the steering completed
-		 * message can be sent
-		 */
-		for (i = 0; i < a->sta_steerlist_count; i++) {
-			if (a->sta_steer_list[i].complete != 1) {
-				all_complete = 0;
-				break;
-			}
-		}
-
-		if (all_complete) {
-			/* Here we need to send the steering completed CMDU */
-			send_sta_steer_complete(agent, origin, intf_name);
-		}
-	}
-
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret = 0, all_complete = 1;
+//
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_CLIENT_STEERING_BTM_REPORT;
+//	memcpy(cmdu_data->origin, origin, 6);
+//	//cmdu_data->message_id = 15;
+//	strcpy(cmdu_data->intf_name, intf_name);
+//
+//	cmdu_data->num_tlvs = 1; /* (Steering BTM report) */
+//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+//			sizeof(uint8_t *));
+//
+//	if (!cmdu_data->tlvs) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	/* Clent Steering BTM Report TLV 17.2.30 */
+//	struct tlv_steer_btm_report *p =
+//	p = agent_gen_steer_btm_report(a, target_bssid,
+//			src_bssid, sta, status_code);
+//	if (!p) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+//
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//
+//	trace("is_steer is %d steer count %d\n",
+//			a->is_sta_steer_start, a->sta_steerlist_count);
+//
+//	/**
+//	 * Check that the report is sent for a steering opportunity.
+//	 * Here we store the status in the sta list and check
+//	 * if the steering completed message can be sent
+//	 */
+//	if (a->is_sta_steer_start) {
+//		int i;
+//
+//		/* iterate list of clients attempted to be steered */
+//		for (i = 0; i < a->sta_steerlist_count; i++) {
+//
+//			/* mark all steered clients as completed */
+//			ret = memcmp(sta, a->sta_steer_list[i].sta_mac, 6);
+//			if (ret == 0)
+//				a->sta_steer_list[i].complete = 1;
+//		}
+//
+//		/**
+//		 * Now we need to check if the steering completed
+//		 * message can be sent
+//		 */
+//		for (i = 0; i < a->sta_steerlist_count; i++) {
+//			if (a->sta_steer_list[i].complete != 1) {
+//				all_complete = 0;
+//				break;
+//			}
+//		}
+//
+//		if (all_complete) {
+//			/* Here we need to send the steering completed CMDU */
+//			send_sta_steer_complete(agent, origin, intf_name);
+//		}
+//	}
+//
+//	return ret;
 }
 
-int send_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
+int send_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_ap_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_ap_metrics_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_sta_link_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_sta_link_metrics_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
 int send_unassoc_sta_link_metrics_response(void *agent,
-		struct cmdu_cstruct *cmdu)
+		struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_beacon_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_backhaul_sta_steer_response(void *agent, struct cmdu_cstruct *cmdu)
+int send_backhaul_sta_steer_response(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_channel_scan_report(void *agent, struct cmdu_cstruct *cmdu)
+int send_channel_scan_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_sta_disassoc_stats(void *agent, struct cmdu_cstruct *cmdu)
+int send_sta_disassoc_stats(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_assoc_status_notification(void *agent, struct cmdu_cstruct *cmdu)
+int send_assoc_status_notification(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_tunneled_message(void *agent, struct cmdu_cstruct *cmdu)
+int send_tunneled_message(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_backhaul_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
+int send_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
 
-int send_failed_connection_msg(void *agent, struct cmdu_cstruct *cmdu)
+int send_failed_connection_msg(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
@@ -507,7 +490,7 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 };
 
 
-int handle_topology_discovery(void *agent, struct cmdu_cstruct *cmdu)
+int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -524,13 +507,13 @@ int handle_topology_discovery(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
+int handle_topology_notification(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_topology_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct cmdu_cstruct *response;
@@ -549,14 +532,14 @@ int handle_topology_query(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
-int handle_topology_response(void *agent, struct cmdu_cstruct *cmdu)
+int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
 
-int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
+int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 #if 0
@@ -627,7 +610,7 @@ int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
 #define CTRL_MAC_OLD		0
 #define CTRL_MAC_NEW		1
 
-static int agent_update_controller_data(struct agent *a, struct cmdu_cstruct *cmdu)
+static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 {
 	int ret = CTRL_MAC_OLD;
 	char mac_str[18] = {0};
@@ -700,7 +683,7 @@ static void agent_trigger_immediate_acs(struct agent *a)
 	}
 }
 
-int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
+int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *cmdu)
 {
 	struct agent *a = (struct agent *) agent;
 	struct tlv_supp_service *supp_serv;
@@ -782,50 +765,75 @@ static void agent_reschedule_heartbeat_acs(struct agent *a)
 			(a->acs_interval - elapsed) * 1000);
 }
 
-int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
+int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
+		[1] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
+		[2] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE },
+		[3] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND, .present = TLV_PRESENT_ONE }
+	};
 	struct wifi_radio_element *radio = NULL;
-	struct tlv_supp_service *supp_serv;
-	struct tlv_supported_freq_band *supp_freq;
+	struct tlv *tv[4][16] = {0};
+	char mac_str[18] = {0};
 	bool cntlr = false;
 	uint8_t band;
-	int i;
+	int i, ret;
 
-	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
+
+	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
+		return -1;
 
 	/* If MID is not the one we sent, discard response */
 	for (i = 0; i < a->num_radios; i++) {
 		trace("radio %s has mid %d\n", a->radios[i].name, a->radios[i].mid);
-		if (a->radios[i].mid != cmdu->message_id)
+		if (a->radios[i].mid != cmdu_get_mid(rx_cmdu))
 			continue;
 
 		radio = &a->radios[i];
 		break;
 	}
-	if (!radio)
+	if (!radio) {
+		dbg("autoconfig response mid did not match!\n");
 		return -1;
-
-	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
-			MAP_TLV_SUPPORTED_SERVICE);
-	if (!supp_serv)
-		return -1;
-
-	for (i = 0; i < supp_serv->supported_services_list; i++) {
-		if (supp_serv->supported_services[i].service == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-			cntlr = true;
-			break;
-		}
 	}
 
+	if (tv[1][0]->data[0] > 0) {
+		int i;
+
+		for (i = 0; i < tv[1][0]->data[0]; i++) {
+			if (tv[1][0]->data[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+				cntlr = true;
+				break;
+			}
+		}
+	}
 	if (!cntlr) {
-		trace("agent: Autoconfig response was not from controller\n");
+		dbg("autoconfig response does not support controller!\n");
 		return -1;
 	}
 
 	/* ACS answered - increase ACS interval if needed */
 	agent_reschedule_heartbeat_acs(a);
+	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
+			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
+
+	if (hwaddr_is_zero(rx_cmdu->origin))
+		memcpy(rx_cmdu->origin, a->almac, 6);
+
+	/* if it is a new controller, update cntlr_almac and uci */
+	if (memcmp(a->cntlr_almac, rx_cmdu->origin, 6)) {
+		dbg("%s %d\n", __func__, __LINE__);
+		memcpy(a->cntlr_almac, rx_cmdu->origin, 6);
+		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+			return -1;
+		dbg("%s %d\n", __func__, __LINE__);
+		/* set self as root node, used for loop detection */
+		if (!memcmp(a->cntlr_almac, a->almac, 6))
+			a->depth = 0;
 
 	if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
@@ -839,23 +847,29 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 	}
 
 	if (radio->state == ACS_ACTIVE) {
+		struct cmdu_buff *resp;
+		struct tlv_supported_band *data;
+
 		if (a->cntlr_select.local == true &&
 				memcmp(cmdu->origin, a->almac, 6))
 			/* local cntlr enforced: don't WSC with non-local one */
 			return -1;
 
-		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
-				TLV_TYPE_SUPPORTED_FREQ_BAND);
-		if (!supp_freq)
-			return -1;
+		data = (struct tlv_supported_band *) tv[1][0]->data;
 
 		band = wifi_band_to_ieee1905band(radio->band);
-		if (band != supp_freq->freq_band)
+		if (band != data->band)
 			return -1;
 
 		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
 				radio->name);
-		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
+		if (!resp)
+			return -1;
+
+		agent_send_cmdu(a, resp);
+		cmdu_free(resp);
 	} else if (radio->state == ACS_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
 		dbg("|%s:%d| Received ACS response from controller during"\
@@ -863,6 +877,88 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 	}
 
 	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	struct wifi_radio_element *radio = NULL;
+//	struct tlv_supp_service *supp_serv;
+//	struct tlv_supported_freq_band *supp_freq;
+//	char mac_str[18] = {0};
+//	bool cntlr = false;
+//	uint8_t band;
+//	int i;
+//
+//	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
+//
+//	/* If MID is not the one we sent, discard response */
+//	for (i = 0; i < a->num_radios; i++) {
+//		trace("radio %s has mid %d\n", a->radios[i].name, a->radios[i].mid);
+//		if (a->radios[i].mid != cmdu->message_id)
+//			continue;
+//
+//		radio = &a->radios[i];
+//		break;
+//	}
+//	if (!radio)
+//		return -1;
+//
+//	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
+//			MAP_TLV_SUPPORTED_SERVICE);
+//	if (!supp_serv)
+//		return -1;
+//
+//	for (i = 0; i < supp_serv->supported_services_list; i++) {
+//		if (supp_serv->supported_services[i].service == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+//			cntlr = true;
+//			break;
+//		}
+//	}
+//
+//	if (!cntlr) {
+//		trace("agent: Autoconfig response was not from controller\n");
+//		return -1;
+//	}
+//
+//	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
+//			MAC2STR(a->cntlr_almac), MAC2STR(cmdu->origin));
+//
+//	/* if it is a new controller, update cntlr_almac and uci */
+//	if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
+//		memcpy(a->cntlr_almac, cmdu->origin, 6);
+//		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+//			return -1;
+//
+//		/* set self as root node, used for loop detection */
+//		if (!memcmp(a->cntlr_almac, a->almac, 6))
+//			a->depth = 0;
+//
+//		set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
+//			UCI_TYPE_STRING);
+//		dbg("|%s:%d| new controller found! Activate ACS configuration"\
+//				" for all radios\n", __func__, __LINE__);
+//		for (i = 0; i < a->num_radios; i++)
+//			a->radios[i].state = ACS_ACTIVE;
+//	}
+//
+//	/* return if it was just heartbeat and no activity */
+//	if (radio->state == ACS_HEARTBEAT) {
+//		/** TODO: active own controller if no controller has been
+//		 * observed for certain time period
+//		 */
+//	} else if (radio->state == ACS_ACTIVE) {
+//		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
+//				TLV_TYPE_SUPPORTED_FREQ_BAND);
+//		if (!supp_freq)
+//			return -1;
+//
+//		band = wifi_band_to_ieee1905band(radio->band);
+//		if (band != supp_freq->freq_band)
+//			return -1;
+//
+//		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
+//				radio->name);
+//		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+//	}
+//
+//	return 0;
 }
 
 static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
@@ -1056,23 +1152,29 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 	return NULL;
 }
 
-int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
+int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS, .present = TLV_PRESENT_ONE },
+		[1] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY, .present = TLV_PRESENT_ONE },
+		[2] = { .type = MAP_TLV_AP_RADIO_IDENTIFIER, .present = TLV_PRESENT_ONE },
+		[3] = { .type = TLV_TYPE_WSC, .present = TLV_PRESENT_NUM }
+	};
 	uint8_t bssid[6];
-	int i;
-	uint8_t *tlv = NULL;
+	struct tlv *tlv = NULL;
 	struct wifi_radio_element *radio;
-	struct tlv_ap_radio_identifier *id_tlv;
+	struct tlv *tv[4][16] = {0};
+	bool agent_found;
+	int ret = 0, num = 0, i;
+	trace("%s: --->\n", __func__);
 
-	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
 
-	id_tlv = (struct tlv_ap_radio_identifier *) extract_tlv_by_type(cmdu,
-			MAP_TLV_AP_RADIO_IDENTIFIER);
-	if (!id_tlv)
+	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
 		return -1;
 
-	memcpy(bssid, id_tlv->radio_id, 6);
+	memcpy(bssid, tv[2][0]->data, 6);
 
 	radio = wifi_get_radio_by_mac(a, bssid);
 	if (!radio)
@@ -1086,80 +1188,54 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
-	/* iterate every TLV_TYPE_WSC, may be multiple */
-	for (i = 0; i < cmdu->num_tlvs; i++) {
-		tlv = cmdu->tlvs[i];
-		switch (*tlv) {
-		case TLV_TYPE_WSC: {
-			struct mdata out;
-			struct tlv_wsc *m2;
-			char ifname[IFNAMSIZ] = {0};
-			int rv;
+	while (tv[3][num]) {
+		struct wps_credential out = {0};
+		char ifname[IFNAMSIZ] = {0};
+		int rv;
 
-			m2 = (struct tlv_wsc *) tlv;
-
-			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
-				err("Failed to find valid interface name, "\
-						"probably maximum number of "\
-						"interfaces have been reached\n",
-						MACFMT "!\n", MAC2STR(bssid));
-				return -1;
-			}
-
-			rv = wscProcessM2((void *) radio->autconfig.key,
-					radio->autconfig.m1_frame,
-					radio->autconfig.m1_size,
-					m2->wsc_frame,
-					m2->wsc_frame_size, &out, ifname);
-			if (!rv) {
-				err("Failed to process M2 target for interface "\
-						MACFMT "!\n", MAC2STR(bssid));
-
-				wifi_teardown_map_ifaces_by_radio(a,
-						radio->name);
-				/* Return rather than freeing because it may
-				 * belong to an updated frame
-				 */
-				return -1;
-			}
-
-			if (BIT(4, out.output.mapie)) {
-				err("MAP Extension had teardown bit set, "\
-						"tearing down all MAP interfaces"\
-						" for bssid" MACFMT "\n",
-						MAC2STR(bssid));
-				wifi_teardown_map_ifaces_by_radio(a,
-						radio->name);
-				uci_set_wireless_interface_option("mapagent",
-						"wifi-radio", "device",
-						radio->name, "configured", "0");
-				goto teardown;
-			}
-
-			rv = uci_apply_m2(&a->cfg, ifname, radio->name,
-					out.output.ssid, out.output.auth_types,
-					out.output.encryption_types,
-					out.output.network_key,
-					out.output.mapie, radio->band,
-					out.output.bridge, out.output.proto,
-					out.output.vid, out.output.br_ip,
-					out.output.bk_ssid, out.output.bk_key,
-					radio->onboarded);
-			if (rv) {
-				err("Failure to process M2, tearing down all "\
-						" MAP interfaces"\
-						" for bssid" MACFMT "\n",
-						MAC2STR(bssid));
-				wifi_teardown_map_ifaces_by_radio(a,
-						radio->name);
-				goto teardown;
-			}
-
-			break;
+		if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
+			err("Failed to find valid interface name, probably "\
+					"maximum number of interfaces have "\
+					"been reached\n", MACFMT "!\n",
+					MAC2STR(bssid));
+			return -1;
 		}
-		default:
-			break;
+
+		ret = wsc_process_m2(radio->autconfig.m1_frame, radio->autconfig.m1_size,
+				radio->autconfig.key, tv[3][num]->data, tlv_length(tv[3][num]),
+				&out);
+		if (ret) {
+			err("Failed to process M2 target for interface "\
+					MACFMT "!\n", MAC2STR(bssid));
+
+			wifi_teardown_map_ifaces_by_radio(a, radio->name);
+			/* Return rather than freeing because it may belong to
+			 * an updated frame
+			 */
+			return -1;
 		}
+
+		if (BIT(4, out.mapie)) {
+			err("MAP Extension had teardown bit set, tearing down "\
+					"all MAP interfaces for bssid "	MACFMT \
+					"\n", MAC2STR(bssid));
+			wifi_teardown_map_ifaces_by_radio(a, radio->name);
+			uci_set_wireless_interface_option("mapagent",
+					"wifi-radio", "device",
+					radio->name, "configured", "0");
+			goto teardown;
+		}
+
+		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out,
+				radio->onboarded);
+		if (ret) {
+			err("Failure to process M2, tearing down all MAP "\
+					" interfaces for bssid " MACFMT "\n",
+					MAC2STR(bssid));
+			wifi_teardown_map_ifaces_by_radio(a, radio->name);
+			goto teardown;
+		}
+		num++;
 	}
 
 	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
@@ -1182,7 +1258,7 @@ teardown:
 	return 0;
 }
 
-int handle_ap_autoconfig_renew(void *agent, struct cmdu_cstruct *cmdu)
+int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -1194,11 +1270,11 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_cstruct *cmdu)
 		/* local cntlr enforced: accept renew from self only */
 		return -1;
 
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-		build_ap_autoconfig_wsc(a, cmdu, radio, i);
-	}
-
+//	for (i = 0; i < a->num_radios; i++) {
+//		radio = a->radios + i;
+//		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+//	}
+//
 	return 0;
 }
 int get_radio_index(struct agent *a, uint8_t *mac)
@@ -1245,298 +1321,288 @@ int get_radio_and_bss_index(struct agent *a, uint8_t *bssid,
 /* ifname: interface name, prepare the query for that specific interface;
  * ifname: NULL, include all the interface.
  */
-static struct cmdu_cstruct *prepare_ap_metrics_query(
+static struct cmdu_buff *prepare_ap_metrics_query(
 		void *agent, char *ifname)
 {
-	trace("%s --->\n", __func__);
-	int total_bss = 0;
-	int i, j, k;
-	int tlv_index = 0;
-	struct agent *a = (struct agent *)agent;
-	struct wifi_radio_element *radio;
-	struct wifi_bss_element *bss;
-	struct tlv_ap_metric_query *p1;
-	struct cmdu_cstruct *cmdu;
-
-	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
-	if (!cmdu)
-		return NULL;
-
-	cmdu->message_type = CMDU_AP_METRICS_QUERY;
-	memcpy(cmdu->origin, a->cntlr_almac, 6);
-	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
-
-	if (ifname == NULL) {
-		/* AP Metrics Query TLV */
-		cmdu->num_tlvs++;
-// #ifdef PROFILE2
-		/* AP Radio Identifier TLV */
-		cmdu->num_tlvs += a->num_radios;
-// #endif
-
-		for (i = 0; i < a->num_radios; i++)
-			total_bss += a->radios[i].num_bss;
-
-	} else if (ifname && (ifname[0] != '\0')) {
-		/* AP Metrics Query TLV */
-		cmdu->num_tlvs++;
-// #ifdef PROFILE2
-		/* AP Radio Identifier TLV */
-		cmdu->num_tlvs++;
-// #endif
-
-		radio = wifi_ifname_to_radio_element(a, ifname);
-		if (!radio) {
-			cmdu->num_tlvs = 0;
-			goto error;
-		}
-
-		total_bss = radio->num_bss;
-	}
-
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-	if (!cmdu->tlvs) {
-		cmdu->num_tlvs = 0;
-		goto error;
-	}
-
-
-	p1 = calloc(1, sizeof(*p1));
-	if (!p1)
-		goto error;
-
-	p1->tlv_type = MAP_TLV_AP_METRIC_QUERY;
-	p1->bssid_nr = total_bss;
-	p1->ap_metric_query_bssid = calloc(p1->bssid_nr,
-			sizeof(*p1->ap_metric_query_bssid));
-	if (!p1->ap_metric_query_bssid) {
-		free(p1);
-		goto error;
-	}
-
-	if (ifname == NULL) {
-		struct tlv_ap_radio_identifier *p2;
-
-		k = 0;
-		for (i = 0; i < a->num_radios; i++) {
-			radio = a->radios + i;
-// #ifdef PROFILE2
-			p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
-			if (p2)
-				cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-// #endif
-
-			for (j = 0; j < radio->num_bss; j++) {
-				bss = radio->bsslist + j;
-				memcpy(p1->ap_metric_query_bssid[k].bssid,
-						bss->bssid, 6);
-				k++;
-			}
-		}
-
-	} else if (ifname && (ifname[0] != '\0')) {
-		struct tlv_ap_radio_identifier *p2;
-
-		k = 0;
-		radio = wifi_ifname_to_radio_element(a, ifname);
-		if (!radio) {
-			map_free_tlv_cstruct((uint8_t *)p1);
-			goto error;
-		}
-
-// #ifdef PROFILE2
-		p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
-		if (p2)
-			cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-// #endif
-
-		for (i = 0; i < radio->num_bss; i++) {
-			bss = radio->bsslist + i;
-			memcpy(p1->ap_metric_query_bssid[k].bssid,
-					bss->bssid, 6);
-			k++;
-		}
-
-	}
-
-	cmdu->tlvs[tlv_index] = (uint8_t *)p1;
-
-	return cmdu;
-error:
-	map_free_cmdu(cmdu);
-	return NULL;
+	return 0;
+//	int total_bss = 0;
+//	int i, j, k;
+//	int tlv_index = 0;
+//	struct agent *a = (struct agent *)agent;
+//	struct wifi_radio_element *radio;
+//	struct wifi_bss_element *bss;
+//	struct tlv_ap_metric_query *p1;
+//	struct cmdu_cstruct *cmdu;
+//
+//	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
+//	if (!cmdu)
+//		return NULL;
+//
+//	cmdu->message_type = CMDU_AP_METRICS_QUERY;
+//	memcpy(cmdu->origin, a->cntlr_almac, 6);
+//	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
+//
+//	if (ifname == NULL) {
+//		/* AP Metrics Query TLV */
+//		cmdu->num_tlvs++;
+//// #ifdef PROFILE2
+//		/* AP Radio Identifier TLV */
+//		cmdu->num_tlvs += a->num_radios;
+//// #endif
+//
+//		for (i = 0; i < a->num_radios; i++)
+//			total_bss += a->radios[i].num_bss;
+//
+//	} else if (ifname && (ifname[0] != '\0')) {
+//		/* AP Metrics Query TLV */
+//		cmdu->num_tlvs++;
+//// #ifdef PROFILE2
+//		/* AP Radio Identifier TLV */
+//		cmdu->num_tlvs++;
+//// #endif
+//
+//		radio = wifi_ifname_to_radio_element(a, ifname);
+//		if (!radio) {
+//			cmdu->num_tlvs = 0;
+//			goto error;
+//		}
+//
+//		total_bss = radio->num_bss;
+//	}
+//
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//	if (!cmdu->tlvs) {
+//		cmdu->num_tlvs = 0;
+//		goto error;
+//	}
+//
+//
+//	p1 = calloc(1, sizeof(*p1));
+//	if (!p1)
+//		goto error;
+//
+//	p1->tlv_type = MAP_TLV_AP_METRIC_QUERY;
+//	p1->bssid_nr = total_bss;
+//	p1->ap_metric_query_bssid = calloc(p1->bssid_nr,
+//			sizeof(*p1->ap_metric_query_bssid));
+//	if (!p1->ap_metric_query_bssid) {
+//		free(p1);
+//		goto error;
+//	}
+//
+//	if (ifname == NULL) {
+//		struct tlv_ap_radio_identifier *p2;
+//
+//		k = 0;
+//		for (i = 0; i < a->num_radios; i++) {
+//			radio = a->radios + i;
+//// #ifdef PROFILE2
+//			p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
+//			if (p2)
+//				cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+//// #endif
+//
+//			for (j = 0; j < radio->num_bss; j++) {
+//				bss = radio->bsslist + j;
+//				memcpy(p1->ap_metric_query_bssid[k].bssid,
+//						bss->bssid, 6);
+//				k++;
+//			}
+//		}
+//
+//	} else if (ifname && (ifname[0] != '\0')) {
+//		struct tlv_ap_radio_identifier *p2;
+//
+//		k = 0;
+//		radio = wifi_ifname_to_radio_element(a, ifname);
+//		if (!radio) {
+//			map_free_tlv_cstruct((uint8_t *)p1);
+//			goto error;
+//		}
+//
+//// #ifdef PROFILE2
+//		p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
+//		if (p2)
+//			cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+//// #endif
+//
+//		for (i = 0; i < radio->num_bss; i++) {
+//			bss = radio->bsslist + i;
+//			memcpy(p1->ap_metric_query_bssid[k].bssid,
+//					bss->bssid, 6);
+//			k++;
+//		}
+//
+//	}
+//
+//	cmdu->tlvs[tlv_index] = (uint8_t *)p1;
+//
+//	return cmdu;
+//error:
+//	map_free_cmdu(cmdu);
+//	return NULL;
 }
 
 static int prepare_ap_metrics_response(void *agent,
-		struct cmdu_cstruct *rec_cmdu)
+		struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_cstruct *cmdu;
-	struct agent *a = (struct agent *)agent;
-
-	cmdu = agent_gen_ap_metrics_response(a, rec_cmdu);
-	if (!cmdu)
-		return -1;
-
-	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
-
 	return 0;
+//	struct cmdu_cstruct *cmdu;
+//	struct agent *a = (struct agent *)agent;
+//
+//	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
+//	if (!cmdu)
+//		return -1;
+//
+//	agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//	return 0;
 }
 
 static int prepare_assoc_sta_metric_response(void *agent, char *ifname)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_cstruct *cmdu;
-	struct agent *a = (struct agent *)agent;
-
-	cmdu = agent_gen_assoc_sta_metric_response_per_intf(a, ifname);
-	if (!cmdu)
-		return -1;
-
-	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
-
 	return 0;
-
+//	struct cmdu_cstruct *cmdu;
+//	struct agent *a = (struct agent *)agent;
+//
+//	cmdu = agent_gen_assoc_sta_metric_response_per_intf(a, ifname);
+//	if (!cmdu)
+//		return -1;
+//
+//	agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//	return 0;
 }
 
-int handle_1905_ack(void *agent, struct cmdu_cstruct *cmdu)
+int handle_1905_ack(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
+int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t i;
-	struct cmdu_cstruct *cmdu;
-	struct tlv_ap_cap *p2;
-	struct tlv_ch_scan_cap *p5;
-	struct tlv_cac_cap *p6;
-	struct tlv_profile2_ap_cap *p7;
-	struct tlv_metric_collection_interval *p8;
-	int ret;
-
-	cmdu = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu->message_type = CMDU_AP_CAPABILITY_REPORT;
-	memcpy(cmdu->origin, rec_cmdu->origin, 6);
-	cmdu->message_id = rec_cmdu->message_id;
-	strcpy(cmdu->intf_name, rec_cmdu->intf_name);
-
-	cmdu->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
-
-//#ifdef PROFILE2
-	cmdu->num_tlvs += 1 + 1 + 1 + 1; /* Channel scan, CAC, profile-2 AP capabilities and metric collection interval TLV  */
-//#endif PROFILE2
-
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-	if (!cmdu->tlvs) {
-		map_free_cmdu(cmdu);
-		return -1;
-	}
-
-	/* AP basic Radio Capability TLV*/
-	for (i = 0; i < a->num_radios; i++) {
-		struct tlv_ap_radio_basic_cap *p;
-
-		p = agent_gen_ap_radio_basic_cap(a, cmdu, &a->radios[i]);
-		if (!p)
-			continue;
-		//cmdu->num_tlvs++;
-
-		cmdu->tlvs[tlv_index++] = (uint8_t *)p;
-	}
-
-	/* AP capability TLV */
-	p2 = agent_gen_ap_caps(a, cmdu);
-	if (!p2)
-		goto fail;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-
-	/* HT Capability */
-	for (i = 0; i < a->num_radios; i++) {
-		struct tlv_ap_ht_cap *p3;
-
-		p3 = agent_gen_ap_ht_caps(a, cmdu, i);
-		if (!p3)
-			continue;
-		//cmdu->num_tlvs++;
-
-
-		cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-	}
-
-	/* VHT Capability */
-	for (i = 0; i < a->num_radios; i++) {
-		struct tlv_ap_vht_cap *p4;
-
-		p4 = agent_gen_ap_vht_caps(a, cmdu, i);
-		if (!p4)
-			continue;
-
-		cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
-	}
-
-//#ifdef PROFILE2
-	/* Channel Scan Capability */
-	p5 = agent_gen_ch_scan_cap(a);
-	if (!p5)
-		goto fail;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p5;
-
-	/* CAC Capability */
-	p6 = agent_gen_cac_cap(a);
-	if (!p6)
-		goto fail;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p6;
-
-	/* Profile Capability */
-	p7 = agent_gen_profile2_ap_cap(a);
-	if (!p7)
-		goto fail;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p7;
-
-	/* Metric Collection Interval */
-	p8 = agent_gen_metric_collection_interval(a);
-	if (!p8)
-		goto fail;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p8;
-//#endif PROFILE2
-
-	ret = agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
-
-	return ret;
-fail:
-	map_free_cmdu(cmdu);
-	return -1;
-}
-
-uint8_t rssi_to_rcpi(int rssi)
-{
-	if (!rssi)
-		return 255;
-	else if (rssi < -110)
-		return 0;
-	else if (rssi > 0)
-		return 220;
-	else
-		return (rssi + 110) * 2;
+	return 0;
+//	trace("agent: %s: --->\n", __func__);
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	uint32_t i;
+//	struct cmdu_cstruct *cmdu;
+//	struct tlv_ap_cap *p2;
+//	struct tlv_ch_scan_cap *p5;
+//	struct tlv_cac_cap *p6;
+//	struct tlv_profile2_ap_cap *p7;
+//	struct tlv_metric_collection_interval *p8;
+//	int ret;
+//
+//	cmdu = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//	if (!cmdu) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu->message_type = CMDU_AP_CAPABILITY_REPORT;
+//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
+//	cmdu->message_id = rx_cmdu->message_id;
+//	strcpy(cmdu->intf_name, rx_cmdu->intf_name);
+//
+//	cmdu->num_tlvs = 3 * a->num_radios + 1; /* (Radio basic, HT, VHT capability per radio) */
+//
+////#ifdef PROFILE2
+//	cmdu->num_tlvs += 1 + 1 + 1 + 1; /* Channel scan, CAC, profile-2 AP capabilities and metric collection interval TLV  */
+////#endif PROFILE2
+//
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//	if (!cmdu->tlvs) {
+//		map_free_cmdu(cmdu);
+//		return -1;
+//	}
+//
+//	/* AP basic Radio Capability TLV*/
+//	for (i = 0; i < a->num_radios; i++) {
+//		struct tlv_ap_radio_basic_cap *p;
+//
+//		p = agent_gen_ap_radio_basic_cap(a, cmdu, &a->radios[i]);
+//		if (!p)
+//			continue;
+//		//cmdu->num_tlvs++;
+//
+//		cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+//	}
+//
+//	/* AP capability TLV */
+//	p2 = agent_gen_ap_caps(a, cmdu);
+//	if (!p2)
+//		goto fail;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+//
+//	/* HT Capability */
+//	for (i = 0; i < a->num_radios; i++) {
+//		struct tlv_ap_ht_cap *p3;
+//
+//		p3 = agent_gen_ap_ht_caps(a, cmdu, i);
+//		if (!p3)
+//			continue;
+//		//cmdu->num_tlvs++;
+//
+//
+//		cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
+//	}
+//
+//	/* VHT Capability */
+//	for (i = 0; i < a->num_radios; i++) {
+//		struct tlv_ap_vht_cap *p4;
+//
+//		p4 = agent_gen_ap_vht_caps(a, cmdu, i);
+//		if (!p4)
+//			continue;
+//
+//		cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
+//	}
+//
+////#ifdef PROFILE2
+//	/* Channel Scan Capability */
+//	p5 = agent_gen_ch_scan_cap(a);
+//	if (!p5)
+//		goto fail;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p5;
+//
+//	/* CAC Capability */
+//	p6 = agent_gen_cac_cap(a);
+//	if (!p6)
+//		goto fail;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p6;
+//
+//	/* Profile Capability */
+//	p7 = agent_gen_profile2_ap_cap(a);
+//	if (!p7)
+//		goto fail;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p7;
+//
+//	/* Metric Collection Interval */
+//	p8 = agent_gen_metric_collection_interval(a);
+//	if (!p8)
+//		goto fail;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p8;
+////#endif PROFILE2
+//
+//	ret = agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//	return ret;
+//fail:
+//	map_free_cmdu(cmdu);
+//	return -1;
 }
 
 static uint8_t calculate_radio_util(struct agent *a, char *ifname)
@@ -1552,419 +1618,427 @@ static uint8_t calculate_radio_util(struct agent *a, char *ifname)
 
 static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 {
-	int j, k;
-	struct wifi_radio_element *radio;
-	struct wifi_bss_element *bss;
-	struct wifi_sta_element *sta;
-	int8_t rssi = 0;
-	uint8_t rcpi = 0;
-
-	radio = wifi_ifname_to_radio_element(a, ifname);
-	if (!radio)
-		return 0;
-
-	for (j = 0; j < radio->num_bss; j++) {
-		bss = radio->bsslist + j;
-		for (k = 0; k < bss->num_stations; k++) {
-			sta = bss->stalist + k;
-			rssi += sta->rssi;
-		}
-	}
-
-	rcpi = rssi_to_rcpi(rssi);
-
-	return rcpi;
+	return 0;
+//	int j, k;
+//	struct wifi_radio_element *radio;
+//	struct wifi_bss_element *bss;
+//	struct wifi_sta_element *sta;
+//	int8_t rssi = 0;
+//	uint8_t rcpi = 0;
+//
+//	radio = wifi_ifname_to_radio_element(a, ifname);
+//	if (!radio)
+//		return 0;
+//
+//	for (j = 0; j < radio->num_bss; j++) {
+//		bss = radio->bsslist + j;
+//		for (k = 0; k < bss->num_stations; k++) {
+//			sta = bss->stalist + k;
+//			rssi += sta->rssi;
+//		}
+//	}
+//
+//	rcpi = rssi_to_rcpi(rssi);
+//
+//	return rcpi;
 }
 
 static void agent_metric_report_timer_cb(struct uloop_timeout *t)
 {
-	struct agent_config *cfg =
-		container_of(t, struct agent_config, metric_report_timer);
-	struct agent *a = container_of(cfg, struct agent, cfg);
-	struct cmdu_cstruct *cmdu;
-	char *ifname = NULL;
-
-	cmdu = prepare_ap_metrics_query((void *)a, ifname);
-	if (!cmdu)
-		goto refresh_interval;
-
-	prepare_ap_metrics_response(a, cmdu);
-	map_free_cmdu(cmdu);
-
-refresh_interval:
-	uloop_timeout_set(&cfg->metric_report_timer,
-			cfg->pcfg->report_interval * 1000);
+	return;
+//	struct agent_config *cfg =
+//			container_of(t, struct agent_config, metric_report_timer);
+//	struct agent *a = container_of(cfg, struct agent, cfg);
+//	struct cmdu_cstruct *cmdu;
+//	char *ifname = NULL;
+//
+//	cmdu = prepare_ap_metrics_query((void *)a, ifname);
+//	if (!cmdu)
+//		goto refresh_interval;
+//
+//	prepare_ap_metrics_response(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//refresh_interval:
+//	uloop_timeout_set(&cfg->metric_report_timer,
+//			cfg->pcfg->report_interval * 1000);
 }
 
 static void agent_util_threshold_timer_cb(struct uloop_timeout *t)
 {
-	struct netif_fh *p = container_of(t, struct netif_fh,
-			util_threshold_timer);
-	struct agent *a = p->agent;
-	struct cmdu_cstruct *cmdu;
-	uint8_t curr_util = 0;
-	uint8_t prev_util;
-
-	curr_util = calculate_radio_util(a, p->name);
-	prev_util = p->prev_util;
-	if (((prev_util > p->cfg->util_threshold) &&
-				(curr_util > p->cfg->util_threshold)) ||
-			((prev_util < p->cfg->util_threshold) &&
-			 (curr_util < p->cfg->util_threshold)))
-		goto refresh_interval;
-
-	cmdu = prepare_ap_metrics_query((void *)a, p->name);
-	if (!cmdu)
-		goto refresh_interval;
-
-	prepare_ap_metrics_response(a, cmdu);
-	map_free_cmdu(cmdu);
-
-refresh_interval:
-	p->prev_util = curr_util;
-	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
+	return;
+//	struct netif_fh *p = container_of(t, struct netif_fh,
+//			util_threshold_timer);
+//	struct agent *a = p->agent;
+//	struct cmdu_cstruct *cmdu;
+//	uint8_t curr_util = 0;
+//	uint8_t prev_util;
+//
+//	curr_util = calculate_radio_util(a, p->name);
+//	prev_util = p->prev_util;
+//	if (((prev_util > p->cfg->util_threshold) &&
+//				(curr_util > p->cfg->util_threshold)) ||
+//			((prev_util < p->cfg->util_threshold) &&
+//			 (curr_util < p->cfg->util_threshold)))
+//		goto refresh_interval;
+//
+//	cmdu = prepare_ap_metrics_query((void *)a, p->name);
+//	if (!cmdu)
+//		goto refresh_interval;
+//
+//	prepare_ap_metrics_response(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//refresh_interval:
+//	p->prev_util = curr_util;
+//	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 }
 
 static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 {
-	struct netif_fh *p = container_of(t, struct netif_fh,
-			rcpi_threshold_timer);
-	struct agent *a = p->agent;
-	uint8_t curr_rcpi = 0;
-	uint8_t prev_rcpi;
-
-	curr_rcpi = calculate_radio_rcpi(a, p->name);
-	prev_rcpi = p->prev_rcpi;
-	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
-				(curr_rcpi > p->cfg->rcpi_threshold)) ||
-			((prev_rcpi < p->cfg->rcpi_threshold) &&
-			 (curr_rcpi < p->cfg->rcpi_threshold)))
-		goto refresh_interval;
-
-	prepare_assoc_sta_metric_response(a, p->name);
-
-refresh_interval:
-	p->prev_rcpi = curr_rcpi;
-	uloop_timeout_set(&p->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
+	return;
+//	struct netif_fh *p = container_of(t, struct netif_fh,
+//			rcpi_threshold_timer);
+//	struct agent *a = p->agent;
+//	uint8_t curr_rcpi = 0;
+//	uint8_t prev_rcpi;
+//
+//	curr_rcpi = calculate_radio_rcpi(a, p->name);
+//	prev_rcpi = p->prev_rcpi;
+//	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
+//				(curr_rcpi > p->cfg->rcpi_threshold)) ||
+//			((prev_rcpi < p->cfg->rcpi_threshold) &&
+//			 (curr_rcpi < p->cfg->rcpi_threshold)))
+//		goto refresh_interval;
+//
+//	prepare_assoc_sta_metric_response(a, p->name);
+//
+//refresh_interval:
+//	p->prev_rcpi = curr_rcpi;
+//	uloop_timeout_set(&p->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
 
 static int agent_process_policy_config(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-	int i;
-	struct agent_config *cfg = &a->cfg;
-	struct policy_cfg *c = cfg->pcfg;
-
-	/* timer cleanup */
-	if (cfg->metric_report_timer.cb) {
-		uloop_timeout_cancel(&cfg->metric_report_timer);
-		cfg->metric_report_timer.cb = NULL;
-	}
-
-
-	if (c && (c->report_interval > 0)) {
-		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
-		uloop_timeout_set(&cfg->metric_report_timer,
-				c->report_interval * 1000);
-	}
-
-	for (i = 0; i < a->num_radios; i++) {
-		struct netif_fh *p;
-
-		p = wifi_radio_to_ap(a, a->radios[i].name);
-		if (!p)
-			continue;
-
-		/* timers cleanup fh specific */
-		if (p->util_threshold_timer.cb) {
-			uloop_timeout_cancel(&p->util_threshold_timer);
-			p->util_threshold_timer.cb = NULL;
-		}
-
-		if (p->rcpi_threshold_timer.cb) {
-			uloop_timeout_cancel(&p->rcpi_threshold_timer);
-			p->rcpi_threshold_timer.cb = NULL;
-		}
-
-		if (p->cfg->util_threshold > 0) {
-			p->util_threshold_timer.cb =
-				agent_util_threshold_timer_cb;
-			uloop_timeout_set(&p->util_threshold_timer,
-					UTIL_THRESHOLD_TIMER);
-		}
-
-		if (p->cfg->rcpi_threshold > 0) {
-			p->rcpi_threshold_timer.cb =
-				agent_rcpi_thresold_timer_cb;
-			uloop_timeout_set(&p->rcpi_threshold_timer,
-					RCPI_THRESHOLD_TIMER);
-		}
-	}
-
-	/* TODO:
-	 * 17.2.37: report independent channel scan,
-	 * will be useful while extending channel scan response
-	 *
-	 * 17.2.66: Backhaul configuration
-	 * 17.2.49, 17.2.50: Will be used in traffic seperation
-	 *
-	 * 17.2.58: report unsuccesful association,
-	 * Sta events should be checked & reported accordingly
-	 */
-
 	return 0;
+//	int i;
+//	struct agent_config *cfg = &a->cfg;
+//	struct policy_cfg *c = cfg->pcfg;
+//
+//	/* timer cleanup */
+//	if (cfg->metric_report_timer.cb) {
+//		uloop_timeout_cancel(&cfg->metric_report_timer);
+//		cfg->metric_report_timer.cb = NULL;
+//	}
+//
+//
+//	if (c && (c->report_interval > 0)) {
+//		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
+//		uloop_timeout_set(&cfg->metric_report_timer,
+//				c->report_interval * 1000);
+//	}
+//
+//	for (i = 0; i < a->num_radios; i++) {
+//		struct netif_fh *p;
+//
+//		p = wifi_radio_to_ap(a, a->radios[i].name);
+//		if (!p)
+//			continue;
+//
+//		/* timers cleanup fh specific */
+//		if (p->util_threshold_timer.cb) {
+//			uloop_timeout_cancel(&p->util_threshold_timer);
+//			p->util_threshold_timer.cb = NULL;
+//		}
+//
+//		if (p->rcpi_threshold_timer.cb) {
+//			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+//			p->rcpi_threshold_timer.cb = NULL;
+//		}
+//
+//		if (p->cfg->util_threshold > 0) {
+//			p->util_threshold_timer.cb =
+//				agent_util_threshold_timer_cb;
+//			uloop_timeout_set(&p->util_threshold_timer,
+//					UTIL_THRESHOLD_TIMER);
+//		}
+//
+//		if (p->cfg->rcpi_threshold > 0) {
+//			p->rcpi_threshold_timer.cb =
+//				agent_rcpi_thresold_timer_cb;
+//			uloop_timeout_set(&p->rcpi_threshold_timer,
+//					RCPI_THRESHOLD_TIMER);
+//		}
+//	}
+//
+//	/* TODO:
+//	 * 17.2.37: report independent channel scan,
+//	 * will be useful while extending channel scan response
+//	 *
+//	 * 17.2.66: Backhaul configuration
+//	 * 17.2.49, 17.2.50: Will be used in traffic seperation
+//	 *
+//	 * 17.2.58: report unsuccesful association,
+//	 * Sta events should be checked & reported accordingly
+//	 */
+//
+//	return 0;
 }
 
-int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
+int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	int i;
-	uint8_t *tlv;
-	struct agent *a = (struct agent *)agent;
-	struct uci_context *ctx;
-	struct uci_package *pkg;
-
-	/* send the 1905 ack message to controller */
-	// handle_1905_ack(a, cmdu);
-
-	ctx = uci_alloc_context();
-	if (!ctx)
-		return -1;
-
-	if (uci_load(ctx, "mapagent", &pkg)) {
-		uci_free_context(ctx);
-		return -1;
-	}
-
-	for (i = 0; i < cmdu->num_tlvs; i++) {
-		tlv = (uint8_t *)cmdu->tlvs[i];
-		fprintf(stderr, "TLV: %s\n", map_stringify_tlv_type(*tlv));
-
-		switch (*tlv) {
-		case MAP_TLV_STEERING_POLICY:
-			{
-				struct tlv_steering_policy *p =
-					(struct tlv_steering_policy *)tlv;
-
-				agent_fill_steering_policy(a, p, ctx, pkg);
-
-				break;
-			}
-
-		case MAP_TLV_METRIC_REPORTING_POLICY:
-			{
-				struct tlv_metric_report_policy *p =
-					(struct tlv_metric_report_policy *)tlv;
-
-				agent_fill_metric_report_policy(a, p, ctx, pkg);
-
-				break;
-			}
-
-		case MAP_TLV_DEFAULT_8021Q_SETTINGS:
-			{
-				struct tlv_default_8021q_settings *p =
-					(struct tlv_default_8021q_settings *)tlv;
-
-				agent_fill_8021q_setting(a, p, ctx, pkg);
-				break;
-			}
-
-		case MAP_TLV_TRAFFIC_SEPARATION_POLICY:
-			{
-				struct tlv_traffic_sep_policy *p =
-					(struct tlv_traffic_sep_policy *)tlv;
-
-				agent_fill_traffic_sep_policy(a, p, ctx, pkg);
-				break;
-			}
-
-		case MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY:
-			{
-				struct tlv_ch_scan_rep_policy *p =
-					(struct tlv_ch_scan_rep_policy *)tlv;
-
-				agent_fill_ch_scan_rep_policy(a, p, ctx, pkg);
-				break;
-			}
-
-		case MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY:
-			{
-				struct tlv_unsuccess_assoc_policy *p =
-					(struct tlv_unsuccess_assoc_policy *)tlv;
-
-				agent_fill_unsuccess_assoc_policy(a, p, ctx, pkg);
-				break;
-			}
-
-		case MAP_TLV_BACKHAUL_BSS_CONFIG:
-			{
-				uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
-				struct tlv_backhaul_bss_config *p =
-					(struct tlv_backhaul_bss_config *)tlv;
-
-				if (!memcmp(p->bssid, generic_id, 6)) {
-					agent_fill_backhaul_bss_config_all(a, p, ctx, pkg);
-				} else
-					agent_fill_backhaul_bss_config(a, p, ctx, pkg);
-
-				break;
-			}
-		}
-	}
-
-	/* update agent config file */
-	uci_commit(ctx, &pkg, false);
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-
-	/* Reload agent config */
-	agent_config_reload(&a->cfg);
-
-	agent_process_policy_config(a);
-
 	return 0;
+//	int i;
+//	uint8_t *tlv;
+//	struct agent *a = (struct agent *)agent;
+//	struct uci_context *ctx;
+//	struct uci_package *pkg;
+//
+//	/* send the 1905 ack message to controller */
+//	// handle_1905_ack(a, cmdu);
+//
+//	ctx = uci_alloc_context();
+//	if (!ctx)
+//		return -1;
+//
+//	if (uci_load(ctx, "mapagent", &pkg)) {
+//		uci_free_context(ctx);
+//		return -1;
+//	}
+//
+//	for (i = 0; i < cmdu->num_tlvs; i++) {
+//		tlv = (uint8_t *)cmdu->tlvs[i];
+//		fprintf(stderr, "TLV: %s\n", map_stringify_tlv_type(*tlv));
+//
+//		switch (*tlv) {
+//		case MAP_TLV_STEERING_POLICY:
+//			{
+//				struct tlv_steering_policy *p =
+//					(struct tlv_steering_policy *)tlv;
+//
+//				agent_fill_steering_policy(a, p, ctx, pkg);
+//
+//				break;
+//			}
+//
+//		case MAP_TLV_METRIC_REPORTING_POLICY:
+//			{
+//				struct tlv_metric_report_policy *p =
+//					(struct tlv_metric_report_policy *)tlv;
+//
+//				agent_fill_metric_report_policy(a, p, ctx, pkg);
+//
+//				break;
+//			}
+//
+//		case MAP_TLV_DEFAULT_8021Q_SETTINGS:
+//			{
+//				struct tlv_default_8021q_settings *p =
+//					(struct tlv_default_8021q_settings *)tlv;
+//
+//				agent_fill_8021q_setting(a, p, ctx, pkg);
+//				break;
+//			}
+//
+//		case MAP_TLV_TRAFFIC_SEPARATION_POLICY:
+//			{
+//				struct tlv_traffic_sep_policy *p =
+//					(struct tlv_traffic_sep_policy *)tlv;
+//
+//				agent_fill_traffic_sep_policy(a, p, ctx, pkg);
+//				break;
+//			}
+//
+//		case MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY:
+//			{
+//				struct tlv_ch_scan_rep_policy *p =
+//					(struct tlv_ch_scan_rep_policy *)tlv;
+//
+//				agent_fill_ch_scan_rep_policy(a, p, ctx, pkg);
+//				break;
+//			}
+//
+//		case MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY:
+//			{
+//				struct tlv_unsuccess_assoc_policy *p =
+//					(struct tlv_unsuccess_assoc_policy *)tlv;
+//
+//				agent_fill_unsuccess_assoc_policy(a, p, ctx, pkg);
+//				break;
+//			}
+//
+//		case MAP_TLV_BACKHAUL_BSS_CONFIG:
+//			{
+//				uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
+//				struct tlv_backhaul_bss_config *p =
+//					(struct tlv_backhaul_bss_config *)tlv;
+//
+//				if (!memcmp(p->bssid, generic_id, 6)) {
+//					agent_fill_backhaul_bss_config_all(a, p, ctx, pkg);
+//				} else
+//					agent_fill_backhaul_bss_config(a, p, ctx, pkg);
+//
+//				break;
+//			}
+//		}
+//	}
+//
+//	/* update agent config file */
+//	uci_commit(ctx, &pkg, false);
+//	uci_unload(ctx, pkg);
+//	uci_free_context(ctx);
+//
+//	/* Reload agent config */
+//	agent_config_reload(&a->cfg);
+//
+//	agent_process_policy_config(a);
+//
+//	return 0;
 }
 
-int handle_channel_pref_query(void *agent, struct cmdu_cstruct *rec_cmdu)
+int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_CHANNEL_PREFERENCE_REPORT;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	cmdu_data->message_id = rec_cmdu->message_id;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
-
-	cmdu_data->num_tlvs = 2 * a->num_radios + 1 + 1; /* (Preference TLV + Restriction TLV)+(CAC status + CAC_report) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-			sizeof(uint8_t *));
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Channel Preference TLV 17.2.13 */
-	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_channel_pref *p =
-			(struct tlv_channel_pref *)calloc(1,
-				sizeof(struct tlv_channel_pref));
-		if (p) {
-			p->tlv_type = MAP_TLV_CHANNEL_PREFERENCE;
-			agent_gen_radio_channel_preference(a, p, j);
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-		}
-	}
-
-	/* Radio Operation Restriction TLV 17.2.14*/
-	for (j = 0; j < a->num_radios; j++) {
-		struct tlv_radio_oper_restrict *p1 =
-			(struct tlv_radio_oper_restrict *)calloc(1,
-				sizeof(struct tlv_radio_oper_restrict));
-		if (p1) {
-			p1->tlv_type = MAP_TLV_RADIO_OPERATION_RESTRICTION;
-			agent_gen_radio_restrict_channel(a, p1, j);
-			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
-		}
-	}
-
-
-//#ifdef profile2
-	/*TODO CAC Completion Report TLV (section 17.2.44). [Profile-2]*/
-	struct tlv_cac_comp_report *p2 =
-		(struct tlv_cac_comp_report *)calloc(1,
-			sizeof(struct tlv_cac_comp_report));
-	if (p2) {
-		p2->tlv_type = MAP_TLV_CAC_COMPLETION_REPORT;
-		agent_gen_cac_comp_report(a, p2);
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
-	}
-
-	/*TODO CAC Status Report TLV (section 17.2.45). [Profile-2]*/
-	struct tlv_cac_status_report *p3 =
-		(struct tlv_cac_status_report *)calloc(1,
-			sizeof(struct tlv_cac_status_report));
-	if (p3) {
-		p3->tlv_type = MAP_TLV_CAC_STATUS_REPORT;
-		p3->nbr_available_ch = 0;	//TODO dummy value
-		p3->ch_data = NULL;		//TODO dummy value
-		p3->nbr_pairs_duration = 0;	//TODO dummy value
-		p3->duration_pair_data = NULL;	//TODO dummy value
-		p3->nbr_pairs_coundown = 0;	//TODO dummy value
-		p3->count_pair_data = NULL;	//TODO dummy value
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
-	}
-//#endif
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	uint32_t j;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret = 0;
+//
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_CHANNEL_PREFERENCE_REPORT;
+//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
+//	cmdu_data->message_id = rx_cmdu->message_id;
+//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
+//
+//	cmdu_data->num_tlvs = 2 * a->num_radios + 1 + 1; /* (Preference TLV + Restriction TLV)+(CAC status + CAC_report) */
+//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+//			sizeof(uint8_t *));
+//	if (!cmdu_data->tlvs) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	/* Channel Preference TLV 17.2.13 */
+//	for (j = 0; j < a->num_radios; j++) {
+//		struct tlv_channel_pref *p =
+//			(struct tlv_channel_pref *)calloc(1,
+//				sizeof(struct tlv_channel_pref));
+//		if (p) {
+//			p->tlv_type = MAP_TLV_CHANNEL_PREFERENCE;
+//			agent_gen_radio_channel_preference(a, p, j);
+//			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+//		}
+//	}
+//
+//	/* Radio Operation Restriction TLV 17.2.14*/
+//	for (j = 0; j < a->num_radios; j++) {
+//		struct tlv_radio_oper_restrict *p1 =
+//			(struct tlv_radio_oper_restrict *)calloc(1,
+//				sizeof(struct tlv_radio_oper_restrict));
+//		if (p1) {
+//			p1->tlv_type = MAP_TLV_RADIO_OPERATION_RESTRICTION;
+//			agent_gen_radio_restrict_channel(a, p1, j);
+//			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+//		}
+//	}
+//
+//
+////#ifdef profile2
+//	/*TODO CAC Completion Report TLV (section 17.2.44). [Profile-2]*/
+//	struct tlv_cac_comp_report *p2 =
+//		(struct tlv_cac_comp_report *)calloc(1,
+//			sizeof(struct tlv_cac_comp_report));
+//	if (p2) {
+//		p2->tlv_type = MAP_TLV_CAC_COMPLETION_REPORT;
+//		agent_gen_cac_comp_report(a, p2);
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
+//	}
+//
+//	/*TODO CAC Status Report TLV (section 17.2.45). [Profile-2]*/
+//	struct tlv_cac_status_report *p3 =
+//		(struct tlv_cac_status_report *)calloc(1,
+//			sizeof(struct tlv_cac_status_report));
+//	if (p3) {
+//		p3->tlv_type = MAP_TLV_CAC_STATUS_REPORT;
+//		p3->nbr_available_ch = 0;	//TODO dummy value
+//		p3->ch_data = NULL;		//TODO dummy value
+//		p3->nbr_pairs_duration = 0;	//TODO dummy value
+//		p3->duration_pair_data = NULL;	//TODO dummy value
+//		p3->nbr_pairs_coundown = 0;	//TODO dummy value
+//		p3->count_pair_data = NULL;	//TODO dummy value
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
+//	}
+////#endif
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//
+//	return ret;
 }
 
-int send_channel_sel_response(void *agent, struct cmdu_cstruct *rec_cmdu,
+int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 		struct channel_response *channel_resp,
 		uint32_t channel_response_nr)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j, ret = 0;
-	struct cmdu_cstruct *cmdu_data;
-
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-		sizeof(struct cmdu_cstruct));
-
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_CHANNEL_SELECTION_RESPONSE;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	cmdu_data->message_id = rec_cmdu->message_id;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
-
-	cmdu_data->num_tlvs = 1 * channel_response_nr; /* (channel selection response) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-				sizeof(uint8_t *));
-
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Operating Channel Response TLV 17.2.16 */
-	for (j = 0; j < channel_response_nr; j++) {
-		struct tlv_ch_selection_resp *p = NULL;
-		/* Here we need to check that the radio
-		 *response is for the radio for which we get request
-		 */
-		p = agent_gen_operate_channel_response(a, rec_cmdu,
-			channel_resp[j].radio_id, channel_resp[j].response);
-		if (!p)
-			continue;
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-	}
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-
-	/* TODO send a report message for each radio. This will be
-	 * sent not here but on receiving of the event when the
-	 * actually radio channel poreference have been changed
-	 */
-	send_oper_channel_report(agent, rec_cmdu);
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	uint32_t j, ret = 0;
+//	struct cmdu_cstruct *cmdu_data;
+//
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//		sizeof(struct cmdu_cstruct));
+//
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_CHANNEL_SELECTION_RESPONSE;
+//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
+//	cmdu_data->message_id = rx_cmdu->message_id;
+//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
+//
+//	cmdu_data->num_tlvs = 1 * channel_response_nr; /* (channel selection response) */
+//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+//				sizeof(uint8_t *));
+//
+//	if (!cmdu_data->tlvs) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	/* Operating Channel Response TLV 17.2.16 */
+//	for (j = 0; j < channel_response_nr; j++) {
+//		struct tlv_ch_selection_resp *p = NULL;
+//		/* Here we need to check that the radio
+//		 *response is for the radio for which we get request
+//		 */
+//		p = agent_gen_operate_channel_response(a, rx_cmdu,
+//			channel_resp[j].radio_id, channel_resp[j].response);
+//		if (!p)
+//			continue;
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+//	}
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//
+//	/* TODO send a report message for each radio. This will be
+//	 * sent not here but on receiving of the event when the
+//	 * actually radio channel poreference have been changed
+//	 */
+//	send_oper_channel_report(agent, rx_cmdu);
+//	return ret;
 }
 
 int agent_fill_radio_max_preference(void *agent,
@@ -1993,333 +2067,337 @@ int agent_fill_radio_max_preference(void *agent,
 	return 0;
 }
 
-int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
+int agent_process_channel_pref_tlv(void *agent, uint8_t *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_resp_nr)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	uint32_t  match = 0, found = 0;
-	int j, l;
-	struct wifi_radio_element *radio;
-
-	trace("\tradio_id: " MACFMT "\n", MAC2STR(p->radio_id));
-	for (l = 0; l < a->num_radios; l++) {
-		radio = a->radios + l;
-		match = memcmp(radio->macaddr, p->radio_id, 6);
-		if (match == 0) {
-			found = 1;
-			memcpy(channel_resp[*channel_resp_nr].radio_id,
-					radio->macaddr, 6);
-			channel_resp[*channel_resp_nr].response = 0x00;
-			break;
-		}
-	}
-	if (found == 0) {
-		memcpy(channel_resp[*channel_resp_nr].radio_id,
-				p->radio_id, 6);
-		/* Here response code is a Reserved code
-		 * to decline the request
-		 */
-		channel_resp[*channel_resp_nr].response = 0x04;
-		*channel_resp_nr = *channel_resp_nr + 1;
-		return ret;
-	}
-	trace("ch_preference_op_class_nr: %d\n", p->ch_preference_op_class_nr);
-
-	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
-		/* Here we need to search the operating class in the radio */
-		for (l = 0; l < radio->num_supp_opclass; l++) {
-			if (radio->supp_opclass[l].id ==  p->op_class[j].op_class) {
-				int k;
-
-				/* Here we reset all the channels preferences
-				 * in the operating class as 15 highest
-				 * preference
-				 */
-				trace("op_class : %d channel_nr %d\n",
-						p->op_class[j].op_class,
-						p->op_class[j].channel_nr);
-
-				for (k = 0; k <
-					radio->supp_opclass[l].num_supported_channels;
-						k++)
-					radio->supp_opclass[l].
-						supp_chanlist[k].pref = 0xff;
-
-				for (k = 0; k < p->op_class[j].channel_nr; k++) {
-					int m;
-
-					for (m = 0; m <
-						radio->supp_opclass[l].
-						num_supported_channels ; m++) {
-						trace("channel  %d\n",
-								p->op_class[j].channel_list[k]);
-						if (p->op_class[j].channel_list[k] ==
-							radio->supp_opclass[l].
-							supp_chanlist[m].channel) {
-							radio->supp_opclass[l].
-								supp_chanlist[m].pref =
-								p->op_class[j].preference;
-
-							trace("channel pref is %d\n",
-									p->op_class[j].preference);
-						}
-					}
-				}
-				break;
-			}
-		}
-	}
-	*channel_resp_nr = *channel_resp_nr + 1;
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0;
+//	uint32_t  match = 0, found = 0;
+//	int j, l;
+//	struct wifi_radio_element *radio;
+//
+//	trace("\tradio_id: " MACFMT "\n", MAC2STR(p->radio_id));
+//	for (l = 0; l < a->num_radios; l++) {
+//		radio = a->radios + l;
+//		match = memcmp(radio->macaddr, p->radio_id, 6);
+//		if (match == 0) {
+//			found = 1;
+//			memcpy(channel_resp[*channel_resp_nr].radio_id,
+//					radio->macaddr, 6);
+//			channel_resp[*channel_resp_nr].response = 0x00;
+//			break;
+//		}
+//	}
+//	if (found == 0) {
+//		memcpy(channel_resp[*channel_resp_nr].radio_id,
+//				p->radio_id, 6);
+//		/* Here response code is a Reserved code
+//		 * to decline the request
+//		 */
+//		channel_resp[*channel_resp_nr].response = 0x04;
+//		*channel_resp_nr = *channel_resp_nr + 1;
+//		return ret;
+//	}
+//	trace("ch_preference_op_class_nr: %d\n", p->ch_preference_op_class_nr);
+//
+//	for (j = 0; j < p->ch_preference_op_class_nr; j++) {
+//		/* Here we need to search the operating class in the radio */
+//		for (l = 0; l < radio->num_supp_opclass; l++) {
+//			if (radio->supp_opclass[l].id ==  p->op_class[j].op_class) {
+//				int k;
+//
+//				/* Here we reset all the channels preferences
+//				 * in the operating class as 15 highest
+//				 * preference
+//				 */
+//				trace("op_class : %d channel_nr %d\n",
+//						p->op_class[j].op_class,
+//						p->op_class[j].channel_nr);
+//
+//				for (k = 0; k <
+//					radio->supp_opclass[l].num_supported_channels;
+//						k++)
+//					radio->supp_opclass[l].
+//						supp_chanlist[k].pref = 0xff;
+//
+//				for (k = 0; k < p->op_class[j].channel_nr; k++) {
+//					int m;
+//
+//					for (m = 0; m <
+//						radio->supp_opclass[l].
+//						num_supported_channels ; m++) {
+//						trace("channel  %d\n",
+//								p->op_class[j].channel_list[k]);
+//						if (p->op_class[j].channel_list[k] ==
+//							radio->supp_opclass[l].
+//							supp_chanlist[m].channel) {
+//							radio->supp_opclass[l].
+//								supp_chanlist[m].pref =
+//								p->op_class[j].preference;
+//
+//							trace("channel pref is %d\n",
+//									p->op_class[j].preference);
+//						}
+//					}
+//				}
+//				break;
+//			}
+//		}
+//	}
+//	*channel_resp_nr = *channel_resp_nr + 1;
+//	return ret;
 }
 
-int handle_channel_sel_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	struct channel_response channel_resp[MAX_RADIO];
-	uint32_t channel_resp_nr = 0, match = 0;
-	int i;
-	uint8_t *tlv = NULL;
-	struct wifi_radio_element *radio;
-	uint32_t pref_tlv_present = 0;
-
-	/* Here we first need to update the channel preference values
-	 * from the channel selection request
-	 * then send the CMDU for channel selection response
-	 */
-	if (cmdu->num_tlvs != 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			tlv = (uint8_t *) cmdu->tlvs[i];
-			switch (*tlv) {
-			case MAP_TLV_CHANNEL_PREFERENCE:
-				{
-					struct tlv_channel_pref  *p =
-						(struct tlv_channel_pref *)tlv;
-					pref_tlv_present = 1;
-
-					ret = agent_process_channel_pref_tlv
-						(agent, p, channel_resp,
-						&channel_resp_nr);
-				}
-			case MAP_TLV_TRANSMIT_POWER_LIMIT:
-				{
-					struct tlv_tx_power_limit  *p =
-						(struct tlv_tx_power_limit *)tlv;
-					int l;
-
-					trace("tlv radio_id: " MACFMT "\n",
-						MAC2STR(p->radio_id));
-					for (l = 0; l < a->num_radios; l++) {
-						radio = a->radios + l;
-						match = memcmp(radio->macaddr, p->radio_id, 6);
-						if (match == 0) {
-							/* Here we set the
-							 * transmit_power_limit
-							 * of the radio
-							 */
-							radio->transmit_power_limit =
-								p->tx_power_limit;
-							trace("transmit power %d\n",
-								p->tx_power_limit);
-							break;
-						}
-					}
-				}
-			default:
-				break;
-			}
-		}
-	}
-
-	if (cmdu->num_tlvs == 0 || pref_tlv_present == 0) {
-		/* Here the condition is that the
-		 * channel selection request have no tlvs or only transmit power tlv
-		 * so we need to set all the prefernce in all radios to max 15
-		 */
-		agent_fill_radio_max_preference(agent,
-			channel_resp, &channel_resp_nr);
-	}
-
-	ret = send_channel_sel_response(agent, cmdu,
-		channel_resp, channel_resp_nr);
-
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0;
+//	struct channel_response channel_resp[MAX_RADIO];
+//	uint32_t channel_resp_nr = 0, match = 0;
+//	int i;
+//	uint8_t *tlv = NULL;
+//	struct wifi_radio_element *radio;
+//	uint32_t pref_tlv_present = 0;
+//
+//	/* Here we first need to update the channel preference values
+//	 * from the channel selection request
+//	 * then send the CMDU for channel selection response
+//	 */
+//	if (cmdu->num_tlvs != 0) {
+//		for (i = 0; i < cmdu->num_tlvs; i++) {
+//			tlv = (uint8_t *) cmdu->tlvs[i];
+//			switch (*tlv) {
+//			case MAP_TLV_CHANNEL_PREFERENCE:
+//				{
+//					struct tlv_channel_pref  *p =
+//						(struct tlv_channel_pref *)tlv;
+//					pref_tlv_present = 1;
+//
+//					ret = agent_process_channel_pref_tlv
+//						(agent, p, channel_resp,
+//						&channel_resp_nr);
+//				}
+//			case MAP_TLV_TRANSMIT_POWER_LIMIT:
+//				{
+//					struct tlv_tx_power_limit  *p =
+//						(struct tlv_tx_power_limit *)tlv;
+//					int l;
+//
+//					trace("tlv radio_id: " MACFMT "\n",
+//						MAC2STR(p->radio_id));
+//					for (l = 0; l < a->num_radios; l++) {
+//						radio = a->radios + l;
+//						match = memcmp(radio->macaddr, p->radio_id, 6);
+//						if (match == 0) {
+//							/* Here we set the
+//							 * transmit_power_limit
+//							 * of the radio
+//							 */
+//							radio->transmit_power_limit =
+//								p->tx_power_limit;
+//							trace("transmit power %d\n",
+//								p->tx_power_limit);
+//							break;
+//						}
+//					}
+//				}
+//			default:
+//				break;
+//			}
+//		}
+//	}
+//
+//	if (cmdu->num_tlvs == 0 || pref_tlv_present == 0) {
+//		/* Here the condition is that the
+//		 * channel selection request have no tlvs or only transmit power tlv
+//		 * so we need to set all the prefernce in all radios to max 15
+//		 */
+//		agent_fill_radio_max_preference(agent,
+//			channel_resp, &channel_resp_nr);
+//	}
+//
+//	ret = send_channel_sel_response(agent, cmdu,
+//		channel_resp, channel_resp_nr);
+//
+//	return ret;
 }
 
-int handle_sta_caps_query(void *agent, struct cmdu_cstruct *rec_cmdu)
+int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
-	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu;
-	struct tlv_client_info *p = NULL, *query;
-	struct tlv_client_cap_report *p1 = NULL;
-	struct tlv_error_code *p2 = NULL;
-	struct netif_fh *fh;
-	uint16_t tlv_index = 0, len;
-	// frame ctrl + duration/id + addr1 + addr2 + addr3 + sequence control
-	uint16_t offset = 2 + 2 + 6 + 6 + 6 + 2;
-	int rv = -1;
-	struct sta *s;
-	bool found = false;
-	uint8_t *body;
-
-	if (rec_cmdu->num_tlvs == 0)
-		return -1;
-
-	query = (struct tlv_client_info *) rec_cmdu->tlvs[0];
-	if (query->tlv_type != MAP_TLV_CLIENT_INFO)
-		return -1;
-
-	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		dbg("Out of memory!\n");
-		return -1;
-	}
-
-	cmdu->message_type = CMDU_CLIENT_CAPABILITY_REPORT;
-	cmdu->message_id = rec_cmdu->message_id;
-	cmdu->num_tlvs = 3;
-
-	memcpy(cmdu->origin, rec_cmdu->origin, 6);
-	strcpy(cmdu->intf_name, rec_cmdu->intf_name);
-	p = (struct tlv_client_info *)calloc(1, sizeof(struct tlv_client_info));
-	if (!p)
-		goto fail_cmdu;
-
-	p->tlv_type = MAP_TLV_CLIENT_INFO;
-	memcpy(p->bssid, query->bssid, 6);
-	memcpy(p->client_addr, query->client_addr, 6);
-	p1 = (struct tlv_client_cap_report *) calloc(1,
-			sizeof(struct tlv_client_cap_report));
-	if (!p1)
-		goto fail_cmdu;
-
-	p1->result_code = 0x01;
-	p1->tlv_type = MAP_TLV_CLIENT_CAPABILITY_REPORT;
-
-	p2 = (struct tlv_error_code *) calloc(1, sizeof(struct tlv_error_code));
-	if (!p2)
-		goto fail_cmdu;
-
-	p2->reason_code = 0x03;
-	p2->tlv_type = MAP_TLV_ERROR_CODE;
-	memcpy(p2->addr, query->client_addr, 6);
-
-	fh = get_netif_by_bssid(a, query->bssid);
-	if (!fh) {
-		dbg("BSS not found!\n");
-		goto send_cmdu;
-	}
-
-	list_for_each_entry(s, &fh->stalist, list)
-		if (!memcmp(s->macaddr, query->client_addr, 6)) {
-			found = true;
-			break;
-		}
-	if (!found || !s) {
-		p2->reason_code = 0x02;
-		dbg("Missing client!\n");
-		goto send_cmdu;
-	}
-
-	if (!s->assoc_frame) {
-		dbg("Missing assoc frame!\n");
-		goto send_cmdu;
-	}
-
-	/* if bit is set, HT Control section is included and
-	 * should be skipped
-	 */
-	if (!(s->assoc_frame->frame[0] & 0x80))
-		offset += 4;
-
-	body = s->assoc_frame->frame + offset;
-	/* subtract 4 from remaining len to not include FCS section */
-	len = s->assoc_frame->len - offset - 4;
-
-	cmdu->num_tlvs--;
-	p1->result_code = 0x00;
-	p1->frame_body = calloc(len, sizeof(uint8_t));
-	if (!p1->frame_body)
-		goto fail_cmdu;
-
-	/* first byte annotates length of frame */
-	*(p1->frame_body) = (1 + len);
-
-	memcpy(p1->frame_body + 1, body, len);
-	p2->reason_code = 0x00;
-
-send_cmdu:
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-	if (!cmdu->tlvs)
-		goto fail_cmdu;
-
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
-	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-	if (p2->reason_code)
-		cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-
-	rv = agent_send_cmdu(a, cmdu);
-
-fail_cmdu:
-	map_free_cmdu(cmdu);
-	return rv;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	struct cmdu_cstruct *cmdu;
+//	struct tlv_client_info *p = NULL, *query;
+//	struct tlv_client_cap_report *p1 = NULL;
+//	struct tlv_error_code *p2 = NULL;
+//	struct netif_fh *fh;
+//	uint16_t tlv_index = 0, len;
+//	// frame ctrl + duration/id + addr1 + addr2 + addr3 + sequence control
+//	uint16_t offset = 2 + 2 + 6 + 6 + 6 + 2;
+//	int rv = -1;
+//	struct sta *s;
+//	bool found = false;
+//	uint8_t *body;
+//
+//	if (rx_cmdu->num_tlvs == 0)
+//		return -1;
+//
+//	query = (struct tlv_client_info *) rx_cmdu->tlvs[0];
+//	if (query->tlv_type != MAP_TLV_CLIENT_INFO)
+//		return -1;
+//
+//	cmdu = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+//	if (!cmdu) {
+//		dbg("Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu->message_type = CMDU_CLIENT_CAPABILITY_REPORT;
+//	cmdu->message_id = rx_cmdu->message_id;
+//	cmdu->num_tlvs = 3;
+//
+//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
+//	strcpy(cmdu->intf_name, rx_cmdu->intf_name);
+//	p = (struct tlv_client_info *)calloc(1, sizeof(struct tlv_client_info));
+//	if (!p)
+//		goto fail_cmdu;
+//
+//	p->tlv_type = MAP_TLV_CLIENT_INFO;
+//	memcpy(p->bssid, query->bssid, 6);
+//	memcpy(p->client_addr, query->client_addr, 6);
+//	p1 = (struct tlv_client_cap_report *) calloc(1,
+//			sizeof(struct tlv_client_cap_report));
+//	if (!p1)
+//		goto fail_cmdu;
+//
+//	p1->result_code = 0x01;
+//	p1->tlv_type = MAP_TLV_CLIENT_CAPABILITY_REPORT;
+//
+//	p2 = (struct tlv_error_code *) calloc(1, sizeof(struct tlv_error_code));
+//	if (!p2)
+//		goto fail_cmdu;
+//
+//	p2->reason_code = 0x03;
+//	p2->tlv_type = MAP_TLV_ERROR_CODE;
+//	memcpy(p2->addr, query->client_addr, 6);
+//
+//	fh = get_netif_by_bssid(a, query->bssid);
+//	if (!fh) {
+//		dbg("BSS not found!\n");
+//		goto send_cmdu;
+//	}
+//
+//	list_for_each_entry(s, &fh->stalist, list)
+//		if (!memcmp(s->macaddr, query->client_addr, 6)) {
+//			found = true;
+//			break;
+//		}
+//	if (!found || !s) {
+//		p2->reason_code = 0x02;
+//		dbg("Missing client!\n");
+//		goto send_cmdu;
+//	}
+//
+//	if (!s->assoc_frame) {
+//		dbg("Missing assoc frame!\n");
+//		goto send_cmdu;
+//	}
+//
+//	/* if bit is set, HT Control section is included and
+//	 * should be skipped
+//	 */
+//	if (!(s->assoc_frame->frame[0] & 0x80))
+//		offset += 4;
+//
+//	body = s->assoc_frame->frame + offset;
+//	/* subtract 4 from remaining len to not include FCS section */
+//	len = s->assoc_frame->len - offset - 4;
+//
+//	cmdu->num_tlvs--;
+//	p1->result_code = 0x00;
+//	p1->frame_body = calloc(len, sizeof(uint8_t));
+//	if (!p1->frame_body)
+//		goto fail_cmdu;
+//
+//	/* first byte annotates length of frame */
+//	*(p1->frame_body) = (1 + len);
+//
+//	memcpy(p1->frame_body + 1, body, len);
+//	p2->reason_code = 0x00;
+//
+//send_cmdu:
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//	if (!cmdu->tlvs)
+//		goto fail_cmdu;
+//
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
+//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
+//	if (p2->reason_code)
+//		cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
+//
+//	rv = agent_send_cmdu(a, cmdu);
+//
+//fail_cmdu:
+//	map_free_cmdu(cmdu);
+//	return rv;
 }
 
-int handle_ap_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_ap_metrics_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	prepare_ap_metrics_response(agent, cmdu);
+//	prepare_ap_metrics_response(agent, cmdu);
 	return 0;
 }
 
-int handle_sta_link_metrics_query(void *agent, struct cmdu_cstruct *rec_cmdu)
+int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_cstruct *cmdu;
-	struct agent *a = (struct agent *)agent;
-
-	cmdu = agent_gen_assoc_sta_metric_response(a, rec_cmdu);
-	if (!cmdu)
-		return -1;
-
-	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
-
 	return 0;
+//	struct cmdu_cstruct *cmdu;
+//	struct agent *a = (struct agent *)agent;
+//
+//	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu);
+//	if (!cmdu)
+//		return -1;
+//
+//	agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//
+//	return 0;
 }
 
 int handle_unassoc_sta_link_metrics_query(void *agent,
-		struct cmdu_cstruct *cmdu)
+		struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
 int handle_unassoc_sta_link_metrics_response(void *agent,
-		struct cmdu_cstruct *cmdu)
+		struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_beacon_metrics_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_beacon_metrics_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_beacon_metrics_response(void *agent, struct cmdu_cstruct *cmdu)
+int handle_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_combined_infra_metrics(void *agent, struct cmdu_cstruct *cmdu)
+int handle_combined_infra_metrics(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -2337,43 +2415,44 @@ bool agent_rcpi_steer(void)
 	return false;
 }
 
-int validate_sta_bssid_assoc(struct netif_fh *fh, struct tlv_steer_Req *p,
+int validate_sta_bssid_assoc(struct netif_fh *fh, uint8_t *p,
 	struct sta_error_response  *sta_resp, uint32_t *cnt,
 	struct agent *a)
 {
-	int l = 0;
-	struct sta *s;
-	uint32_t count = 0;
-	uint32_t res = 0, found = 0;
-
-	for (l = 0; l < p->sta_list_cnt; l++) {
-		list_for_each_entry(s, &fh->stalist, list) {
-			trace("stalist :" MACFMT "\n",
-				MAC2STR(s->macaddr));
-			res = memcmp(s->macaddr, p->steering_req_macs[l].addr, 6);
-			if (res == 0) {
-				found = 1;
-				/**
-				 * Here as the sta is present check that in this case
-				 * for steering opportunity put that in the array
-				 */
-				if (p->request_mode == 0x00) {
-					memcpy(a->sta_steer_list[a->sta_steerlist_count].sta_mac,
-						p->steering_req_macs[l].addr, 6);
-					a->sta_steerlist_count = a->sta_steerlist_count + 1;
-				}
-				break;
-			}
-		}
-		if (found == 0 || !s) {
-			dbg("Missing STA client!\n");
-			memcpy(sta_resp[count].sta_mac, p->steering_req_macs[l].addr, 6);
-			sta_resp[count].response = 0x02;
-			count++;
-		}
-	}
-	*cnt += count;
 	return 0;
+//	int l = 0;
+//	struct sta *s;
+//	uint32_t count = 0;
+//	uint32_t res = 0, found = 0;
+//
+//	for (l = 0; l < p->sta_list_cnt; l++) {
+//		list_for_each_entry(s, &fh->stalist, list) {
+//			trace("stalist :" MACFMT "\n",
+//				MAC2STR(s->macaddr));
+//			res = memcmp(s->macaddr, p->steering_req_macs[l].addr, 6);
+//			if (res == 0) {
+//				found = 1;
+//				/**
+//				 * Here as the sta is present check that in this case
+//				 * for steering opportunity put that in the array
+//				 */
+//				if (p->request_mode == 0x00) {
+//					memcpy(a->sta_steer_list[a->sta_steerlist_count].sta_mac,
+//						p->steering_req_macs[l].addr, 6);
+//					a->sta_steerlist_count = a->sta_steerlist_count + 1;
+//				}
+//				break;
+//			}
+//		}
+//		if (found == 0 || !s) {
+//			dbg("Missing STA client!\n");
+//			memcpy(sta_resp[count].sta_mac, p->steering_req_macs[l].addr, 6);
+//			sta_resp[count].response = 0x02;
+//			count++;
+//		}
+//	}
+//	*cnt += count;
+//	return 0;
 }
 
 int agent_send_request_transition(void *agent, uint8_t *client_sta,
@@ -2441,54 +2520,55 @@ int agent_search_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *bssid,
 }
 
 int send_1905_acknowledge(void *agent,
-	struct cmdu_cstruct *rec_cmdu,
+	struct cmdu_buff *rx_cmdu,
 	struct sta_error_response *sta_resp, uint32_t sta_count)
 {
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	uint32_t j;
-	struct cmdu_cstruct *cmdu_data;
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-
-	if (!cmdu_data) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu_data->message_type = CMDU_1905_ACK;
-	memcpy(cmdu_data->origin, rec_cmdu->origin, 6);
-	//cmdu_data->message_id = 11;
-	strcpy(cmdu_data->intf_name, rec_cmdu->intf_name);
-
-	cmdu_data->num_tlvs = sta_count; /* (TLV for error) */
-	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-				sizeof(uint8_t *));
-
-	if (!cmdu_data->tlvs) {
-		map_free_cmdu(cmdu_data);
-		return -1;
-	}
-
-	/* Error Code TLV 17.2.36 */
-	for (j = 0; j < sta_count; j++) {
-		struct tlv_error_code *p = NULL;
-		/**
-		 * Here we need to check that the sta error
-		 * response
-		 */
-		p = agent_gen_tlv_error_code(a, rec_cmdu,
-			sta_resp[j].sta_mac, sta_resp[j].response);
-		if (!p)
-			continue;
-		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-	}
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	uint32_t j;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret = 0;
+//
+//	trace("agent: %s: --->\n", __func__);
+//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//
+//	if (!cmdu_data) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu_data->message_type = CMDU_1905_ACK;
+//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
+//	//cmdu_data->message_id = 11;
+//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
+//
+//	cmdu_data->num_tlvs = sta_count; /* (TLV for error) */
+//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
+//				sizeof(uint8_t *));
+//
+//	if (!cmdu_data->tlvs) {
+//		map_free_cmdu(cmdu_data);
+//		return -1;
+//	}
+//
+//	/* Error Code TLV 17.2.36 */
+//	for (j = 0; j < sta_count; j++) {
+//		struct tlv_error_code *p = NULL;
+//		/**
+//		 * Here we need to check that the sta error
+//		 * response
+//		 */
+//		p = agent_gen_tlv_error_code(a, rx_cmdu,
+//			sta_resp[j].sta_mac, sta_resp[j].response);
+//		if (!p)
+//			continue;
+//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+//	}
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//	return ret;
 }
 
 int agent_send_restrict_sta(void *agent, uint32_t count_sta,
@@ -2614,882 +2694,893 @@ int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
 
 int agent_process_assoc_cntl_tlv(void *agent,
 		struct tlv_client_assoc_control_req *p,
-		struct cmdu_cstruct *cmdu)
+		struct cmdu_buff *cmdu)
 {
+	return 0;
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0, result = 0;
-	uint32_t  match = 0, found = 0;
-	int i, j, k, l, m;
-	struct netif_fh *fh;
-	struct sta *s;
-	struct sta_error_response  sta_resp[MAX_STA];
-	uint32_t count = 0;
-	uint32_t res = 0, present = 0;
-	uint8_t sta_list[30][6];
-
-	for (m = 0; m < p->sta_list_cnt; m++)
-		memcpy(sta_list[m], p->client_assoc_ctrl_req_stas[m].addr, 6);
-
-	fh = get_netif_by_bssid(a, p->bssid);
-	if (!fh) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-		return -1;
-	}
-
-	/*Here we first validate that the STA has been sent for
-	 * blocking */
-	if (p->assoc_control == 0x00) {
-
-		/*Check if the validity timer value is not zero*/
-		if (p->validity_period == 0) {
-			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
-			return -1;
-		}
-
-		/* Here we validate if the sta is associated with the bssid
-		 * then we need to send an error TLV as the STA should not
-		 * be associated with the bssid for which the blocking mode is
-		 * set */
-
-		for (l = 0; l < p->sta_list_cnt; l++) {
-			list_for_each_entry(s, &fh->stalist, list) {
-				trace("stalist :" MACFMT "\n",
-					MAC2STR(s->macaddr));
-				res = memcmp(s->macaddr, p->client_assoc_ctrl_req_stas[l].addr, 6);
-				if (res == 0) {
-					found = 1;
-					break;
-				}
-			}
-			if (found == 1) {
-				dbg("STA client already associated with the bssid!\n");
-				memcpy(sta_resp[count].sta_mac, p->client_assoc_ctrl_req_stas[l].addr, 6);
-				sta_resp[count].response = 0x01;
-				count++;
-			}
-		}
-		/*Here we need the logic to block the STA*/
-		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
-			sta_list, fh, p->assoc_control);
-		if (ret != 0) {
-			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-			return -1;
-		}
-		/* Here we need to start the timer for which the sta is blocked as
-		 * per the validity period  also need to check if the sta is all
-		 * in the blocking list */
-		ret = agent_check_start_validity_tmr(p->validity_period, p->sta_list_cnt, sta_list, fh);
-		if (ret != 0) {
-			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
-			return -1;
-		}
-	} else if (p->assoc_control == 0x01) {
-
-		/*Here we will ignore the validity timer value in the request
-		 * as the validity timer value is ignored in the unblock case */
-		/*Here we need to check if the validity timer is already running
-		 * in that case we need to stop the validity timer */
-		ret = agent_check_stop_validity_tmr(p->sta_list_cnt, sta_list, fh);
-		if (ret != 0) {
-			trace("[%s:%d] Error in stop validity tmr\n", __func__, __LINE__);
-			return -1;
-		}
-		/*Here we need the logic to unblock the STA */
-		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
-			sta_list, fh, p->assoc_control);
-		if (ret != 0) {
-			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-			return -1;
-		}
-	} else {
-		trace("[%s:%d] Reserved mode is called", __func__, __LINE__);
-	}
-
-send_ack:
-	send_1905_acknowledge(agent, cmdu, sta_resp, count);
-	return ret;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0, result = 0;
+//	uint32_t  match = 0, found = 0;
+//	int i, j, k, l, m;
+//	struct netif_fh *fh;
+//	struct sta *s;
+//	struct sta_error_response  sta_resp[MAX_STA];
+//	uint32_t count = 0;
+//	uint32_t res = 0, present = 0;
+//	uint8_t sta_list[30][6];
+//
+//	for (m = 0; m < p->sta_list_cnt; m++)
+//		memcpy(sta_list[m], p->client_assoc_ctrl_req_stas[m].addr, 6);
+//
+//	fh = get_netif_by_bssid(a, p->bssid);
+//	if (!fh) {
+//		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
+//		return -1;
+//	}
+//
+//	/*Here we first validate that the STA has been sent for
+//	 * blocking */
+//	if (p->assoc_control == 0x00) {
+//
+//		/*Check if the validity timer value is not zero*/
+//		if (p->validity_period == 0) {
+//			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
+//			return -1;
+//		}
+//
+//		/* Here we validate if the sta is associated with the bssid
+//		 * then we need to send an error TLV as the STA should not
+//		 * be associated with the bssid for which the blocking mode is
+//		 * set */
+//
+//		for (l = 0; l < p->sta_list_cnt; l++) {
+//			list_for_each_entry(s, &fh->stalist, list) {
+//				trace("stalist :" MACFMT "\n",
+//					MAC2STR(s->macaddr));
+//				res = memcmp(s->macaddr, p->client_assoc_ctrl_req_stas[l].addr, 6);
+//				if (res == 0) {
+//					found = 1;
+//					break;
+//				}
+//			}
+//			if (found == 1) {
+//				dbg("STA client already associated with the bssid!\n");
+//				memcpy(sta_resp[count].sta_mac, p->client_assoc_ctrl_req_stas[l].addr, 6);
+//				sta_resp[count].response = 0x01;
+//				count++;
+//			}
+//		}
+//		/*Here we need the logic to block the STA*/
+//		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
+//			sta_list, fh, p->assoc_control);
+//		if (ret != 0) {
+//			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
+//			return -1;
+//		}
+//		/* Here we need to start the timer for which the sta is blocked as
+//		 * per the validity period  also need to check if the sta is all
+//		 * in the blocking list */
+//		ret = agent_check_start_validity_tmr(p->validity_period, p->sta_list_cnt, sta_list, fh);
+//		if (ret != 0) {
+//			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
+//			return -1;
+//		}
+//	} else if (p->assoc_control == 0x01) {
+//
+//		/*Here we will ignore the validity timer value in the request
+//		 * as the validity timer value is ignored in the unblock case */
+//		/*Here we need to check if the validity timer is already running
+//		 * in that case we need to stop the validity timer */
+//		ret = agent_check_stop_validity_tmr(p->sta_list_cnt, sta_list, fh);
+//		if (ret != 0) {
+//			trace("[%s:%d] Error in stop validity tmr\n", __func__, __LINE__);
+//			return -1;
+//		}
+//		/*Here we need the logic to unblock the STA */
+//		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
+//			sta_list, fh, p->assoc_control);
+//		if (ret != 0) {
+//			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
+//			return -1;
+//		}
+//	} else {
+//		trace("[%s:%d] Reserved mode is called", __func__, __LINE__);
+//	}
+//
+//send_ack:
+//	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+//	return ret;
 }
 
-int agent_process_steer_request_tlv(void *agent, struct tlv_steer_Req *p,
-		struct cmdu_cstruct *cmdu)
+int agent_process_steer_request_tlv(void *agent, uint8_t *p,
+		struct cmdu_buff *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0, result = 0;
-	int l, m;
-	struct netif_fh *fh;
-	struct sta *s;
-	struct sta_error_response  sta_resp[MAX_STA];
-	uint32_t count = 0;
-	char wildcard_str[18] = { 0x0 };
-	uint8_t wildcard[6];
-	uint8_t wildcard_bssid[6];
-	uint32_t res = 0, present = 0;
-
-	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
-	hwaddr_aton(wildcard_str, wildcard);
-
-	trace("request_mode: %d\n",
-		p->request_mode);
-
-	if (p->request_mode == 0x00) {
-		/* Here we start the steer opportunity timer */
-		if (a->is_sta_steer_start == 1) {
-			trace("Error steering opportunity timer already running\n");
-			return 1;
-		}
-
-		/**
-		 * Here we need to check the three conditions that needs to be
-		 * satisfied according to section 11.2
-		 */
-		if (p->steer_opp_window == 0) {
-			trace("Error steering opportunity timer value is zero\n");
-			return 1;
-		}
-
-		/**
-		 * TODO check that the sta mac address is not included
-		 * in the Local Steering Disallowed STA List in the Steering
-		 * Policy TLV
-		 */
-		a->is_sta_steer_start = 1;
-		a->sta_steerlist_count = 0;
-		uloop_timeout_set(&a->sta_steer_req_timer, p->steer_opp_window * 1000);
-
-	} else if (p->request_mode != 0x01) {
-		trace("Invalid request mode");
-		return 1;
-	}
-
-	/* TODO check the rcpi based steering rule section 11.3*/
-	agent_rcpi_steer();
-
-	/**
-	 * The src bssid is with which the STA is associated so
-	 * Here we need to check that the STA is associated with the
-	 * src_bssid according to section 11.1 of the steer mandate
-	 * Here we trace the values
-	 */
-	trace("btm_disassoc_imminent: %d\n",
-		p->btm_disassoc_imminent);
-	trace("btm_abridged: %d\n",
-		p->btm_abridged);
-	trace("reserved: %d\n",
-		p->reserved);
-	trace("steer_opp_window: %d\n",
-		p->steer_opp_window);
-	trace("btm_disassoc_timer: %d\n",
-		p->btm_disassoc_timer);
-	trace("sta_list_cnt: %d\n",
-		p->sta_list_cnt);
-	trace("target_bssid_list_cnt: %d\n",
-		p->target_bssid_list_cnt);
-	trace("src_bssid: " MACFMT "\n",
-		MAC2STR(p->bssid));
-
-	/* Here we validate if the sta is associated with the src bssid */
-	fh = get_netif_by_bssid(a, p->bssid);
-	if (!fh) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-		for (l = 0; l < p->sta_list_cnt; l++) {
-			memcpy(sta_resp[count].sta_mac, p->steering_req_macs[l].addr, 6);
-			sta_resp[count].response = 0x02;
-			count++;
-			goto send_ack;
-		}
-	}
-
-	ret = validate_sta_bssid_assoc(fh, p, sta_resp, &count, a);
-	if (ret == -1)
-		goto send_ack;
-
-	/* Number of STAs and BSSIDs are equal, map STA to BSSID */
-	if (p->sta_list_cnt > 0 && p->sta_list_cnt == p->target_bssid_list_cnt) {
-		for (l = 0; l < p->sta_list_cnt; l++) {
-			trace("sta_addr: " MACFMT "\n",
-				MAC2STR(p->steering_req_macs[l].addr));
-			trace("target bssid: " MACFMT "\n",
-				MAC2STR(p->steering_req_target_bssids[l].bssid));
-			trace("op_class: %d\n",
-				p->steering_req_target_bssids[l].op_class);
-			trace("channel: %d\n",
-				p->steering_req_target_bssids[l].channel);
-			/**
-			 * Here we need to check that the STA is associated with the
-			 * src bssid or not
-			 */
-			present = 0;
-			trace("count of error code sta %d\n", count);
-			for (m = 0; m < count; m++) {
-				trace("steer mac: " MACFMT "\n",
-					MAC2STR(p->steering_req_macs[l].addr));
-				trace("sta error mac: " MACFMT "\n",
-					MAC2STR(sta_resp[m].sta_mac));
-				res = memcmp(p->steering_req_macs[l].addr,
-						sta_resp[m].sta_mac, 6);
-				if (res == 0) {
-					present = 1;
-					break;
-				}
-			}
-			if (present != 1) {
-				/*Here we call for transition of sta*/
-				ret = agent_transition_sta(a, p, fh, l, l);
-			}
-		}
-	}
-	/* Multiple STAs and single BSSID, send all STAs to same BSSID */
-	else if (p->sta_list_cnt > 0 && p->target_bssid_list_cnt == 1) {
-		trace("target bssid: " MACFMT "\n",
-			MAC2STR(p->steering_req_target_bssids[0].bssid));
-		trace("op_class: %d\n",
-			p->steering_req_target_bssids[0].op_class);
-		trace("channel: %d\n",
-			p->steering_req_target_bssids[0].channel);
-
-		for (l = 0; l < p->sta_list_cnt; l++) {
-			/* Here we need to call the ubus method */
-			trace("sta_addr: " MACFMT "\n",
-			MAC2STR(p->steering_req_macs[l].addr));
-			/**
-			 * Here we need to check that the STA is associated with
-			 * the src bssid or not
-			 */
-			present = 0;
-			for (m = 0; m < count; m++) {
-				res =  memcmp(p->steering_req_macs[l].addr,
-						sta_resp[m].sta_mac, 6);
-				if (res == 0) {
-					present = 1;
-					break;
-				}
-			}
-			if (present != 1) {
-				/*Here we call for transition of sta*/
-				ret = agent_transition_sta(a, p, fh, l, 0);
-			}
-		}
-	}
-	/**
-	 * No STA provided, Steering request applies to all associated STAs
-	 * in the BSS, per policy setting.
-	 */
-	else if (p->sta_list_cnt  == 0 && p->target_bssid_list_cnt == 1) {
-		result = memcmp(p->steering_req_target_bssids[0].bssid, wildcard, 6);
-		if (result == 0) {
-			trace("[%s:%d] bssid id wildcard", __func__, __LINE__);
-			ret = agent_search_bssid_for_sta(a,
-					p->steering_req_macs[l].addr, wildcard_bssid, p->bssid);
-			if (ret != 0) {
-				list_for_each_entry(s, &fh->stalist, list) {
-					ret = agent_send_request_transition(
-						agent, s->macaddr,
-						fh, wildcard_bssid, 0);
-				}
-			}
-		} else {
-			list_for_each_entry(s, &fh->stalist, list) {
-				ret = agent_send_request_transition(
-					agent, s->macaddr,
-					fh, p->steering_req_target_bssids[0].bssid, 0);
-			}
-		}
-	}
-	/* No BSSID specified for the STAs */
-	else if (p->sta_list_cnt  > 0 && p->target_bssid_list_cnt == 0) {
-		if (p->request_mode != 0x00) {
-			trace("[%s:%d]Error steer mandate target BSSID not present\n",
-				__func__, __LINE__);
-			return 1;
-		}
-		trace("[%s:%d] target BSSID not present\n", __func__, __LINE__);
-		for (l = 0; l < p->sta_list_cnt; l++) {
-			trace("sta_addr: " MACFMT "\n",
-				MAC2STR(p->steering_req_macs[l].addr));
-			/**
-			 * Here we need to check that the STA is associated with the
-			 * src bssid or not
-			 */
-			present = 0;
-			for (m = 0; m < count; m++) {
-				res =  memcmp(p->steering_req_macs[l].addr, sta_resp[m].sta_mac, 6);
-				if (res == 0) {
-					present = 1;
-					break;
-				}
-			}
-			if (present != 1) {
-				/**
-				 * Here we need to get the bssids that are best
-				 * for the STAs in case of steering opportunity
-				 */
-				ret = agent_search_bssid_for_sta(a,
-						p->steering_req_macs[l].addr,
-						wildcard_bssid, p->bssid);
-				if (ret != 0)
-					ret = agent_send_request_transition(
-						agent, p->steering_req_macs[l].addr,
-						fh, wildcard_bssid, 0);
-			}
-		}
-	}
-	/* No BSSID or STAs */
-	else if (p->sta_list_cnt  == 0 && p->target_bssid_list_cnt == 0) {
-		trace("[%s:%d] Error No STA and target BSSID present\n", __func__, __LINE__);
-		return 1;
-	} else {
-		trace("[%s:%d] Error condition\n", __func__, __LINE__);
-		return 1;
-	}
-
-send_ack:
-	send_1905_acknowledge(agent, cmdu, sta_resp, count);
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0, result = 0;
+//	int l, m;
+//	struct netif_fh *fh;
+//	struct sta *s;
+//	struct sta_error_response  sta_resp[MAX_STA];
+//	uint32_t count = 0;
+//	char wildcard_str[18] = { 0x0 };
+//	uint8_t wildcard[6];
+//	uint8_t wildcard_bssid[6];
+//	uint32_t res = 0, present = 0;
+//
+//	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
+//	hwaddr_aton(wildcard_str, wildcard);
+//
+//	trace("request_mode: %d\n",
+//		p->request_mode);
+//
+//	if (p->request_mode == 0x00) {
+//		/* Here we start the steer opportunity timer */
+//		if (a->is_sta_steer_start == 1) {
+//			trace("Error steering opportunity timer already running\n");
+//			return 1;
+//		}
+//
+//		/**
+//		 * Here we need to check the three conditions that needs to be
+//		 * satisfied according to section 11.2
+//		 */
+//		if (p->steer_opp_window == 0) {
+//			trace("Error steering opportunity timer value is zero\n");
+//			return 1;
+//		}
+//
+//		/**
+//		 * TODO check that the sta mac address is not included
+//		 * in the Local Steering Disallowed STA List in the Steering
+//		 * Policy TLV
+//		 */
+//		a->is_sta_steer_start = 1;
+//		a->sta_steerlist_count = 0;
+//		uloop_timeout_set(&a->sta_steer_req_timer, p->steer_opp_window * 1000);
+//
+//	} else if (p->request_mode != 0x01) {
+//		trace("Invalid request mode");
+//		return 1;
+//	}
+//
+//	/* TODO check the rcpi based steering rule section 11.3*/
+//	agent_rcpi_steer();
+//
+//	/**
+//	 * The src bssid is with which the STA is associated so
+//	 * Here we need to check that the STA is associated with the
+//	 * src_bssid according to section 11.1 of the steer mandate
+//	 * Here we trace the values
+//	 */
+//	trace("btm_disassoc_imminent: %d\n",
+//		p->btm_disassoc_imminent);
+//	trace("btm_abridged: %d\n",
+//		p->btm_abridged);
+//	trace("reserved: %d\n",
+//		p->reserved);
+//	trace("steer_opp_window: %d\n",
+//		p->steer_opp_window);
+//	trace("btm_disassoc_timer: %d\n",
+//		p->btm_disassoc_timer);
+//	trace("sta_list_cnt: %d\n",
+//		p->sta_list_cnt);
+//	trace("target_bssid_list_cnt: %d\n",
+//		p->target_bssid_list_cnt);
+//	trace("src_bssid: " MACFMT "\n",
+//		MAC2STR(p->bssid));
+//
+//	/* Here we validate if the sta is associated with the src bssid */
+//	fh = get_netif_by_bssid(a, p->bssid);
+//	if (!fh) {
+//		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
+//		for (l = 0; l < p->sta_list_cnt; l++) {
+//			memcpy(sta_resp[count].sta_mac, p->steering_req_macs[l].addr, 6);
+//			sta_resp[count].response = 0x02;
+//			count++;
+//			goto send_ack;
+//		}
+//	}
+//
+//	ret = validate_sta_bssid_assoc(fh, p, sta_resp, &count, a);
+//	if (ret == -1)
+//		goto send_ack;
+//
+//	/* Number of STAs and BSSIDs are equal, map STA to BSSID */
+//	if (p->sta_list_cnt > 0 && p->sta_list_cnt == p->target_bssid_list_cnt) {
+//		for (l = 0; l < p->sta_list_cnt; l++) {
+//			trace("sta_addr: " MACFMT "\n",
+//				MAC2STR(p->steering_req_macs[l].addr));
+//			trace("target bssid: " MACFMT "\n",
+//				MAC2STR(p->steering_req_target_bssids[l].bssid));
+//			trace("op_class: %d\n",
+//				p->steering_req_target_bssids[l].op_class);
+//			trace("channel: %d\n",
+//				p->steering_req_target_bssids[l].channel);
+//			/**
+//			 * Here we need to check that the STA is associated with the
+//			 * src bssid or not
+//			 */
+//			present = 0;
+//			trace("count of error code sta %d\n", count);
+//			for (m = 0; m < count; m++) {
+//				trace("steer mac: " MACFMT "\n",
+//					MAC2STR(p->steering_req_macs[l].addr));
+//				trace("sta error mac: " MACFMT "\n",
+//					MAC2STR(sta_resp[m].sta_mac));
+//				res = memcmp(p->steering_req_macs[l].addr,
+//						sta_resp[m].sta_mac, 6);
+//				if (res == 0) {
+//					present = 1;
+//					break;
+//				}
+//			}
+//			if (present != 1) {
+//				/*Here we call for transition of sta*/
+//				ret = agent_transition_sta(a, p, fh, l, l);
+//			}
+//		}
+//	}
+//	/* Multiple STAs and single BSSID, send all STAs to same BSSID */
+//	else if (p->sta_list_cnt > 0 && p->target_bssid_list_cnt == 1) {
+//		trace("target bssid: " MACFMT "\n",
+//			MAC2STR(p->steering_req_target_bssids[0].bssid));
+//		trace("op_class: %d\n",
+//			p->steering_req_target_bssids[0].op_class);
+//		trace("channel: %d\n",
+//			p->steering_req_target_bssids[0].channel);
+//
+//		for (l = 0; l < p->sta_list_cnt; l++) {
+//			/* Here we need to call the ubus method */
+//			trace("sta_addr: " MACFMT "\n",
+//			MAC2STR(p->steering_req_macs[l].addr));
+//			/**
+//			 * Here we need to check that the STA is associated with
+//			 * the src bssid or not
+//			 */
+//			present = 0;
+//			for (m = 0; m < count; m++) {
+//				res =  memcmp(p->steering_req_macs[l].addr,
+//						sta_resp[m].sta_mac, 6);
+//				if (res == 0) {
+//					present = 1;
+//					break;
+//				}
+//			}
+//			if (present != 1) {
+//				/*Here we call for transition of sta*/
+//				ret = agent_transition_sta(a, p, fh, l, 0);
+//			}
+//		}
+//	}
+//	/**
+//	 * No STA provided, Steering request applies to all associated STAs
+//	 * in the BSS, per policy setting.
+//	 */
+//	else if (p->sta_list_cnt  == 0 && p->target_bssid_list_cnt == 1) {
+//		result = memcmp(p->steering_req_target_bssids[0].bssid, wildcard, 6);
+//		if (result == 0) {
+//			trace("[%s:%d] bssid id wildcard", __func__, __LINE__);
+//			ret = agent_search_bssid_for_sta(a,
+//					p->steering_req_macs[l].addr, wildcard_bssid, p->bssid);
+//			if (ret != 0) {
+//				list_for_each_entry(s, &fh->stalist, list) {
+//					ret = agent_send_request_transition(
+//						agent, s->macaddr,
+//						fh, wildcard_bssid, 0);
+//				}
+//			}
+//		} else {
+//			list_for_each_entry(s, &fh->stalist, list) {
+//				ret = agent_send_request_transition(
+//					agent, s->macaddr,
+//					fh, p->steering_req_target_bssids[0].bssid, 0);
+//			}
+//		}
+//	}
+//	/* No BSSID specified for the STAs */
+//	else if (p->sta_list_cnt  > 0 && p->target_bssid_list_cnt == 0) {
+//		if (p->request_mode != 0x00) {
+//			trace("[%s:%d]Error steer mandate target BSSID not present\n",
+//				__func__, __LINE__);
+//			return 1;
+//		}
+//		trace("[%s:%d] target BSSID not present\n", __func__, __LINE__);
+//		for (l = 0; l < p->sta_list_cnt; l++) {
+//			trace("sta_addr: " MACFMT "\n",
+//				MAC2STR(p->steering_req_macs[l].addr));
+//			/**
+//			 * Here we need to check that the STA is associated with the
+//			 * src bssid or not
+//			 */
+//			present = 0;
+//			for (m = 0; m < count; m++) {
+//				res =  memcmp(p->steering_req_macs[l].addr, sta_resp[m].sta_mac, 6);
+//				if (res == 0) {
+//					present = 1;
+//					break;
+//				}
+//			}
+//			if (present != 1) {
+//				/**
+//				 * Here we need to get the bssids that are best
+//				 * for the STAs in case of steering opportunity
+//				 */
+//				ret = agent_search_bssid_for_sta(a,
+//						p->steering_req_macs[l].addr,
+//						wildcard_bssid, p->bssid);
+//				if (ret != 0)
+//					ret = agent_send_request_transition(
+//						agent, p->steering_req_macs[l].addr,
+//						fh, wildcard_bssid, 0);
+//			}
+//		}
+//	}
+//	/* No BSSID or STAs */
+//	else if (p->sta_list_cnt  == 0 && p->target_bssid_list_cnt == 0) {
+//		trace("[%s:%d] Error No STA and target BSSID present\n", __func__, __LINE__);
+//		return 1;
+//	} else {
+//		trace("[%s:%d] Error condition\n", __func__, __LINE__);
+//		return 1;
+//	}
+//
+//send_ack:
+//	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+//	return ret;
 }
 
-int handle_sta_steer_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	int i;
-	uint8_t *tlv = NULL;
-
-	/* Here we first parse the steer request */
-	if (cmdu->num_tlvs != 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			tlv = (uint8_t *) cmdu->tlvs[i];
-			switch (*tlv) {
-			case MAP_TLV_STEERING_REQUEST:
-				{
-					struct tlv_steer_Req  *p =
-						(struct tlv_steer_Req *)tlv;
-
-					ret = agent_process_steer_request_tlv(agent,
-							p, cmdu);
-					break;
-				}
-//#ifdef profile2
-			case MAP_TLV_PROFILE2_STEERING_REQ:
-				{
-					//TODO here we need to call the request transmission for the
-					//STAs are Agile Multiband capable
-					struct tlv_profile2_steer_req  *p =
-						(struct tlv_profile2_steer_req *)tlv;
-
-					break;
-				}
-//#endif
-			default:
-				break;
-			}
-		}
-	}
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0;
+//	int i;
+//	uint8_t *tlv = NULL;
+//
+//	/* Here we first parse the steer request */
+//	if (cmdu->num_tlvs != 0) {
+//		for (i = 0; i < cmdu->num_tlvs; i++) {
+//			tlv = (uint8_t *) cmdu->tlvs[i];
+//			switch (*tlv) {
+//			case MAP_TLV_STEERING_REQUEST:
+//				{
+//					struct tlv_steer_Req  *p =
+//						(struct tlv_steer_Req *)tlv;
+//
+//					ret = agent_process_steer_request_tlv(agent,
+//							p, cmdu);
+//					break;
+//				}
+////#ifdef profile2
+//			case MAP_TLV_PROFILE2_STEERING_REQ:
+//				{
+//					//TODO here we need to call the request transmission for the
+//					//STAs are Agile Multiband capable
+//					struct tlv_profile2_steer_req  *p =
+//						(struct tlv_profile2_steer_req *)tlv;
+//
+//					break;
+//				}
+////#endif
+//			default:
+//				break;
+//			}
+//		}
+//	}
+//	return ret;
 }
 
-int agent_transition_sta(struct agent *a, struct tlv_steer_Req *p, struct netif_fh *fh,
+int agent_transition_sta(struct agent *a, uint8_t *p, struct netif_fh *fh,
 	int l, int m)
 {
-	uint8_t wildcard[6];
-	uint8_t wildcard_bssid[6];
-	int result = 0;
-	char wildcard_str[18] = { 0x0 };
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
-	hwaddr_aton(wildcard_str, wildcard);
-
-	result = memcmp(p->steering_req_target_bssids[l].bssid, wildcard, 6);
-	if (result == 0) {
-		/**
-		 * code to search bssid as the bssid is a
-		 * wildcard
-		 */
-		trace("[%s:%d] bssid id wildcard\n",
-				__func__, __LINE__);
-		ret = agent_search_bssid_for_sta(a,
-			p->steering_req_macs[l].addr,
-			wildcard_bssid, p->bssid);
-		if (ret == 0)
-			ret = agent_send_request_transition(a,
-				p->steering_req_macs[l].addr,
-				fh, wildcard_bssid, 0);
-	} else {
-		ret = agent_send_request_transition(a,
-			p->steering_req_macs[l].addr,
-			fh, p->steering_req_target_bssids[m].bssid, 0);
-	}
 	return 0;
+//	uint8_t wildcard[6];
+//	uint8_t wildcard_bssid[6];
+//	int result = 0;
+//	char wildcard_str[18] = { 0x0 };
+//	int ret = 0;
+//
+//	trace("agent: %s: --->\n", __func__);
+//	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
+//	hwaddr_aton(wildcard_str, wildcard);
+//
+//	result = memcmp(p->steering_req_target_bssids[l].bssid, wildcard, 6);
+//	if (result == 0) {
+//		/**
+//		 * code to search bssid as the bssid is a
+//		 * wildcard
+//		 */
+//		trace("[%s:%d] bssid id wildcard\n",
+//				__func__, __LINE__);
+//		ret = agent_search_bssid_for_sta(a,
+//			p->steering_req_macs[l].addr,
+//			wildcard_bssid, p->bssid);
+//		if (ret == 0)
+//			ret = agent_send_request_transition(a,
+//				p->steering_req_macs[l].addr,
+//				fh, wildcard_bssid, 0);
+//	} else {
+//		ret = agent_send_request_transition(a,
+//			p->steering_req_macs[l].addr,
+//			fh, p->steering_req_target_bssids[m].bssid, 0);
+//	}
+//	return 0;
 }
 
-int handle_sta_assoc_control_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	int i;
-	uint8_t *tlv = NULL;
-
-	/* Here we first parse the steer request */
-	if (cmdu->num_tlvs != 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			tlv = (uint8_t *) cmdu->tlvs[i];
-			switch (*tlv) {
-			case MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST:
-				{
-					struct tlv_client_assoc_control_req *p =
-						(struct tlv_client_assoc_control_req *)tlv;
-
-					ret = agent_process_assoc_cntl_tlv(agent,
-						p, cmdu);
-				}
-			default:
-				break;
-			}
-		}
-	}
-	return ret;
+	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	int ret = 0;
+//	int i;
+//	uint8_t *tlv = NULL;
+//
+//	/* Here we first parse the steer request */
+//	if (cmdu->num_tlvs != 0) {
+//		for (i = 0; i < cmdu->num_tlvs; i++) {
+//			tlv = (uint8_t *) cmdu->tlvs[i];
+//			switch (*tlv) {
+//			case MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST:
+//				{
+//					struct tlv_client_assoc_control_req *p =
+//						(struct tlv_client_assoc_control_req *)tlv;
+//
+//					ret = agent_process_assoc_cntl_tlv(agent,
+//						p, cmdu);
+//				}
+//			default:
+//				break;
+//			}
+//		}
+//	}
+//	return ret;
 }
 
-int handle_hld_message(void *agent, struct cmdu_cstruct *cmdu)
+int handle_hld_message(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
 int handle_backhaul_sta_steer_request(void *agent,
-		struct cmdu_cstruct *rec_cmdu)
+		struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	struct tlv_backhaul_steer_resp *p;
-	struct tlv_backhaul_steer_req *req;
-	struct cmdu_cstruct *cmdu;
-	struct netif_bk *bk;
-
-	req = (struct tlv_backhaul_steer_req *) extract_tlv_by_type(rec_cmdu,
-			MAP_TLV_BACKHAUL_STEERING_REQUEST);
-	if (!req)
-		return -1;
-
-	bk = find_bkhaul_by_bssid(a, req->addr);
-	if (!bk)
-		return -1;
-
-	cmdu = (struct cmdu_cstruct *)calloc(1,
-			sizeof(struct cmdu_cstruct));
-	if (!cmdu) {
-		fprintf(stderr, "Out of memory!\n");
-		return -1;
-	}
-
-	cmdu->message_type = CMDU_BACKHAUL_STEER_RESPONSE;
-	memcpy(cmdu->origin, rec_cmdu->origin, 6);
-	cmdu->message_id = rec_cmdu->message_id;
-	strncpy(cmdu->intf_name, rec_cmdu->intf_name, sizeof(cmdu->intf_name));
-
-	p = calloc(1, sizeof(struct tlv_backhaul_steer_resp));
-	if (!p)
-		goto out_cmdu;
-
-	p->tlv_type = MAP_TLV_BACKHAUL_STEERING_RESPONSE;
-	memcpy(p->bssid, req->bssid, 6);
-	memcpy(p->addr, req->addr, 6);
-
-	cmdu->num_tlvs++;
-	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-	if (!cmdu->tlvs)
-		goto out_p;
-
-	cmdu->tlvs[0] = (uint8_t *) p;
-
-	if (bk->bsta_steer.cmdu)
-		map_free_cmdu(bk->bsta_steer.cmdu);
-	bk->bsta_steer.cmdu = cmdu;
-
-	wifi_set_iface_bssid(bk->name, req->bssid);
-	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
 	return 0;
-out_p:
-	free(p);
-out_cmdu:
-	free(cmdu);
-	return -1;
+//	struct agent *a = (struct agent *) agent;
+//	struct tlv_backhaul_steer_resp *p;
+//	struct tlv_backhaul_steer_req *req;
+//	struct cmdu_cstruct *cmdu;
+//	struct netif_bk *bk;
+//
+//	req = (struct tlv_backhaul_steer_req *) extract_tlv_by_type(rx_cmdu,
+//			MAP_TLV_BACKHAUL_STEERING_REQUEST);
+//	if (!req)
+//		return -1;
+//
+//	bk = find_bkhaul_by_bssid(a, req->addr);
+//	if (!bk)
+//		return -1;
+//
+//	cmdu = (struct cmdu_cstruct *)calloc(1,
+//			sizeof(struct cmdu_cstruct));
+//	if (!cmdu) {
+//		fprintf(stderr, "Out of memory!\n");
+//		return -1;
+//	}
+//
+//	cmdu->message_type = CMDU_BACKHAUL_STEER_RESPONSE;
+//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
+//	cmdu->message_id = rx_cmdu->message_id;
+//	strncpy(cmdu->intf_name, rx_cmdu->intf_name, sizeof(cmdu->intf_name));
+//
+//	p = calloc(1, sizeof(struct tlv_backhaul_steer_resp));
+//	if (!p)
+//		goto out_cmdu;
+//
+//	p->tlv_type = MAP_TLV_BACKHAUL_STEERING_RESPONSE;
+//	memcpy(p->bssid, req->bssid, 6);
+//	memcpy(p->addr, req->addr, 6);
+//
+//	cmdu->num_tlvs++;
+//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
+//	if (!cmdu->tlvs)
+//		goto out_p;
+//
+//	cmdu->tlvs[0] = (uint8_t *) p;
+//
+//	if (bk->bsta_steer.cmdu)
+//		map_free_cmdu(bk->bsta_steer.cmdu);
+//	bk->bsta_steer.cmdu = cmdu;
+//
+//	wifi_set_iface_bssid(bk->name, req->bssid);
+//	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
+//	return 0;
+//out_p:
+//	free(p);
+//out_cmdu:
+//	free(cmdu);
+//	return -1;
 }
 
 void free_scanresults_neighbors(struct wifi_radio_element *re)
 {
-	struct wifi_scanres_element *scanres_el;
-	int j;
-
-	scanres_el = re->scanlist;
-	if (!scanres_el)
-		return;
-
-	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
-		int k;
-		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
-
-		for (k = 0; k < opclass->num_channels_scanned; k++) {
-			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
-
-			if (ch_el->nbrlist)
-				free(ch_el->nbrlist);
-			ch_el->nbrlist = NULL;
-			ch_el->num_neighbors = 0;
-		}
-	}
+//	struct wifi_scanres_element *scanres_el;
+//	int j;
+//
+//	scanres_el = re->scanlist;
+//	if (!scanres_el)
+//		return;
+//
+//	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
+//		int k;
+//		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
+//
+//		for (k = 0; k < opclass->num_channels_scanned; k++) {
+//			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
+//
+//			if (ch_el->nbrlist)
+//				free(ch_el->nbrlist);
+//			ch_el->nbrlist = NULL;
+//			ch_el->num_neighbors = 0;
+//		}
+//	}
 }
 
 bool scan_supported(struct agent *a, struct tlv_ch_scan_req *query)
 {
-	struct tlv_ch_scan_cap *p = agent_gen_ch_scan_cap(a);
-	/* m for numeration of radios in query */
-	/* ri for numeration of radios in agent */
-	int m, ri, ch, i, j;
-	uint8_t query_channel;
-	for (m = 0; m < query->nbr_radios; m++) {
-		ri = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
-		if (query->radio_data[m].op_class_data->nbr_ch == 0)
-			return 1;
-
-		query_channel = query->radio_data[m].op_class_data->ch[0];
-		/* the same radio and all op_class/ch in cap */
-		for (i = 0; i < p->radio[ri].nbr_op_classes; i++) {
-			for (j = 0; j < p->radio[ri].op_class[i].nbr_ch; j++)
-				if (p->radio[ri].op_class[i].ch[j] == query_channel)
-					break; /* found the op class with index i */
-			break;
-		}
-
-		if (j == p->radio[ri].op_class[i].nbr_ch)
-			return 0;
-
-		/* the rest of the channels */
-		for (ch = 1; ch < query->radio_data[m].op_class_data->nbr_ch; ch++) {
-			query_channel = query->radio_data[m].op_class_data->ch[ch];
-			for (j = 0; j < p->radio[ri].op_class[i].nbr_ch; j++)
-				if (p->radio[ri].op_class[i].ch[j] == query_channel)
-					goto next_ch;
-			return 0;
-next_ch:
-	continue;
-		}
-	}
-	return 1;
+	return -1;
+//	struct tlv_ch_scan_cap *p = agent_gen_ch_scan_cap(a);
+//	/* m for numeration of radios in query */
+//	/* ri for numeration of radios in agent */
+//	int m, ri, ch, i, j;
+//	uint8_t query_channel;
+//	for (m = 0; m < query->nbr_radios; m++) {
+//		ri = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
+//		if (query->radio_data[m].op_class_data->nbr_ch == 0)
+//			return 1;
+//
+//		query_channel = query->radio_data[m].op_class_data->ch[0];
+//		/* the same radio and all op_class/ch in cap */
+//		for (i = 0; i < p->radio[ri].nbr_op_classes; i++) {
+//			for (j = 0; j < p->radio[ri].op_class[i].nbr_ch; j++)
+//				if (p->radio[ri].op_class[i].ch[j] == query_channel)
+//					break; /* found the op class with index i */
+//			break;
+//		}
+//
+//		if (j == p->radio[ri].op_class[i].nbr_ch)
+//			return 0;
+//
+//		/* the rest of the channels */
+//		for (ch = 1; ch < query->radio_data[m].op_class_data->nbr_ch; ch++) {
+//			query_channel = query->radio_data[m].op_class_data->ch[ch];
+//			for (j = 0; j < p->radio[ri].op_class[i].nbr_ch; j++)
+//				if (p->radio[ri].op_class[i].ch[j] == query_channel)
+//					goto next_ch;
+//			return 0;
+//next_ch:
+//	continue;
+//		}
+//	}
+//	return 1;
 }
 
 bool scan_too_soon(struct agent *a, struct tlv_ch_scan_req *query)
 {
-	int i, ri;
-	struct tlv_ch_scan_cap *p = agent_gen_ch_scan_cap(a);
-	time_t now;
-
-	time(&now);
-	for (i = 0; i < query->nbr_radios; i++) {
-		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
-		if (difftime(now, a->last_scan_time) < p->radio[ri].min_scan_interval)
-			return 1;
-	}
-	return 0;
+	return 1;
+//	int i, ri;
+//	struct tlv_ch_scan_cap *p = agent_gen_ch_scan_cap(a);
+//	time_t now;
+//
+//	time(&now);
+//	for (i = 0; i < query->nbr_radios; i++) {
+//		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+//		if (difftime(now, a->last_scan_time) < p->radio[ri].min_scan_interval)
+//			return 1;
+//	}
+//	return 0;
 }
 
 void deep_copy_cmdu_for_agent(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu_copy = NULL;
-	uint8_t *ss = NULL; /* binary cmdu->tlvs */
-	char *tlv_str = NULL; /* string cmdu->tlvs */
-	uint8_t *tlvs = NULL; /* binary resulting tlvs */
-	char endtlvstr[7] = "000000"; /* end_of_mes tlv string */
-	char *restlvstr = NULL; /* string resulting tlvs */
-	uint16_t len, leng;
-
-	/* Get the string value of cmdu->tlvs */
-	if (cmdu->num_tlvs > 0) {
-		len = 0;
-		ss = map_put_tlv_cstruct(cmdu->tlvs[0], &len);
-		if (!ss)
-			return;
-		tlv_str = (char *)calloc((2 * len) + 1,
-				sizeof(char));
-		if (!tlv_str) {
-			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-			goto fail_tlv_str;
-		}
-		btostr(ss, len, tlv_str);
-	}
-
-	/* Get resulting tlvs string */
-	const size_t len1 = strlen(tlv_str);
-	const size_t len2 = strlen(endtlvstr);
-	restlvstr = malloc(len1 + len2 + 1);
-	if (!restlvstr) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-		goto fail_restlvstr;
-	}
-	memcpy(restlvstr, tlv_str, len1);
-	memcpy(restlvstr + len1, endtlvstr, len2 + 1);
-
-	/* Resulting tlvs string to binary value */
-	leng = len1 + len2;
-	leng = (leng - 1) / 2;
-	tlvs = calloc(leng, sizeof(uint8_t));
-	if (!tlvs) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-		goto fail_tlvs;
-	}
-	strtob(restlvstr, leng, tlvs);
-
-	/* Deep copy of cmdu */
-	cmdu_copy = map_build_cmdu(cmdu->message_type,
-			cmdu->message_id, cmdu->intf_name, cmdu->origin, tlvs);
-	if (cmdu_copy) {
-		fprintf(stderr, "agent: %s: map_build_cmdu() successful!\n", __func__);
-	} else {
-		fprintf(stderr, "agent: %s: map_build_cmdu() failed!\n", __func__);
-		goto fail_cmdu_copy;
-	}
-
-	/* Saving the cmdu with the agent */
-	a->req_channel_scan_cmdu = cmdu_copy;
-	// dbg("DONE ADDING CMDU TO AGENT\n");
-
-fail_cmdu_copy:
-	free(tlvs);
-fail_tlvs:
-	free(restlvstr);
-fail_restlvstr:
-	free(tlv_str);
-fail_tlv_str:
-	free(ss);
+//	struct agent *a = (struct agent *) agent;
+//	struct cmdu_cstruct *cmdu_copy = NULL;
+//	uint8_t *ss = NULL; /* binary cmdu->tlvs */
+//	char *tlv_str = NULL; /* string cmdu->tlvs */
+//	uint8_t *tlvs = NULL; /* binary resulting tlvs */
+//	char endtlvstr[7] = "000000"; /* end_of_mes tlv string */
+//	char *restlvstr = NULL; /* string resulting tlvs */
+//	uint16_t len, leng;
+//
+//	/* Get the string value of cmdu->tlvs */
+//	if (cmdu->num_tlvs > 0) {
+//		len = 0;
+//		ss = map_put_tlv_cstruct(cmdu->tlvs[0], &len);
+//		if (!ss)
+//			return;
+//		tlv_str = (char *)calloc((2 * len) + 1,
+//				sizeof(char));
+//		if (!tlv_str) {
+//			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+//			goto fail_tlv_str;
+//		}
+//		btostr(ss, len, tlv_str);
+//	}
+//
+//	/* Get resulting tlvs string */
+//	const size_t len1 = strlen(tlv_str);
+//	const size_t len2 = strlen(endtlvstr);
+//	restlvstr = malloc(len1 + len2 + 1);
+//	if (!restlvstr) {
+//		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+//		goto fail_restlvstr;
+//	}
+//	memcpy(restlvstr, tlv_str, len1);
+//	memcpy(restlvstr + len1, endtlvstr, len2 + 1);
+//
+//	/* Resulting tlvs string to binary value */
+//	leng = len1 + len2;
+//	leng = (leng - 1) / 2;
+//	tlvs = calloc(leng, sizeof(uint8_t));
+//	if (!tlvs) {
+//		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+//		goto fail_tlvs;
+//	}
+//	strtob(restlvstr, leng, tlvs);
+//
+//	/* Deep copy of cmdu */
+//	cmdu_copy = map_build_cmdu(cmdu->message_type,
+//			cmdu->message_id, cmdu->intf_name, cmdu->origin, tlvs);
+//	if (cmdu_copy) {
+//		fprintf(stderr, "agent: %s: map_build_cmdu() successful!\n", __func__);
+//	} else {
+//		fprintf(stderr, "agent: %s: map_build_cmdu() failed!\n", __func__);
+//		goto fail_cmdu_copy;
+//	}
+//
+//	/* Saving the cmdu with the agent */
+//	a->req_channel_scan_cmdu = cmdu_copy;
+//	// dbg("DONE ADDING CMDU TO AGENT\n");
+//
+//fail_cmdu_copy:
+//	free(tlvs);
+//fail_tlvs:
+//	free(restlvstr);
+//fail_restlvstr:
+//	free(tlv_str);
+//fail_tlv_str:
+//	free(ss);
 }
 
 int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint16_t tlv_index = 0;
-	int i, ri;
-	/* The response cmdu */
-	struct cmdu_cstruct *cmdu_data = NULL;
-	/* For calling the ubus method scan */
-	char r_objname[32] = {0};
-	const char *r_fmt = "wifi.radio.%s";
-	char *radio_name;
-	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
-
-	/* The received TLV */
-	uint8_t *tmp = NULL;
-
-	tmp = cmdu->tlvs[0];
-	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		time(&a->last_scan_time);
-		return -1;
-	}
-	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
-
-	if (a->req_channel_scan_cmdu != NULL) {
-		/* Cancel the timer of available time (5min) */
-		uloop_timeout_cancel(&a->available_scan_timer);
-		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
-		if (!cmdu_data)
-			return -1;
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		map_free_cmdu(cmdu_data);
-		a->req_channel_scan_cmdu = NULL;
-		map_free_cmdu(a->req_channel_scan_cmdu);
-		a->ignore_scan_finished_event = query->nbr_radios;
-	}
-
-	if (!scan_supported(a, query)) {
-		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
-		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, cmdu);
-		if (!cmdu_data) {
-			time(&a->last_scan_time);
-			return -1;
-		}
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		map_free_cmdu(cmdu_data);
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		time(&a->last_scan_time);
-		return 0;
-	}
-
-	if (scan_too_soon(a, query)) {
-		dbg("[Status code] SCAN TOO SOON\n\n");
-		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, cmdu);
-		if (!cmdu_data) {
-			time(&a->last_scan_time);
-			return -1;
-		}
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		map_free_cmdu(cmdu_data);
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		time(&a->last_scan_time);
-		return 0;
-	}
-	time(&a->last_scan_time);
-
-	/* Requested channel scan */
-	for (i = 0; i < query->nbr_radios; i++) {
-		radio_name = wifi_get_radio_by_mac(a, query->radio_data[i].radio_id);
-		if (!radio_name)
-			continue;
-
-		snprintf(r_objname, 31, r_fmt, radio_name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID)
-			continue;
-
-		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
-
-		free_scanresults_neighbors(&a->radios[ri]);
-		trace("Scaning radio %s neighbors...on the request of mid: %d\n",
-					wifi_get_radio_by_mac(a, query->radio_data[i].radio_id), cmdu->message_id);
-		if (!ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[ri])) {
-			uloop_timeout_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
-			trace("Scaning started successfully.\n");
-			deep_copy_cmdu_for_agent(a, cmdu);
-		} else {
-			/* If the reason is an ongoing scan */
-			if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
-				/* Reset the timer of available time (5min) */
-				uloop_timeout_set(&a->available_scan_timer, 300000);
-				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-				a->ignore_scan_finished_event = 0;
-				deep_copy_cmdu_for_agent(a, cmdu);
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-				break;
-			} else {
-				dbg("[Status code] RADIO BUSY\n\n");
-				a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
-				/* Generate the response cmdu */
-				cmdu_data = agent_gen_ch_scan_response(a, cmdu);
-				if (!cmdu_data) {
-					return -1;
-				}
-				/* Send the response cmdu */
-				agent_send_cmdu(a, cmdu_data);
-				map_free_cmdu(cmdu_data);
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-				break;
-			}
-		}
-	}
 	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	uint16_t tlv_index = 0;
+//	int i, ri;
+//	/* The response cmdu */
+//	struct cmdu_cstruct *cmdu_data = NULL;
+//	/* For calling the ubus method scan */
+//	char r_objname[32] = {0};
+//	const char *r_fmt = "wifi.radio.%s";
+//	char *radio_name;
+//	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
+//
+//	/* The received TLV */
+//	uint8_t *tmp = NULL;
+//
+//	tmp = cmdu->tlvs[0];
+//	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+//		dbg("Wrong received TLV type!\n");
+//		time(&a->last_scan_time);
+//		return -1;
+//	}
+//	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+//
+//	if (a->req_channel_scan_cmdu != NULL) {
+//		/* Cancel the timer of available time (5min) */
+//		uloop_timeout_cancel(&a->available_scan_timer);
+//		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+//		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
+//		/* Generate the response cmdu */
+//		cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
+//		if (!cmdu_data)
+//			return -1;
+//		/* Send the response cmdu */
+//		agent_send_cmdu(a, cmdu_data);
+//		map_free_cmdu(cmdu_data);
+//		a->req_channel_scan_cmdu = NULL;
+//		map_free_cmdu(a->req_channel_scan_cmdu);
+//		a->ignore_scan_finished_event = query->nbr_radios;
+//	}
+//
+//	if (!scan_supported(a, query)) {
+//		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
+//		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
+//		/* Generate the response cmdu */
+//		cmdu_data = agent_gen_ch_scan_response(a, cmdu);
+//		if (!cmdu_data) {
+//			time(&a->last_scan_time);
+//			return -1;
+//		}
+//		/* Send the response cmdu */
+//		agent_send_cmdu(a, cmdu_data);
+//		map_free_cmdu(cmdu_data);
+//		a->status_code = CH_SCAN_STATUS_SUCCESS;
+//		time(&a->last_scan_time);
+//		return 0;
+//	}
+//
+//	if (scan_too_soon(a, query)) {
+//		dbg("[Status code] SCAN TOO SOON\n\n");
+//		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
+//		/* Generate the response cmdu */
+//		cmdu_data = agent_gen_ch_scan_response(a, cmdu);
+//		if (!cmdu_data) {
+//			time(&a->last_scan_time);
+//			return -1;
+//		}
+//		/* Send the response cmdu */
+//		agent_send_cmdu(a, cmdu_data);
+//		map_free_cmdu(cmdu_data);
+//		a->status_code = CH_SCAN_STATUS_SUCCESS;
+//		time(&a->last_scan_time);
+//		return 0;
+//	}
+//	time(&a->last_scan_time);
+//
+//	/* Requested channel scan */
+//	for (i = 0; i < query->nbr_radios; i++) {
+//		radio_name = wifi_get_radio_by_mac(a, query->radio_data[i].radio_id);
+//		if (!radio_name)
+//			continue;
+//
+//		snprintf(r_objname, 31, r_fmt, radio_name);
+//		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+//		if (r_wobj == WIFI_OBJECT_INVALID)
+//			continue;
+//
+//		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+//
+//		free_scanresults_neighbors(&a->radios[ri]);
+//		trace("Scaning radio %s neighbors...on the request of mid: %d\n",
+//					wifi_get_radio_by_mac(a, query->radio_data[i].radio_id), cmdu->message_id);
+//		if (!ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[ri])) {
+//			uloop_timeout_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
+//			trace("Scaning started successfully.\n");
+//			deep_copy_cmdu_for_agent(a, cmdu);
+//		} else {
+//			/* If the reason is an ongoing scan */
+//			if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
+//				/* Reset the timer of available time (5min) */
+//				uloop_timeout_set(&a->available_scan_timer, 300000);
+//				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+//				a->ignore_scan_finished_event = 0;
+//				deep_copy_cmdu_for_agent(a, cmdu);
+//				a->status_code = CH_SCAN_STATUS_SUCCESS;
+//				break;
+//			} else {
+//				dbg("[Status code] RADIO BUSY\n\n");
+//				a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
+//				/* Generate the response cmdu */
+//				cmdu_data = agent_gen_ch_scan_response(a, cmdu);
+//				if (!cmdu_data) {
+//					return -1;
+//				}
+//				/* Send the response cmdu */
+//				agent_send_cmdu(a, cmdu_data);
+//				map_free_cmdu(cmdu_data);
+//				a->status_code = CH_SCAN_STATUS_SUCCESS;
+//				break;
+//			}
+//		}
+//	}
+//	return 0;
 }
 
 bool all_channel_scanned(struct agent *a, struct tlv_ch_scan_req *query)
 {
-	int ri, i;
-	for (i = 0; i < query->nbr_radios; i++) {
-		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
-		if (!a->radios[ri].scanned)
-			return 0;
-	}
-	return 1;
+	return 0;
+//	int ri, i;
+//	for (i = 0; i < query->nbr_radios; i++) {
+//		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+//		if (!a->radios[ri].scanned)
+//			return 0;
+//	}
+//	return 1;
 }
 
 int handle_wifi_radio_scan_finished(void *agent)
 {
-	// If the scan was not complited in available time (0x04)
-	struct agent *a = (struct agent *) agent;
-	int ret, ri, i;
-	if (a->ignore_scan_finished_event) {
-		for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++)
-			a->radios[i].scanned = 0;
-		a->ignore_scan_finished_event--;
-		return -1;
-	}
-
-	trace("%s ---> scan_finished\n", __func__);
-	uloop_timeout_cancel(&a->available_scan_timer);
-
-	/* The received (request) cmdu */
-	struct cmdu_cstruct *cmdu = a->req_channel_scan_cmdu;
-	/* The response cmdu */
-	struct cmdu_cstruct *cmdu_data = NULL;
-	/* For parsing the ubus method scanresults */
-	char r_objname[32] = {0};
-	const char *r_fmt = "wifi.radio.%s";
-	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
-
-	/* The received TLV */
-	uint8_t *tmp = NULL;
-
-	tmp = cmdu->tlvs[0];
-	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		return -1;
-	}
-	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
-
-	/* Response only when all channels are scanned */
-	if (!all_channel_scanned(a, query)) {
-		dbg("Not all radios have been scanned.\n");
-		return -1;
-	}
-	dbg("All radios have been scanned! mid: %d\n", a->req_channel_scan_cmdu->message_id);
-
-	/* Parse channel scanresults */
-	for (i = 0; i < query->nbr_radios; i++) {
-		snprintf(r_objname, 31, r_fmt, wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID)
-			continue;
-
-		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
-
-		trace("...done scanning radio %s neighbors.\n",
-				wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
-		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[ri]);
-		a->radios[ri].scanned = 0;
-	}
-
-	/* Generate cmdu */
-	cmdu_data = agent_gen_ch_scan_response(a, cmdu);
-	if (!cmdu_data)
-		return -1;
-
-	/* Send cmdu */
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	map_free_cmdu(a->req_channel_scan_cmdu);
-	a->req_channel_scan_cmdu = NULL;
-	return ret;
+	return -1;
+//	// If the scan was not complited in available time (0x04)
+//	struct agent *a = (struct agent *) agent;
+//	int ret, ri, i;
+//	if (a->ignore_scan_finished_event) {
+//		for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++)
+//			a->radios[i].scanned = 0;
+//		a->ignore_scan_finished_event--;
+//		return -1;
+//	}
+//
+//	trace("%s ---> scan_finished\n", __func__);
+//	uloop_timeout_cancel(&a->available_scan_timer);
+//
+//	/* The received (request) cmdu */
+//	struct cmdu_cstruct *cmdu = a->req_channel_scan_cmdu;
+//	/* The response cmdu */
+//	struct cmdu_cstruct *cmdu_data = NULL;
+//	/* For parsing the ubus method scanresults */
+//	char r_objname[32] = {0};
+//	const char *r_fmt = "wifi.radio.%s";
+//	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
+//
+//	/* The received TLV */
+//	uint8_t *tmp = NULL;
+//
+//	tmp = cmdu->tlvs[0];
+//	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+//		dbg("Wrong received TLV type!\n");
+//		return -1;
+//	}
+//	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+//
+//	/* Response only when all channels are scanned */
+//	if (!all_channel_scanned(a, query)) {
+//		dbg("Not all radios have been scanned.\n");
+//		return -1;
+//	}
+//	dbg("All radios have been scanned! mid: %d\n", a->req_channel_scan_cmdu->message_id);
+//
+//	/* Parse channel scanresults */
+//	for (i = 0; i < query->nbr_radios; i++) {
+//		snprintf(r_objname, 31, r_fmt, wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
+//		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+//		if (r_wobj == WIFI_OBJECT_INVALID)
+//			continue;
+//
+//		ri = wifi_get_radio_index_by_mac(a, query->radio_data[i].radio_id);
+//
+//		trace("...done scanning radio %s neighbors.\n",
+//				wifi_get_radio_by_mac(a, query->radio_data[i].radio_id));
+//		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[ri]);
+//		a->radios[ri].scanned = 0;
+//	}
+//
+//	/* Generate cmdu */
+//	cmdu_data = agent_gen_ch_scan_response(a, cmdu);
+//	if (!cmdu_data)
+//		return -1;
+//
+//	/* Send cmdu */
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//	map_free_cmdu(a->req_channel_scan_cmdu);
+//	a->req_channel_scan_cmdu = NULL;
+//	return ret;
 }
 
 
-int handle_cac_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_cac_stop(void *agent, struct cmdu_cstruct *cmdu)
+int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_error_response(void *agent, struct cmdu_cstruct *cmdu)
+int handle_error_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -3499,71 +3590,74 @@ int prepare_tunneled_message(void *agent,
 		uint8_t protocol, const char *framestr)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *)agent;
-	struct cmdu_cstruct *cmdu;
-	uint8_t *frame;
-	uint8_t sta_mac[6] = { 0 };
-	int len;
-	int index;
-
-	if (!framestr)
-		return -1;
-
-	/* TODO/FIXME: add other protocol
-	 * checking (BTM/WNM/ANQP)
-	 * as of now checking assoc/reassoc
-	 * type only.
-	 */
-	if ((protocol != 0x00) && (protocol != 0x01))
-		return -1;
-
-	len = strlen(framestr);
-	len = (len - 1) / 2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
-
-	if (!strtob((char *)framestr, len, frame))
-		goto error;
-
-	index = 2 + 2 + 6;	/* sta mac index */
-	memcpy(sta_mac, frame + index, 6);
-
-	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
-			len, frame);
-	if (!cmdu)
-		goto error;
-
-	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
-	free(frame);
-
 	return 0;
-
-error:
-	free(frame);
-
-	return -1;
+//	struct agent *a = (struct agent *)agent;
+//	struct cmdu_cstruct *cmdu;
+//	uint8_t *frame;
+//	uint8_t sta_mac[6] = { 0 };
+//	int len;
+//	int index;
+//
+//	if (!framestr)
+//		return -1;
+//
+//	/* TODO/FIXME: add other protocol
+//	 * checking (BTM/WNM/ANQP)
+//	 * as of now checking assoc/reassoc
+//	 * type only.
+//	 */
+//	if ((protocol != 0x00) && (protocol != 0x01))
+//		return -1;
+//
+//	len = strlen(framestr);
+//	len = (len - 1) / 2;
+//	frame = calloc(len, sizeof(uint8_t));
+//	if (!frame)
+//		return -1;
+//
+//	if (!strtob((char *)framestr, len, frame))
+//		goto error;
+//
+//	index = 2 + 2 + 6;	/* sta mac index */
+//	memcpy(sta_mac, frame + index, 6);
+//
+//	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
+//			len, frame);
+//	if (!cmdu)
+//		goto error;
+//
+//	agent_send_cmdu(a, cmdu);
+//	map_free_cmdu(cmdu);
+//	free(frame);
+//
+//	return 0;
+//
+//error:
+//	free(frame);
+//
+//	return -1;
 }
 
-int handle_backhaul_sta_caps_query(void *agent, struct cmdu_cstruct *cmdu)
+int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu_data;
-	int ret;
-
-	cmdu_data = agent_gen_bk_caps_response(a,cmdu);
-	if (!cmdu_data)
-		return -1;
-
-	// Send cmdu
-	ret = agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	return ret;
+	return 0;
+//	trace("%s: --->\n", __func__);
+//	struct agent *a = (struct agent *) agent;
+//	struct cmdu_cstruct *cmdu_data;
+//	int ret;
+//
+//	cmdu_data = agent_gen_bk_caps_response(a,cmdu);
+//	if (!cmdu_data)
+//		return -1;
+//
+//	// Send cmdu
+//	ret = agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//	return ret;
 }
 
-int handle_backhaul_sta_caps_report(void *agent, struct cmdu_cstruct *cmdu)
+int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -3766,6 +3860,7 @@ static void send_cmdu_cb(struct ubus_request *req,
 	mid = (uint16_t *)req->priv;
 
 	str = (char *)blobmsg_format_json_indent(msg, true, -1);
+
 	if (str) {
 		jobj = json_tokener_parse(str);
 		free(str);
@@ -3782,105 +3877,12 @@ static void send_cmdu_cb(struct ubus_request *req,
 	json_object_put(jobj);
 }
 
-uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu)
-{
-	char *tlv_data = NULL;
-	uint16_t tlv_data_len = 1;
-	uint16_t tlv_str_len = 0;
-	int copy_index;
-	struct blob_buf b = { 0 };
-	char dst_addr[18] = { 0 };
-	char *tlv_str = NULL;
-	uint8_t *ss = NULL;
-	uint16_t msgid = 0;
-	uint16_t len;
-	int ret = 0;
-	size_t i;
-	uint32_t id;
-
-	trace("|%s:%d| Entry\n", __func__, __LINE__);
-
-	memset(&b, 0, sizeof(struct blob_buf));
-	blob_buf_init(&b, 0);
-
-	blobmsg_add_u32(&b, "type", cmdu->message_type);
-	blobmsg_add_string(&b, "egress", cmdu->intf_name);
-	if (cmdu->message_id)
-		blobmsg_add_u32(&b, "mid", cmdu->message_id);
-
-	hwaddr_ntoa(cmdu->origin, dst_addr);
-	blobmsg_add_string(&b, "dst_macaddr", dst_addr);
-
-	trace("|%s:%d|cmdu:%s|egress:%s|dst:%s|\n", __func__, __LINE__,
-			map_stringify_cmdu_type(cmdu->message_type),
-			cmdu->intf_name, dst_addr);
-	if (cmdu->num_tlvs > 0) {
-		for (i = 0; i < cmdu->num_tlvs; i++) {
-			len = 0;
-			ss = map_put_tlv_cstruct(cmdu->tlvs[i], &len);
-			if (ss) {
-				tlv_str = (char *)calloc((2 * len) + 1,
-						sizeof(char));
-				if (!tlv_str) {
-					free(ss);
-					goto out;
-				}
-
-				btostr(ss, len, tlv_str);
-				tlv_str_len = 2 * len;
-				tlv_data_len += tlv_str_len;
-				tlv_data = realloc(tlv_data,
-						tlv_data_len * sizeof(char));
-				if (!tlv_data) {
-					fprintf(stderr, "%s:%d out of memory.!\n",
-							__func__, __LINE__);
-					free(ss);
-					free(tlv_str);
-					goto out;
-				}
-
-				copy_index = tlv_data_len - tlv_str_len - 1;
-				memcpy(tlv_data + copy_index, tlv_str,
-						tlv_str_len);
-				free(ss);
-				free(tlv_str);
-			}
-		}
-
-		if (tlv_data) {
-			tlv_data[tlv_data_len - 1] = '\0';
-			blobmsg_add_string(&b, "data", tlv_data);
-			free(tlv_data);
-		}
-	}
-
-	if (ubus_lookup_id(a->ubus_ctx, "map.1905", &id)) {
-		trace("[%s:%d] not present", __func__, __LINE__);
-		goto out;
-	}
-
-	ret = ubus_invoke(a->ubus_ctx, id, "send",
-				b.head, send_cmdu_cb,
-				(void *)&msgid,
-				UBUS_TIMEOUT);
-	if (ret) {
-		trace("[%s:%d] ubus call failed for |map.1905 send|",
-					__func__, __LINE__);
-		goto out;
-	}
-
-	ret = msgid;
-out:
-	blob_buf_free(&b);
-
-	return ret;
-}
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			   char *rxif, uint8_t *src, uint8_t *tlvs, int len)
 {
 	const map_cmdu_handler_t *f;
-	struct cmdu_cstruct *cmdu = NULL;
+	struct cmdu_buff *cmdu = NULL;
 	int ret = -1;
 	int idx;
 
@@ -3895,17 +3897,94 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	}
 
 	if (f[idx]) {
-		cmdu = map_build_cmdu(cmdutype, mid, rxif, src, tlvs);
+		dbg("mid pointer prev = %u\n", mid);
+		cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
 		if (cmdu) {
-			test_cmdu(cmdu);
+			dbg("mid pointer post = %u\n", mid);
+			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
+			//test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
-			map_free_cmdu(cmdu);
+			//map_free_cmdu(cmdu);
 		} else {
-			dbg("agent: %s: map_build_cmdu() failed!\n", __func__);
+			dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
 		}
 	}
 
 	//TODO: check ret
 
+	return ret;
+}
+
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
+{
+	char *tlv_data = NULL;
+	uint16_t tlv_data_len = 1;
+	uint16_t tlv_str_len = 0;
+	int copy_index;
+	struct blob_buf b = { 0 };
+	char dst_addr[18] = { 0 };
+	uint8_t *ss = NULL;
+	uint16_t msgid = 0;
+	int ret = 0;
+	size_t i;
+	uint32_t id;
+
+	trace("|%s:%d| Entry\n", __func__, __LINE__);
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+
+	blobmsg_add_u32(&b, "type", cmdu_get_type(cmdu));
+
+	if (hwaddr_is_zero(cmdu->origin))
+		hwaddr_ntoa("\x01\x80\xC2\x00\x00\x13", dst_addr);
+	else
+		hwaddr_ntoa(cmdu->origin, dst_addr);
+
+	blobmsg_add_string(&b, "dst", dst_addr);
+	blobmsg_add_u32(&b, "mid", (uint32_t)cmdu_get_mid(cmdu));
+
+	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|\n", __func__, __LINE__,
+			cmdu_get_type(cmdu),
+			"TODO", dst_addr, cmdu_get_mid(cmdu));
+
+	if (cmdu->datalen) {
+		char *tlv_str = NULL;
+		uint16_t len = 0;
+
+		//char tlv_str[1500] = {0};
+
+		len = (cmdu->datalen * 2) + 1;
+
+		tlv_str = (char *)calloc(1, len);
+		if (!tlv_str)
+			goto out;
+		btostr(cmdu->data, cmdu->datalen, tlv_str);
+
+		tlv_str[len-1] = '\0';
+
+		blobmsg_add_string(&b, "data", tlv_str);
+		trace("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
+		free(tlv_str);
+	}
+
+
+	if (ubus_lookup_id(a->ubus_ctx, "i1905.al.eth1", &id)) {
+		trace("[%s:%d] not present i1905.al.eth1", __func__, __LINE__);
+		goto out;
+	}
+
+	ret = ubus_invoke(a->ubus_ctx, id, "cmdu", b.head, send_cmdu_cb,
+			&msgid, UBUS_TIMEOUT);
+	if (ret) {
+		trace("[%s:%d] ubus call failed for |i1905.al.eth1 send| rc: %d\n",
+					__func__, __LINE__, ret);
+		goto out;
+	}
+	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
+	ret = msgid;
+
+out:
+	blob_buf_free(&b);
 	return ret;
 }

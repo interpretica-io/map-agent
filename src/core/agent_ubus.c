@@ -16,11 +16,14 @@
 #include <libubus.h>
 #include <uci.h>
 
-#include <map1905/map2.h>
-#include <map1905/maputils.h>
+#include <timer_impl.h>
+#include <cmdu.h>
+#include <1905_tlvs.h>
 
 #include <easy/easy.h>
 #include <wifi.h>
+#include <map_module22.h>
+
 #include "utils.h"
 #include "debug.h"
 #include "config.h"
@@ -378,91 +381,91 @@ static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
-	struct agent *a = container_of(obj, struct agent, obj);
-	struct blob_attr *tb[__CFG_POLICY_MAX];
-	char agent[18] = {0}, bssidstr[18] = {0};
-	struct wifi_radio_element *radio, *found = NULL;
-	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
-	int i;
-
-	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
-			blob_data(msg), blob_len(msg));
-
-	if (!tb[CFG_POLICY_AGENT] || !tb[CFG_POLICY_BSSID]) {
-		fprintf(stderr, "STA Capability Query: provide BSSID " \
-				"address in format 11:22:33...\n");
-		return UBUS_STATUS_INVALID_ARGUMENT;
-	}
-
-	strncpy(agent, blobmsg_data(tb[CFG_POLICY_AGENT]), sizeof(agent) - 1);
-	if (!hwaddr_aton(agent, hwaddr))
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	strncpy(bssidstr, blobmsg_data(tb[CFG_POLICY_BSSID]),
-			sizeof(bssidstr) - 1);
-	if (!hwaddr_aton(bssidstr, bssid))
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-
-		if (memcmp(radio->macaddr, bssid, 6))
-			continue;
-		found = radio;
-	}
-	if (!found)
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	build_ap_autoconfig_wsc(a, hwaddr, radio, i);
-
-	return 0;
+//	struct agent *a = container_of(obj, struct agent, obj);
+//	struct blob_attr *tb[__CFG_POLICY_MAX];
+//	char agent[18] = {0}, bssidstr[18] = {0};
+//	struct wifi_radio_element *radio, *found = NULL;
+//	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
+//	int i;
+//
+//	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
+//			blob_data(msg), blob_len(msg));
+//
+//	if (!tb[CFG_POLICY_AGENT] || !tb[CFG_POLICY_BSSID]) {
+//		fprintf(stderr, "STA Capability Query: provide BSSID " \
+//				"address in format 11:22:33...\n");
+//		return UBUS_STATUS_INVALID_ARGUMENT;
+//	}
+//
+//	strncpy(agent, blobmsg_data(tb[CFG_POLICY_AGENT]), sizeof(agent) - 1);
+//	if (!hwaddr_aton(agent, hwaddr))
+//		return UBUS_STATUS_UNKNOWN_ERROR;
+//
+//	strncpy(bssidstr, blobmsg_data(tb[CFG_POLICY_BSSID]),
+//			sizeof(bssidstr) - 1);
+//	if (!hwaddr_aton(bssidstr, bssid))
+//		return UBUS_STATUS_UNKNOWN_ERROR;
+//
+//	for (i = 0; i < a->num_radios; i++) {
+//		radio = a->radios + i;
+//
+//		if (memcmp(radio->macaddr, bssid, 6))
+//			continue;
+//		found = radio;
+//	}
+//	if (!found)
+//		return UBUS_STATUS_UNKNOWN_ERROR;
+//
+//	build_ap_autoconfig_wsc(a, hwaddr, radio, i);
+//
+//	return 0;
 }
 
 static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
-	struct agent *a = container_of(obj, struct agent, obj);
-	struct blob_attr *tb[__SEARCH_POLICY_MAX];
-	int i, band = 0;
-
-	blobmsg_parse(search_policy_params, __SEARCH_POLICY_MAX, tb,
-			blob_data(msg), blob_len(msg));
-
-	if (tb[SEARCH_POLICY_BAND]) {
-		band = blobmsg_get_u32(tb[SEARCH_POLICY_BAND]);
-
-		if (band == 2)
-			band = BAND_2;
-		else if (band == 5)
-			band = BAND_5;
-		else {
-			trace("|%s:%d| Please provide band as '2', '5' or N/A\n",
-					__func__, __LINE__);
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-	}
-
-	for (i = 0; i < a->num_radios; i++) {
-		struct cmdu_cstruct *cmdu;
-		struct wifi_radio_element *radio = &a->radios[i];
-
-		if (tb[SEARCH_POLICY_BAND])
-			if (band != radio->band)
-				continue;
-
-		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
-		if (!cmdu)
-			continue;
-
-		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
-				__func__, __LINE__, radio->name,
-				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
-		agent_send_cmdu(a, cmdu);
-		map_free_cmdu(cmdu);
-	}
-
-	return 0;
+//	struct agent *a = container_of(obj, struct agent, obj);
+//	struct blob_attr *tb[__SEARCH_POLICY_MAX];
+//	int i, band = 0;
+//
+//	blobmsg_parse(search_policy_params, __SEARCH_POLICY_MAX, tb,
+//			blob_data(msg), blob_len(msg));
+//
+//	if (tb[SEARCH_POLICY_BAND]) {
+//		band = blobmsg_get_u32(tb[SEARCH_POLICY_BAND]);
+//
+//		if (band == 2)
+//			band = BAND_2;
+//		else if (band == 5)
+//			band = BAND_5;
+//		else {
+//			trace("|%s:%d| Please provide band as '2', '5' or N/A\n",
+//					__func__, __LINE__);
+//			return UBUS_STATUS_UNKNOWN_ERROR;
+//		}
+//	}
+//
+//	for (i = 0; i < a->num_radios; i++) {
+//		struct cmdu_cstruct *cmdu;
+//		struct wifi_radio_element *radio = &a->radios[i];
+//
+//		if (tb[SEARCH_POLICY_BAND])
+//			if (band != radio->band)
+//				continue;
+//
+//		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
+//		if (!cmdu)
+//			continue;
+//
+//		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
+//				__func__, __LINE__, radio->name,
+//				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
+//		agent_send_cmdu(a, cmdu);
+//		map_free_cmdu(cmdu);
+//	}
+//
+//	return 0;
 }
 
 int agent_publish_object(struct agent *a, const char *objname)
@@ -486,13 +489,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 	int ret;
 #define agent_sign	"f6dfa346957f45cb8d82dc6b77e2df61"
 	uint8_t agent_sig[16];
-	char data[2 * sizeof(struct map_module) + 1] = {0};
 	uint32_t map_id;
 	struct blob_buf bb = {};
-	struct map_module mm = {
-		.role = MAP_ROLE_AGENT,
-		.profile = MAP_PROFILE_2,
-	};
 	const char *map_plugin = "map.1905";
 
 	obj = &a->obj;
@@ -528,31 +526,6 @@ int agent_publish_object(struct agent *a, const char *objname)
 	}
 
 	info("Published '%s' object\n", objname);
-
-	strtob(agent_sign, strlen(agent_sign) / 2, agent_sig);
-	memcpy(&mm.sign, agent_sig, 16);
-
-	/* register with 1905-map plugin */
-	ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
-	if (ret) {
-		/* TODO: if map plugin is not installed, retry
-		 * after some time.
-		 */
-		dbg("plugin '%s' lookup failed. %s\n", map_plugin,
-						ubus_strerror(ret));
-		return ret;
-	}
-
-	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "module", obj->id);
-	btostr((unsigned char *)&mm, sizeof(struct map_module), data);
-	blobmsg_add_string(&bb, "data", data);
-	ret = ubus_invoke(a->ubus_ctx, map_id, "register", bb.head, NULL, 0,
-			3000);
-	if (ret) {
-		warn("Failed to 'register' with %s (err = %s)\n",
-				map_plugin, ubus_strerror(ret));
-	}
 
 	blob_buf_free(&bb);
 

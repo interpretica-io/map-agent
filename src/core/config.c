@@ -28,7 +28,7 @@
 #include <libubus.h>
 #include <uci.h>
 
-#include <wsc.h>
+#include <i1905_wsc.h>
 
 #include <easy/easy.h>
 
@@ -713,10 +713,7 @@ int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
 
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		uint8_t *ssid, uint16_t auth_type, uint16_t encryption_type,
-		uint8_t *network_key, uint8_t mapie, uint8_t band,
-		uint8_t *bridge, uint8_t *proto, uint8_t vid, uint32_t br_ip,
-		uint8_t *bk_ssid, uint8_t *bk_key, bool onboarded)
+		struct wps_credential *out, bool onboarded)
 {
 	bool ret;
 	char auth_type_str[20] = {0};
@@ -725,44 +722,60 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	char band_str[2] = {0};
 	char agent_section[16] = {0};
 	char ipaddr_str[INET_ADDRSTRLEN] = {0};
-
+	char ssid[33] = {0}, network_key[65] = {0}, bridge_buf[16] = {0}, *bridge;
 	/* step past br- prefix if present*/
+
+	bridge = bridge_buf;
 	if (!strncmp("br-", bridge, 3))
 		bridge += 3;
 
-	inet_ntop(AF_INET, &br_ip, ipaddr_str, INET_ADDRSTRLEN);
+	dbg("%s %d band = %d\n", __func__, __LINE__, out->band);
+	if (out->band == BAND_5)
+		strncpy(band_str, "5", 1);
+	else if (out->band == BAND_2)
+		strncpy(band_str, "2", 1);
+	else /* TODO: 60 */
+		return M2_PROCESS_ERROR;
+
+	memcpy(ssid, out->ssid, out->ssidlen);
+	memcpy(network_key, out->key, out->keylen);
+	memcpy(bridge, out->bridge, 15);
+
+	inet_ntop(AF_INET, &out->br_ip, ipaddr_str, INET_ADDRSTRLEN);
 
 	dbg("Applying WSC configuration (%s):\n", interface_name);
 	dbg("  - SSID            : %s\n", ssid);
-	dbg("  - AUTH_TYPE       : 0x%04x\n", auth_type);
-	dbg("  - ENCRYPTION_TYPE : 0x%04x\n", encryption_type);
+	dbg("  - AUTH_TYPE       : 0x%04x\n", out->auth_type);
+	dbg("  - ENCRYPTION_TYPE : 0x%04x\n", out->enc_type);
 	dbg("  - NETWORK_KEY     : %s\n", network_key);
-	dbg("  - MAPIE_EXTENSION : 0x%02x\n", mapie);
+	dbg("  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
 	dbg("  - BRIDGE          : %s\n", bridge);
-	dbg("  - PROTO           : %s\n", proto);
-	dbg("  - VID             : 0x%02x\n", vid);
+	dbg("  - PROTO           : %s\n", out->proto);
+	dbg("  - VID             : 0x%02x\n", out->vid);
 	dbg("  - BR_IP           : %s\n", ipaddr_str);
-	dbg("  - BK_SSID         : %s\n", bk_ssid);
-	dbg("  - BK_KEY          : %s\n", bk_key);
+	dbg("  - BK_SSID         : %s\n", out->bk_ssid);
+	dbg("  - BK_KEY          : %s\n", out->bk_key);
+	dbg("  - BAND            : %s\n", band_str);
+
 	// if teardown bit is set, return
-	if (BIT(4, mapie))
+	if (BIT(4, out->mapie))
 		return M2_PROCESS_TEARDOWN;
 
-	multi_ap |= (BIT(5, mapie) << 1);
-	multi_ap |= BIT(6, mapie);
+	multi_ap |= (BIT(5, out->mapie) << 1);
+	multi_ap |= BIT(6, out->mapie);
 
 	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 
 	//snprintf(ipaddr_str, sizeof(ipaddr_str), "%d.%d.%d.%d", br_ip[0],
 	//		br_ip[1], br_ip[2], br_ip[3]);
 
-	if (!get_encryption_value(auth_type, encryption_type,
+	if (!get_encryption_value(out->auth_type, out->enc_type,
 			auth_type_str, 20)) {
 		info("Unsupported encryption or cipher received!!\n");
 		return M2_PROCESS_ERROR;
 	}
 
-	ret = uci_set_bridge("network", bridge, proto, ipaddr_str);
+	ret = uci_set_bridge("network", bridge, out->proto, ipaddr_str);
 	if (ret) {
 		info("Error seting up bridge from M2!\n");
 		return M2_PROCESS_ERROR;
@@ -780,13 +793,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			return M2_PROCESS_ERROR;
 	}
 
-	if (band == BAND_5)
-		strncpy(band_str, "5", 1);
-	else if (band == BAND_2)
-		strncpy(band_str, "2", 1);
-	else /* TODO: 60 */
-		return M2_PROCESS_ERROR;
-
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
 			interface_name, "band",	band_str);
 	uci_set_wireless_interface_option(UCI_AGENT, agent_section, "ifname",
@@ -801,7 +807,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		char disallow_str[2] = {0};
 
 		snprintf(disallow_str, sizeof(disallow_str), "%d",
-				((mapie >> 2) & 0x03));
+				((out->mapie >> 2) & 0x03));
 		uci_set_wireless_interface_option(UCI_AGENT,
 				agent_section, "ifname",
 				interface_name,
@@ -837,9 +843,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap", multiap_str);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_key", bk_key);
+			interface_name, "multi_ap_backhaul_key", out->bk_key);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_ssid", bk_ssid);
+			interface_name, "multi_ap_backhaul_ssid", out->bk_ssid);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 			interface_name, "ieee80211k", "1");
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",

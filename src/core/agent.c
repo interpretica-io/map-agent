@@ -32,18 +32,19 @@
 
 #include <pthread.h>
 
-#include <map1905/map2.h>
-#include <map1905/maputils.h>
+#include <timer_impl.h>
+#include <cmdu.h>
+#include <1905_tlvs.h>
 #include <easy/easy.h>
 #include <wifi.h>
 
-#include <wsc.h>
+#include <i1905_wsc.h>
 
 #include <uci.h>
-
+#include <map_module22.h>
 
 #include "utils/utils.h"
-#include "map_module.h"
+//#include "map_module.h"
 #include "utils.h"
 #include "debug.h"
 #include "liblist.h"
@@ -1272,7 +1273,7 @@ static int wifi_send_sta_report(struct agent *a, const char *vif,
 		uint8_t *macaddr, uint32_t status, uint8_t *bssid)
 {
 	uint8_t src_bssid[6] = { 0 };
-	char ifname[IFNAMESIZE] = {0};
+	char ifname[16] = {0};
 	uint8_t origin[6] = { 0 };
 	uint8_t ret = 0;
 	struct netif_fh *ifptr;
@@ -1434,11 +1435,11 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 	return -2;
 }
 
-int wifi_topology_notification (struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event)
+int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct cmdu_cstruct *cmdu;
+	struct cmdu_buff *cmdu;
 	struct netif_fh *fh;
 	fh = get_netif_by_name(a, ifname);
 	if (!fh)
@@ -1451,18 +1452,18 @@ int wifi_topology_notification (struct agent *agent, uint8_t *mac, char *ifname,
 
 	// Send cmdu
 	agent_send_cmdu(a, cmdu);
-	map_free_cmdu(cmdu);
+	cmdu_free(cmdu);
 
 	if (!assoc_event) {
 		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid);
 		if (!cmdu)
 			goto error;
 		agent_send_cmdu(a, cmdu);
-		map_free_cmdu(cmdu);
+		cmdu_free(cmdu);
 	}
 	return 0;
 error:
-	map_free_cmdu(cmdu);
+	cmdu_free(cmdu);
 	return -1;
 }
 
@@ -2147,13 +2148,13 @@ static void agent_schedule_cntlr_start(struct agent *a, int secs)
 static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
-	struct cmdu_cstruct *cmdu;
+	struct cmdu_buff *cmdu;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
 	cmdu = agent_gen_vendor_specific_cmdu(a, origin, a->depth);
 	if (cmdu) {
 		a->loop_detection.tx_mid = agent_send_cmdu(a, cmdu);
-		map_free_cmdu(cmdu);
+		cmdu_free(cmdu);
 	}
 }
 
@@ -2198,7 +2199,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	struct netif_bk *bk;
 	struct tlv_backhaul_steer_resp *p;
 	uint8_t bssid[6] = {0};
-	struct cmdu_cstruct *cmdu;
+	struct cmdu_buff *cmdu;
 	bool add, del;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
@@ -2272,50 +2273,50 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		wifi_mod_bridge(a, ifname, "remove");
 	}
 
-	cmdu = bk->bsta_steer.cmdu;
-	if (!cmdu)
-		goto fail_cmdu;
-
-	p = (struct tlv_backhaul_steer_resp *) extract_tlv_by_type(cmdu,
-			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
-	if (!p)
-		goto fail_cmdu;
-
-	/**
-	 * if event bssid and tlv target bssid differ, that means steering
-	 * failed, add an error TLV prior to sending response
-	 */
-	//TODO: move to if(add)?
-	if (memcmp(bssid, p->bssid, 6)) {
-		struct tlv_error_code *p1;
-		uint8_t **tlvs;
-
-		p->res_code = 0x01;
-		p1 = (struct tlv_error_code *) calloc(1,
-				sizeof(struct tlv_error_code));
-		if (!p1)
-			goto fail_cmdu;
-
-		p1->tlv_type = MAP_TLV_ERROR_CODE;
-		p1->reason_code = 0x05;
-
-		cmdu->num_tlvs++;
-
-		tlvs = (uint8_t **)realloc(cmdu->tlvs,
-				cmdu->num_tlvs * sizeof(uint8_t *));
-		if (!tlvs) {
-			free(p1);
-			goto fail_cmdu;
-		}
-		cmdu->tlvs = tlvs;
-		cmdu->tlvs[cmdu->num_tlvs - 1] = (uint8_t *) p1;
-	}
-
-	uloop_timeout_cancel(&bk->connect_timer);
-	agent_send_cmdu(a, cmdu);
-fail_cmdu:
-	map_free_cmdu(cmdu);
-	bk->bsta_steer.cmdu = NULL;
+//	cmdu = bk->bsta_steer.cmdu;
+//	if (!cmdu)
+//		goto fail_cmdu;
+//
+//	p = (struct tlv_backhaul_steer_resp *) extract_tlv_by_type(cmdu,
+//			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
+//	if (!p)
+//		goto fail_cmdu;
+//
+//	/**
+//	 * if event bssid and tlv target bssid differ, that means steering
+//	 * failed, add an error TLV prior to sending response
+//	 */
+//	//TODO: move to if(add)?
+//	if (memcmp(bssid, p->bssid, 6)) {
+//		struct tlv_error_code *p1;
+//		uint8_t **tlvs;
+//
+//		p->res_code = 0x01;
+//		p1 = (struct tlv_error_code *) calloc(1,
+//				sizeof(struct tlv_error_code));
+//		if (!p1)
+//			goto fail_cmdu;
+//
+//		p1->tlv_type = MAP_TLV_ERROR_CODE;
+//		p1->reason_code = 0x05;
+//
+//		cmdu->num_tlvs++;
+//
+//		tlvs = (uint8_t **)realloc(cmdu->tlvs,
+//				cmdu->num_tlvs * sizeof(uint8_t *));
+//		if (!tlvs) {
+//			free(p1);
+//			goto fail_cmdu;
+//		}
+//		cmdu->tlvs = tlvs;
+//		cmdu->tlvs[cmdu->num_tlvs - 1] = (uint8_t *) p1;
+//	}
+//
+//	uloop_timeout_cancel(&bk->connect_timer);
+//	agent_send_cmdu(a, cmdu);
+//fail_cmdu:
+//	map_free_cmdu(cmdu);
+//	bk->bsta_steer.cmdu = NULL;
 }
 
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
@@ -2416,43 +2417,44 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
-	//uint8_t tlvlist[MAX_TLV_BUF] = { 0 };
 	char *tlvstr = NULL;
 	uint8_t *tlv = NULL;
 	char in_ifname[16] = {0};
-	//struct blob_attr *attr;
 	char src[18] = { 0 };
 	uint8_t srcmac[6];
-	//int pos = 0;
 	int len = 0;
 	uint16_t type;
 	uint16_t mid = 0;
 	struct blob_attr *tb[5];
-	static const struct blobmsg_policy cmdu_attrs[5] = {
-		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
-		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT32 },
-		[2] = { .name = "ingress", .type = BLOBMSG_TYPE_STRING },
+	char *data_str;
+	int data_strlen;
+	uint8_t *data;
+	int data_len;
+
+
+	static const struct blobmsg_policy unish_cmdu_attrs[5] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT16 },
+		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT16 },
+		[2] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[3] = { .name = "source", .type = BLOBMSG_TYPE_STRING },
-		// TODO, what if tlvs is an array?
-		[4] = { .name = "tlvs", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "cmdu", .type = BLOBMSG_TYPE_STRING },
 	};
 
+	blobmsg_parse(unish_cmdu_attrs, 5, tb, blob_data(msg), blob_len(msg));
 
 	trace("%s: --->\n", __func__);
-
-	blobmsg_parse(cmdu_attrs, 5, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1])
 		return;
 
 	if (tb[0]) {
-		type = (uint16_t)blobmsg_get_u32(tb[0]);
+		type = (uint16_t)blobmsg_get_u16(tb[0]);
 		if (type < 0 || !is_cmdu_for_us(a, type))
 			return;
 	}
 
 	if (tb[1])
-		mid = (uint16_t)blobmsg_get_u32(tb[1]);
+		mid = (uint16_t)blobmsg_get_u16(tb[1]);
 
 	if (tb[2])
 		strncpy(in_ifname, blobmsg_data(tb[2]), 15);
@@ -2463,12 +2465,12 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 	}
 
 	if (tb[4]) {
-		len = blobmsg_data_len(tb[4]);
+		len = blobmsg_data_len(tb[4]) - 16;
 		tlvstr = calloc(len + 1, sizeof(char));
 		if (!tlvstr)
 			return;
 
-		strncpy(tlvstr, blobmsg_data(tb[4]), len);
+		strncpy(tlvstr, blobmsg_data(tb[4]) + 16, len);
 		len = (len - 1) / 2;
 		tlv = calloc(len, sizeof(uint8_t));
 		if (!tlv) {
@@ -2479,66 +2481,11 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 		strtob(tlvstr, len, tlv);
 
 		free(tlvstr);
+
 	}
-
-#if 0
-	if (tb[4]) {
-		int rem;
-		int len;
-
-		blobmsg_for_each_attr(attr, tb[4], rem) {
-			char tlvstr[513] = { 0 };  /* FIXME: size */
-			uint8_t tlv[256] = { 0 };
-
-			if (blobmsg_type(attr) != BLOBMSG_TYPE_STRING)
-				continue;
-
-			len = blobmsg_data_len(attr);
-			memcpy(tlvstr, blobmsg_data(attr), len);
-
-			len = (len - 1) / 2;
-			if (pos + len > MAX_TLV_BUF)
-				break;
-
-			strtob(tlvstr, len, tlv);
-			memcpy(&tlvlist[pos], tlv, len);
-			pos += len;
-		}
-	}
-#endif
 
 	agent_handle_map_event(a, type, mid, in_ifname, srcmac, tlv, len);
 	free(tlv);
-}
-
-static void ubus_1905_event_handler(struct ubus_context *ctx,
-		struct ubus_event_handler *ev,
-		const char *type,
-		struct blob_attr *msg)
-{
-	int i;
-	char *str;
-	struct agent *a = container_of(ev, struct agent, ieee1905_evh);
-	struct wifi_ev_handler {
-		const char *ev_type;
-		void (*handler)(void *ctx, struct blob_attr *ev_data);
-	} evs[] = {	{"ieee1905.cmdu",     ieee1905_cmdu_event_handler} };
-
-	str = blobmsg_format_json(msg, true);
-	if (!str)
-		return;
-
-	info("[ &agent = %p ] Received [event = %s]  [val = %s]\n",
-			a, type, str);
-
-	for (i = 0; i < ARRAY_SIZE(evs); i++) {
-		if (!strcmp(type, evs[i].ev_type)) {
-			evs[i].handler(a, msg);
-			break;
-		}
-	}
-
-	free(str);
 }
 
 static int delete_neighbor_entry(struct netif_fh *vif, unsigned char *macaddr,
@@ -2889,7 +2836,6 @@ static int run_agent(struct agent *a)
 	struct netif_fh *fh;
 	int i = 0;
 
-	fprintf(stderr, "%s: %d\n", __func__, __LINE__);
 	return 0;	// TODO: remove
 	if (a->cfg.runfreq == AGENT_RUN_OFF)
 		return 0;
@@ -3892,7 +3838,7 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, sta_steer_req_timer);
 	uint8_t src_bssid[6] = { 0 };
-	char ifname[IFNAMESIZE] = { 0 };
+	char ifname[16] = { 0 };
 	uint8_t origin[6] = { 0 };
 
 	strncpy(ifname, a->cfg.al_bridge, sizeof(ifname));
@@ -4001,6 +3947,8 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 	int i;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
+	//trace("NOT SENDING AUTOCONFIG SEARCH!\n");
+	//return;
 
 	agent_ensure_controller_running(a);
 
@@ -4031,7 +3979,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 	}
 
 	for (i = 0; i < a->num_radios; i++) {
-		struct cmdu_cstruct *cmdu;
+		struct cmdu_buff *cmdu;
 		struct wifi_radio_element *radio = &a->radios[i];
 		int mid;
 
@@ -4042,6 +3990,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 			continue;
 		}
 #endif
+#if 0
 		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
 		if (!cmdu)
 			continue;
@@ -4053,6 +4002,15 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		if (mid >= 0)
 			radio->mid = mid;
 		map_free_cmdu(cmdu);
+#endif
+		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
+		if (!cmdu)
+			continue;
+
+		radio->mid = agent_send_cmdu(a, cmdu);
+
+		cmdu_free(cmdu);
+
 	}
 
 	a->acs_interval = a->cntlr_select.probe_int;
@@ -4153,6 +4111,138 @@ void clear_fhlist(struct agent *a)
 	}
 }
 
+
+#define map_plugin	"i1905.map"
+
+
+static void mapclient_sub_remove_cb(struct ubus_context *ctx,
+				    struct ubus_subscriber *sub,
+				    uint32_t obj)
+{
+	trace("Object 0x%x no longer present\n", obj);
+}
+
+static int mapclient_sub_cb(struct ubus_context *ctx, struct ubus_object *obj,
+			    struct ubus_request_data *req, const char *type,
+			    struct blob_attr *msg)
+{
+	struct ubus_subscriber *s = container_of(obj, struct ubus_subscriber, obj);
+	struct agent *priv = container_of(s, struct agent, sub);
+	char *str;
+
+	str = blobmsg_format_json(msg, true);
+	trace("Received notification '%s': %s\n", type, str);
+
+	ieee1905_cmdu_event_handler(priv, msg);
+
+	free(str);
+
+	return 0;
+}
+
+static int mapclient_subscribe(struct agent *a, uint32_t oid)
+{
+	int ret;
+
+	/* register mapclient as a subscriber with ubus */
+	a->sub.cb = mapclient_sub_cb;
+	a->sub.remove_cb = mapclient_sub_remove_cb;
+
+	ret = ubus_register_subscriber(a->ubus_ctx, &a->sub);
+	if (ret)
+		trace("Failed to register sub: %s\n", ubus_strerror(ret));
+
+
+	/* now subscribe to events from map plugin over passed oid */
+	ret = ubus_subscribe(a->ubus_ctx, &a->sub, oid);
+	if (ret)
+		trace("Failed to subscribe: %s\n", ubus_strerror(ret));
+
+	return 0;
+}
+
+typedef uint32_t mapmodule_object_t;
+
+struct map_module_unish {
+	mapmodule_object_t id;
+	uint32_t cmdu_mask;
+	char process_cmdu_funcname[64];
+};
+
+
+static void register_cb(struct ubus_request *req, int type, struct blob_attr *msg)
+{
+	struct agent *priv = (struct agent *)req->priv;
+	const struct blobmsg_policy pol[1] = {
+		[0] = { .name = "oid", .type = BLOBMSG_TYPE_INT32 },
+	};
+	struct blob_attr *tb[1];
+
+
+	blobmsg_parse(pol, 1, tb, blob_data(msg), blob_len(msg));
+
+	if (tb[0]) {
+		uint32_t oid = blobmsg_get_u32(tb[0]);
+
+		trace("Response ID: %u\n", oid);
+		mapclient_subscribe(priv, oid);
+	}
+}
+
+#ifndef BITx
+#define BITx(n)	(1U << (n))
+#endif
+
+static void mapclient_subscribe_for_cmdus(struct agent *a)
+{
+	char data[2 * sizeof(struct map_module) + 1] = {0};
+	int ret;
+	uint32_t map_id;
+	struct blob_buf bb = {};
+	struct map_module m = {
+		.id = 0x11111111,
+		.process_cmdu_funcname = "mapclient_process_cmdu",
+	};
+
+	map_prepare_cmdu_mask(m.cmdu_mask,
+			CMDU_TYPE_TOPOLOGY_DISCOVERY,
+			CMDU_TYPE_TOPOLOGY_NOTIFICATION,
+			CMDU_TYPE_TOPOLOGY_QUERY,
+			CMDU_TYPE_TOPOLOGY_RESPONSE,
+			CMDU_TYPE_VENDOR_SPECIFIC,
+			CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH,
+			CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
+			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC);
+
+	trace("<----------------------------------- %s\n", __func__);
+
+	//trace("cmdu-mask = 0x%x\n", i1905cmdus_mask);
+	ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
+	if (ret) {
+		trace("plugin '%s' lookup failed. %s\n",
+			map_plugin, ubus_strerror(ret));
+		return;
+	}
+
+	a->map_oid = map_id;
+
+	/* register as client to the map module */
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "module", "mapagent");
+	btostr((unsigned char *)&m, sizeof(struct map_module), data);
+	blobmsg_add_string(&bb, "data", data);
+	ret = ubus_invoke(a->ubus_ctx, a->map_oid, "register", bb.head, register_cb,
+			  a, 1000);
+	if (ret) {
+		trace("Failed to 'register' with %s (err = %s)\n",
+			map_plugin, ubus_strerror(ret));
+	}
+
+	blob_buf_free(&bb);
+
+	return;
+}
+
 int start_agent(void)
 {
 	struct agent *w;
@@ -4195,7 +4285,7 @@ int start_agent(void)
 	}
 	w->ubus_ctx = ctx;
 	w->wifi_evh.cb = ubus_wifi_event_handler;
-	w->ieee1905_evh.cb = ubus_1905_event_handler;
+	//w->ieee1905_evh.cb = ubus_1905_event_handler;
 
 	ubus_add_uloop(ctx);
 
@@ -4264,7 +4354,6 @@ int start_agent(void)
 	ubus_register_event_handler(ctx, &w->wifi_evh, "ethport");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
-	ubus_register_event_handler(ctx, &w->ieee1905_evh, "ieee1905.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
 	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
@@ -4289,11 +4378,13 @@ int start_agent(void)
 
 	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
 
+	mapclient_subscribe_for_cmdus(w);
+
 	uloop_run();
 
 /* out_and_exit: */
 	worker_exit(&w->cmd_dispatcher);
-	ubus_unregister_event_handler(ctx, &w->ieee1905_evh);
+	//ubus_unregister_event_handler(ctx, &w->ieee1905_evh);
 	ubus_unregister_event_handler(ctx, &w->wifi_evh);
 	warn("Error!! exit ...\n");
 	agent_remove_object(w);
@@ -4362,7 +4453,7 @@ void stop_agent(struct agent *w)
 	stop_test_logging();
 	worker_exit(&w->cmd_dispatcher);
 	ubus_unregister_event_handler(w->ubus_ctx, &w->wifi_evh);
-	ubus_unregister_event_handler(w->ubus_ctx, &w->ieee1905_evh);
+	//ubus_unregister_event_handler(w->ubus_ctx, &w->ieee1905_evh);
 	plugins_unload(&w->pluginlist);
 	agent_remove_object(w);
 	ubus_free(w->ubus_ctx);

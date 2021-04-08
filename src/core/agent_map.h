@@ -4,21 +4,20 @@
 
 struct channel_response;
 
-uint8_t *extract_tlv_by_type(struct cmdu_cstruct *cmdu, uint8_t tlv_type);
+uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type);
 
 extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
 
 extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
-extern int agent_handle_map_event(struct agent *a, uint16_t cmdutype,
-		uint16_t mid, char *rxif, uint8_t *src,
-		uint8_t *tlvs, int len);
+int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
+			   char *rxif, uint8_t *src, uint8_t *tlvs, int len);
 extern int handle_wifi_radio_scan_finished(void *agent);
 
 int build_ap_autoconfig_wsc(void *agent, uint8_t *hwaddr,
 		struct wifi_radio_element *radio, int idx);
-uint16_t agent_send_cmdu(struct agent *a, struct cmdu_cstruct *cmdu);
-int send_channel_sel_response(void *agent, struct cmdu_cstruct *cmdu,
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
+int send_channel_sel_response(void *agent, struct cmdu_buff *cmdu,
 		struct channel_response *rec_cmdu, uint32_t channel_response_nr);
 int agent_fill_radio_max_preference(void *agent,
 		struct channel_response *channel_resp, uint32_t *channel_response_nr);
@@ -29,5 +28,6 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
+uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
 
 #endif /* AGENT_MAP_H */

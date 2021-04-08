@@ -348,6 +348,12 @@ struct wifi_unassoc_sta_element {
 	uint8_t rssi;
 };
 
+struct wsc_key {
+	uint8_t *key;
+	uint32_t key_len;
+	uint8_t mac[6];
+};
+
 struct wsc_data {
 	uint8_t *m1_frame;
 	uint16_t m1_size;
@@ -490,6 +496,8 @@ struct agent {
 	int ignore_scan_finished_event;
 	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
+	uint32_t map_oid;
+	struct ubus_subscriber sub;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
