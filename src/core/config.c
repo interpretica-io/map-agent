@@ -1410,6 +1410,61 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	return 0;
 }
 
+static int agent_config_get_controller_select(struct agent_config *a,
+				       struct uci_section *s)
+{	enum {
+		CTRL_SELECT_LOCAL,
+		CTRL_SELECT_ID,
+		CTRL_SELECT_PROBE_INT,
+		CTRL_SELECT_RETRY_INT,
+		CTRL_SELECT_AUTOSTART,
+		NUM_CTRL_SELECT_POLICIES,
+	};
+
+	const struct uci_parse_option opts[] = {
+		{ .name = "local", .type = UCI_TYPE_STRING },
+		{ .name = "id", .type = UCI_TYPE_STRING },
+		{ .name = "probe_int", .type = UCI_TYPE_STRING },
+		{ .name = "retry_int", .type = UCI_TYPE_STRING },
+		{ .name = "autostart", .type = UCI_TYPE_STRING },
+	};
+
+	struct uci_option *tb[NUM_CTRL_SELECT_POLICIES];
+	struct ctrl_select_cfg *cscfg;
+
+	uci_parse_section(s, opts, NUM_CTRL_SELECT_POLICIES, tb);
+
+	cscfg = (struct ctrl_select_cfg *)calloc(1, sizeof(struct ctrl_select_cfg));
+	if (!cscfg)
+		return -1;
+
+    if (!tb[CTRL_SELECT_LOCAL]) {
+        warn("Required option 'local' not found!\n");
+        return -1;
+    } else
+		cscfg->local = atoi(tb[CTRL_SELECT_LOCAL]->v.string);
+
+    if (tb[CTRL_SELECT_ID]) {
+		cscfg->auto_detect = true;
+		if (strncmp(tb[CTRL_SELECT_ID]->v.string, "auto", 4)) {
+			cscfg->auto_detect = false;
+			hwaddr_aton(tb[CTRL_SELECT_ID]->v.string, cscfg->alid);
+		}
+	}
+	if (tb[CTRL_SELECT_PROBE_INT])
+		cscfg->probe_int = atoi(tb[CTRL_SELECT_PROBE_INT]->v.string);
+	if (tb[CTRL_SELECT_RETRY_INT])
+		cscfg->retry_int = atoi(tb[CTRL_SELECT_RETRY_INT]->v.string);
+	if (tb[CTRL_SELECT_AUTOSTART])
+		cscfg->autostart = atoi(tb[CTRL_SELECT_AUTOSTART]->v.string);
+
+	if (a->cscfg)
+		free(a->cscfg);
+	a->cscfg = cscfg;
+
+	return 0;
+}
+
 static int agent_config_get_wifi_radio(struct agent_config *a,
 				       struct uci_section *s)
 {
@@ -1874,6 +1929,8 @@ int agent_config_reload(struct agent_config *cfg)
 
 		if (!strcmp(s->type, "agent"))
 			agent_config_get_wifi_agent(cfg, s);
+		else if (!strcmp(s->type, "controller_select"))
+			agent_config_get_controller_select(cfg, s);
 		else if (!strcmp(s->type, "wifi-radio"))
 			agent_config_get_wifi_radio(cfg, s);
 		else if (!strcmp(s->type, "fh-iface"))

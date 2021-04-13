@@ -31,6 +31,10 @@ enum steer_action {
 
 #define ASSOC_CONTROL_INT		10	/* secs */
 
+#define CONTROLLER_SELECT_PROBE_INT		20	/* controller discovery interval in seconds */
+#define CONTROLLER_SELECT_RETRY_INT		3 	/* number of attempts to discover controller */
+#define CONTROLLER_SELECT_AUTOSTART		0	/* 1 - start own controller if not found */
+
 struct steer_policy {
 	char name[16];	/* XXX: maps to struct steer_rule.name in (all)?
 			 * cases otherwise there is no way of knowing how
@@ -117,7 +121,6 @@ struct netif_bkcfg {
 	struct list_head list;  /* link to next netif_bkcfg */
 };
 
-
 struct policy_cfg {
 	uint8_t report_interval;
 	uint16_t pvid;
@@ -125,6 +128,15 @@ struct policy_cfg {
 	bool report_scan;
 	bool report_sta_assocfails;
 	uint32_t report_sta_assocfails_rate;
+};
+
+struct ctrl_select_cfg {
+	bool local;			/* true - own MAP Controller treated as the main or primary. */
+	bool auto_detect;	/* Set to true if alid of controller is not explicitly provided by config. */
+	uint16_t probe_int;	/* Time interval in seconds between controller discovery by the MAP Agent. */
+	uint8_t retry_int;	/* Num of discovery retries before taking next action. */
+	bool autostart;		/* true - agent will try to start own controller after not finding one. */
+	uint8_t alid[6];	/* 1905 ALID of the device that will have the MAP Controller service */
 };
 
 enum runfreq {
@@ -166,6 +178,7 @@ struct agent_config {
 	char netdev[16];
 
 	struct policy_cfg *pcfg;  /* policy section */
+	struct ctrl_select_cfg  *cscfg;  /* controller select section */
 	struct uloop_timeout metric_report_timer;
 
 	/** STAs excluded from steering; list of stax structs */
