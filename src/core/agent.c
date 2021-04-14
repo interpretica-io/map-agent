@@ -2095,13 +2095,16 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 	if (up) {
 		int i;
+		bool local_ctrl = false;
 
 		/* find loop in network */
 		agent_detect_loop(a, 1);
 
 		/* if is wan port getting a link up, active acs and do cntlr discovery*/
 		if (!strncmp(a->ethwan, ifname, IFNAMSIZ)) {
-			if (a->cfg.discovery_proto == DISCOVERY_AUTOMATIC)
+			if (a->cfg.cscfg && a->cfg.cscfg->local)
+				local_ctrl = a->cfg.cscfg->local;
+			if (!local_ctrl)
 				agent_disable_local_cntlr(a);
 
 			dbg("|%s:%d| link up event received\n", __func__,
@@ -2172,12 +2175,15 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	if (add) {
 		int i;
 		time_t now;
+		bool local_ctrl = false;
 
 		time(&now);
 
 		bk->connected = true;
 
-		if (a->cfg.discovery_proto == DISCOVERY_AUTOMATIC)
+		if (a->cfg.cscfg && a->cfg.cscfg->local)
+			local_ctrl = a->cfg.cscfg->local;
+		if (!local_ctrl)
 			agent_disable_local_cntlr(a);
 
 		dbg("|%s:%d| connect event received\n", __func__, __LINE__);

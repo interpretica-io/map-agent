@@ -155,11 +155,6 @@ struct agent_config_radio {
 	struct list_head list;
 };
 
-enum discovery_protocol {
-	DISCOVERY_AUTOMATIC,        /* controller will disable itself upon various network events */
-	DISCOVERY_STATIC,           /* controller shall not have any dynamic handling */
-};
-
 struct agent_config {
 	bool enabled;
 	int debug_level;
@@ -186,9 +181,6 @@ struct agent_config {
 
 	/** STAs excluded from BTM req steering; list of stax structs */
 	struct list_head steer_btm_excludelist;
-
-	enum discovery_protocol discovery_proto;
-
 };
 
 #if 0
