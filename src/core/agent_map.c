@@ -3106,8 +3106,9 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 	strcpy(cmdu_data->intf_name, cmdu->intf_name);
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
 	cmdu_data->num_tlvs = 1; // timestamp tlv
+
 	for (m = 0; m < query->nbr_radios; m++) { // for each radio
-		if (query->radio_data[m].op_class_data->nbr_ch == 0) { // all_ch_scan
+		if (query->radio_data[m].nbr_op_class == 0 || query->radio_data[m].op_class_data->nbr_ch == 0) { // all_ch_scan
 			radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
 			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
 				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
@@ -3136,14 +3137,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
 		trace("|%s:%d| Added %s\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
 	}
-
 	/* Channel scan result */
 	// Multiple radio
 	for (m = 0; m < query->nbr_radios; m++) {
 		dbg("\tRadio_id in %d iteration: " MACFMT "\n", m, MAC2STR(query->radio_data[m].radio_id));
 		radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
 		// All channels scan request
-		if (query->radio_data[m].op_class_data->nbr_ch == 0) {
+
+		if (query->radio_data[m].nbr_op_class == 0 || query->radio_data[m].op_class_data->nbr_ch == 0) {
 			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
 				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
 					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
@@ -3189,6 +3190,7 @@ found:
 			}
 		}
 	}
+
 	// TODO: memory leak from tlvs
 	// Send cmdu
 	ret = agent_send_cmdu(a, cmdu_data);
