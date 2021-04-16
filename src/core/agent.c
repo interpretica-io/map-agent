@@ -2038,7 +2038,7 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 					ifname);
 			wifi_mod_bridge(a, ifname, "add");
 			if_setip(ifname, 0);
-			agent_detect_loop(a, 2);
+			//agent_detect_loop(a, 2);
 		}
 	} else {
 		if (if_isbridge_interface(ifname))
@@ -2098,7 +2098,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 		bool local_ctrl = false;
 
 		/* find loop in network */
-		agent_detect_loop(a, 1);
+		//agent_detect_loop(a, 1);
 
 		/* if is wan port getting a link up, active acs and do cntlr discovery*/
 		if (!strncmp(a->ethwan, ifname, IFNAMSIZ)) {

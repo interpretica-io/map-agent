@@ -542,6 +542,7 @@ int handle_topology_response(void *agent, struct cmdu_cstruct *cmdu)
 int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
 {
 	trace("%s: --->\n", __func__);
+#if 0
 	struct agent *a = (struct agent *) agent;
 	struct tlv_vendor_specific *p;
 	time_t now;
@@ -601,6 +602,7 @@ int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
 
 	a->loop_detection.rx_time = now;
 	a->loop_detection.rx_mid = rec_cmdu->message_id;
+#endif
 	return 0;
 }
 
