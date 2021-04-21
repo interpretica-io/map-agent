@@ -529,6 +529,19 @@ int handle_topology_notification(void *agent, struct cmdu_cstruct *cmdu)
 int handle_topology_query(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("%s: --->\n", __func__);
+	struct cmdu_cstruct *response;
+
+	response = agent_gen_topology_response(agent, cmdu);
+	if (!response)
+		return -1;
+
+	response = agent_gen_topology_response_extension(agent, response);
+	if (!response)
+		return -1;
+
+	agent_send_cmdu(agent, response);
+	map_free_cmdu(response);
+
 	return 0;
 }
 

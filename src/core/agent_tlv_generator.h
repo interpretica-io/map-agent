@@ -83,6 +83,11 @@ struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);
 struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent);
 struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a, uint8_t *mac);
 
+/* 1905 Topology Response TLVs */
+struct tlv_device_info *agent_gen_device_info(struct agent *a);
+struct tlv_device_bridge_cap *agent_gen_device_bridge_cap(struct agent *a);
+struct tlv_non1905_neighbor *agent_gen_non1905_neighbor(struct agent *a);
+struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a);
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,

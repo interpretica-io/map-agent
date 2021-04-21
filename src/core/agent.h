@@ -159,8 +159,11 @@ struct wifi_caps_element {
 struct netif_fh {
 	char name[16];
 	int channel;
+	int bandwidth;
 	unsigned char bssid[6];
 	char ssid[33];
+	char standard[32];
+	bool enabled;
 	int bssload;
 	struct netif_fhcfg *cfg;
 	int nbr_scan;

@@ -3540,6 +3540,7 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 	memset(bss, 0, sizeof(struct wifi_bss_element));
 	memcpy(bss->bssid, fh->bssid, 6);
 	strncpy(bss->ssid, fh->ssid, sizeof(bss->ssid) - 1);
+	bss->enabled = fh->enabled;
 
 	blobmsg_parse(ap_stats_attr, 6, tb, blob_data(msg), blob_len(msg));
 
@@ -3571,18 +3572,21 @@ static void parse_ap(struct ubus_request *req, int type,
 {
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	char bssid[18] = { 0 }, ifname[16] = { 0 };
-	struct blob_attr *tb[5];
-	static const struct blobmsg_policy ap_attr[5] = {
+	struct blob_attr *tb[8];
+	static const struct blobmsg_policy ap_attr[8] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
-		[3] = { .name = "channel", .type = BLOBMSG_TYPE_INT8 },
+		[3] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
 		[4] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
+		[5] = { .name = "standard", .type = BLOBMSG_TYPE_STRING },
+		[6] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+		[7] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
 	};
 
-	blobmsg_parse(ap_attr, 5, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, 8, tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[4])
+	if (!tb[0] || !tb[1])
 		return;
 
 	strncpy(ifname, blobmsg_data(tb[0]), 15);
@@ -3591,8 +3595,6 @@ static void parse_ap(struct ubus_request *req, int type,
 	strncpy(bssid, blobmsg_data(tb[1]), 17);
 	if (!hwaddr_aton(bssid, fh->bssid))
 		return;
-
-	fh->channel = blobmsg_get_u8(tb[2]);
 
 	if (tb[2]) {
 		struct blob_attr *data[2];
@@ -3610,8 +3612,20 @@ static void parse_ap(struct ubus_request *req, int type,
 			parse_dot11ac(fh, data[1]);
 	}
 
+	if (tb[3])
+		fh->channel = blobmsg_get_u32(tb[3]);
+
 	if (tb[4])
 		strncpy(fh->ssid, blobmsg_data(tb[4]), sizeof(fh->ssid) - 1);
+
+	if (tb[5])
+		strncpy(fh->standard, blobmsg_data(tb[5]), sizeof(fh->standard) - 1);
+
+	if (tb[6])
+		fh->bandwidth = blobmsg_get_u32(tb[6]);
+
+	if (tb[7])
+		fh->enabled = strcmp("down", blobmsg_data(tb[7])) == 0 ? false : true;
 }
 
 /* Initialize netif_fh/bk structs from ubus wifi objects */

@@ -1674,3 +1674,391 @@ struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct
 
 	return p;
 }
+
+/********************************************************
+ * 1905 Topology Response TLVs (to be removed)
+ ********************************************************/
+
+static void parse_eth_devices(struct ubus_request *req, int type,
+		struct blob_attr *msg)
+{
+	struct tlv_device_info *p = (struct tlv_device_info *)req->priv;
+	struct blob_attr *cur;
+	void *tmp;
+	int rem;
+
+	blobmsg_for_each_attr(cur, msg, rem) {
+		struct blob_attr *tb[2];
+		static const struct blobmsg_policy attr[2] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "link-supported", .type = BLOBMSG_TYPE_STRING },
+		};
+		int idx = p->local_interfaces_nr;
+
+		blobmsg_parse(attr, 2, tb, blob_data(cur), blob_len(cur));
+
+		if (!tb[0] || !tb[1])
+			continue;
+
+		tmp = realloc(p->local_interfaces,
+			      (idx + 1) * sizeof(*p->local_interfaces));
+		if (!tmp)
+			break;
+
+		p->local_interfaces = tmp;
+		p->local_interfaces_nr++;
+
+		memcpy(p->local_interfaces[idx].mac_address,
+		       blobmsg_data(tb[0]),
+		       sizeof(p->local_interfaces[idx].mac_address));
+
+		p->local_interfaces[idx].media_type =
+			strstr(blobmsg_data(tb[1]), "1000baseT") ? 0x0001 : 0x0000;
+	}
+}
+
+static uint16_t get_wifi_media_type(struct agent *a, int radio_idx, int bss_idx)
+{
+	struct netif_fh *fh;
+	char *standard = NULL, *p1, *p2;
+	uint16_t ret = 0xFFFF;
+
+	// get standard from fhlist
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (hwaddr_equal(fh->bssid,
+				 a->radios[radio_idx].bsslist[bss_idx].bssid))
+			standard = strdup(fh->standard);
+	}
+
+	if (!standard || !strncmp(standard, "802.11", strlen("802.11")))
+		goto end;
+
+	// parse standard to 1905 media type
+	p1 = standard + strlen("802.11");
+again:
+	p2 = strrchr(p1, '/');
+	if (!p2)
+		p2 = p1;
+
+	// TODO: add sanity checks for band?
+	if (!strcasecmp(p2, "b"))
+		ret = 0x0100;
+	else if (!strcasecmp(p2, "g"))
+		ret = 0x0101;
+	else if (!strcasecmp(p2, "a"))
+		ret = 0x0102;
+	else if (!strcasecmp(p2, "n"))
+		if (a->radios[radio_idx].band == BAND_2)
+			ret = 0x0103;
+		else
+			ret = 0x0104;
+	else if (!strcasecmp(p2, "ac"))
+		ret = 0x0105;
+	else if (!strcasecmp(p2, "ad"))
+		ret = 0x0106;
+	else if (!strcasecmp(p2, "af"))
+		ret = 0x0107;
+	else
+		// if we don't know this one, check the next one if there is one
+		if (p2 != p1)
+			goto again;
+end:
+	free(standard);
+	return ret;
+}
+
+static void add_wifi_media_specific_data(struct tlv_device_info *p, int int_idx,
+					 struct agent *a, int radio_idx,
+					 int bss_idx)
+{
+	struct netif_fh *fh;
+
+	p->local_interfaces[int_idx].media_specific_data_size = 10;
+
+	memcpy(p->local_interfaces[int_idx].media_specific_data.ieee80211.network_membership,
+	       a->radios[radio_idx].bsslist[bss_idx].bssid,
+	       sizeof(p->local_interfaces[int_idx].media_specific_data.ieee80211.network_membership));
+
+	// TODO: separate backhaul STA as well
+	p->local_interfaces[int_idx].media_specific_data.ieee80211.role =
+		IEEE80211_SPECIFIC_INFO_ROLE_AP;
+
+	// get media specific data from fhlist
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (hwaddr_equal(fh->bssid,
+				 a->radios[radio_idx].bsslist[bss_idx].bssid))
+			break;
+	}
+
+	p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_channel_band =
+		fh->bandwidth;
+	p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_ch_freq_1 =
+		fh->channel;
+	/* TODO: this is only needed for 80+80
+	   p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_ch_freq_2 =
+	   */
+}
+
+struct tlv_device_info *agent_gen_device_info(struct agent *a)
+{
+	struct tlv_device_info *p;
+	uint32_t ubus_obj;
+	void *tmp;
+	int i, j;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_DEVICE_INFORMATION_TYPE;
+
+	memcpy(p->al_mac_address, a->almac, sizeof(p->al_mac_address));
+
+#if 0
+	/* local interfaces */
+	// get eth devices from ubus network.device if available
+	ubus_obj = ubus_get_object(a->ubus_ctx, "network.device");
+	if (ubus_obj != WIFI_OBJECT_INVALID) {
+		ubus_call_object(a, ubus_obj, "status", parse_eth_devices, p);
+	}
+	// get bss info same as AP Operational BSS
+	for (i = 0; i < a->num_radios; i++) {
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			/* only report BSS in PWR_ON or PWR_SAVE mode */
+			if (a->radios[i].bsslist[j].enabled) {
+				int idx = p->local_interfaces_nr;
+				tmp = realloc(p->local_interfaces,
+					      (idx + 1) * sizeof(*p->local_interfaces));
+				if (!tmp)
+					return NULL;
+
+				p->local_interfaces = tmp;
+				p->local_interfaces_nr++;
+
+				memcpy(p->local_interfaces[idx].mac_address,
+				       a->radios[i].bsslist[j].bssid,
+				       sizeof(p->local_interfaces[idx].mac_address));
+
+				p->local_interfaces[idx].media_type =
+					get_wifi_media_type(a, i, j);
+
+				if (p->local_interfaces[idx].media_type == 0xFFFF)
+					continue;
+
+				add_wifi_media_specific_data(p, idx, a, i, j);
+			}
+		}
+	}
+#endif
+	return p;
+}
+
+struct tlv_device_bridge_cap *agent_gen_device_bridge_cap(struct agent *a)
+{
+	struct tlv_device_bridge_cap *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES;
+
+	return p;
+}
+
+struct tlv_non1905_neighbor *agent_gen_non1905_neighbor(struct agent *a)
+{
+	struct tlv_non1905_neighbor *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST;
+
+	return p;
+}
+
+struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a)
+{
+	struct tlv_neighbor_device *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = TLV_TYPE_NEIGHBOR_DEVICE_LIST;
+
+	return p;
+}
+
+/* Topology Response Extension TLVs */
+
+struct tlv_supp_service *agent_gen_supp_service_tlv(struct agent *a)
+{
+	struct tlv_supp_service *p;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_SUPPORTED_SERVICE;
+
+	p->supported_services_list = 1;
+	p->supported_services = calloc(p->supported_services_list,
+			sizeof(*p->supported_services));
+	if (!p->supported_services)
+		return NULL;
+
+	p->supported_services[0].service = SUPPORTED_SERVICE_MULTIAP_AGENT;
+
+	return p;
+}
+
+struct tlv_ap_oper_bss *agent_gen_ap_oper_bss_tlv(struct agent *a)
+{
+	struct tlv_ap_oper_bss *p;
+	void *tmp;
+	int i, j;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_AP_OPERATIONAL_BSS;
+
+	p->radios_nr = a->num_radios;
+	p->radio = calloc(p->radios_nr, sizeof(*p->radio));
+	if (!p->radio)
+		return NULL;
+
+	for (i = 0; i < p->radios_nr; i++) {
+		memcpy(p->radio[i].radio_id, a->radios[i].macaddr, 6);
+
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			/* only report BSS in PWR_ON or PWR_SAVE mode */
+			if (a->radios[i].bsslist[j].enabled) {
+				int idx = p->radio[i].bss_nr;
+				tmp = realloc(p->radio[i].bss,
+					      (idx + 1) * sizeof(*p->radio[i].bss));
+				if (!tmp)
+					return NULL;
+
+				p->radio[i].bss = tmp;
+				p->radio[i].bss_nr++;
+
+				memcpy(p->radio[i].bss[idx].bssid,
+				       a->radios[i].bsslist[j].bssid,
+				       sizeof(p->radio[i].bss[idx].bssid));
+				p->radio[i].bss[idx].ssid_len =
+					strlen(a->radios[i].bsslist[j].ssid);
+				memcpy(p->radio[i].bss[idx].ssid,
+				       a->radios[i].bsslist[j].ssid,
+				       sizeof(p->radio[i].bss[idx].ssid));
+			}
+		}
+	}
+
+	return p;
+}
+
+struct tlv_assoc_client *agent_gen_assoc_client_tlv(struct agent *a)
+{
+	struct tlv_assoc_client *p;
+	void *tmp;
+	int i, j, k;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_ASSOCIATED_CLIENTS;
+
+	for (i = 0; i < a->num_radios; i++) {
+		int idx = p->bss_nr;
+		tmp = realloc(p->bss,
+			      (p->bss_nr + a->radios[i].num_bss) * sizeof(*p->bss));
+		if (!tmp)
+			return NULL;
+
+		p->bss = tmp;
+		p->bss_nr += a->radios[i].num_bss;
+
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			memcpy(p->bss[idx + j].bssid,
+			       a->radios[i].bsslist[j].bssid,
+			       sizeof(p->bss[idx + j].bssid));
+
+#if 1
+			/* TODO: replace with stalist when ready for use */
+			{
+				struct netif_fh *fh;
+				struct sta *s;
+				int num_sta = 0;
+
+				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+				if (!fh)
+					continue;
+
+				list_for_each_entry(s, &fh->stalist, list)
+					num_sta++;
+
+				p->bss[idx + j].clients =
+					calloc(num_sta, sizeof(*p->bss[idx + j].clients));
+				if (!p->bss[idx + j].clients)
+					return NULL;
+
+				p->bss[idx + j].assoc_clients_nr = num_sta;
+
+				k = 0;
+				list_for_each_entry(s, &fh->stalist, list) {
+					memcpy(p->bss[idx + j].clients[k].client_addr,
+					       s->macaddr,
+					       sizeof(p->bss[idx + j].clients[k].client_addr));
+
+					p->bss[idx + j].clients[k].uptime =
+						s->connected_ms / 1000;
+					k++;
+				}
+			}
+#else
+			p->bss[idx + j].clients =
+				calloc(a->radios[i].bsslist[j].num_stations,
+				       sizeof(*p->bss[idx + j].clients));
+			if (!p->bss[idx + j].clients)
+				return NULL;
+
+			p->bss[idx + j].assoc_clients_nr =
+				a->radios[i].bsslist[j].num_stations;
+
+			for (k = 0; k < p->bss[idx + j].assoc_clients_nr; k++) {
+				memcpy(p->bss[idx + j].clients[k].client_addr,
+				       a->radios[i].bsslist[j].stalist[k].macaddr,
+				       sizeof(p->bss[idx + j].clients[k].client_addr));
+
+				p->bss[idx + j].clients[k].uptime =
+					a->radios[i].bsslist[j].stalist[k].conn_time;
+			}
+#endif
+		}
+	}
+
+	return p;
+}
+
+struct tlv_map_profile *agent_gen_map_profile_tlv(struct agent *a)
+{
+	struct tlv_map_profile *p = NULL;
+
+	if (a->cfg.profile == MAP_PROFILE_2) {
+		p = calloc(1, sizeof(*p));
+		if (!p)
+			return NULL;
+
+		p->tlv_type = MAP_TLV_MULTIAP_PROFILE;
+
+		p->profile = MAP_PROFILE_2;
+	}
+
+	return p;
+}
