@@ -3708,6 +3708,8 @@ static int agent_init_interfaces(struct agent *a)
 						"subscribe_frame", NULL, &subfr[k]);
 
 			ubus_call_object(a, wobj, "stats", parse_ap_stats, fn);
+
+			agent_get_assoclist(a, fn);
 		}
 	}
 
