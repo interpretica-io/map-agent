@@ -76,7 +76,7 @@ struct sta {
 	unsigned char macaddr[6];
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[4];                    /** rssi of last received pkt */
-	uint32_t connected_ms;          /** number of msecs connected */
+	uint64_t connected_ms;          /** number of msecs connected */
 	uint32_t tx_rate;
 	uint32_t rx_rate;
 	uint64_t tx_bytes;

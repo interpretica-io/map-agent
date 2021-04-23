@@ -2017,7 +2017,9 @@ struct tlv_assoc_client *agent_gen_assoc_client_tlv(struct agent *a)
 					       sizeof(p->bss[idx + j].clients[k].client_addr));
 
 					p->bss[idx + j].clients[k].uptime =
-						s->connected_ms / 1000;
+						((s->connected_ms / 1000) > 0xFFFF)
+						? 0xFFFF
+						: (s->connected_ms / 1000) & 0xFFFF;
 					k++;
 				}
 			}
@@ -2036,6 +2038,7 @@ struct tlv_assoc_client *agent_gen_assoc_client_tlv(struct agent *a)
 				       a->radios[i].bsslist[j].stalist[k].macaddr,
 				       sizeof(p->bss[idx + j].clients[k].client_addr));
 
+				/* Note: cap at 0xFFFF, see above */
 				p->bss[idx + j].clients[k].uptime =
 					a->radios[i].bsslist[j].stalist[k].conn_time;
 			}

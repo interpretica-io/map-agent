@@ -632,6 +632,7 @@ static int update_sta_entry(struct netif_fh *vif, struct sta *e)
 			s->rssi[1] = e->rssi[1];
 			s->rssi[2] = e->rssi[2];
 			s->rssi[3] = e->rssi[3];
+			s->connected_ms = e->connected_ms;
 			s->tx_rate = e->tx_rate;
 			s->rx_rate = e->rx_rate;
 
@@ -690,7 +691,9 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		struct json_object *sta_obj_tx_bytes, *sta_obj_rx_bytes;
 		struct json_object *sta_obj_tx_pkts, *sta_obj_rx_pkts;
 		struct json_object *sta_obj_tx_fail_pkts, *sta_obj_rx_fail_pkts;
+		struct json_object *sta_obj_tx_rate_latest, *sta_obj_rx_rate_latest;
 		struct json_object *sta_obj_tx_rate_last, *sta_obj_rx_rate_last;
+		struct json_object *sta_obj_conn_time;
 		/* struct json_object *sta_obj_tx_fail_bytes; */
 		/* struct json_object *sta_obj_rx_fail_bytes; */
 
@@ -699,6 +702,7 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		sta_obj = json_object_array_get_idx(sta_array, i);
 		json_object_object_get_ex(sta_obj, "macaddr", &sta_obj_macaddr);
 		json_object_object_get_ex(sta_obj, "rssi", &sta_obj_rssi);
+		json_object_object_get_ex(sta_obj, "in_network", &sta_obj_conn_time);
 
 		json_object_object_get_ex(sta_obj, "stats", &sta_stats_obj);
 		json_object_object_get_ex(sta_stats_obj, "tx_total_bytes", &sta_obj_tx_bytes);
@@ -707,13 +711,16 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		json_object_object_get_ex(sta_stats_obj, "rx_data_pkts", &sta_obj_rx_pkts);
 		json_object_object_get_ex(sta_stats_obj, "tx_failures", &sta_obj_tx_fail_pkts);
 		json_object_object_get_ex(sta_stats_obj, "rx_failures", &sta_obj_rx_fail_pkts);
-		json_object_object_get_ex(sta_stats_obj, "rate_of_last_tx_pkt", &sta_obj_tx_rate_last);
-		json_object_object_get_ex(sta_stats_obj, "rate_of_last_rx_pkt", &sta_obj_rx_rate_last);
+		json_object_object_get_ex(sta_stats_obj, "tx_rate_latest", &sta_obj_tx_rate_latest);
+		json_object_object_get_ex(sta_stats_obj, "rx_rate_latest", &sta_obj_rx_rate_latest);
+		json_object_object_get_ex(sta_obj_tx_rate_latest, "rate", &sta_obj_tx_rate_last);
+		json_object_object_get_ex(sta_obj_rx_rate_latest, "rate", &sta_obj_rx_rate_last);
 
 		macstr = json_object_get_string(sta_obj_macaddr);
 		hwaddr_aton(macstr, sta.macaddr);
 
 		sta.rssi[0] = json_object_get_int(sta_obj_rssi);
+		sta.connected_ms = json_object_get_int(sta_obj_conn_time) * 1000;   // s -> ms
 		sta.tx_bytes = json_object_get_int(sta_obj_tx_bytes);
 		sta.rx_bytes = json_object_get_int(sta_obj_rx_bytes);
 		sta.tx_pkts = json_object_get_int(sta_obj_tx_pkts);
