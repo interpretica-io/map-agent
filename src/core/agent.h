@@ -87,6 +87,8 @@ struct sta {
 	uint32_t rx_fail_pkts;
 	int tx_thput;              /** estimate based on tx-bytes per sec */
 	int rx_thput;              /** rx-bytes per sec */
+	int tx_airtime;
+	int rx_airtime;
 	struct sta_config *cfg;
 #define STEER_BTM	0x10
 #define STEER_LEGACY	0x20

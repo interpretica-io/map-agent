@@ -1585,6 +1585,7 @@ int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 					(struct tlv_steering_policy *)tlv;
 
 				agent_fill_steering_policy(a, p, ctx, pkg);
+
 				break;
 			}
 
@@ -1594,6 +1595,7 @@ int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 					(struct tlv_metric_report_policy *)tlv;
 
 				agent_fill_metric_report_policy(a, p, ctx, pkg);
+
 				break;
 			}
 
@@ -1635,10 +1637,15 @@ int handle_map_policy_config(void *agent, struct cmdu_cstruct *cmdu)
 
 		case MAP_TLV_BACKHAUL_BSS_CONFIG:
 			{
+				uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
 				struct tlv_backhaul_bss_config *p =
 					(struct tlv_backhaul_bss_config *)tlv;
 
-				agent_fill_backhaul_bss_config(a, p, ctx, pkg);
+				if (!memcmp(p->bssid, generic_id, 6)) {
+					agent_fill_backhaul_bss_config_all(a, p, ctx, pkg);
+				} else
+					agent_fill_backhaul_bss_config(a, p, ctx, pkg);
+
 				break;
 			}
 		}

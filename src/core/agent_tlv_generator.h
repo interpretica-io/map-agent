@@ -111,5 +111,8 @@ int agent_fill_unsuccess_assoc_policy(struct agent *a,
 int agent_fill_backhaul_bss_config(struct agent *a,
 		struct tlv_backhaul_bss_config *p,
 		struct uci_context *ctx, struct uci_package *pkg);
+int agent_fill_backhaul_bss_config_all(struct agent *a,
+		struct tlv_backhaul_bss_config *p,
+		struct uci_context *ctx, struct uci_package *pkg);
 
 #endif

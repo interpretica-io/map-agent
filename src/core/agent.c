@@ -694,6 +694,7 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		struct json_object *sta_obj_tx_rate_latest, *sta_obj_rx_rate_latest;
 		struct json_object *sta_obj_tx_rate_last, *sta_obj_rx_rate_last;
 		struct json_object *sta_obj_conn_time;
+		struct json_object *sta_obj_tx_airtime, *sta_obj_rx_airtime;
 		/* struct json_object *sta_obj_tx_fail_bytes; */
 		/* struct json_object *sta_obj_rx_fail_bytes; */
 
@@ -729,6 +730,8 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		sta.rx_fail_pkts = json_object_get_int(sta_obj_rx_fail_pkts);
 		sta.tx_rate = json_object_get_int(sta_obj_tx_rate_last);
 		sta.rx_rate = json_object_get_int(sta_obj_rx_rate_last);
+		sta.tx_airtime = json_object_get_int(sta_obj_tx_airtime);
+		sta.rx_airtime = json_object_get_int(sta_obj_rx_airtime);
 
 		/* loud("%s: STA: " MACFMT " (rssi = %d)\n",
 		 *	__func__, MAC2STR(sta.macaddr), sta.rssi[0]);
@@ -2881,8 +2884,8 @@ static void parse_radio(struct ubus_request *req, int type,
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 	fprintf(stdout, "%s ---> %s\n", __func__, re->name);
 	int rem, remm, rem1, j = 0, i  = 0;
-	struct blob_attr *tb[11];
-	static const struct blobmsg_policy radio_attr[11] = {
+	struct blob_attr *tb[12];
+	static const struct blobmsg_policy radio_attr[12] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
@@ -2894,9 +2897,10 @@ static void parse_radio(struct ubus_request *req, int type,
 		[8] = { .name = "regdomain", .type = BLOBMSG_TYPE_STRING },
 		[9] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
 		[10] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
 	};
 
-	blobmsg_parse(radio_attr, 11, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(radio_attr, 12, tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
@@ -3031,6 +3035,36 @@ static void parse_radio(struct ubus_request *req, int type,
 		strncpy(macaddr, blobmsg_data(tb[10]), 17);
 		if (!hwaddr_aton(macaddr, re->macaddr))
 			return;
+	}
+
+	if (tb[11]) {
+		struct blob_attr *tb1[4];
+		static const struct blobmsg_policy radio_diag_attr[4] = {
+			[0] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT64 },
+			[1] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT64 },
+			[2] = { .name = "channel_busy", .type = BLOBMSG_TYPE_INT64 },
+			[3] = { .name = "obss_airtime", .type = BLOBMSG_TYPE_INT64 },
+		};
+
+		blobmsg_parse(radio_diag_attr, 4, tb1, blobmsg_data(tb[11]), blob_len(tb[11]));
+
+		/* scale linearly with 255 */
+		if (tb1[0])
+			re->tx_utilization =
+				((blobmsg_get_u64(tb1[0]) * 255) / 100) & 0xff;
+
+		if (tb1[1])
+			re->rx_utilization =
+				((blobmsg_get_u64(tb1[1]) * 255) / 100) & 0xff;
+
+		if (tb1[2])
+			re->total_utilization =
+				((blobmsg_get_u64(tb1[2]) * 255) / 100) & 0xff;
+
+		if (tb1[3])
+			re->other_utilization =
+				((blobmsg_get_u64(tb1[3]) * 255) / 100) & 0xff;
+
 	}
 }
 

@@ -399,10 +399,7 @@ struct cmdu_cstruct *agent_gen_assoc_sta_metric_response_per_intf(
 
 	cmdu->message_type = CMDU_ASSOC_STA_LINK_METRICS_RESPONSE;
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
-	/* TODO/FIXME: interface name
-	 * hardcoded: br-lan
-	 */
-	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
+	strncpy(cmdu->intf_name, a->cfg.al_bridge, IFNAMESIZE - 1);
 
 	radio = wifi_ifname_to_radio_element(a, ifname);
 	if (!radio)
@@ -618,10 +615,7 @@ struct cmdu_cstruct *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 
 	cmdu->message_type = CMDU_TUNNELED;
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
-	/* TODO/FIXME: interface name
-	 * hardcoded: br-lan
-	 */
-	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
+	strncpy(cmdu->intf_name, a->cfg.al_bridge, IFNAMESIZE - 1);
 
 	cmdu->num_tlvs = 3;
 	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
