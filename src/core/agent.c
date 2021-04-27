@@ -202,6 +202,30 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 	wifiagent_notify_event(a, "wifi.sta", ev);
 }
 
+void wifiagent_log_cntlrinfo(struct agent *a)
+{
+	char ev[512] = {0};
+
+	dbg("%s: called.\n", __func__);
+
+	if (!a)
+		return;
+
+	const char *fmt =
+		"{\"active_cntlr\":%u" \
+		",\"cntlr_almac\":\""MACFMT"\"" \
+		",\"local_cntlr\":%u" \
+		",\"multiple_cntlr_found\":%u}";
+
+	sprintf(ev, fmt, a->active_cntlr ? 1 : 0,
+				MAC2STR(a->cntlr_almac),
+				is_local_cntlr_running() ? 1 : 0,
+				a->multiple_cntlr ? 1 : 0);
+
+	trace("cntlrinfo: %s\n", ev);
+	wifiagent_notify_event(a, "wifi.agent", ev);
+}
+
 // static
 int ubus_call_object(struct agent *a, wifi_object_t wobj,
 		const char *method,
@@ -2056,14 +2080,43 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 	}
 }
 
-static void agent_disable_local_cntlr(struct agent *a)
+static void agent_reload_local_cntlr(struct agent *a, bool on)
 {
-	char pid[8] = {0};
-
 	set_value_by_string("mapcontroller", "controller",
-			"enabled", "0",	UCI_TYPE_STRING);
+			"enabled", on ? "1" : "0", UCI_TYPE_STRING);
 	trace("Reloading mapcontroller\n");
 	uci_reload_services("mapcontroller");
+
+	/* Enable is now set to '1' in config; ensure service is started */
+	if (on) {
+		runCmd("/etc/init.d/mapcontroller reload");
+	}
+}
+
+static void agent_enable_local_cntlr(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, cntlr_scheduler);
+
+	dbg("|%s:%d| Attempting to start local controller\n", __func__, __LINE__);
+
+	if (is_local_cntlr_running()) {
+		warn("Skip starting local mapcontroller: already running\n");
+	} else {
+		agent_reload_local_cntlr(a, true);
+	}
+}
+
+void agent_disable_local_cntlr(struct agent *a)
+{
+	dbg("|%s:%d| Disable local controller in UCI\n", __func__, __LINE__);
+	agent_reload_local_cntlr(a, false);
+}
+
+static void agent_schedule_cntlr_start(struct agent *a, int secs)
+{
+	dbg("|%s:%d| Scheduled controller start in %d sec\n",
+			__func__, __LINE__, secs);
+	uloop_timeout_set(&a->cntlr_scheduler, secs * 1000);
 }
 
 static void agent_trigger_vendor_specific(struct uloop_timeout *t)
@@ -2081,6 +2134,7 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 
 static void ethport_event_handler(void *agent, struct blob_attr *msg)
 {
+#if 0
 	char ifname[16] = {0}, link[8] = {0};
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[4];
@@ -2102,38 +2156,8 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 	up = !strcmp(link, "up");
 	down = !strcmp(link, "down");
-
-	if (up) {
-		int i;
-		bool local_ctrl = false;
-
-		/* find loop in network */
-		//agent_detect_loop(a, 1);
-
-		/* if is wan port getting a link up, active acs and do cntlr discovery*/
-		if (!strncmp(a->ethwan, ifname, IFNAMSIZ)) {
-			if (a->cfg.cscfg && a->cfg.cscfg->local)
-				local_ctrl = a->cfg.cscfg->local;
-			if (!local_ctrl)
-				agent_disable_local_cntlr(a);
-
-			dbg("|%s:%d| link up event received\n", __func__,
-					__LINE__);
-
-			/** upon connecting to new network - allow radios to be
-			 * reconfigured
-				*/
-			for (i = 0; i < a->num_radios; i++) {
-				dbg("|%s:%d| setting radio %s into active state\n",
-						__func__, __LINE__, a->radios[i].name);
-				a->radios[i].state = ACS_ACTIVE;
-			}
-
-			uloop_timeout_set(&a->autocfg_dispatcher, 5 * 1000);
-		}
-	} else if (down) {
-		// TODO
-	}
+#endif
+	return;
 }
 
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
@@ -2185,15 +2209,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	if (add) {
 		int i;
 		time_t now;
-		bool local_ctrl = false;
 
 		time(&now);
 
 		bk->connected = true;
 
-		if (a->cfg.cscfg && a->cfg.cscfg->local)
-			local_ctrl = a->cfg.cscfg->local;
-		if (!local_ctrl)
+		if (!a->cntlr_select.local)
 			agent_disable_local_cntlr(a);
 
 		dbg("|%s:%d| connect event received\n", __func__, __LINE__);
@@ -3853,15 +3874,75 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	send_sta_steer_complete((void *)a, origin, ifname);
 }
 
+static void agent_ensure_controller_running(struct agent * a)
+{
+	time_t now;
+	uint8_t max_retries = a->cntlr_select.retry_int;
+	uint16_t probe_int = a->cntlr_select.probe_int;
+	int try = a->cntlr_miss_count + 1;
+
+	trace("|%s:%d| Entry\n", __func__, __LINE__);
+
+	time(&now);
+	if (difftime(now, a->observed_time) < try * probe_int
+			|| is_local_cntlr_running()) {
+		dbg("|%s:%d| Active controller available\n",
+			__func__, __LINE__);
+		a->cntlr_miss_count = 0;
+		a->active_cntlr = true;
+		return;
+	}
+
+	a->active_cntlr = false;
+
+	if (try > max_retries) {
+		dbg("|%s:%d| No controller observed for over %d seconds\n",
+				__func__, __LINE__, max_retries * probe_int);
+
+		if (a->cntlr_select.autostart || a->cntlr_select.local) {
+			if (is_local_cntlr_available()) {
+				/* Schedule start of local Controller after
+				 * random time chosen from a 10s time window
+				 * to reduce chance of multiple MAP-Agents
+				 * starting own controller at the same time.
+				 */
+				srand(time(&now));
+				agent_schedule_cntlr_start(a, rand() % 10);
+			} else {
+				warn("Local cntlr unavailable: skip start\n");
+			}
+		} else {
+			/* Report controller absence to the user */
+			wifiagent_log_cntlrinfo(a);
+		}
+
+		a->cntlr_miss_count = 0;
+		return;
+	}
+
+	a->cntlr_miss_count++;
+}
+
+#define HEARTBEAT_ACS_INTERVAL 70
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
 	int diff;
 	struct netif_bk *bk;
-	int i, timeout = 120;
+	int i, timeout = HEARTBEAT_ACS_INTERVAL;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
+
+	agent_ensure_controller_running(a);
+
+	if (!a->active_cntlr) {
+		/* Cntlr missing - fall back to active ACS probing */
+		trace("No active Controller present!\n", __func__, __LINE__);
+		for (i = 0; i < a->num_radios; i++)
+			a->radios[i].state = ACS_ACTIVE;
+		memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
+	}
 
 #if 0
 	diff = difftime(now, a->autocfg);
@@ -3887,7 +3968,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		int mid;
 
 		if (radio->state == ACS_ACTIVE)
-			timeout = 20;
+			timeout = a->cntlr_select.probe_int;
 
 #if 0
 		if (/* radio->onboarded || */radio->configured) {
@@ -4052,6 +4133,26 @@ int start_agent(void)
 
 	w->depth = 2; /* default 2 hops from controller */
 	agent_config_init(&w->cfg);
+
+	if (w->cfg.cscfg) {
+		w->cntlr_select.local = w->cfg.cscfg->local;
+		w->cntlr_select.auto_detect = w->cfg.cscfg->auto_detect;
+		w->cntlr_select.probe_int = w->cfg.cscfg->probe_int;
+		w->cntlr_select.retry_int = w->cfg.cscfg->retry_int;
+		w->cntlr_select.autostart = w->cfg.cscfg->autostart;
+		memcpy(w->cntlr_select.alid, w->cfg.cscfg->alid, 6);
+	} else {
+		w->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
+		w->cntlr_select.auto_detect = CONTROLLER_SELECT_AUTODETECT;
+		w->cntlr_select.probe_int = CONTROLLER_SELECT_PROBE_INT;
+		w->cntlr_select.retry_int = CONTROLLER_SELECT_RETRY_INT;
+		w->cntlr_select.autostart = CONTROLLER_SELECT_AUTOSTART;
+	}
+	w->observed_time = 0;
+	w->cntlr_miss_count = 0;
+	w->active_cntlr = false;
+	w->multiple_cntlr = false;
+
 	agent_config_get_ethwan(w->ethwan);
 	memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 	if (w->cfg.brcm_setup) {
@@ -4100,6 +4201,7 @@ int start_agent(void)
 	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
 	w->heartbeat.cb = agent_periodic_run;
 	w->reload_scheduler.cb = agent_reload_wireless;
+	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 
 	if (1 /* w->cfg.enabled */) {
@@ -5045,6 +5147,26 @@ int wifiagent_get_status(struct ubus_context *ctx,
 	}
 	blobmsg_close_array(&bb, a);
 
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
+int wifiagent_get_info(struct ubus_context *ctx,
+		struct ubus_request_data *req)
+{
+	char almac_str[18] = {};
+	struct blob_buf bb;
+	struct agent *a = this_agent;
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "active_cntlr: ", a->active_cntlr);
+	hwaddr_ntoa(a->cntlr_almac, almac_str);
+	blobmsg_add_string(&bb, "cntlr_almac: ", almac_str);
+	blobmsg_add_u32(&bb, "local_cntlr: ", is_local_cntlr_running());
+	blobmsg_add_u32(&bb, "multiple_cntlr_found: ", a->multiple_cntlr);
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 

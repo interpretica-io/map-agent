@@ -31,9 +31,11 @@ enum steer_action {
 
 #define ASSOC_CONTROL_INT		10	/* secs */
 
-#define CONTROLLER_SELECT_PROBE_INT		20	/* controller discovery interval in seconds */
-#define CONTROLLER_SELECT_RETRY_INT		3 	/* number of attempts to discover controller */
-#define CONTROLLER_SELECT_AUTOSTART		0	/* 1 - start own controller if not found */
+#define CONTROLLER_SELECT_LOCAL			0	/* external cntlr */
+#define CONTROLLER_SELECT_AUTODETECT	1	/* discover cntlr ID */
+#define CONTROLLER_SELECT_PROBE_INT		20	/* secs */
+#define CONTROLLER_SELECT_RETRY_INT		3	/* attempts */
+#define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 
 struct steer_policy {
 	char name[16];	/* XXX: maps to struct steer_rule.name in (all)?

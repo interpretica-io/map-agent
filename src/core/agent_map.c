@@ -619,9 +619,118 @@ int handle_vendor_specific(void *agent, struct cmdu_cstruct *rec_cmdu)
 	return 0;
 }
 
+#define CTRL_MAC_ERROR		-1
+#define CTRL_MAC_OLD		0
+#define CTRL_MAC_NEW		1
+
+static int agent_update_controller_data(struct agent *a, struct cmdu_cstruct *cmdu)
+{
+	int ret = CTRL_MAC_OLD;
+	char mac_str[18] = {0};
+
+	dbg("cntlr_almac " MACFMT " origin " MACFMT " self " MACFMT "\n",
+			MAC2STR(a->cntlr_almac),
+			MAC2STR(cmdu->origin),
+			MAC2STR(a->almac));
+
+	a->active_cntlr = true;
+	a->multiple_cntlr = false;
+
+	if (is_local_cntlr_available()
+			&& is_local_cntlr_running()
+			&& memcmp(cmdu->origin, a->almac, 6)) {
+
+		/* Local controller running and cmdu is not from self */
+
+		if (a->cntlr_select.local) {
+			/* Only notify multiple detected Controller to user.
+			 * Do not update the Controller-ID and the timestamp.
+			 */
+			a->multiple_cntlr = true;
+			wifiagent_log_cntlrinfo(a);
+			return CTRL_MAC_OLD;
+		} else {
+			/* If a MAP controller is running in its own device, and local = false,
+			 * then stop the local Controller once other is detected.
+			 */
+			agent_disable_local_cntlr(a);
+		}
+	}
+
+	/* Expect ACS from self if a primary cntlr runs on own device */
+	if (a->cntlr_select.local == false
+			|| !memcmp(cmdu->origin, a->almac, 6)) {
+
+		/* Update the Controller-ID and the last-seen timestamp. */
+		time(&a->observed_time);
+
+		/* if it is a new controller, update cntlr_almac and uci */
+		if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
+			memcpy(a->cntlr_almac, cmdu->origin, 6);
+			if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+				return CTRL_MAC_ERROR;
+
+			/* set self as root node, used for loop detection */
+			if (!memcmp(a->cntlr_almac, a->almac, 6))
+				a->depth = 0;
+
+			set_value_by_string("mapagent",
+					"agent",
+					"controller_mac",
+					mac_str, UCI_TYPE_STRING);
+
+			ret = CTRL_MAC_NEW;
+		}
+	}
+
+	return ret;
+}
+
 int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 {
+	struct agent *a = (struct agent *) agent;
+	struct tlv_supp_service *supp_serv;
+	bool cntlr = false;
+	int i;
+
 	trace("agent: %s: --->\n", __func__);
+
+	/* Discard ACS in case it's been sent by ourself */
+	for (i = 0; i < a->num_radios; i++) {
+		if (a->radios[i].mid == cmdu->message_id) {
+			trace("%s %d skip handling ACS sent by self\n",
+					__func__, __LINE__);
+			return -1;
+		}
+	}
+
+	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
+			MAP_TLV_SUPPORTED_SERVICE);
+
+	if (!supp_serv)
+		return -1;
+
+	for (i = 0; i < supp_serv->supported_services_list; i++) {
+		if (supp_serv->supported_services[i].service ==
+				SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+			cntlr = true;
+			break;
+		}
+	}
+
+	if (cntlr) {
+		if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
+			dbg("|%s:%d| new controller found!"\
+					" Activate ACS configuration"\
+					" for all radios\n",
+					__func__, __LINE__);
+			for (i = 0; i < a->num_radios; i++)
+				a->radios[i].state = ACS_ACTIVE;
+			/* Report status of the new map controller to user */
+			wifiagent_log_cntlrinfo(a);
+		}
+	}
+
 	return 0;
 }
 
@@ -632,7 +741,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 	struct wifi_radio_element *radio = NULL;
 	struct tlv_supp_service *supp_serv;
 	struct tlv_supported_freq_band *supp_freq;
-	char mac_str[18] = {0};
 	bool cntlr = false;
 	uint8_t band;
 	int i;
@@ -668,33 +776,16 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		return -1;
 	}
 
-	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
-			MAC2STR(a->cntlr_almac), MAC2STR(cmdu->origin));
-
-	/* if it is a new controller, update cntlr_almac and uci */
-	if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
-		memcpy(a->cntlr_almac, cmdu->origin, 6);
-		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
-			return -1;
-
-		/* set self as root node, used for loop detection */
-		if (!memcmp(a->cntlr_almac, a->almac, 6))
-			a->depth = 0;
-
-		set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
-			UCI_TYPE_STRING);
+	if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
 				" for all radios\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = ACS_ACTIVE;
+		/* Report status of the new map controller to user */
+		wifiagent_log_cntlrinfo(a);
 	}
 
-	/* return if it was just heartbeat and no activity */
-	if (radio->state == ACS_HEARTBEAT) {
-		/** TODO: active own controller if no controller has been
-		 * observed for certain time period
-		 */
-	} else if (radio->state == ACS_ACTIVE) {
+	if (radio->state == ACS_ACTIVE) {
 		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
 				TLV_TYPE_SUPPORTED_FREQ_BAND);
 		if (!supp_freq)
@@ -707,6 +798,9 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
 				radio->name);
 		build_ap_autoconfig_wsc(a, cmdu, radio, i);
+	} else if (radio->state == ACS_HEARTBEAT) {
+		/* heartbeat from controller - no activity */
+		dbg("|%s:%d| Received ACS response from controller during heartbeat\n", __func__, __LINE__);
 	}
 
 	return 0;
@@ -3336,7 +3430,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	[0x03] = handle_topology_response,
 	[0x04] = handle_vendor_specific,
 	/* hole */
-	/* [0x07] = handle_ap_autoconfig_search, */
+	[0x07] = handle_ap_autoconfig_search,
 	[0x08] = handle_ap_autoconfig_response,
 	[0x09] = handle_ap_autoconfig_wsc,
 	[0x0a] = handle_ap_autoconfig_renew,

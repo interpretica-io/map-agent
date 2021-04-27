@@ -478,3 +478,24 @@ uint8_t get_device_num_from_name(char *device)
 
 	return atoi(p);
 }
+
+bool is_local_cntlr_available(void)
+{
+	if (!access("/usr/sbin/mapcontroller", F_OK|X_OK)
+			&& !access("/etc/init.d/mapcontroller", F_OK|X_OK)
+			&& !access("/etc/config/mapcontroller", F_OK|R_OK))
+		return true;
+
+	return false;
+}
+
+bool is_local_cntlr_running(void)
+{
+	char pid[8] = {0};
+
+	chrCmd(pid, sizeof(pid), "pidof mapcontroller");
+	if (strlen(pid))
+		return true;
+
+	return false;
+}

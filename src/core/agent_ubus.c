@@ -367,6 +367,13 @@ static int agent_status(struct ubus_context *ctx, struct ubus_object *obj,
 	return wifiagent_get_status(ctx, req);
 }
 
+static int agent_info(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	return wifiagent_get_info(ctx, req);
+}
+
 static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
@@ -463,7 +470,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 	struct ubus_object *obj;
 	struct ubus_object_type *obj_type;
 	struct ubus_method *obj_methods;
-	struct ubus_method m[7] = {
+	struct ubus_method m[8] = {
 		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
 		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
@@ -473,6 +480,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD("cmd_async", cmd_async, cmd_params),
 		UBUS_METHOD_NOARG("status", agent_status),
+		UBUS_METHOD_NOARG("info", agent_info),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	int ret;

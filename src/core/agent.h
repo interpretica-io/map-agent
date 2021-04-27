@@ -424,6 +424,7 @@ struct agent {
 	struct uloop_timeout autocfg_dispatcher;
 	struct uloop_timeout loop_detection_dispatcher;
 	struct uloop_timeout reload_scheduler;
+	struct uloop_timeout cntlr_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -436,6 +437,16 @@ struct agent {
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;
+
+	/* controller selection configuration */
+	struct {
+		bool local;
+		bool auto_detect;
+		uint16_t probe_int;
+		uint8_t retry_int;
+		bool autostart;
+		uint8_t alid[6];
+	} cntlr_select;
 
 	/* msg handling from/to remotes */
 	struct msg_queue msgqueue;
@@ -458,6 +469,14 @@ struct agent {
 	} loop_detection;
 
 	uint8_t depth;
+	/* timestamp of most recent occurence of controller in the network */
+	time_t observed_time;
+	/* number of ACS w/o reply from controller */
+	int cntlr_miss_count;
+	/* running controller available in network */
+	bool active_cntlr;
+	/* multiple controllers found in network */
+	bool multiple_cntlr;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
@@ -485,6 +504,9 @@ extern int wifiagent_process_cmd_async(struct ubus_context *ctx,
 extern int wifiagent_get_status(struct ubus_context *ctx,
 					struct ubus_request_data *req);
 
+extern int wifiagent_get_info(struct ubus_context *ctx,
+					struct ubus_request_data *req);
+
 #ifdef NOTIFY_EVENTS
 extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 		void *ev_data);
@@ -508,5 +530,7 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch, uint8_t num_sr);
+void agent_disable_local_cntlr(struct agent *a);
+void wifiagent_log_cntlrinfo(struct agent *a);
 
 #endif /* AGENT_H */

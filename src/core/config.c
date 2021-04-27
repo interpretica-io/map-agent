@@ -1427,13 +1427,13 @@ static int agent_config_get_controller_select(struct agent_config *a,
 	if (!cscfg)
 		return -1;
 
-    if (!tb[CTRL_SELECT_LOCAL]) {
-        warn("Required option 'local' not found!\n");
-        return -1;
-    } else
-		cscfg->local = atoi(tb[CTRL_SELECT_LOCAL]->v.string);
+	if (!tb[CTRL_SELECT_LOCAL]) {
+		warn("Required option 'local' not found!\n");
+		return -1;
+	}
+	cscfg->local = atoi(tb[CTRL_SELECT_LOCAL]->v.string);
 
-    if (tb[CTRL_SELECT_ID]) {
+	if (tb[CTRL_SELECT_ID]) {
 		cscfg->auto_detect = true;
 		if (strncmp(tb[CTRL_SELECT_ID]->v.string, "auto", 4)) {
 			cscfg->auto_detect = false;
