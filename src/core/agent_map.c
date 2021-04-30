@@ -133,6 +133,7 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 	struct tlv_ap_radio_adv_cap *p2;
 	struct tlv_wsc *p3;
 	int tlv_index = 0;
+	uint16_t wsc_mid;
 
 	/* don't trigger autoconfig for bSTA radios */
 	//if (radio->onboarded)
@@ -180,6 +181,9 @@ int build_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *rec_cmdu,
 	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
 
 	agent_send_cmdu(a, cmdu);
+	wsc_mid = agent_send_cmdu(a, cmdu);
+	if (wsc_mid >= 0)
+		radio->wsc_mid = wsc_mid;
 	map_free_cmdu(cmdu);
 	return 0;
 fail_p3:
@@ -734,6 +738,29 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 	return 0;
 }
 
+#define HEARTBEAT_ACS_INTERVAL 70
+static void agent_reschedule_heartbeat_acs(struct agent *a)
+{
+	uint16_t remaining, elapsed = 0;
+
+	if (a->acs_interval == HEARTBEAT_ACS_INTERVAL)
+		return;
+
+	remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
+	remaining /= 1000; /* seconds */
+
+	if (a->acs_interval > remaining)
+		elapsed = a->acs_interval - remaining;
+
+	a->acs_interval = HEARTBEAT_ACS_INTERVAL;
+
+	dbg("|%s:%d| Rescheduling ACS in %u seconds\n",
+			__func__, __LINE__, a->acs_interval - elapsed);
+
+	uloop_timeout_set(&a->autocfg_dispatcher,
+			(a->acs_interval - elapsed) * 1000);
+}
+
 int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
@@ -776,12 +803,15 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		return -1;
 	}
 
+	/* ACS answered - increase ACS interval if needed */
+	agent_reschedule_heartbeat_acs(a);
+
 	if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
 				" for all radios\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = ACS_ACTIVE;
-		/* Report status of the new map controller to user */
+		/* report status of the new map controller to user */
 		wifiagent_log_cntlrinfo(a);
 	}
 
@@ -1006,7 +1036,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 	struct wifi_radio_element *radio;
 	struct tlv_ap_radio_identifier *id_tlv;
 
-	trace("%s: --->\n", __func__);
+	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
 
 	id_tlv = (struct tlv_ap_radio_identifier *) extract_tlv_by_type(cmdu,
 			MAP_TLV_AP_RADIO_IDENTIFIER);
@@ -1017,6 +1047,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_cstruct *cmdu)
 
 	radio = wifi_get_radio_by_mac(a, bssid);
 	if (!radio)
+		return -1;
+
+	trace("radio %s has wsc_mid %d\n", radio->name, radio->wsc_mid);
+	if (cmdu->message_id != radio->wsc_mid)
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);

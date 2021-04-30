@@ -2238,7 +2238,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		hwaddr_aton(bssid_str, bk->wan_bssid);
 
 		time(&bk->connect_t);
-		uloop_timeout_set(&a->autocfg_dispatcher, 5 * 1000);
+		a->acs_interval = 5;
+		uloop_timeout_set(&a->autocfg_dispatcher,
+				a->acs_interval * 1000);
 		agent_manage_bsta(a, ifname);
 	} else if (del) {
 		bk->connected = false;
@@ -3874,14 +3876,21 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	send_sta_steer_complete((void *)a, origin, ifname);
 }
 
+#define max_val(a,b) \
+	({ typeof(a) _a = (a); \
+	typeof(b) _b = (b); \
+	_a > _b ? _a : _b; })
+
+#define HEARTBEAT_ACS_INTERVAL 70
 static void agent_ensure_controller_running(struct agent * a)
 {
 	time_t now;
 	uint8_t max_retries = a->cntlr_select.retry_int;
 	uint16_t probe_int = a->cntlr_select.probe_int;
 	int try = a->cntlr_miss_count + 1;
+	int max_misstime = max_val((max_retries * probe_int), HEARTBEAT_ACS_INTERVAL + 5);
 
-	trace("|%s:%d| Entry\n", __func__, __LINE__);
+	trace("|%s:%d| Entry max_misstime %d\n", __func__, __LINE__, max_misstime);
 
 	time(&now);
 	if (difftime(now, a->observed_time) < try * probe_int
@@ -3893,11 +3902,11 @@ static void agent_ensure_controller_running(struct agent * a)
 		return;
 	}
 
-	a->active_cntlr = false;
+	if (difftime(now, a->observed_time) > max_misstime) {
+		a->active_cntlr = false;
 
-	if (try > max_retries) {
 		dbg("|%s:%d| No controller observed for over %d seconds\n",
-				__func__, __LINE__, max_retries * probe_int);
+				__func__, __LINE__, max_misstime);
 
 		if (a->cntlr_select.autostart || a->cntlr_select.local) {
 			if (is_local_cntlr_available()) {
@@ -3923,14 +3932,13 @@ static void agent_ensure_controller_running(struct agent * a)
 	a->cntlr_miss_count++;
 }
 
-#define HEARTBEAT_ACS_INTERVAL 70
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
 	int diff;
 	struct netif_bk *bk;
-	int i, timeout = HEARTBEAT_ACS_INTERVAL;
+	int i;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
 
@@ -3967,9 +3975,6 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		struct wifi_radio_element *radio = &a->radios[i];
 		int mid;
 
-		if (radio->state == ACS_ACTIVE)
-			timeout = a->cntlr_select.probe_int;
-
 #if 0
 		if (/* radio->onboarded || */radio->configured) {
 			dbg("radio %s has been configured, don't trigger search\n",
@@ -3990,7 +3995,10 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		map_free_cmdu(cmdu);
 	}
 
-	uloop_timeout_set(&a->autocfg_dispatcher, timeout * 1000);
+	a->acs_interval = a->cntlr_select.probe_int;
+	dbg("|%s:%d| Scheduling next ACS in %u seconds\n",
+				__func__, __LINE__, a->acs_interval);
+	uloop_timeout_set(&a->autocfg_dispatcher, a->acs_interval * 1000);
 }
 
 static struct msg *agent_msg_enqueue(struct agent *a, int id,
@@ -4148,10 +4156,11 @@ int start_agent(void)
 		w->cntlr_select.retry_int = CONTROLLER_SELECT_RETRY_INT;
 		w->cntlr_select.autostart = CONTROLLER_SELECT_AUTOSTART;
 	}
-	w->observed_time = 0;
+	time(&w->observed_time); /* don't try to start cntlr right away */
 	w->cntlr_miss_count = 0;
 	w->active_cntlr = false;
 	w->multiple_cntlr = false;
+	w->acs_interval = w->cntlr_select.probe_int;
 
 	agent_config_get_ethwan(w->ethwan);
 	memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);

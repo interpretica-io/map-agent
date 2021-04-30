@@ -399,6 +399,7 @@ struct wifi_radio_element {
 	bool configured;
 	uint16_t mid;
 	struct wsc_data autconfig;
+	uint16_t wsc_mid;
 };
 
 struct wifi_netdev {
@@ -477,6 +478,8 @@ struct agent {
 	bool active_cntlr;
 	/* multiple controllers found in network */
 	bool multiple_cntlr;
+	/* current ACS interval - depends on state */
+	uint16_t acs_interval;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
