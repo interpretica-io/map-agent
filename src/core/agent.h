@@ -219,7 +219,7 @@ struct netif_bk {
 	struct {
 		uint8_t new_bssid[6];
 		uint8_t prev_bssid[6];
-		struct cmdu_cstruct *cmdu;
+		struct cmdu_buff *cmdu;
 	} bsta_steer;
 	struct uloop_timeout connect_timer;
 };

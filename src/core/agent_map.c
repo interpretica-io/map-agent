@@ -516,7 +516,7 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu)
 int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_cstruct *response;
+	struct cmdu_buff *response;
 
 	response = agent_gen_topology_response(agent, cmdu);
 	if (!response)
@@ -527,7 +527,7 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 		return -1;
 
 	agent_send_cmdu(agent, response);
-	map_free_cmdu(response);
+	cmdu_free(response);
 
 	return 0;
 }
@@ -685,61 +685,62 @@ static void agent_trigger_immediate_acs(struct agent *a)
 
 int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *cmdu)
 {
-	struct agent *a = (struct agent *) agent;
-	struct tlv_supp_service *supp_serv;
-	bool cntlr = false;
-	int i;
-
-	trace("agent: %s: --->\n", __func__);
-
-	/* Discard ACS in case it's been sent by ourself */
-	for (i = 0; i < a->num_radios; i++) {
-		if (a->radios[i].mid == cmdu->message_id) {
-			trace("%s %d skip handling ACS sent by self\n",
-					__func__, __LINE__);
-			return -1;
-		}
-	}
-
-	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
-			MAP_TLV_SUPPORTED_SERVICE);
-
-	if (!supp_serv)
-		return -1;
-
-	for (i = 0; i < supp_serv->supported_services_list; i++) {
-		if (supp_serv->supported_services[i].service ==
-				SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-			cntlr = true;
-			break;
-		}
-	}
-
-	if (cntlr) {
-		if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
-			dbg("|%s:%d| new controller found!"\
-					" Activate ACS configuration"\
-					" for all radios\n",
-					__func__, __LINE__);
-
-			for (i = 0; i < a->num_radios; i++)
-				a->radios[i].state = ACS_ACTIVE;
-
-			/* Report status of the new map controller to user */
-			wifiagent_log_cntlrinfo(a);
-
-			if (!a->cntlr_select.local) {
-				/* New, non-local controller found: trigger
-				 * ACS immediatelly for fast reconfiguration
-				 */
-				dbg("|%s:%d| Triggering immediate ACS\n",
-						__func__, __LINE__);
-				agent_trigger_immediate_acs(a);
-			}
-		}
-	}
-
 	return 0;
+//	struct agent *a = (struct agent *) agent;
+//	struct tlv_supp_service *supp_serv;
+//	bool cntlr = false;
+//	int i;
+//
+//	trace("agent: %s: --->\n", __func__);
+//
+//	/* Discard ACS in case it's been sent by ourself */
+//	for (i = 0; i < a->num_radios; i++) {
+//		if (a->radios[i].mid == cmdu->message_id) {
+//			trace("%s %d skip handling ACS sent by self\n",
+//					__func__, __LINE__);
+//			return -1;
+//		}
+//	}
+//
+//	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
+//			MAP_TLV_SUPPORTED_SERVICE);
+//
+//	if (!supp_serv)
+//		return -1;
+//
+//	for (i = 0; i < supp_serv->supported_services_list; i++) {
+//		if (supp_serv->supported_services[i].service ==
+//				SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+//			cntlr = true;
+//			break;
+//		}
+//	}
+//
+//	if (cntlr) {
+//		if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
+//			dbg("|%s:%d| new controller found!"\
+//					" Activate ACS configuration"\
+//					" for all radios\n",
+//					__func__, __LINE__);
+//
+//			for (i = 0; i < a->num_radios; i++)
+//				a->radios[i].state = ACS_ACTIVE;
+//
+//			/* Report status of the new map controller to user */
+//			wifiagent_log_cntlrinfo(a);
+//
+//			if (!a->cntlr_select.local) {
+//				/* New, non-local controller found: trigger
+//				 * ACS immediatelly for fast reconfiguration
+//				 */
+//				dbg("|%s:%d| Triggering immediate ACS\n",
+//						__func__, __LINE__);
+//				agent_trigger_immediate_acs(a);
+//			}
+//		}
+//	}
+//
+//	return 0;
 }
 
 #define HEARTBEAT_ACS_INTERVAL 70
@@ -824,18 +825,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	if (hwaddr_is_zero(rx_cmdu->origin))
 		memcpy(rx_cmdu->origin, a->almac, 6);
 
-	/* if it is a new controller, update cntlr_almac and uci */
-	if (memcmp(a->cntlr_almac, rx_cmdu->origin, 6)) {
-		dbg("%s %d\n", __func__, __LINE__);
-		memcpy(a->cntlr_almac, rx_cmdu->origin, 6);
-		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
-			return -1;
-		dbg("%s %d\n", __func__, __LINE__);
-		/* set self as root node, used for loop detection */
-		if (!memcmp(a->cntlr_almac, a->almac, 6))
-			a->depth = 0;
-
-	if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
+	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
 				" for all radios\n", __func__, __LINE__);
 
@@ -849,6 +839,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	if (radio->state == ACS_ACTIVE) {
 		struct cmdu_buff *resp;
 		struct tlv_supported_band *data;
+		uint16_t mid;
 
 		if (a->cntlr_select.local == true &&
 				memcmp(cmdu->origin, a->almac, 6))
@@ -868,7 +859,11 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		if (!resp)
 			return -1;
 
-		agent_send_cmdu(a, resp);
+		mid = agent_send_cmdu(a, resp);
+		if (mid) {
+			radio->wsc_mid = mid;
+			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+		}
 		cmdu_free(resp);
 	} else if (radio->state == ACS_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
@@ -1181,7 +1176,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 
 	trace("radio %s has wsc_mid %d\n", radio->name, radio->wsc_mid);
-	if (cmdu->message_id != radio->wsc_mid)
+	if (cmdu_get_mid(rx_cmdu) != radio->wsc_mid)
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
@@ -3150,6 +3145,32 @@ int handle_backhaul_sta_steer_request(void *agent,
 		struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_BACKHAUL_STEERING_REQUEST, .present = TLV_PRESENT_ONE },
+	};
+	uint8_t bssid[6];
+	struct tlv *tlv = NULL;
+	struct wifi_radio_element *radio;
+	struct tlv_backhaul_steer_request *req;
+	struct tlv *tv[1][16] = {0};
+	bool agent_found;
+	int ret = 0, num = 0, i;
+	struct netif_bk *bk;
+
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+
+	if (!tv[0][0])
+		return -1;
+
+	req = (struct tlv_backhaul_steer_request *) tv[1][0]->data;
+	if (!req)
+		return -1;
+
+	bk = find_bkhaul_by_bssid(a, req->macaddr);
+	if (!bk)
+		return -1;
+
 	return 0;
 //	struct agent *a = (struct agent *) agent;
 //	struct tlv_backhaul_steer_resp *p;

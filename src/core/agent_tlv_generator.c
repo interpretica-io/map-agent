@@ -1646,83 +1646,84 @@ int fill_metric_report_policy_all(struct agent *a,
 		struct tlv_metric_report_policy *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	int ret, i;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	char buf[64] = {0};
-
-	/* add configuration in each iface section */
-	i = 0;
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
-
-		if (strcmp(s->type, "fh-iface"))
-			continue;
-
-		/* Add the policy config params */
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.report_rcpi_threshold=%d",
-				pkg->e.name, s->e.name,
-				p->metric_reporting_policy[i].rcpi_thres);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.rcpi_hysteresis_margin=%d",
-				pkg->e.name, s->e.name,
-				p->metric_reporting_policy[i].rcpi_hysteresis_margin);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.report_util_threshold=%d",
-				pkg->e.name, s->e.name,
-				p->metric_reporting_policy[i].channel_utilization_thres);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.include_sta_stats=%d",
-				pkg->e.name, s->e.name,
-				p->metric_reporting_policy[i].is_assoc_sta_traffic_stats);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.include_sta_metric=%d",
-				pkg->e.name, s->e.name,
-				p->metric_reporting_policy[i].is_assoc_sta_link_metrics);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-	}
-
 	return 0;
+//	int ret, i;
+//	struct uci_element *e;
+//	struct uci_ptr ptr;
+//	char buf[64] = {0};
+//
+//	/* add configuration in each iface section */
+//	i = 0;
+//	uci_foreach_element(&pkg->sections, e) {
+//		struct uci_section *s = uci_to_section(e);
+//
+//		if (strcmp(s->type, "fh-iface"))
+//			continue;
+//
+//		/* Add the policy config params */
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.report_rcpi_threshold=%d",
+//				pkg->e.name, s->e.name,
+//				p->metric_reporting_policy[i].rcpi_thres);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.rcpi_hysteresis_margin=%d",
+//				pkg->e.name, s->e.name,
+//				p->metric_reporting_policy[i].rcpi_hysteresis_margin);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.report_util_threshold=%d",
+//				pkg->e.name, s->e.name,
+//				p->metric_reporting_policy[i].channel_utilization_thres);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.include_sta_stats=%d",
+//				pkg->e.name, s->e.name,
+//				p->metric_reporting_policy[i].is_assoc_sta_traffic_stats);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.include_sta_metric=%d",
+//				pkg->e.name, s->e.name,
+//				p->metric_reporting_policy[i].is_assoc_sta_link_metrics);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//	}
+//
+//	return 0;
 }
 
 
@@ -1730,50 +1731,51 @@ int agent_fill_metric_report_policy(struct agent *a,
 		struct tlv_metric_report_policy *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	int ret;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	char buf[64] = {0};
-	bool is_section_found = false;
-	struct uci_section *s;
-	uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-
-	uci_foreach_element(&pkg->sections, e) {
-		s = uci_to_section(e);
-
-		if (!strcmp(s->type, "policy")) {
-			is_section_found = true;
-			break;
-		}
-	}
-
-	if (!is_section_found) {
-		/* add a new section 'policy' */
-		ret = uci_add_section(ctx, pkg, "policy", &s);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_save(ctx, pkg);
-	}
-
-	memset(buf, 0, sizeof(buf));
-	snprintf(buf, sizeof(buf) - 1,
-			"%s.%s.report_interval=%d",
-			pkg->e.name, s->e.name, p->interval);
-	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-	if (ret != UCI_OK)
-		return -1;
-
-	uci_set(ctx, &ptr);
-	uci_save(ctx, ptr.p);
-
-	if ((p->metric_reporting_policy_radio_nr == 1) &&
-			!memcmp(p->metric_reporting_policy[0].radio_id, generic_id, 6)) {
-		fill_metric_report_policy_all(a, p, ctx, pkg);
-	} else
-		fill_metric_report_policy_from_tlv(a, p, ctx, pkg);
-
 	return 0;
+//	int ret;
+//	struct uci_element *e;
+//	struct uci_ptr ptr;
+//	char buf[64] = {0};
+//	bool is_section_found = false;
+//	struct uci_section *s;
+//	uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+//
+//	uci_foreach_element(&pkg->sections, e) {
+//		s = uci_to_section(e);
+//
+//		if (!strcmp(s->type, "policy")) {
+//			is_section_found = true;
+//			break;
+//		}
+//	}
+//
+//	if (!is_section_found) {
+//		/* add a new section 'policy' */
+//		ret = uci_add_section(ctx, pkg, "policy", &s);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_save(ctx, pkg);
+//	}
+//
+//	memset(buf, 0, sizeof(buf));
+//	snprintf(buf, sizeof(buf) - 1,
+//			"%s.%s.report_interval=%d",
+//			pkg->e.name, s->e.name, p->interval);
+//	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//	if (ret != UCI_OK)
+//		return -1;
+//
+//	uci_set(ctx, &ptr);
+//	uci_save(ctx, ptr.p);
+//
+//	if ((p->metric_reporting_policy_radio_nr == 1) &&
+//			!memcmp(p->metric_reporting_policy[0].radio_id, generic_id, 6)) {
+//		fill_metric_report_policy_all(a, p, ctx, pkg);
+//	} else
+//		fill_metric_report_policy_from_tlv(a, p, ctx, pkg);
+//
+//	return 0;
 }
 
 int agent_fill_8021q_setting(struct agent *a,
@@ -2073,50 +2075,51 @@ int agent_fill_backhaul_bss_config(struct agent *a,
  * config need to apply on all bk-iface section.
  */
 int agent_fill_backhaul_bss_config_all(struct agent *a,
-		struct tlv_backhaul_bss_config *p, struct uci_context *ctx,
+		struct tlv_bbss_config *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	struct netif_fh *fh;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	int ret;
-	char buf[64] = {0};
-
-	fh = wifi_get_netif_by_bssid(a, p->bssid);
-	if (fh == NULL)
-		return -1;
-
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s;
-
-		s = uci_to_section(e);
-		if (strcmp(s->type, "bk-iface"))
-			continue;
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.disallow_bsta_p1=%d",
-				pkg->e.name, s->e.name, p->p1);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.disallow_bsta_p2=%d",
-				pkg->e.name, s->e.name, p->p2);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-	}
-
 	return 0;
+//	struct netif_fh *fh;
+//	struct uci_element *e;
+//	struct uci_ptr ptr;
+//	int ret;
+//	char buf[64] = {0};
+//
+//	fh = wifi_get_netif_by_bssid(a, p->bssid);
+//	if (fh == NULL)
+//		return -1;
+//
+//	uci_foreach_element(&pkg->sections, e) {
+//		struct uci_section *s;
+//
+//		s = uci_to_section(e);
+//		if (strcmp(s->type, "bk-iface"))
+//			continue;
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.disallow_bsta_p1=%d",
+//				pkg->e.name, s->e.name, p->p1);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//
+//		memset(buf, 0, sizeof(buf));
+//		snprintf(buf, sizeof(buf) - 1,
+//				"%s.%s.disallow_bsta_p2=%d",
+//				pkg->e.name, s->e.name, p->p2);
+//		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+//		if (ret != UCI_OK)
+//			return -1;
+//
+//		uci_set(ctx, &ptr);
+//		uci_save(ctx, ptr.p);
+//	}
+//
+//	return 0;
 }
 
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth)
