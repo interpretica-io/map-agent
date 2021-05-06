@@ -822,9 +822,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
-	if (hwaddr_is_zero(rx_cmdu->origin))
-		memcpy(rx_cmdu->origin, a->almac, 6);
-
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
 				" for all radios\n", __func__, __LINE__);
@@ -872,88 +869,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	struct wifi_radio_element *radio = NULL;
-//	struct tlv_supp_service *supp_serv;
-//	struct tlv_supported_freq_band *supp_freq;
-//	char mac_str[18] = {0};
-//	bool cntlr = false;
-//	uint8_t band;
-//	int i;
-//
-//	trace("%s %d mid = %d\n", __func__, __LINE__, cmdu->message_id);
-//
-//	/* If MID is not the one we sent, discard response */
-//	for (i = 0; i < a->num_radios; i++) {
-//		trace("radio %s has mid %d\n", a->radios[i].name, a->radios[i].mid);
-//		if (a->radios[i].mid != cmdu->message_id)
-//			continue;
-//
-//		radio = &a->radios[i];
-//		break;
-//	}
-//	if (!radio)
-//		return -1;
-//
-//	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
-//			MAP_TLV_SUPPORTED_SERVICE);
-//	if (!supp_serv)
-//		return -1;
-//
-//	for (i = 0; i < supp_serv->supported_services_list; i++) {
-//		if (supp_serv->supported_services[i].service == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-//			cntlr = true;
-//			break;
-//		}
-//	}
-//
-//	if (!cntlr) {
-//		trace("agent: Autoconfig response was not from controller\n");
-//		return -1;
-//	}
-//
-//	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
-//			MAC2STR(a->cntlr_almac), MAC2STR(cmdu->origin));
-//
-//	/* if it is a new controller, update cntlr_almac and uci */
-//	if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
-//		memcpy(a->cntlr_almac, cmdu->origin, 6);
-//		if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
-//			return -1;
-//
-//		/* set self as root node, used for loop detection */
-//		if (!memcmp(a->cntlr_almac, a->almac, 6))
-//			a->depth = 0;
-//
-//		set_value_by_string("mapagent", "agent", "controller_mac", mac_str,
-//			UCI_TYPE_STRING);
-//		dbg("|%s:%d| new controller found! Activate ACS configuration"\
-//				" for all radios\n", __func__, __LINE__);
-//		for (i = 0; i < a->num_radios; i++)
-//			a->radios[i].state = ACS_ACTIVE;
-//	}
-//
-//	/* return if it was just heartbeat and no activity */
-//	if (radio->state == ACS_HEARTBEAT) {
-//		/** TODO: active own controller if no controller has been
-//		 * observed for certain time period
-//		 */
-//	} else if (radio->state == ACS_ACTIVE) {
-//		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
-//				TLV_TYPE_SUPPORTED_FREQ_BAND);
-//		if (!supp_freq)
-//			return -1;
-//
-//		band = wifi_band_to_ieee1905band(radio->band);
-//		if (band != supp_freq->freq_band)
-//			return -1;
-//
-//		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
-//				radio->name);
-//		build_ap_autoconfig_wsc(a, cmdu, radio, i);
-//	}
-//
-//	return 0;
 }
 
 static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
@@ -3913,7 +3828,7 @@ static void send_cmdu_cb(struct ubus_request *req,
 
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
-			   char *rxif, uint8_t *src, uint8_t *tlvs, int len)
+	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len)
 {
 	const map_cmdu_handler_t *f;
 	struct cmdu_buff *cmdu = NULL;
@@ -3931,10 +3846,11 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	}
 
 	if (f[idx]) {
-		dbg("mid pointer prev = %u\n", mid);
+		dbg("mid pointer prev = %u src = "MACFMT"\n", mid, MAC2STR(src));
 		cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
+		memcpy(cmdu->origin, origin, 6);
 		if (cmdu) {
-			dbg("mid pointer post = %u\n", mid);
+			dbg("mid pointer post = %u src = "MACFMT"\n", mid, MAC2STR(cmdu->origin));
 			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
 			//test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
@@ -4003,15 +3919,15 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 	}
 
 
-	if (ubus_lookup_id(a->ubus_ctx, "i1905.al.eth1", &id)) {
-		trace("[%s:%d] not present i1905.al.eth1", __func__, __LINE__);
+	if (ubus_lookup_id(a->ubus_ctx, "i1905", &id)) {
+		trace("[%s:%d] not present i1905", __func__, __LINE__);
 		goto out;
 	}
 
 	ret = ubus_invoke(a->ubus_ctx, id, "cmdu", b.head, send_cmdu_cb,
 			&msgid, UBUS_TIMEOUT);
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |i1905.al.eth1 send| rc: %d\n",
+		trace("[%s:%d] ubus call failed for |i1905 send| rc: %d\n",
 					__func__, __LINE__, ret);
 		goto out;
 	}

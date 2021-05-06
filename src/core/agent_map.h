@@ -11,7 +11,7 @@ extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
 extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
-			   char *rxif, uint8_t *src, uint8_t *tlvs, int len);
+	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len);
 extern int handle_wifi_radio_scan_finished(void *agent);
 
 int build_ap_autoconfig_wsc(void *agent, uint8_t *hwaddr,

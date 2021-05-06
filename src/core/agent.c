@@ -2458,27 +2458,26 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 	char *tlvstr = NULL;
 	uint8_t *tlv = NULL;
 	char in_ifname[16] = {0};
-	char src[18] = { 0 };
-	uint8_t srcmac[6];
+	char src[18] = { 0 }, src_origin[18] = { 0 };
+	uint8_t srcmac[6], origin[6];
 	int len = 0;
 	uint16_t type;
 	uint16_t mid = 0;
-	struct blob_attr *tb[5];
+	struct blob_attr *tb[6];
 	char *data_str;
 	int data_strlen;
 	uint8_t *data;
 	int data_len;
-
-
-	static const struct blobmsg_policy unish_cmdu_attrs[5] = {
+	static const struct blobmsg_policy cmdu_attrs[6] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT16 },
 		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT16 },
 		[2] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[3] = { .name = "source", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "cmdu", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "origin", .type = BLOBMSG_TYPE_STRING },
+		[5] = { .name = "cmdu", .type = BLOBMSG_TYPE_STRING },
 	};
 
-	blobmsg_parse(unish_cmdu_attrs, 5, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(cmdu_attrs, 6, tb, blob_data(msg), blob_len(msg));
 
 	trace("%s: --->\n", __func__);
 
@@ -2503,12 +2502,17 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 	}
 
 	if (tb[4]) {
-		len = blobmsg_data_len(tb[4]) - 16;
+		strncpy(src_origin, blobmsg_data(tb[4]), 17);
+		hwaddr_aton(src_origin, origin);
+	}
+
+	if (tb[5]) {
+		len = blobmsg_data_len(tb[5]) - 16;
 		tlvstr = calloc(len + 1, sizeof(char));
 		if (!tlvstr)
 			return;
 
-		strncpy(tlvstr, blobmsg_data(tb[4]) + 16, len);
+		strncpy(tlvstr, blobmsg_data(tb[5]) + 16, len);
 		len = (len - 1) / 2;
 		tlv = calloc(len, sizeof(uint8_t));
 		if (!tlv) {
@@ -2522,7 +2526,7 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 
 	}
 
-	agent_handle_map_event(a, type, mid, in_ifname, srcmac, tlv, len);
+	agent_handle_map_event(a, type, mid, in_ifname, srcmac, origin, tlv, len);
 	free(tlv);
 }
 
@@ -4250,7 +4254,9 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 			CMDU_TYPE_VENDOR_SPECIFIC,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
-			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC);
+			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC,
+			-1);
+	trace("%s %d\n", __func__, __LINE__);
 
 	trace("<----------------------------------- %s\n", __func__);
 
