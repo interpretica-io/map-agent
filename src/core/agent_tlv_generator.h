@@ -46,8 +46,8 @@ void agent_gen_radio_restrict_channel(struct agent *a,
 		uint32_t radio_index);
 void agent_gen_cac_comp_report(struct agent *a,
 		struct tlv_cac_complete_report *p);
-struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
-		struct cmdu_buff *cmdu, uint8_t *sta_mac, uint8_t reason_code);
+int agent_gen_tlv_error_code(struct agent *a,
+	struct cmdu_buff *cmdu, uint8_t *macaddr, uint8_t reason_code);
 struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
@@ -88,6 +88,8 @@ struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *ag
 struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);
 struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent);
 struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a, uint8_t *mac);
+int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
+		uint8_t *target_bssid, uint8_t *macaddr);
 
 /* 1905 Topology Response TLVs */
 struct tlv_device_info *agent_gen_device_info(struct agent *a);
@@ -120,5 +122,4 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p,
 		struct uci_context *ctx, struct uci_package *pkg);
-
 #endif

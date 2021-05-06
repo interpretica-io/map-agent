@@ -800,10 +800,30 @@ void agent_gen_cac_comp_report(struct agent *a,
 //	}
 }
 
-struct tlv_error_code *agent_gen_tlv_error_code(struct agent *a,
-	struct cmdu_buff *cmdu, uint8_t *sta_mac, uint8_t reason_code)
+int agent_gen_tlv_error_code(struct agent *a,
+	struct cmdu_buff *frm, uint8_t *macaddr, uint8_t reason_code)
 {
-	return NULL;
+	struct tlv *t;
+	struct tlv_error_code *data;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_ERROR_CODE;
+	t->len = 7;
+
+	data->reason = reason_code;
+	data = (struct tlv_error_code *) t->data;
+	if (macaddr)
+		memcpy(data->macaddr, macaddr, 6);
+
+	if (cmdu_put_tlv(frm, t)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 //	struct tlv_error_code *p;
 //
 //	p = (struct tlv_error_code *)calloc(1,
@@ -2775,4 +2795,32 @@ struct tlv_map_profile *agent_gen_map_profile_tlv(struct agent *a)
 //	}
 //
 //	return p;
+}
+
+int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
+		uint8_t *target_bssid, uint8_t *macaddr)
+{
+	struct tlv *t;
+	struct tlv_backhaul_steer_resp *resp;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BACKHAUL_STEERING_RESPONSE;
+	t->len = 13;
+	resp = (struct tlv_backhaul_steer_resp *) t->data;
+
+	memcpy(resp->target_bssid, target_bssid, 6);
+	memcpy(resp->macaddr, macaddr, 6);
+	resp->result = 0x0; /* default success */
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }

@@ -1091,3 +1091,30 @@ struct cmdu_buff *agent_gen_topology_response_extension(struct agent *a,
 //
 //	return NULL;
 }
+
+int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct cmdu_buff *frm = NULL;
+	struct tlv *t;
+	int ret = 0;
+	uint8_t band = 0;
+
+	frm = cmdu_alloc_simple(CMDU_BACKHAUL_STEER_RESPONSE, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	ret = agent_gen_tlv_backhaul_steer_resp(a, frm, target_bssid, macaddr);
+	if (ret)
+		goto out;
+
+	trace("build ap autoconfig wsc!\n");
+	cmdu_put_eom(frm);
+	cmdu_set_mid(frm, mid);
+	return frm;
+out:
+	cmdu_free(frm);
+	return NULL;
+}

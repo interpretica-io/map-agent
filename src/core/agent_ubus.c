@@ -23,6 +23,8 @@
 #include <easy/easy.h>
 #include <wifi.h>
 #include <map_module22.h>
+#include <map22.h>
+#include <i1905_wsc.h>
 
 #include "utils.h"
 #include "debug.h"
@@ -381,6 +383,7 @@ static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
+	return 0;
 //	struct agent *a = container_of(obj, struct agent, obj);
 //	struct blob_attr *tb[__CFG_POLICY_MAX];
 //	char agent[18] = {0}, bssidstr[18] = {0};
@@ -425,6 +428,7 @@ static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
+	return 0;
 //	struct agent *a = container_of(obj, struct agent, obj);
 //	struct blob_attr *tb[__SEARCH_POLICY_MAX];
 //	int i, band = 0;

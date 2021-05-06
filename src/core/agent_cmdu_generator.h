@@ -30,4 +30,6 @@ struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rec_cmdu,
 		struct wifi_radio_element *radio, uint16_t mid);
+int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
+
 #endif

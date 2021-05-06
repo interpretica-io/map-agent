@@ -42,6 +42,7 @@
 
 #include <uci.h>
 #include <map_module22.h>
+#include <map22.h>
 
 #include "utils/utils.h"
 //#include "map_module.h"
@@ -58,6 +59,7 @@
 #include "agent_map.h"
 #include "plugin.h"
 #include "agent_cmdu_generator.h"
+#include "agent_tlv_generator.h"
 #include "brcm_nl.h"
 
 
@@ -69,7 +71,7 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	uint8_t *bssid = NULL;
 
-	if (memcmp(bk->bsta_steer.prev_bssid, "\x00\x00\x00\x00\x00\x00", 6))
+	if (hwaddr_is_zero(bk->bsta_steer.prev_bssid))
 		bssid = bk->bsta_steer.prev_bssid;
 
 	wifi_set_iface_bssid(bk->name, bssid);
@@ -2186,6 +2188,42 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 	return;
 }
 
+int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
+		struct netif_bk *bk, uint8_t *bssid)
+{
+	struct tlv_policy a_policy[] = {
+		[0] = {
+			.type = MAP_TLV_BACKHAUL_STEERING_RESPONSE,
+			.present = TLV_PRESENT_ONE
+		}
+	};
+	struct tlv_backhaul_steer_resp *p;
+	struct tlv *tv[1][16] = {0};
+	int ret = -1;
+
+	cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+
+	if (!tv[0][0])
+		goto out;
+
+	p = (struct tlv_backhaul_steer_resp *) tv[0][0];
+	if (!p)
+		goto out;
+
+	if (memcmp(bssid, p->target_bssid, 6)) {
+		p->result = 0x01;
+		if (!agent_gen_tlv_error_code(a, tv[0][0], NULL, 0x05))
+			goto out;
+	}
+
+	uloop_timeout_cancel(&bk->connect_timer);
+	ret = !agent_send_cmdu(a, cmdu);
+out:
+	cmdu_free(cmdu);
+	bk->bsta_steer.cmdu = NULL;
+	return ret;
+}
+
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
@@ -2268,15 +2306,16 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		uloop_timeout_set(&a->autocfg_dispatcher,
 				a->acs_interval * 1000);
 		agent_manage_bsta(a, ifname);
+		cmdu = bk->bsta_steer.cmdu;
+		if (cmdu)
+			send_bsta_steer_resp(a, cmdu, bk, bssid);
 	} else if (del) {
 		bk->connected = false;
 		wifi_mod_bridge(a, ifname, "remove");
 	}
 
-//	cmdu = bk->bsta_steer.cmdu;
-//	if (!cmdu)
-//		goto fail_cmdu;
-//
+
+
 //	p = (struct tlv_backhaul_steer_resp *) extract_tlv_by_type(cmdu,
 //			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
 //	if (!p)
@@ -2315,8 +2354,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 //	uloop_timeout_cancel(&bk->connect_timer);
 //	agent_send_cmdu(a, cmdu);
 //fail_cmdu:
-//	map_free_cmdu(cmdu);
-//	bk->bsta_steer.cmdu = NULL;
+
 }
 
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)

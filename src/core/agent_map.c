@@ -3157,6 +3157,7 @@ int handle_backhaul_sta_steer_request(void *agent,
 	bool agent_found;
 	int ret = 0, num = 0, i;
 	struct netif_bk *bk;
+	struct cmdu_buff *cmdu;
 
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
 
@@ -3171,6 +3172,18 @@ int handle_backhaul_sta_steer_request(void *agent,
 	if (!bk)
 		return -1;
 
+	cmdu = agent_gen_cmdu_backhaul_steer_resp(a, req->target_bssid, req->macaddr, cmdu_get_mid(rx_cmdu));
+	if (!cmdu)
+		return -1;
+
+	if (bk->bsta_steer.cmdu)
+		cmdu_free(bk->bsta_steer.cmdu);
+	bk->bsta_steer.cmdu = cmdu;
+
+	wifi_set_iface_bssid(bk->name, req->target_bssid);
+	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
+
+	memcpy(cmdu->origin, rx_cmdu->origin, 6);
 	return 0;
 //	struct agent *a = (struct agent *) agent;
 //	struct tlv_backhaul_steer_resp *p;
