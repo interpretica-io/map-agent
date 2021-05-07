@@ -37,6 +37,8 @@ enum steer_action {
 #define CONTROLLER_SELECT_RETRY_INT		3	/* attempts */
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 
+struct iop_ext;
+
 struct steer_policy {
 	char name[16];	/* XXX: maps to struct steer_rule.name in (all)?
 			 * cases otherwise there is no way of knowing how
@@ -257,7 +259,7 @@ void clean_fh(struct netif_fhcfg *p);
 int clean_all_fh(struct agent_config *cfg);
 
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded);
+		struct wps_credential *out, bool onboarded, struct iop_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 		struct uci_context *ctx, struct uci_package *pkg, char *device);

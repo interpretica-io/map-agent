@@ -1062,6 +1062,79 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 	return NULL;
 }
 
+int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
+{
+	uint8_t *p;
+	uint8_t *msg_end;
+
+	if (!msg || msglen == 0 || !exts)
+		return -1;
+
+	p = msg;
+	msg_end = msg + msglen;
+
+	while (abs(p - msg) < msglen - 4) {
+		uint16_t attr_type;
+		uint16_t attr_len;
+
+		attr_type = buf_get_be16(p);
+		p += 2;
+		attr_len = buf_get_be16(p);
+		p += 2;
+
+		if (p + attr_len > msg_end)
+			return -1;
+
+		if (attr_type == ATTR_VENDOR_EXTENSION) {
+			uint8_t id[3] =  {0};
+			uint8_t *end_of_ext;
+			uint8_t subelem;
+			uint8_t len;
+
+			/* May be one or more subelements (Section 12 of WSC spec) */
+			end_of_ext = p + attr_len;
+			memcpy(id, p, sizeof(id));
+			p += 3;
+			attr_len -= 3;
+
+			if (id[0] == IOP_VENDOR_ID_1 &&
+					id[1] == IOP_VENDOR_ID_2 &&
+					id[2] == IOP_VENDOR_ID_3) {
+
+				while (p < end_of_ext) {
+					memcpy(&subelem, p, 1);
+					p += 1;
+					attr_len -= 1;
+
+					memcpy(&len, p, 1);
+					p += 1;
+					attr_len -= 1;
+
+					if (subelem == ATTR_BRIDGE)
+						memcpy(exts->bridge, p, len);
+					else if (subelem == ATTR_PROTO)
+						memcpy(exts->proto, p, len);
+					else if (subelem == ATTR_VID)
+						memcpy(&exts->vid, p, len);
+					else if (subelem == ATTR_BR_IP)
+						memcpy(&exts->br_ip, p, len);
+					else if (subelem == ATTR_BK_SSID)
+						memcpy(exts->bk_ssid, p, len);
+					else if (subelem == ATTR_BK_KEY)
+						memcpy(exts->bk_key, p, len);
+
+					p += len;
+					attr_len -= len;
+				}
+			}
+		}
+
+		p += attr_len;
+	}
+
+	return 0;
+}
+
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	struct agent *a = (struct agent *) agent;
@@ -1102,6 +1175,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		struct wps_credential out = {0};
 		char ifname[IFNAMSIZ] = {0};
 		int rv;
+		uint8_t *ext = NULL;
+		uint16_t extlen = 0;
+		struct iop_ext exts = {0};
 
 		if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
 			err("Failed to find valid interface name, probably "\
@@ -1111,11 +1187,25 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			return -1;
 		}
 
-		ret = wsc_process_m2(radio->autconfig.m1_frame, radio->autconfig.m1_size,
-				radio->autconfig.key, tv[3][num]->data, tlv_length(tv[3][num]),
-				&out);
+		ret = wsc_process_m2(radio->autconfig.m1_frame,
+				radio->autconfig.m1_size,
+				radio->autconfig.key, tv[3][num]->data,
+				tlv_length(tv[3][num]),
+				&out, &ext, &extlen);
 		if (ret) {
 			err("Failed to process M2 target for interface "\
+					MACFMT "!\n", MAC2STR(bssid));
+
+			wifi_teardown_map_ifaces_by_radio(a, radio->name);
+			/* Return rather than freeing because it may belong to
+			 * an updated frame
+			 */
+			return -1;
+		}
+
+		ret = wsc_get_iop_ext(ext, extlen, &exts);
+		if (ret) {
+			err("Failed to process IOPSYS vendor ext for interface "\
 					MACFMT "!\n", MAC2STR(bssid));
 
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -1137,7 +1227,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 
 		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out,
-				radio->onboarded);
+				radio->onboarded, &exts);
 		if (ret) {
 			err("Failure to process M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",

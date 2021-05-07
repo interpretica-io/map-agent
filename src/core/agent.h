@@ -348,6 +348,15 @@ struct wifi_unassoc_sta_element {
 	uint8_t rssi;
 };
 
+struct iop_ext {
+	uint8_t bridge[16];
+	uint8_t proto[8];
+	uint8_t vid;
+	uint8_t bk_ssid[33];
+	uint8_t bk_key[65];
+	uint32_t br_ip;
+};
+
 struct wsc_key {
 	uint8_t *key;
 	uint32_t key_len;

@@ -713,7 +713,7 @@ int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
 
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded)
+		struct wps_credential *out, bool onboarded, struct iop_ext *exts)
 {
 	bool ret;
 	char auth_type_str[20] = {0};
@@ -739,7 +739,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	memcpy(ssid, out->ssid, out->ssidlen);
 	memcpy(network_key, out->key, out->keylen);
-	memcpy(bridge, out->bridge, 15);
+	memcpy(bridge, exts->bridge, 15);
 
 	inet_ntop(AF_INET, &out->br_ip, ipaddr_str, INET_ADDRSTRLEN);
 
@@ -750,11 +750,11 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - NETWORK_KEY     : %s\n", network_key);
 	dbg("  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
 	dbg("  - BRIDGE          : %s\n", bridge);
-	dbg("  - PROTO           : %s\n", out->proto);
-	dbg("  - VID             : 0x%02x\n", out->vid);
+	dbg("  - PROTO           : %s\n", exts->proto);
+	dbg("  - VID             : 0x%02x\n", exts->vid);
 	dbg("  - BR_IP           : %s\n", ipaddr_str);
-	dbg("  - BK_SSID         : %s\n", out->bk_ssid);
-	dbg("  - BK_KEY          : %s\n", out->bk_key);
+	dbg("  - BK_SSID         : %s\n", exts->bk_ssid);
+	dbg("  - BK_KEY          : %s\n", exts->bk_key);
 	dbg("  - BAND            : %s\n", band_str);
 
 	// if teardown bit is set, return
@@ -775,7 +775,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		return M2_PROCESS_ERROR;
 	}
 
-	ret = uci_set_bridge("network", bridge, out->proto, ipaddr_str);
+	ret = uci_set_bridge("network", bridge, exts->proto, ipaddr_str);
 	if (ret) {
 		info("Error seting up bridge from M2!\n");
 		return M2_PROCESS_ERROR;
@@ -843,9 +843,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap", multiap_str);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_key", out->bk_key);
+			interface_name, "multi_ap_backhaul_key", exts->bk_key);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_ssid", out->bk_ssid);
+			interface_name, "multi_ap_backhaul_ssid", exts->bk_ssid);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 			interface_name, "ieee80211k", "1");
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
