@@ -1147,6 +1147,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	uint8_t bssid[6];
 	struct tlv *tlv = NULL;
 	struct wifi_radio_element *radio;
+	struct tlv_traffic_sep_policy *traffic_sep;
 	struct tlv *tv[4][16] = {0};
 	bool agent_found;
 	int ret = 0, num = 0, i;
@@ -1235,8 +1236,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
 			goto teardown;
 		}
+
+		free(ext);
 		num++;
 	}
+
+	uci_apply_traffic_sep((struct tlv_traffic_sep_policy *)tv[1][0]->data);
 
 	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
 			radio->name, "configured", "1");

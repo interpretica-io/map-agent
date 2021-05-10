@@ -269,5 +269,6 @@ int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
 void config_disable_bstas(struct agent_config *cfg);
 int config_disable_bsta(struct netif_bkcfg *bk);
+void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
 
 #endif
