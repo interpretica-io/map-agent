@@ -101,6 +101,10 @@ static void agent_sighandler(int sig)
 	signal_pending = sig;
 }
 
+void agent_exec_platform_scripts(char *arg)
+{
+	runCmd("/lib/wifi/multiap %s", arg);
+}
 
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 {

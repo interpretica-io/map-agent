@@ -352,8 +352,6 @@ struct iop_ext {
 	uint8_t bridge[16];
 	uint8_t proto[8];
 	uint8_t vid;
-	uint8_t bk_ssid[33];
-	uint8_t bk_key[65];
 	uint32_t br_ip;
 };
 
@@ -514,6 +512,8 @@ struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);
+
+void agent_exec_platform_scripts(char *arg);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta, int bsscnt, unsigned char *bsss,

@@ -1118,10 +1118,6 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 						memcpy(&exts->vid, p, len);
 					else if (subelem == ATTR_BR_IP)
 						memcpy(&exts->br_ip, p, len);
-					else if (subelem == ATTR_BK_SSID)
-						memcpy(exts->bk_ssid, p, len);
-					else if (subelem == ATTR_BK_KEY)
-						memcpy(exts->bk_key, p, len);
 
 					p += len;
 					attr_len -= len;
@@ -1242,15 +1238,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	uci_apply_traffic_sep((struct tlv_traffic_sep_policy *)tv[1][0]->data);
-
-	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
-			radio->name, "configured", "1");
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);
-	radio->configured = 1;
 	wifi_reorder_interfaces(&a->cfg);
+	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
 	radio->state = ACS_HEARTBEAT;
+
 	//uci_apply_wps_credentials(&a->cfg, radio->band);
 teardown:
 	// TODO: freeing from here risks freeing an updated frame

@@ -799,8 +799,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - PROTO           : %s\n", exts->proto);
 	dbg("  - VID             : 0x%02x\n", exts->vid);
 	dbg("  - BR_IP           : %s\n", ipaddr_str);
-	dbg("  - BK_SSID         : %s\n", exts->bk_ssid);
-	dbg("  - BK_KEY          : %s\n", exts->bk_key);
 	dbg("  - BAND            : %s\n", band_str);
 
 	// if teardown bit is set, return
@@ -847,6 +845,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name,	"key", network_key);
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name,	"encryption", auth_type_str);
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+			interface_name, "multi_ap", multiap_str);
 	if (multi_ap & 0x01) {
 		char disallow_str[2] = {0};
 
@@ -886,10 +886,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "device", device);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap", multiap_str);
-	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_key", exts->bk_key);
-	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "multi_ap_backhaul_ssid", exts->bk_ssid);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 			interface_name, "ieee80211k", "1");
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
