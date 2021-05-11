@@ -62,6 +62,8 @@
 #include "agent_tlv_generator.h"
 #include "brcm_nl.h"
 
+#define map_plugin	"i1905.map"
+
 
 static struct agent *this_agent;
 static int signal_pending;
@@ -3717,13 +3719,19 @@ static int agent_init_interfaces(struct agent *a)
 	wifi_object_t wifi_obj;
 	uint32_t ieee1905_obj;
 
-	ieee1905_obj = ubus_get_object(a->ubus_ctx, "i1905");
-	if (ieee1905_obj != WIFI_OBJECT_INVALID) {
-		ubus_call_object(a, ieee1905_obj, "info", parse_almac, a);
-	} else {
-		warn("Object '%s' not present!\n");
-		return -1;
+	for (;;) {
+		int ret;
+
+		ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &ieee1905_obj);
+		if (!ret)
+			break;
+
+		trace("i1905.map not up yet, sleeping for 2s!\n");
+		sleep(2);
 	}
+
+
+	ubus_call_object(a, ieee1905_obj, "info", parse_almac, a);
 
 	wifi_obj = ubus_get_object(a->ubus_ctx, "wifi");
 	if (wifi_obj != WIFI_OBJECT_INVALID) {
@@ -4156,10 +4164,6 @@ void clear_fhlist(struct agent *a)
 		free(p);
 	}
 }
-
-
-#define map_plugin	"i1905.map"
-
 
 static void mapclient_sub_remove_cb(struct ubus_context *ctx,
 				    struct ubus_subscriber *sub,
