@@ -3717,7 +3717,7 @@ static int agent_init_interfaces(struct agent *a)
 	wifi_object_t wifi_obj;
 	uint32_t ieee1905_obj;
 
-	ieee1905_obj = ubus_get_object(a->ubus_ctx, "ieee1905");
+	ieee1905_obj = ubus_get_object(a->ubus_ctx, "i1905");
 	if (ieee1905_obj != WIFI_OBJECT_INVALID) {
 		ubus_call_object(a, ieee1905_obj, "info", parse_almac, a);
 	} else {
