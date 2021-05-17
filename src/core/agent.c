@@ -3717,19 +3717,12 @@ static int agent_init_interfaces(struct agent *a)
 	struct netif_fhcfg *f;
 	struct netif_bkcfg *b;
 	wifi_object_t wifi_obj;
-	uint32_t ieee1905_obj;
+	uint32_t ieee1905_obj = 0;
+	int ret;
 
-	for (;;) {
-		int ret;
-
-		ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &ieee1905_obj);
-		if (!ret)
-			break;
-
-		trace("i1905.map not up yet, sleeping for 2s!\n");
-		sleep(2);
-	}
-
+	ret = ubus_lookup_id(a->ubus_ctx, "i1905", &ieee1905_obj);
+	if (ret)
+		return -1;
 
 	ubus_call_object(a, ieee1905_obj, "info", parse_almac, a);
 
@@ -3743,7 +3736,6 @@ static int agent_init_interfaces(struct agent *a)
 	}
 
 	list_for_each_entry(f, &cfg->fhlist, list) {
-
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		wifi_object_t wobj = WIFI_OBJECT_INVALID;
 		const char *r_fmt = "wifi.radio.%s";
@@ -4264,16 +4256,19 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC,
 			-1);
-	trace("%s %d\n", __func__, __LINE__);
 
 	trace("<----------------------------------- %s\n", __func__);
 
-	//trace("cmdu-mask = 0x%x\n", i1905cmdus_mask);
-	ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
-	if (ret) {
-		trace("plugin '%s' lookup failed. %s\n",
-			map_plugin, ubus_strerror(ret));
-		return;
+
+	for (;;) {
+		int ret;
+
+		ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
+		if (!ret)
+			break;
+
+		trace("i1905.map not up yet, sleeping for 2s!\n");
+		sleep(2);
 	}
 
 	a->map_oid = map_id;
