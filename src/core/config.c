@@ -212,9 +212,45 @@ char *uci_get_bridge(char *ifname, char *bridge)
 	return bridge;
 }
 
+int wifi_get_iface_bssid(char *ifname, uint8_t *bssid)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	struct uci_ptr ptr = {0};
+	int ret = -1;
+
+	if (!bssid)
+		return ret;
+
+	pkg = uci_load_pkg(&ctx, "wireless");
+	if (!pkg)
+		return ret;
+
+	section = config_get_section(ctx, pkg, "wifi-iface", "ifname", ifname);
+	if (!section)
+		goto out_pkg;
+
+	ptr.p = pkg;
+	ptr.s = section;
+	ptr.option = "bssid";
+	ptr.target = UCI_TYPE_OPTION;
+
+	ret = uci_lookup_ptr(ctx, &ptr, NULL, false);
+	if (!ret && ptr.o)
+		hwaddr_aton(ptr.o->v.string, bssid);
+	else
+		memset(bssid, 0, 6);
+
+out_pkg:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return ret;
+}
+
 
 /* TODO: can it be generalized? */
-int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid)
+int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
@@ -226,12 +262,14 @@ int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid)
 	if (!pkg)
 		return ret;
 
-	section = config_get_section(ctx, pkg, "wifi-iface", "ifname", ifname);
+	section = config_get_section(ctx, pkg, "wifi-iface", "ifname", bk->name);
 	if (!section)
 		goto out_pkg;
 
-	if (bssid && !hwaddr_ntoa(bssid, bssid_str))
-		goto out_pkg;
+	if (bssid && !hwaddr_is_zero(bssid))
+		hwaddr_ntoa(bssid, bssid_str);
+
+	dbg("|%s:%d| setting bssid to %s\n", bssid_str);
 
 	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
 

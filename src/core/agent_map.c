@@ -3168,7 +3168,7 @@ int handle_backhaul_sta_steer_request(void *agent,
 	if (!tv[0][0])
 		return -1;
 
-	req = (struct tlv_backhaul_steer_request *) tv[1][0]->data;
+	req = (struct tlv_backhaul_steer_request *) tv[0][0]->data;
 	if (!req)
 		return -1;
 
@@ -3184,65 +3184,13 @@ int handle_backhaul_sta_steer_request(void *agent,
 		cmdu_free(bk->bsta_steer.cmdu);
 	bk->bsta_steer.cmdu = cmdu;
 
-	wifi_set_iface_bssid(bk->name, req->target_bssid);
-	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
+	wifi_get_iface_bssid(bk->name, bk->bsta_steer.prev_bssid);
+
+	wifi_set_iface_bssid(bk, req->target_bssid);
+	uloop_timeout_set(&bk->connect_timer, 20 * 1000); /* TODO: why the long timeout */
 
 	memcpy(cmdu->origin, rx_cmdu->origin, 6);
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	struct tlv_backhaul_steer_resp *p;
-//	struct tlv_backhaul_steer_req *req;
-//	struct cmdu_cstruct *cmdu;
-//	struct netif_bk *bk;
-//
-//	req = (struct tlv_backhaul_steer_req *) extract_tlv_by_type(rx_cmdu,
-//			MAP_TLV_BACKHAUL_STEERING_REQUEST);
-//	if (!req)
-//		return -1;
-//
-//	bk = find_bkhaul_by_bssid(a, req->addr);
-//	if (!bk)
-//		return -1;
-//
-//	cmdu = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//	if (!cmdu) {
-//		fprintf(stderr, "Out of memory!\n");
-//		return -1;
-//	}
-//
-//	cmdu->message_type = CMDU_BACKHAUL_STEER_RESPONSE;
-//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
-//	cmdu->message_id = rx_cmdu->message_id;
-//	strncpy(cmdu->intf_name, rx_cmdu->intf_name, sizeof(cmdu->intf_name));
-//
-//	p = calloc(1, sizeof(struct tlv_backhaul_steer_resp));
-//	if (!p)
-//		goto out_cmdu;
-//
-//	p->tlv_type = MAP_TLV_BACKHAUL_STEERING_RESPONSE;
-//	memcpy(p->bssid, req->bssid, 6);
-//	memcpy(p->addr, req->addr, 6);
-//
-//	cmdu->num_tlvs++;
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu->tlvs)
-//		goto out_p;
-//
-//	cmdu->tlvs[0] = (uint8_t *) p;
-//
-//	if (bk->bsta_steer.cmdu)
-//		map_free_cmdu(bk->bsta_steer.cmdu);
-//	bk->bsta_steer.cmdu = cmdu;
-//
-//	wifi_set_iface_bssid(bk->name, req->bssid);
-//	uloop_timeout_set(&bk->connect_timer, BSTA_STEER_TIMEOUT);
-//	return 0;
-//out_p:
-//	free(p);
-//out_cmdu:
-//	free(cmdu);
-//	return -1;
 }
 
 void free_scanresults_neighbors(struct wifi_radio_element *re)

@@ -195,6 +195,7 @@ union config {
 #endif
 
 struct agent;
+struct netif_bk;
 
 enum m2_process_status {
 	M2_PROCESS_OK,
@@ -212,7 +213,8 @@ struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname);
 bool uci_reload_services(char *services);
 struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
-int wifi_set_iface_bssid(const char *ifname, uint8_t *bssid);
+int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
+int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 char *uci_get_bridge(char *ifname, char *bridge);
 
 /* END TODO */

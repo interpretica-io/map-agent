@@ -73,10 +73,12 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	uint8_t *bssid = NULL;
 
-	if (hwaddr_is_zero(bk->bsta_steer.prev_bssid))
-		bssid = bk->bsta_steer.prev_bssid;
+	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
+			"bsta %s\n",
+			__func__, __LINE__, MAC2STR(bk->bsta_steer.prev_bssid),
+			bk->name);
 
-	wifi_set_iface_bssid(bk->name, bssid);
+	wifi_set_iface_bssid(bk, bk->bsta_steer.prev_bssid);
 }
 
 static void agent_terminate(void)
@@ -3500,7 +3502,7 @@ static void parse_bk(struct ubus_request *req, int type,
 	char bssid[18] = { 0 };
 	struct blob_attr *tb[1];
 	static const struct blobmsg_policy ap_attr[1] = {
-		[0] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING }
+		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING }
 	};
 
 	blobmsg_parse(ap_attr, 1, tb, blob_data(msg), blob_len(msg));
@@ -4255,6 +4257,7 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 			CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC,
+			CMDU_BACKHAUL_STEER_REQUEST,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);

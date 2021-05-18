@@ -1110,7 +1110,7 @@ int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, u
 	if (ret)
 		goto out;
 
-	trace("build ap autoconfig wsc!\n");
+
 	cmdu_put_eom(frm);
 	cmdu_set_mid(frm, mid);
 	return frm;
