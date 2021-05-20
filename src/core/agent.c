@@ -70,15 +70,48 @@ static int signal_pending;
 
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
+	struct tlv_policy a_policy[] = {
+		[0] = {
+			.type = MAP_TLV_BACKHAUL_STEERING_RESPONSE,
+			.present = TLV_PRESENT_ONE
+		}
+	};
+	struct tlv_backhaul_steer_resp *p;
+	struct cmdu_buff *cmdu;
+	struct tlv *tv[1][16] = {0};
+	int ret = -1;
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	uint8_t *bssid = NULL;
+	struct agent *a = bk->agent;
 
 	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
 			"bsta %s\n",
 			__func__, __LINE__, MAC2STR(bk->bsta_steer.prev_bssid),
 			bk->name);
 
+	cmdu = bk->bsta_steer.cmdu;
+
 	wifi_set_iface_bssid(bk, bk->bsta_steer.prev_bssid);
+
+	cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+
+	if (!tv[0][0])
+		goto out;
+
+	p = (struct tlv_backhaul_steer_resp *) tv[0][0];
+	if (!p)
+		goto out;
+
+	p->result = 0x01;
+	if (!agent_gen_tlv_error_code(a, tv[0][0], NULL, 0x05))
+		goto out;
+
+	ret = !agent_send_cmdu(a, cmdu);
+out:
+	cmdu_free(cmdu);
+	bk->bsta_steer.cmdu = NULL;
+	return ret;
+
 }
 
 static void agent_terminate(void)
@@ -2214,7 +2247,7 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 	if (!tv[0][0])
 		goto out;
 
-	p = (struct tlv_backhaul_steer_resp *) tv[0][0];
+	p = (struct tlv_backhaul_steer_resp *) tv[0][0]->data;
 	if (!p)
 		goto out;
 
@@ -2226,6 +2259,20 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 
 	uloop_timeout_cancel(&bk->connect_timer);
 	ret = !agent_send_cmdu(a, cmdu);
+
+	trace("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__, __LINE__, MAC2STR(bssid), MAC2STR(p->target_bssid));
+
+	/* if steer was successful - write to config */
+	if (p->result == 0x00) {
+		char fmt[64] = {0};
+
+		trace("%s %d " MACFMT "\n", __func__, __LINE__, MAC2STR(p->target_bssid));
+
+		wifi_set_iface_bssid(bk, bssid);
+		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
+		agent_exec_platform_scripts(fmt);
+		trace("%s %d\n", __func__, __LINE__);
+	}
 out:
 	cmdu_free(cmdu);
 	bk->bsta_steer.cmdu = NULL;
@@ -2321,48 +2368,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		bk->connected = false;
 		wifi_mod_bridge(a, ifname, "remove");
 	}
-
-
-
-//	p = (struct tlv_backhaul_steer_resp *) extract_tlv_by_type(cmdu,
-//			MAP_TLV_BACKHAUL_STEERING_RESPONSE);
-//	if (!p)
-//		goto fail_cmdu;
-//
-//	/**
-//	 * if event bssid and tlv target bssid differ, that means steering
-//	 * failed, add an error TLV prior to sending response
-//	 */
-//	//TODO: move to if(add)?
-//	if (memcmp(bssid, p->bssid, 6)) {
-//		struct tlv_error_code *p1;
-//		uint8_t **tlvs;
-//
-//		p->res_code = 0x01;
-//		p1 = (struct tlv_error_code *) calloc(1,
-//				sizeof(struct tlv_error_code));
-//		if (!p1)
-//			goto fail_cmdu;
-//
-//		p1->tlv_type = MAP_TLV_ERROR_CODE;
-//		p1->reason_code = 0x05;
-//
-//		cmdu->num_tlvs++;
-//
-//		tlvs = (uint8_t **)realloc(cmdu->tlvs,
-//				cmdu->num_tlvs * sizeof(uint8_t *));
-//		if (!tlvs) {
-//			free(p1);
-//			goto fail_cmdu;
-//		}
-//		cmdu->tlvs = tlvs;
-//		cmdu->tlvs[cmdu->num_tlvs - 1] = (uint8_t *) p1;
-//	}
-//
-//	uloop_timeout_cancel(&bk->connect_timer);
-//	agent_send_cmdu(a, cmdu);
-//fail_cmdu:
-
 }
 
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)

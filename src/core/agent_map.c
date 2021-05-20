@@ -3162,6 +3162,7 @@ int handle_backhaul_sta_steer_request(void *agent,
 	int ret = 0, num = 0, i;
 	struct netif_bk *bk;
 	struct cmdu_buff *cmdu;
+	char fmt[128] = {0};
 
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
 
@@ -3186,8 +3187,15 @@ int handle_backhaul_sta_steer_request(void *agent,
 
 	wifi_get_iface_bssid(bk->name, bk->bsta_steer.prev_bssid);
 
-	wifi_set_iface_bssid(bk, req->target_bssid);
-	uloop_timeout_set(&bk->connect_timer, 20 * 1000); /* TODO: why the long timeout */
+	snprintf(fmt, sizeof(fmt), "bsta_steer %s " MACFMT " %u", bk->name,
+			MAC2STR(req->target_bssid), req->target_channel);
+
+	trace("fmt = %s\n", fmt);
+
+	agent_exec_platform_scripts(fmt);
+
+	//wifi_set_iface_bssid(bk, req->target_bssid);
+	uloop_timeout_set(&bk->connect_timer, 10 * 1000); /* TODO: why the long timeout */
 
 	memcpy(cmdu->origin, rx_cmdu->origin, 6);
 	return 0;

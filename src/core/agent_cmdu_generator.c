@@ -1110,9 +1110,8 @@ int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, u
 	if (ret)
 		goto out;
 
-
 	cmdu_put_eom(frm);
-	cmdu_set_mid(frm, mid);
+
 	return frm;
 out:
 	cmdu_free(frm);
