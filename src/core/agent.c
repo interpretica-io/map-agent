@@ -2354,7 +2354,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	ret = uci_check_wifi_iface("mapagent", ifname, "bk-iface");
 	if (!ret) {
 		ret = uci_add_wireless_iface_sec("mapagent", ifname,
-				"bk-iface");
+				"bk-iface", NULL);
 		if (!ret)
 			return;
 	}

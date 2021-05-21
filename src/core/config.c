@@ -52,6 +52,18 @@
 
 int verbose;
 
+char *replace_char(char *str, char find, char replace)
+{
+	char *current_pos = strchr(str, find);
+
+	while (current_pos) {
+		*current_pos = replace;
+		current_pos = strchr(current_pos, find);
+	}
+
+	return str;
+}
+
 int set_value(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *section, const char *key,
 		const char *value, enum uci_option_type type)
@@ -549,11 +561,13 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 }
 
 bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
-		char *section_name)
+		char *section_type, char *section_name)
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_section *s;
+	struct uci_ptr ptr = {0};
+	bool ret = false;
 
 	if (!interface_name || !package_name)
 		return false;
@@ -562,33 +576,43 @@ bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
 	if (!ctx)
 		return false;
 
-	if (uci_load(ctx, package_name, &pkg)) {
-		uci_free_context(ctx);
-		return false;
-	}
+	if (uci_load(ctx, package_name, &pkg))
+		goto out_ctx;
 
-	if (uci_add_section(ctx, pkg, section_name, &s) == UCI_OK) {
-		struct uci_ptr ptr = {0};
+	ptr.p = pkg;
+
+	if (section_name) {
+		ptr.section = section_name;
+		ptr.value = section_type;
+		ptr.option = NULL;
+		uci_set(ctx, &ptr);
+		if (uci_save(ctx, ptr.p) != UCI_OK)
+			goto out_unload;
+	} else {
+		if (uci_add_section(ctx, pkg, section_type, &s) != UCI_OK)
+			goto out_unload;
 
 		if (uci_save(ctx, pkg) != UCI_OK)
-			return false;
+			goto out_unload;
 
-		ptr.value = interface_name;
-		ptr.package = package_name;
 		ptr.section = s->e.name;
-		ptr.option = "ifname";
-		ptr.target = UCI_TYPE_OPTION;
-		uci_lookup_ptr(ctx, &ptr, NULL, false);
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-		uci_commit(ctx, &pkg, false);
 	}
 
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
+	ptr.value = interface_name;
+	ptr.option = "ifname";
+	ptr.target = UCI_TYPE_OPTION;
+	uci_lookup_ptr(ctx, &ptr, NULL, false);
 
-	return true;
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+	uci_commit(ctx, &pkg, false);
+
+	ret = true;
+out_unload:
+	uci_unload(ctx, pkg);
+out_ctx:
+	uci_free_context(ctx);
+	return ret;
 }
 
 static int ubus_call(const char *object, const char *method,
@@ -751,7 +775,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			agent_section);
 	if (!ret) {
 		ret = uci_add_wireless_iface_sec(UCI_AGENT, interface_name,
-				agent_section);
+				agent_section, NULL);
 		if (!ret)
 			return M2_PROCESS_ERROR;
 	}
@@ -788,8 +812,12 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	ret = uci_check_wifi_iface(UCI_WIRELESS, interface_name,
 			UCI_WLAN_IFACE);
 	if (!ret) {
+		char name[32] = {0};
+
+		snprintf(name, sizeof(name), "%s_ap", interface_name);
+		replace_char(name, '.', '_');
 		ret = uci_add_wireless_iface_sec(UCI_WIRELESS, interface_name,
-				UCI_WLAN_IFACE);
+				UCI_WLAN_IFACE, name);
 		if (!ret)
 			return M2_PROCESS_ERROR;
 	}

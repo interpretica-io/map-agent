@@ -249,7 +249,7 @@ bool uci_set_wireless_interface_option(char *package_name,
 		char *section_type, char *search_key, char *search_val,
 		char *option, char *value);
 bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
-		char *section_name);
+		char *section_type, char *section_name);
 
 void clean_bk(struct netif_bkcfg *p);
 int clean_all_bk(struct agent_config *cfg);
