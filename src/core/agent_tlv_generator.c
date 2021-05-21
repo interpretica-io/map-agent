@@ -282,7 +282,6 @@ struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a)
 		p->radio[i].scan_impact = 0x03; // TODO: Dummy values
 		p->radio[i].min_scan_interval = 30; // TODO: Dummy values
 		p->radio[i].nbr_op_classes = radio->num_supp_opclass;
-
 		if (p->radio[i].nbr_op_classes <= 0)
 			continue;
 
@@ -1857,6 +1856,122 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 error:
 	free(p);
 	return NULL;
+}
+
+char *get_timestamp(time_t *t, char **tbuf)
+{
+	char tmpbuf[64] = {0};
+	struct tm res;
+	char sign;
+	long toff, toff_hour, toff_min;
+	const time_t now = time(t);
+
+	//if (!tbuf)
+	//        return NULL;
+
+	/* E.g. "2019-02-11T06:42:31.23039-08:00" */
+
+	localtime_r(&now, &res);
+	tzset();
+	toff = timezone;
+	sign = toff > 0 ? '-' : '+';
+	toff *= -1L;
+
+	toff_hour = toff / 3600;
+	toff_min = (toff % 3600) / 60;
+
+	snprintf(tmpbuf, 63, "%04d-%02d-%02dT%02d:%02d:%02d%c%02ld:%02ld",
+			res.tm_year + 1900, res.tm_mon, res.tm_mday, res.tm_hour, res.tm_min, res.tm_sec, sign, toff_hour, toff_min);
+	if (!*tbuf) {
+		*tbuf = calloc(1, strlen(tmpbuf) + 1);
+		if (!*tbuf)
+			return NULL;
+	}
+
+	sprintf(*tbuf, "%s", tmpbuf);
+	return *tbuf;
+}
+
+struct tlv_timestamp *agent_gen_timestamp_tlv(struct agent *agent)
+{
+	struct tlv_timestamp *p;
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_TIMESTAMP;
+	get_timestamp(NULL, &p->time);
+	p->time_len = strlen(p->time);
+
+	return p;
+}
+
+struct tlv_ch_scan_res *agent_gen_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index)
+{
+	struct tlv_ch_scan_res *p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
+	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
+	int i;
+	char bw_str[16] = {0};
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_class = op->opclass;
+	p->ch = ch->channel;
+	/* Status Code */
+	p->scan_res = a->status_code;
+	if (p->scan_res == CH_SCAN_STATUS_SUCCESS) {
+		get_timestamp(NULL, &p->timestamp);
+		p->time_len = strlen(p->timestamp);
+		p->utilization = ch->utilization;
+		p->noise = ch->anpi;
+		p->nbr_neighbors = ch->num_neighbors;
+		p->neighbor_data = calloc(p->nbr_neighbors, sizeof(*(p->neighbor_data)));
+		if (p->neighbor_data) {
+			for (i = 0; i < p->nbr_neighbors; i++) {
+				struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
+
+				memcpy(p->neighbor_data[i].bssid, nbr->bssid, 6);
+				p->neighbor_data[i].ssid = strdup(nbr->ssid);
+				p->neighbor_data[i].ssid_len = strlen(p->neighbor_data[i].ssid);
+				p->neighbor_data[i].signal_strength = nbr->rssi;
+				p->neighbor_data[i].bss_load_elm_present = 1;
+
+				snprintf(bw_str, 15, "%d", nbr->bw);
+				p->neighbor_data[i].ch_bandwidth = strdup(bw_str);
+				p->neighbor_data[i].ch_band_len = strlen(p->neighbor_data[i].ch_bandwidth);
+
+				if (p->neighbor_data[i].bss_load_elm_present == 1) {
+					p->neighbor_data[i].ch_util = nbr->utilization;
+					p->neighbor_data[i].sta_count = nbr->num_stations;
+				}
+			}
+		}
+	}
+	return p;
+}
+
+struct tlv_ch_scan_res *agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass, uint32_t channel)
+{
+	struct tlv_ch_scan_res *p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	p = calloc(1, sizeof(*p));
+	if (!p)
+		return NULL;
+
+	p->tlv_type = MAP_TLV_CHANNEL_SCAN_RES;
+	memcpy(p->radio_id, radio->macaddr, 6);
+	p->op_class = opclass;
+	p->ch = channel;
+	/* Status Code */
+	p->scan_res = a->status_code;
+	return p;
 }
 
 struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index)

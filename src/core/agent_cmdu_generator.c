@@ -684,6 +684,136 @@ error:
 	return NULL;
 }
 
+struct cmdu_cstruct *agent_gen_ch_scan_response(struct agent *a,
+		struct cmdu_cstruct *cmdu)
+{
+	trace("%s --->\n", __func__);
+	struct wifi_radio_element *radio = a->radios;
+	uint16_t tlv_index = 0;
+	uint32_t i, j, k, m;
+	int radio_index, opclass_index, channel_index;
+	struct cmdu_cstruct *cmdu_data = NULL; /* The response cmdu */
+	struct tlv_timestamp *p; /* Timestamp TLV */
+	struct tlv_ch_scan_res *p1; /* Channel Scan Response TLV */
+	uint8_t query_channel; /* The current channel from the request TLV */
+	uint8_t *tmp = NULL; /* The received TLV */
+
+	tmp = cmdu->tlvs[0];
+	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+		dbg("Wrong received TLV type!\n");
+		return NULL;
+	}
+	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+
+	/* Allocate the cmdu */
+	cmdu_data = (struct cmdu_cstruct *)calloc(1, sizeof(struct cmdu_cstruct));
+	if (!cmdu_data) {
+		dbg("Out of memory!\n");
+		return NULL;
+	}
+
+	/* Define the cmdu */
+	cmdu_data->message_type = CMDU_CHANNEL_SCAN_REPORT;
+	cmdu_data->message_id = cmdu->message_id;
+	strcpy(cmdu_data->intf_name, cmdu->intf_name);
+	memcpy(cmdu_data->origin, cmdu->origin, 6);
+	cmdu_data->num_tlvs = 1; // timestamp tlv
+	for (m = 0; m < query->nbr_radios; m++) {
+		if (query->radio_data[m].nbr_op_class == 0 || query->radio_data[m].op_class_data->nbr_ch == 0) { // all_ch_scan
+			radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
+			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
+					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++)
+						cmdu_data->num_tlvs++;
+				}
+			}
+		} else // specified channels
+			cmdu_data->num_tlvs += query->radio_data[m].op_class_data->nbr_ch; // ch scan res tlvs
+	}
+	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
+
+	// Allocate the TLVs
+	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
+	if (!cmdu_data->tlvs) {
+		goto error;
+	}
+	// Define the TLVs
+	/* Timestamp */
+	p = agent_gen_timestamp_tlv(a);
+	if (!p)
+		goto error;
+	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
+	trace("|%s:%d| Added %s\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
+
+	/* Channel scan result */
+	for (m = 0; m < query->nbr_radios; m++) {
+		// dbg("\tMID: %d Radio_id in %d iteration:
+		//		" MACFMT "\n", cmdu->message_id, m, MAC2STR(query->radio_data[m].radio_id));
+		radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
+		/* Success scan */
+		if (a->status_code == CH_SCAN_STATUS_SUCCESS) {
+			/* All channels scan */
+			if (query->radio_data[m].nbr_op_class == 0 || query->radio_data[m].op_class_data->nbr_ch == 0) {
+				for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+					if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
+						for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+							opclass_index = i;
+							channel_index = j;
+							p1 = agent_gen_ch_scan_respons_tlv(a, radio_index, opclass_index, channel_index);
+							if (!p1)
+								goto error;
+							cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+							trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]),
+									radio[radio_index].scanlist->opclass_scanlist[i].channel_scanlist[j].channel);
+						}
+					}
+				}
+			/* Specified channels */
+			} else {
+				for (k = 0; k < query->radio_data[m].op_class_data->nbr_ch; k++) {
+					query_channel = query->radio_data[m].op_class_data->ch[k];
+					for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
+						for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+							if (radio[radio_index].scanlist->opclass_scanlist[i].channel_scanlist[j].channel == query_channel) {
+								opclass_index = i;
+								channel_index = j;
+								p1 = agent_gen_ch_scan_respons_tlv(a, radio_index, opclass_index, channel_index);
+								if (!p1)
+									goto error;
+								cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+								trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]),
+										radio[radio_index].scanlist->opclass_scanlist[i].channel_scanlist[j].channel);
+								goto found;
+							}
+						}
+					}
+found:
+					continue;
+				}
+			}
+		/* Non-success scan */
+		} else {
+			for (k = 0; k < query->radio_data[m].op_class_data->nbr_ch; k++) {
+				query_channel = query->radio_data[m].op_class_data->ch[k];
+				p1 = agent_gen_non_success_ch_scan_respons_tlv(a, radio_index, 0, query_channel);
+				if (!p1)
+					goto error;
+				cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
+				trace("|%s:%d| Added %s for channel %d\n", __func__, __LINE__, map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]),
+						query_channel);
+			}
+		}
+	}
+	return cmdu_data;
+error:
+	dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+	map_free_cmdu(cmdu_data);
+	return NULL;
+}
+
+
+
+
 struct cmdu_cstruct *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_cstruct *cmdu)
 {

@@ -400,6 +400,9 @@ struct wifi_radio_element {
 	uint16_t mid;
 	struct wsc_data autconfig;
 	uint16_t wsc_mid;
+
+	/* requested channel scan with event handling */
+	bool scanned;
 };
 
 struct wifi_netdev {
@@ -480,6 +483,13 @@ struct agent {
 	bool multiple_cntlr;
 	/* current ACS interval - depends on state */
 	uint16_t acs_interval;
+
+	/* channel scan */
+	struct cmdu_cstruct *req_channel_scan_cmdu;
+	uint8_t *status_code;
+	int ignore_scan_finished_event;
+	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
+	time_t last_scan_time; /* minimum scan interval */
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
@@ -532,7 +542,7 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
-		uint8_t ch, uint8_t num_sr);
+		uint8_t ch);
 void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 

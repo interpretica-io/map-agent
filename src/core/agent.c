@@ -1975,6 +1975,31 @@ out_str:
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
+	struct agent *agent = (struct agent *) c;
+	struct blob_attr *tb[2];
+	char radio[18] = {0}, action[14] = {0};
+	bool scan_finished;
+	static const struct blobmsg_policy ev_attr[2] = {
+		[0] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "action", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
+	if (!tb[0] || !tb[1])
+		dbg("Wifi event parse error.\n");
+	else {
+		strncpy(radio, blobmsg_data(tb[0]), sizeof(radio) - 1);
+		strncpy(action, blobmsg_data(tb[1]), sizeof(action) - 1);
+		dbg("%s for %s\n", action, radio);
+
+		scan_finished = !strcmp(action, "scan_finished");
+		if (scan_finished) {
+			struct wifi_radio_element *current_radio = wifi_ifname_to_radio_element(agent, radio);
+
+			current_radio->scanned = 1;
+			handle_wifi_radio_scan_finished(agent);
+		}
+	}
 }
 
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
@@ -2452,6 +2477,7 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 		}
 
 		strtob(tlvstr, len, tlv);
+
 		free(tlvstr);
 	}
 
@@ -3091,21 +3117,19 @@ static void parse_radio(struct ubus_request *req, int type,
 	}
 }
 
-// static
-struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch, uint8_t num_sr)
+struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch)
 {
-	uint32_t num_all_channels, opc;
+	int i, j;
 
-	for (int i = 0; i < num_sr; i++) {
-		num_all_channels = re->scanlist->opclass_scanlist[i].num_channels_scanned;
-		opc = re->scanlist->opclass_scanlist[i].opclass;
-		for (int j = 0; j < num_all_channels; j++) {
-			if (re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == ch  && re->scanlist->opclass_scanlist[i].bandwidth == 20)
+	for (i = 0; i < re->scanlist->num_opclass_scanned; i++) {
+		for (j = 0; j < re->scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
+			if (re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == ch && re->scanlist->opclass_scanlist[i].bandwidth == 20)
 				return &re->scanlist->opclass_scanlist[i].channel_scanlist[j];
 		}
 	}
-	fprintf(stderr, "No operating class with channel %d\n", ch);
-	return 0;
+
+	dbg("No operating class with channel %d\n", ch);
+	return NULL;
 }
 
 static void free_scanresults(struct wifi_radio_element *re)
@@ -3179,7 +3203,7 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 		// Now if the conditions are passed we can parse the object
 		int current_channel_of_scanres_el = blobmsg_get_u32(data[2]);
 		struct wifi_scanres_channel_element *scanres_el;
-		scanres_el = wifi_get_scanres_ch_element(re, current_channel_of_scanres_el, num_sr);
+		scanres_el = wifi_get_scanres_ch_element(re, current_channel_of_scanres_el);
 		if (!scanres_el)
 			continue;
 		// if no neighbors, allocated
@@ -3932,6 +3956,42 @@ static void agent_ensure_controller_running(struct agent * a)
 	a->cntlr_miss_count++;
 }
 
+#define HEARTBEAT_ACS_INTERVAL 70
+static void agent_available_scan_timeout(struct uloop_timeout *t)
+{
+	dbg("[Status code] SCAN NOT COMPLETED\n\n");
+	struct cmdu_cstruct *cmdu_data = NULL;
+	struct agent *a = container_of(t, struct agent, available_scan_timer);
+
+	/* The received TLV */
+	uint8_t *tmp = NULL;
+
+	if (!a->req_channel_scan_cmdu)
+		return -1;
+
+	tmp = a->req_channel_scan_cmdu->tlvs[0];
+	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+		dbg("Wrong received TLV type!\n");
+		return -1;
+	}
+	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+
+	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
+	/* Generate the response cmdu */
+	cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
+	if (!cmdu_data)
+		return -1;
+
+	/* Send the response cmdu */
+	agent_send_cmdu(a, cmdu_data);
+	map_free_cmdu(cmdu_data);
+	/* Initial status code of the scan */
+	a->status_code = CH_SCAN_STATUS_SUCCESS;
+	map_free_cmdu(a->req_channel_scan_cmdu);
+	a->req_channel_scan_cmdu = NULL;
+	a->ignore_scan_finished_event = query->nbr_radios;
+}
+
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
@@ -4225,6 +4285,7 @@ int start_agent(void)
 	w->is_sta_steer_start = 0;
 	w->sta_steerlist_count = 0;
 	w->sta_steer_req_timer.cb = agent_steering_opp_timeout;
+	w->available_scan_timer.cb = agent_available_scan_timeout;
 
 	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
 

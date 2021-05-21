@@ -76,6 +76,9 @@ struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
 struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+struct tlv_timestamp *agent_gen_timestamp_tlv(struct agent *agent);
+struct tlv_ch_scan_res *agent_gen_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
+struct tlv_ch_scan_res *agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass, uint32_t channel);
 struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index);
 struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
