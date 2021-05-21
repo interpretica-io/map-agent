@@ -355,8 +355,8 @@ struct wsc_data {
 };
 
 enum acs_state {
-	ACS_ACTIVE,
-	ACS_HEARTBEAT
+	ACS_HEARTBEAT,
+	ACS_ACTIVE
 };
 
 struct wifi_radio_element {

@@ -690,6 +690,16 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_cstruct *cm
 	return ret;
 }
 
+#define MAX_IMMEDIATE_ACS_DELAY 3
+static void agent_trigger_immediate_acs(struct agent *a)
+{
+	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
+
+	if (remaining > MAX_IMMEDIATE_ACS_DELAY * 1000) { /* miliseconds */
+		uloop_timeout_set(&a->autocfg_dispatcher, 0 * 1000);
+	}
+}
+
 int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 {
 	struct agent *a = (struct agent *) agent;
@@ -728,10 +738,21 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_cstruct *cmdu)
 					" Activate ACS configuration"\
 					" for all radios\n",
 					__func__, __LINE__);
+
 			for (i = 0; i < a->num_radios; i++)
 				a->radios[i].state = ACS_ACTIVE;
+
 			/* Report status of the new map controller to user */
 			wifiagent_log_cntlrinfo(a);
+
+			if (!a->cntlr_select.local) {
+				/* New, non-local controller found: trigger
+				 * ACS immediatelly for fast reconfiguration
+				 */
+				dbg("|%s:%d| Triggering immediate ACS\n",
+						__func__, __LINE__);
+				agent_trigger_immediate_acs(a);
+			}
 		}
 	}
 
@@ -809,13 +830,20 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 	if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate ACS configuration"\
 				" for all radios\n", __func__, __LINE__);
+
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = ACS_ACTIVE;
+
 		/* report status of the new map controller to user */
 		wifiagent_log_cntlrinfo(a);
 	}
 
 	if (radio->state == ACS_ACTIVE) {
+		if (a->cntlr_select.local == true &&
+				memcmp(cmdu->origin, a->almac, 6))
+			/* local cntlr enforced: don't WSC with non-local one */
+			return -1;
+
 		supp_freq = (struct tlv_supported_freq_band *) extract_tlv_by_type(cmdu,
 				TLV_TYPE_SUPPORTED_FREQ_BAND);
 		if (!supp_freq)
@@ -830,7 +858,8 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_cstruct *cmdu)
 		build_ap_autoconfig_wsc(a, cmdu, radio, i);
 	} else if (radio->state == ACS_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
-		dbg("|%s:%d| Received ACS response from controller during heartbeat\n", __func__, __LINE__);
+		dbg("|%s:%d| Received ACS response from controller during"\
+				" heartbeat\n", __func__, __LINE__);
 	}
 
 	return 0;
@@ -1159,6 +1188,11 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_cstruct *cmdu)
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio;
 	int i;
+
+	if (a->cntlr_select.local == true &&
+			memcmp(cmdu->origin, a->almac, 6))
+		/* local cntlr enforced: accept renew from self only */
+		return -1;
 
 	for (i = 0; i < a->num_radios; i++) {
 		radio = a->radios + i;
