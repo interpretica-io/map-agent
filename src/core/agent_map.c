@@ -1257,25 +1257,60 @@ teardown:
 	return 0;
 }
 
-int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *cmdu)
+int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct wifi_radio_element *radio;
 	int i;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
+		[1] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND, .present = TLV_PRESENT_ONE },
+		[2] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
+	};
+	struct tlv *tv[3][16] = {0};
+	struct tlv_aladdr *aladdr;
+	struct tlv_supported_role *supp_role;
 
-	if (a->cntlr_select.local == true &&
-			memcmp(cmdu->origin, a->almac, 6))
-		/* local cntlr enforced: accept renew from self only */
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 3);
+
+	if (!tv[0][0] || !tv[1][0] || !tv[2][0])
 		return -1;
 
-//	for (i = 0; i < a->num_radios; i++) {
-//		radio = a->radios + i;
-//		build_ap_autoconfig_wsc(a, cmdu, radio, i);
-//	}
-//
+	aladdr = (struct tlv_aladdr *) tv[0][0]->data;
+	supp_role = (struct tlv_supported_role *) tv[2][0]->data;
+
+	/* local cntlr enforced: accept renew from self only */
+	if (a->cntlr_select.local == true &&
+			memcmp(aladdr->macaddr, a->almac, 6))
+		return -1;
+
+	/* TODO: at the moment we discard all renews not from current cntlr */
+	if (memcmp(aladdr->macaddr, a->cntlr_almac, 6))
+		return -1;
+
+	if (supp_role->role != IEEE80211_ROLE_REGISTRAR)
+		return -1;
+
+	for (i = 0; i < a->num_radios; i++) {
+		struct cmdu_buff *resp;
+		struct wifi_radio_element *radio;
+		uint16_t mid = 0;
+
+		radio = a->radios + i;
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
+		if (!resp)
+			continue;
+
+		mid = agent_send_cmdu(a, resp);
+		if (mid) {
+			radio->wsc_mid = mid;
+			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+		}
+	}
+
 	return 0;
 }
+
 int get_radio_index(struct agent *a, uint8_t *mac)
 {
 	int i;
