@@ -68,43 +68,31 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	CMDU_SET_RELAY_MCAST(frm->cdata);
 
 	ret = agent_gen_al_mac(a, frm, a->almac);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	ret = agent_gen_searched_role(a, frm, IEEE80211_ROLE_REGISTRAR);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	band = wifi_band_to_ieee1905band(radio->band);
 	trace("radio band = %d, band = %d\n", radio->band, band);
 
 	ret = agent_gen_autoconf_freq_band(a, frm, band);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	ret = agent_gen_supported_service(a, frm, SUPPORTED_SERVICE_MULTIAP_AGENT);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	ret = agent_gen_searched_service(a, frm, SEARCHED_SERVICE_MULTIAP_CONTROLLER);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	ret = agent_gen_map_profile(a, frm, MULTIAP_PROFILE_2);
-	if (ret) {
-		cmdu_free(frm);
-		return NULL;
-	}
+	if (ret)
+		goto out;
 
 	cmdu_put_eom(frm);
 

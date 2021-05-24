@@ -678,13 +678,95 @@ static void agent_trigger_immediate_acs(struct agent *a)
 {
 	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
+
 	if (remaining > MAX_IMMEDIATE_ACS_DELAY * 1000) { /* miliseconds */
 		uloop_timeout_set(&a->autocfg_dispatcher, 0 * 1000);
 	}
 }
 
-int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *cmdu)
+int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 {
+	return 0;
+	struct agent *a = (struct agent *) agent;
+	bool cntlr = false;
+	int i;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
+		[1] = { .type = TLV_TYPE_SEARCHED_ROLE, .present = TLV_PRESENT_ONE },
+		[2] = { .type = TLV_TYPE_AUTOCONFIG_FREQ_BAND, .present = TLV_PRESENT_ONE },
+		[3] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
+		[4] = { .type = MAP_TLV_SEARCHED_SERVICE, .present = TLV_PRESENT_ONE },
+		[5] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE }
+	};
+	struct cmdu_buff *cmdu;
+	uint8_t aladdr_origin[6] = {0};
+	struct tlv *tv[6][16] = {0};
+	int ret = 0;
+
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 6);
+
+	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0] || !tv[4][0]
+			|| !tv[5][0])
+		return -1;
+
+	memcpy(aladdr_origin, tv[0][0]->data, 6);
+	if (hwaddr_is_zero(aladdr_origin)) {
+		trace("%s: Discard ap-autoconfig search from aladdr = 0!\n",
+			__func__);
+
+		return -1;
+	}
+
+	trace("agent: %s: --->\n", __func__);
+
+	/* Discard ACS in case it's been sent by ourself */
+	for (i = 0; i < a->num_radios; i++) {
+		if (a->radios[i].mid == cmdu_get_mid(rx_cmdu)) {
+			trace("%s %d skip handling ACS sent by self\n",
+					__func__, __LINE__);
+			return -1;
+		}
+	}
+
+	for (i = 1; i <= tv[3][0]->data[0]; i++) {
+		if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+			cntlr = true;
+			break;
+		}
+	}
+
+	if (cntlr) {
+		if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
+			dbg("|%s:%d| new controller found!"\
+					" Activate ACS configuration"\
+					" for all radios\n",
+					__func__, __LINE__);
+
+			for (i = 0; i < a->num_radios; i++)
+				a->radios[i].state = ACS_ACTIVE;
+
+			/* Report status of the new map controller to user */
+			wifiagent_log_cntlrinfo(a);
+
+			if (!a->cntlr_select.local) {
+				/* New, non-local controller found: trigger
+				 * ACS immediatelly for fast reconfiguration
+				 */
+				dbg("|%s:%d| Triggering immediate ACS\n",
+						__func__, __LINE__);
+				agent_trigger_immediate_acs(a);
+			}
+		}
+	}
+
 	return 0;
 //	struct agent *a = (struct agent *) agent;
 //	struct tlv_supp_service *supp_serv;
@@ -843,7 +925,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 			/* local cntlr enforced: don't WSC with non-local one */
 			return -1;
 
-		data = (struct tlv_supported_band *) tv[1][0]->data;
+		data = (struct tlv_supported_band *) tv[3][0]->data;
 
 		band = wifi_band_to_ieee1905band(radio->band);
 		if (band != data->band)

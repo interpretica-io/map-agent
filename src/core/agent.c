@@ -4000,8 +4000,6 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 	int i;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
-	//trace("NOT SENDING AUTOCONFIG SEARCH!\n");
-	//return;
 
 	agent_ensure_controller_running(a);
 
@@ -4043,23 +4041,13 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 			continue;
 		}
 #endif
-#if 0
+
 		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
 		if (!cmdu)
 			continue;
-
 		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
 				__func__, __LINE__, radio->name,
 				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
-		mid = agent_send_cmdu(a, cmdu);
-		if (mid >= 0)
-			radio->mid = mid;
-		map_free_cmdu(cmdu);
-#endif
-		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
-		if (!cmdu)
-			continue;
-
 		radio->mid = agent_send_cmdu(a, cmdu);
 
 		cmdu_free(cmdu);
