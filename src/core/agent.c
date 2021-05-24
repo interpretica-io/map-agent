@@ -98,12 +98,12 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	if (!tv[0][0])
 		goto out;
 
-	p = (struct tlv_backhaul_steer_resp *) tv[0][0];
+	p = (struct tlv_backhaul_steer_resp *) tv[0][0]->data;
 	if (!p)
 		goto out;
 
 	p->result = 0x01;
-	if (!agent_gen_tlv_error_code(a, tv[0][0], NULL, 0x05))
+	if (!agent_gen_tlv_error_code(a, cmdu, NULL, 0x05))
 		goto out;
 
 	ret = !agent_send_cmdu(a, cmdu);
@@ -3958,37 +3958,37 @@ static void agent_ensure_controller_running(struct agent * a)
 #define HEARTBEAT_ACS_INTERVAL 70
 static void agent_available_scan_timeout(struct uloop_timeout *t)
 {
-	dbg("[Status code] SCAN NOT COMPLETED\n\n");
-	struct cmdu_cstruct *cmdu_data = NULL;
-	struct agent *a = container_of(t, struct agent, available_scan_timer);
-
-	/* The received TLV */
-	uint8_t *tmp = NULL;
-
-	if (!a->req_channel_scan_cmdu)
-		return -1;
-
-	tmp = a->req_channel_scan_cmdu->tlvs[0];
-	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		return -1;
-	}
-	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
-
-	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
-	/* Generate the response cmdu */
-	cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
-	if (!cmdu_data)
-		return -1;
-
-	/* Send the response cmdu */
-	agent_send_cmdu(a, cmdu_data);
-	map_free_cmdu(cmdu_data);
-	/* Initial status code of the scan */
-	a->status_code = CH_SCAN_STATUS_SUCCESS;
-	map_free_cmdu(a->req_channel_scan_cmdu);
-	a->req_channel_scan_cmdu = NULL;
-	a->ignore_scan_finished_event = query->nbr_radios;
+//	dbg("[Status code] SCAN NOT COMPLETED\n\n");
+//	struct cmdu_cstruct *cmdu_data = NULL;
+//	struct agent *a = container_of(t, struct agent, available_scan_timer);
+//
+//	/* The received TLV */
+//	uint8_t *tmp = NULL;
+//
+//	if (!a->req_channel_scan_cmdu)
+//		return -1;
+//
+//	tmp = a->req_channel_scan_cmdu->tlvs[0];
+//	if (*tmp != MAP_TLV_CHANNEL_SCAN_REQ) {
+//		dbg("Wrong received TLV type!\n");
+//		return -1;
+//	}
+//	struct tlv_ch_scan_req *query = (struct tlv_ch_scan_req *)tmp;
+//
+//	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
+//	/* Generate the response cmdu */
+//	cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
+//	if (!cmdu_data)
+//		return -1;
+//
+//	/* Send the response cmdu */
+//	agent_send_cmdu(a, cmdu_data);
+//	map_free_cmdu(cmdu_data);
+//	/* Initial status code of the scan */
+//	a->status_code = CH_SCAN_STATUS_SUCCESS;
+//	map_free_cmdu(a->req_channel_scan_cmdu);
+//	a->req_channel_scan_cmdu = NULL;
+//	a->ignore_scan_finished_event = query->nbr_radios;
 }
 
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */

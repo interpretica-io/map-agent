@@ -839,7 +839,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		uint16_t mid;
 
 		if (a->cntlr_select.local == true &&
-				memcmp(cmdu->origin, a->almac, 6))
+				memcmp(rx_cmdu->origin, a->almac, 6))
 			/* local cntlr enforced: don't WSC with non-local one */
 			return -1;
 
