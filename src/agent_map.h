@@ -33,4 +33,8 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
 uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
 
+//int agent_prepare_traffic_separation(struct agent *a);
+int agent_apply_traffic_separation(struct agent *a);
+int agent_disable_traffic_separation(struct agent *a);
+
 #endif /* AGENT_MAP_H */

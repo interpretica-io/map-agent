@@ -2190,8 +2190,7 @@ int agent_fill_metric_report_policy(struct agent *a,
 }
 
 int agent_fill_8021q_setting(struct agent *a,
-		struct tlv_default_8021q_settings *p, struct uci_context *ctx,
-		struct uci_package *pkg)
+		struct tlv_default_8021q_settings *p)
 {
 	int ret;
 	struct uci_element *e;
@@ -2199,6 +2198,17 @@ int agent_fill_8021q_setting(struct agent *a,
 	char buf[64] = {0};
 	struct uci_section *s;
 	bool is_section_found = false;
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "mapagent", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
 
 	uci_foreach_element(&pkg->sections, e) {
 		s = uci_to_section(e);
@@ -2240,12 +2250,13 @@ int agent_fill_8021q_setting(struct agent *a,
 	uci_set(ctx, &ptr);
 	uci_save(ctx, ptr.p);
 
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
 	return 0;
 }
 
 int agent_fill_traffic_sep_policy(struct agent *a,
-		struct tlv_traffic_sep_policy *p, struct uci_context *ctx,
-		struct uci_package *pkg)
+		struct tlv_traffic_sep_policy *p)
 {
 	int ret, i;
 	int offset = 0;
@@ -2254,6 +2265,17 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 	struct uci_element *e;
 	struct uci_ptr ptr;
 	char buf[64];
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "mapagent", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
 
 	num_ssid = data[offset++];
 	for (i = 0; i < num_ssid; i++) {
@@ -2305,6 +2327,8 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 		}
 	}
 
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
 	return 0;
 }
 

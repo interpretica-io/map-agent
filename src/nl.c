@@ -22,8 +22,8 @@
 
 #include <easy/easy.h>
 
-#define UCI_WIRELESS "wireless"
-#define UCI_WLAN_IFACE "wifi-iface"
+#include "config.h"
+#include "agent.h"
 
 
 int if_updown(const char *ifname, bool up)
@@ -72,17 +72,21 @@ static int func(struct nl_msg *msg, void *arg)
 		{
 			struct ifinfomsg *ifi;
 			char ifname[16] = {0};
-			char *bridge = (char *) arg;
+			struct agent *a = (struct agent *) arg;
+			char *bridge = a->cfg.al_bridge;
 			int ret;
 
 			ifi = NLMSG_DATA(nlh);
 
 			if_indextoname(ifi->ifi_index, ifname);
 
-			//printf("ifname = %s  ifindex = %d  status = %s\n",
-			//	ifname,
-			//	ifi->ifi_index,
-			//	!!(ifi->ifi_flags & IFF_UP) ? "up" : "down");
+			//printf("ifname = %s  ifindex = %d  status = %s  action = %s\n",
+			//       ifname,
+			//       ifi->ifi_index,
+			//       !!(ifi->ifi_flags & IFF_UP) ? "up" : "down",
+			//       nlh->nlmsg_type == RTM_GETLINK ? "RTM_GETLINK" :
+			//       nlh->nlmsg_type == RTM_NEWLINK ? "RTM_NEWLINK" :
+			//       "RTM_DELLINK");
 
 			//if (!(ifi->ifi_flags & IFF_UP))
 			//	break;
@@ -90,18 +94,50 @@ static int func(struct nl_msg *msg, void *arg)
 			if (!strstr(ifname, "wds"))
 				break;
 
-			if (if_isbridge_interface(ifname)) {
-				printf("Interface %s is already a part of a bridge\n", ifname);
+#if 0			// Not needed for now, maybe never?
+			// TODO: find a better place to do this
+			if (a->ts.active && !strstr(ifname, "vlan")) {
+				char buf[32] = { 0 };
+				snprintf(buf, 32, "%s_vlan", ifname);
+				if (if_isbridge_interface(buf) == -1){
+					// create tagged wds
+					runCmd("/lib/wifi/multiap ts create bh %s %d 2",
+					       ifname, a->cfg.pcfg->pvid );
+				}
 				break;
 			}
+#endif
 
-			printf("Adding interface %s to bridge %s!\n", ifname, bridge);
+			if (if_isbridge_interface(ifname)) {
+				int i, num, max = 32;
+				char if_list[max][16];
+				bool found = false;
+
+				if (br_get_iflist(bridge, &num, if_list)) {
+					printf("Failed to check bridge affiliation\n");
+					break;
+				}
+				max = (num < max) ? num : max;
+				for (i = 0; i < max; i++) {
+					if (!strncmp(ifname, if_list[i], 15)) {
+						printf("Interface %s is already a part of bridge\n",
+						       ifname);
+						found = true;
+						break;
+					}
+				}
+				if (found)
+					break;
+			}
+
+			printf("Adding interface %s to bridge %s!\n", ifname,
+			       bridge);
 
 			/* add wds iface to bridge */
 			ret = br_addif(bridge, ifname);
 			if (!ret)
-				printf("Successfully added interface %s to " \
-						"bridge %s\n", ifname, bridge);
+				printf("Successfully added interface %s to bridge %s\n",
+				       ifname, bridge);
 
 			/* bring up wds interface */
 			//ret = if_setflags(ifname, IFF_UP);

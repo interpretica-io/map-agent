@@ -67,6 +67,7 @@
 #define UCI_WIRELESS "wireless"
 #define UCI_IEEE1905 "ieee1905"
 #define UCI_AGENT "mapagent"
+#define UCI_POLICY "policy"
 
 char *replace_char(char *str, char find, char replace)
 {
@@ -842,6 +843,105 @@ int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
 }
 #endif
 
+/* duplicate implementation
+ * use
+ * agent_fill_8021q_setting
+ * and
+ * agent_fill_traffic_sep_policy
+ */
+#if 0
+int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	struct uci_section *section = NULL;
+	int rv;
+	char buf[16] = {0};
+
+	pkg = uci_load_pkg(&ctx, UCI_AGENT);
+	if (!pkg)
+		return -1;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+		if (strcmp(s->type, UCI_POLICY))
+			continue;
+
+		/* There is only one policy section */
+		section = s;
+		break;
+	}
+	if (!section) {
+		rv = uci_add_section(ctx, pkg, UCI_POLICY, &section);
+		if (rv)
+			goto out_pkg;
+	}
+
+	dbg("Applying Default 802.1Q Settings:\n");
+	dbg("  - VID             : %u\n", tlv->pvid);
+	dbg("  - PCP             : %u\n", tlv->pcp);
+
+	snprintf(buf, sizeof(buf), "%u", tlv->pvid);
+	set_value(ctx, pkg, section, "pvid", buf, UCI_TYPE_STRING);
+	snprintf(buf, sizeof(buf), "%u", tlv->pcp);
+	set_value(ctx, pkg, section, "pcp_default", buf, UCI_TYPE_STRING);
+
+	rv = uci_save(ctx, pkg);
+	if (rv)
+		goto out_pkg;
+
+	uci_commit(ctx, &pkg, false);
+out_pkg:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return 0;
+}
+
+int uci_clear_traffic_sep(struct agent_config *cfg)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	struct uci_section *section = NULL;
+	struct uci_option *option = NULL;
+	struct uci_ptr ptr = {0};
+	struct netif_fhcfg *fh;
+
+	/* TODO: do we need this considering wifi_teardown_map_ifaces_by_radio? */
+	dbg("Clearing previous TS VIDs\n");
+
+	/* remove from cfg */
+	list_for_each_entry(fh, &cfg->fhlist, list) {
+		fh->vid = 0;	/* Note: 0 is reserved for FH */
+	}
+
+	/* remove from uci */
+	pkg = uci_load_pkg(&ctx, UCI_AGENT);
+	if (!pkg)
+		return -1;
+
+	uci_foreach_element(&pkg->sections, e) {
+		section = uci_to_section(e);
+		if (strcmp(section->type, UCI_FH_AGENT))
+			continue;
+
+		option = uci_lookup_option(ctx, section, "vid");
+
+		if (option) {
+			ptr.p = pkg;
+			ptr.s = section;
+			ptr.option = option;
+
+			uci_delete(ctx, &ptr);
+		}
+	}
+
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return 0;
+}
 
 /*
  * Will only be successful if uci_apply_m2 is done prior, or interfaces already
@@ -853,6 +953,9 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 	uint8_t *ptr;
 
 	ptr = (uint8_t *)tlv;
+
+	/* TODO: error handling - valid vid range is 0x0003->0x0FFE */
+
 	ptr++;
 	for (i = 0; i < tlv->num_ssid; i++) {
 		char ssid[33] = {0};
@@ -871,6 +974,7 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 				"ssid",	ssid, "vid", vid);
 	}
 }
+#endif
 
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
@@ -886,7 +990,10 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	int mfp = 0;
 	/* step past br- prefix if present*/
 
+	bridge = cfg->al_bridge;
+#if 0
 	bridge = bridge_buf;
+#endif
 	if (!strncmp("br-", bridge, 3))
 		bridge += 3;
 
@@ -900,7 +1007,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	memcpy(ssid, out->ssid, out->ssidlen);
 	memcpy(network_key, out->key, out->keylen);
+#if 0
 	memcpy(bridge, exts->bridge, 15);
+#endif
 
 	inet_ntop(AF_INET, &exts->br_ip, ipaddr_str, INET_ADDRSTRLEN);
 
@@ -933,12 +1042,13 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		info("Unsupported encryption or cipher received!!\n");
 		return M2_PROCESS_ERROR;
 	}
-
+#if 0
 	ret = uci_set_bridge("network", bridge, exts->proto, ipaddr_str);
 	if (ret) {
 		info("Error seting up bridge from M2!\n");
 		return M2_PROCESS_ERROR;
 	}
+#endif
 
 	// Set uci in agent
 	ret = uci_check_wifi_iface(UCI_AGENT, interface_name,
@@ -1523,6 +1633,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_NETDEV,
 		A_RCPI_THRESHOLD,
 		A_REPORT_RCPI_THRESHOLD,
+		A_TS,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1538,6 +1649,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
 		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1612,6 +1724,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 			atoi(tb[A_REPORT_RCPI_THRESHOLD]->v.string);
 	else
 		a->report_rcpi_threshold = 130;
+
+	if (tb[A_TS])
+		a->ts_enabled = atoi(tb[A_TS]->v.string);
 
 	return 0;
 }
@@ -1874,6 +1989,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_INCLUDE_STA_STATS,
 		FH_INCLUDE_STA_METRIC,
 		FH_ENABLED,
+		FH_VID,
 		FH_MULTI_AP,
 		NUM_POLICIES,
 	};
@@ -1899,6 +2015,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
+		{ .name = "vid", .type = UCI_TYPE_STRING },
 		{ .name = "multi_ap", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
@@ -2033,6 +2150,9 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 
 	if (tb[FH_ENABLED])
 		fh->enabled = atoi(tb[FH_ENABLED]->v.string);
+
+	if (tb[FH_VID])
+		fh->vid = atoi(tb[FH_VID]->v.string);
 
 	if (tb[FH_MULTI_AP])
 		fh->multi_ap = atoi(tb[FH_MULTI_AP]->v.string);
@@ -2488,6 +2608,8 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->steer_excludelist);
 	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
 
+	cfg->ts_enabled = 0;
+
 	agent_config_prepare(cfg);
 	agent_config_reload(cfg);
 
@@ -2670,7 +2792,7 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 
 	alias = ifname + 3;
 
-	pkg = uci_load_pkg(&ctx, "network");
+	pkg = uci_load_pkg(&ctx, config);
 	if (!pkg)
 		return -1;
 
@@ -2699,7 +2821,7 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 	set_value(ctx, pkg, section, "is_lan", "1", UCI_TYPE_STRING);
 	if (strlen(proto))
 		set_value(ctx, pkg, section, "proto", proto, UCI_TYPE_STRING);
-	if (!strcmp(proto, "static")) {
+	if (!strcmp(proto, "static") && ipaddress) {
 		set_value(ctx, pkg, section, "ipaddr", ipaddress,
 				UCI_TYPE_STRING);
 		set_value(ctx, pkg, section, "netmask", "255.255.255.0",

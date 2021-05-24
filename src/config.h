@@ -113,7 +113,8 @@ struct netif_fhcfg {
 	bool include_sta_metric;
 
 	struct list_head list;  /* link to next netif_config */
-	uint8_t multi_ap; /* this option is 1 fh 2 bh 3 both */
+	uint8_t multi_ap;	/* this option is 1 fh 2 bh 3 both */
+	unsigned int vid;	/* traffic separation vlan id */
 };
 
 struct netif_bkcfg {
@@ -187,6 +188,7 @@ struct agent_config {
 	uint8_t profile;
 	bool brcm_setup;
 	bool configured;
+	bool ts_enabled;
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
 	char netdev[16];
@@ -289,6 +291,8 @@ int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
 void config_disable_bstas(struct agent_config *cfg);
 int config_disable_bsta(struct netif_bkcfg *bk);
+int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv);
+int uci_clear_traffic_sep(struct agent_config *cfg);
 void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint32_t *channel_list, int channel_num);

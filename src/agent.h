@@ -184,6 +184,8 @@ struct wifi_caps_element {
 	struct wifi_mcs mcs;
 };
 
+#define TS_VID_INVALID 0x0FFF
+
 /* fronthaul wifi (ap) interface */
 struct netif_fh {
 	char name[16];
@@ -225,6 +227,9 @@ struct netif_fh {
 
 	/* previous channel utilization threshold value */
 	uint8_t prev_util;
+
+	/* traffic separation */
+	unsigned int vid;
 };
 
 /* backhaul wifi (sta) interface */
@@ -250,6 +255,9 @@ struct netif_bk {
 		struct cmdu_buff *cmdu;
 	} bsta_steer;
 	struct uloop_timeout connect_timer;
+
+	/* traffic separation */
+	unsigned int vid;
 };
 
 #if 0
@@ -547,6 +555,14 @@ struct agent {
 
 	/* STA Metrics Reporting RCPI Threshold timer */
 	struct uloop_timeout rcpi_threshold_timer;
+
+	/* traffic separation */
+	struct {
+//		bool enabled;		// config option to enable/disable feature
+		bool requested;		// triggered by condition according to spec
+//		bool setup;		// TS subsystem separation prepared
+		bool active;		// current status
+	} ts;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
