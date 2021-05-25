@@ -678,15 +678,6 @@ static void agent_trigger_immediate_acs(struct agent *a)
 {
 	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-	trace("TRIGGER IMMEDIETLY!!!!!!!!!!!!!\n");
-
 	if (remaining > MAX_IMMEDIATE_ACS_DELAY * 1000) { /* miliseconds */
 		uloop_timeout_set(&a->autocfg_dispatcher, 0 * 1000);
 	}
@@ -768,61 +759,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	struct tlv_supp_service *supp_serv;
-//	bool cntlr = false;
-//	int i;
-//
-//	trace("agent: %s: --->\n", __func__);
-//
-//	/* Discard ACS in case it's been sent by ourself */
-//	for (i = 0; i < a->num_radios; i++) {
-//		if (a->radios[i].mid == cmdu->message_id) {
-//			trace("%s %d skip handling ACS sent by self\n",
-//					__func__, __LINE__);
-//			return -1;
-//		}
-//	}
-//
-//	supp_serv = (struct tlv_supp_service *) extract_tlv_by_type(cmdu,
-//			MAP_TLV_SUPPORTED_SERVICE);
-//
-//	if (!supp_serv)
-//		return -1;
-//
-//	for (i = 0; i < supp_serv->supported_services_list; i++) {
-//		if (supp_serv->supported_services[i].service ==
-//				SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-//			cntlr = true;
-//			break;
-//		}
-//	}
-//
-//	if (cntlr) {
-//		if (agent_update_controller_data(a, cmdu) == CTRL_MAC_NEW) {
-//			dbg("|%s:%d| new controller found!"\
-//					" Activate ACS configuration"\
-//					" for all radios\n",
-//					__func__, __LINE__);
-//
-//			for (i = 0; i < a->num_radios; i++)
-//				a->radios[i].state = ACS_ACTIVE;
-//
-//			/* Report status of the new map controller to user */
-//			wifiagent_log_cntlrinfo(a);
-//
-//			if (!a->cntlr_select.local) {
-//				/* New, non-local controller found: trigger
-//				 * ACS immediatelly for fast reconfiguration
-//				 */
-//				dbg("|%s:%d| Triggering immediate ACS\n",
-//						__func__, __LINE__);
-//				agent_trigger_immediate_acs(a);
-//			}
-//		}
-//	}
-//
-//	return 0;
 }
 
 #define HEARTBEAT_ACS_INTERVAL 70

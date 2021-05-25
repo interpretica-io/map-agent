@@ -2126,16 +2126,29 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 
 	if (no_addrs > 0) {
 		if (!if_isbridge_interface(ifname)) {
+			bool has_ipv4 = false;
+
 			for (i = 0; i < no_addrs; i++) {
 				char buf[256] = {0};
 				size_t sz = 256;
 
-				if (addrs[i].family == AF_INET)
+				if (addrs[i].family == AF_INET) {
+					has_ipv4 = true;
 					inet_ntop(AF_INET, &addrs[i].addr.ip4, buf, sz);
+				}
 				else
 					inet_ntop(AF_INET6, &addrs[i].addr.ip6, buf, sz);
 				dbg("|%s:%d| Address %d: %s\n", __func__, __LINE__, i, buf);
 			}
+
+			if (!has_ipv4) {
+				dbg("|%s:%d| No IPv4 Address was found, not "\
+						" adding %s to bridge",
+						__func__, __LINE__, ifname);
+				return;
+			}
+
+
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
