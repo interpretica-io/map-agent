@@ -503,8 +503,11 @@ struct agent {
 	int ignore_scan_finished_event;
 	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
+
+	/* i1905 stack subscription */
 	uint32_t map_oid;
 	struct ubus_subscriber sub;
+	bool subscribed;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

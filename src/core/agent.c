@@ -68,6 +68,8 @@
 static struct agent *this_agent;
 static int signal_pending;
 
+static void mapclient_subscribe_for_cmdus(struct agent *a);
+
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
 	struct tlv_policy a_policy[] = {
@@ -2242,6 +2244,30 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 	return;
 }
 
+static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
+{
+	char path[32] = {0};
+	struct agent *a = (struct agent *) agent;
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy ev_attr[2] = {
+		[0] = { .name = "id", .type = BLOBMSG_TYPE_INT32 },
+		[1] = { .name = "path", .type = BLOBMSG_TYPE_STRING }
+	};
+
+	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1])
+		return;
+
+	strncpy(path, blobmsg_data(tb[1]), sizeof(path) - 1);
+
+	if (strncmp(path, map_plugin, strlen(map_plugin)))
+		return;
+
+	/* TODO: how to handle failure? */
+	mapclient_subscribe_for_cmdus(a);
+}
+
 int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 		struct netif_bk *bk, uint8_t *bssid)
 {
@@ -2458,7 +2484,8 @@ static void ubus_wifi_event_handler(struct ubus_context *ctx,
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
 		{ "wifi.bsta", wifi_bsta_event_handler },
-		{ "ethport", ethport_event_handler }
+		{ "ethport", ethport_event_handler },
+		{ "ubus.object.add", uobj_add_event_handler },
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -4169,6 +4196,9 @@ static void mapclient_sub_remove_cb(struct ubus_context *ctx,
 				    struct ubus_subscriber *sub,
 				    uint32_t obj)
 {
+	struct agent *a = container_of(sub, struct agent, sub);
+
+	a->subscribed = false;
 	trace("Object 0x%x no longer present\n", obj);
 }
 
@@ -4177,16 +4207,15 @@ static int mapclient_sub_cb(struct ubus_context *ctx, struct ubus_object *obj,
 			    struct blob_attr *msg)
 {
 	struct ubus_subscriber *s = container_of(obj, struct ubus_subscriber, obj);
-	struct agent *priv = container_of(s, struct agent, sub);
+	struct agent *a = container_of(s, struct agent, sub);
 	char *str;
 
 	str = blobmsg_format_json(msg, true);
 	trace("Received notification '%s': %s\n", type, str);
 
-	ieee1905_cmdu_event_handler(priv, msg);
+	ieee1905_cmdu_event_handler(a, msg);
 
 	free(str);
-
 	return 0;
 }
 
@@ -4199,15 +4228,20 @@ static int mapclient_subscribe(struct agent *a, uint32_t oid)
 	a->sub.remove_cb = mapclient_sub_remove_cb;
 
 	ret = ubus_register_subscriber(a->ubus_ctx, &a->sub);
-	if (ret)
+	if (ret) {
 		trace("Failed to register sub: %s\n", ubus_strerror(ret));
+		return -1;
+	}
 
 
 	/* now subscribe to events from map plugin over passed oid */
 	ret = ubus_subscribe(a->ubus_ctx, &a->sub, oid);
-	if (ret)
+	if (ret) {
 		trace("Failed to subscribe: %s\n", ubus_strerror(ret));
+		return -1;
+	}
 
+	a->subscribed = true;
 	return 0;
 }
 
@@ -4288,8 +4322,9 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 	blobmsg_add_string(&bb, "module", "mapagent");
 	btostr((unsigned char *)&m, sizeof(struct map_module), data);
 	blobmsg_add_string(&bb, "data", data);
-	ret = ubus_invoke(a->ubus_ctx, a->map_oid, "register", bb.head, register_cb,
-			  a, 1000);
+	/* TODO: how to handle failure to subscribe from here */
+	ret = ubus_invoke(a->ubus_ctx, a->map_oid, "register", bb.head,
+			register_cb, a, 1000);
 	if (ret) {
 		trace("Failed to 'register' with %s (err = %s)\n",
 			map_plugin, ubus_strerror(ret));
@@ -4411,6 +4446,7 @@ int start_agent(void)
 	ubus_register_event_handler(ctx, &w->wifi_evh, "ethport");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
+	ubus_register_event_handler(ctx, &w->wifi_evh, "ubus.object.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
 	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
