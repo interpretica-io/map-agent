@@ -2466,6 +2466,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 			radio->name, "onboarded", "1");
 }
 
+/* TODO: rename */
 static void ubus_wifi_event_handler(struct ubus_context *ctx,
 		struct ubus_event_handler *ev,
 		const char *type, struct blob_attr *msg)
@@ -4245,15 +4246,6 @@ static int mapclient_subscribe(struct agent *a, uint32_t oid)
 	return 0;
 }
 
-typedef uint32_t mapmodule_object_t;
-
-struct map_module_unish {
-	mapmodule_object_t id;
-	uint32_t cmdu_mask;
-	char process_cmdu_funcname[64];
-};
-
-
 static void register_cb(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	struct agent *priv = (struct agent *)req->priv;
@@ -4272,10 +4264,6 @@ static void register_cb(struct ubus_request *req, int type, struct blob_attr *ms
 		mapclient_subscribe(priv, oid);
 	}
 }
-
-#ifndef BITx
-#define BITx(n)	(1U << (n))
-#endif
 
 static void mapclient_subscribe_for_cmdus(struct agent *a)
 {

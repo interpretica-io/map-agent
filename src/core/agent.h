@@ -478,7 +478,7 @@ struct agent {
 	uint32_t sta_steerlist_count;
 	struct wifi_sta_steer_list sta_steer_list[MAX_STA];
 
-	/* immediate loop detection */
+	/* immediate loop detection - TODO: remove */
 	struct {
 		time_t rx_time;
 		uint16_t rx_mid;
