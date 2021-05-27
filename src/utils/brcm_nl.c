@@ -72,7 +72,7 @@ static int func(struct nl_msg *msg, void *arg)
 	switch (nlh->nlmsg_type) {
 	case RTM_GETLINK:
 	case RTM_NEWLINK:
-	case RTM_DELLINK:
+	//case RTM_DELLINK:
 		{
 			struct ifinfomsg *ifi;
 			char ifname[16] = {0};
@@ -113,6 +113,7 @@ static int func(struct nl_msg *msg, void *arg)
 			if (!ret)
 				printf("Successfully brought up interface %s\n",
 						ifname);
+			runCmd("/etc/init.d/i1905 restart");
 			break;
 		}
 	default:

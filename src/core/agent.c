@@ -2155,6 +2155,7 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
 			wifi_mod_bridge(a, ifname, "add");
+			runCmd("/etc/init.d/i1905 restart");
 			if_setip(ifname, 0);
 			//agent_detect_loop(a, 2);
 		}
