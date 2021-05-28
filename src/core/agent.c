@@ -62,7 +62,7 @@
 #include "agent_tlv_generator.h"
 #include "brcm_nl.h"
 
-#define map_plugin	"i1905.map"
+#define map_plugin	"ieee1905.map"
 
 
 static struct agent *this_agent;
@@ -2155,7 +2155,7 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
 			wifi_mod_bridge(a, ifname, "add");
-			runCmd("/etc/init.d/i1905 restart");
+			runCmd("/etc/init.d/ieee1905 restart");
 			if_setip(ifname, 0);
 			//agent_detect_loop(a, 2);
 		}
@@ -3769,7 +3769,7 @@ static int agent_init_interfaces(struct agent *a)
 	uint32_t ieee1905_obj = 0;
 	int ret;
 
-	ret = ubus_lookup_id(a->ubus_ctx, "i1905", &ieee1905_obj);
+	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
 	if (ret)
 		return -1;
 
@@ -4300,7 +4300,7 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 		if (!ret)
 			break;
 
-		trace("i1905.map not up yet, sleeping for 2s!\n");
+		trace("ieee1905.map not up yet, sleeping for 2s!\n");
 		sleep(2);
 	}
 

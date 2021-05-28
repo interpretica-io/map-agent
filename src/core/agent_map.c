@@ -4017,15 +4017,15 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 	}
 
 
-	if (ubus_lookup_id(a->ubus_ctx, "i1905", &id)) {
-		trace("[%s:%d] not present i1905", __func__, __LINE__);
+	if (ubus_lookup_id(a->ubus_ctx, "ieee1905", &id)) {
+		trace("[%s:%d] not present ieee1905", __func__, __LINE__);
 		goto out;
 	}
 
 	ret = ubus_invoke(a->ubus_ctx, id, "cmdu", b.head, send_cmdu_cb,
 			&msgid, UBUS_TIMEOUT);
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |i1905 send| rc: %d\n",
+		trace("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
 					__func__, __LINE__, ret);
 		goto out;
 	}
