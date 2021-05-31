@@ -2155,10 +2155,32 @@ static void agent_detect_loop(struct agent *a, int secs)
 	uloop_timeout_set(&a->loop_detection_dispatcher, secs * 1000);
 }
 
+static bool is_bsta_global_disable(void)
+{
+	return !access("/tmp/map.agent.bsta_global_disable", F_OK);
+}
+
+static void wifi_bsta_disconnect(struct agent *a, const char *ifname)
+{
+	char path[32];
+	uint32_t id;
+
+	snprintf(path, sizeof(path), "wifi.backhaul.%s", ifname);
+	if (ubus_lookup_id(a->ubus_ctx, path, &id))
+		return;
+
+	ubus_invoke(a->ubus_ctx, id, "disconnect", NULL, NULL, NULL, 2000);
+}
+
 static void agent_manage_bsta(struct agent *a, char *ifname)
 {
 	struct ip_address addrs[32] = {0};
 	int no_addrs = 32, i = 0;
+
+	if (is_bsta_global_disable()) {
+		wifi_bsta_disconnect(a, ifname);
+		return;
+	}
 
 //	if (if_isbridge_interface(ifname) > 0)
 //		return;
@@ -2388,14 +2410,21 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2])
+	if (!tb[0] || !tb[1])
 		return;
 
 	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
 
 	bk = find_bkhaul_by_ifname(a, ifname);
-	if (!bk)
+	if (!bk || !bk->cfg || !bk->cfg->onboarded)
+		return;
+
+	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
+			&& is_bsta_global_disable())
+		wifi_bsta_disconnect(a, ifname);
+
+	if (!tb[2])
 		return;
 
 	add = !strcmp(event, "connected");
