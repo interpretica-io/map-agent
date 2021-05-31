@@ -105,80 +105,6 @@ static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 	return NULL;
 }
 
-int build_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
-		struct wifi_radio_element *radio, int idx)
-{
-	trace("agent: %s: --->\n", __func__);
-	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	struct cmdu_buff *cmdu;
-//	struct tlv_ap_radio_basic_cap *p;
-//	struct tlv_profile2_ap_cap *p1;
-//	struct tlv_ap_radio_adv_cap *p2;
-//	struct tlv_wsc *p3;
-//	int tlv_index = 0;
-//
-//	/* don't trigger autoconfig for bSTA radios */
-//	//if (radio->onboarded)
-//	//	return -1;
-//
-//	cmdu = (struct cmdu_buff *)calloc(1, sizeof(struct cmdu_buff));
-//	if (!cmdu) {
-//		fprintf(stderr, "failed to malloc cmdu\n");
-//		return -1;
-//	}
-//
-//	memcpy(cmdu->origin, rx_cmdu->origin, 6);
-//	cmdu->message_type = CMDU_TYPE_AP_AUTOCONFIGURATION_WSC;
-//	strncpy(cmdu->intf_name, rx_cmdu->intf_name,
-//			sizeof(cmdu->intf_name) - 1);
-//
-//	p = agent_gen_ap_radio_basic_cap(a, cmdu, radio);
-//	if (!p)
-//		goto fail_cmdu;
-//	cmdu->num_tlvs++;
-//
-//	p1 = agent_gen_profile2_ap_cap(a);
-//	if (!p1)
-//		goto fail_p;
-//	cmdu->num_tlvs++;
-//
-//	p2 = agent_gen_ap_radio_adv_cap(a, cmdu, radio);
-//	if (!p2)
-//		goto fail_p1;
-//	cmdu->num_tlvs++;
-//
-//	p3 = agent_gen_wsc(a, cmdu, radio);
-//	if (!p3)
-//		goto fail_p2;
-//	cmdu->num_tlvs++;
-//
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu->tlvs)
-//		goto fail_p3;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-//	// TODO: ff:ff:ff:ff:ff:ff = send to all agents
-//
-//	agent_send_cmdu(a, cmdu);
-//	map_free_cmdu(cmdu);
-//	return 0;
-//fail_p3:
-//	map_free_tlv_cstruct((uint8_t *) p3);
-//fail_p2:
-//	map_free_tlv_cstruct((uint8_t *) p2);
-//fail_p1:
-//	map_free_tlv_cstruct((uint8_t *) p1);
-//fail_p:
-//	map_free_tlv_cstruct((uint8_t *) p);
-//fail_cmdu:
-//	free(cmdu);
-//	return -1;
-}
-
 int send_topology_notification(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
@@ -516,18 +442,14 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu)
 int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_buff *response;
+	struct cmdu_buff *resp;
 
-	response = agent_gen_topology_response(agent, cmdu);
-	if (!response)
+	resp = agent_gen_topology_response(agent, cmdu->origin);
+	if (!resp)
 		return -1;
 
-	response = agent_gen_topology_response_extension(agent, response);
-	if (!response)
-		return -1;
-
-	agent_send_cmdu(agent, response);
-	cmdu_free(response);
+	agent_send_cmdu(agent, resp);
+	cmdu_free(resp);
 
 	return 0;
 }

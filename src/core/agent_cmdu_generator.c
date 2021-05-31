@@ -49,6 +49,83 @@
 #include "agent_tlv_generator.h"
 #include "agent_cmdu_generator.h"
 
+
+static void buildcmdu_cb(struct ubus_request *req,
+			  int type, struct blob_attr *msg)
+{
+	struct cmdu_buff **buff = (struct cmdu_buff *) req->priv;
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy ev_attr[2] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
+		[1] = { .name = "data", .type = BLOBMSG_TYPE_STRING }
+	};
+	uint16_t cmdu_type = 0, mid = 0;
+	char *data;
+	uint8_t origin[6] = { 0 };
+	uint8_t *tlv;
+	uint32_t b_len;
+	int len;
+
+	if (!msg)
+		return;
+
+	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1])
+		return;
+
+	cmdu_type = blobmsg_get_u32(tb[0]);
+	data = blobmsg_get_string(tb[1]);
+	if (!data)
+		return;
+
+	dbg("|%s:%d| type = %u data = %s \n", __func__, __LINE__,
+			cmdu_type, data);
+
+	b_len = (strlen(data)/2);
+
+	tlv = (uint8_t *) calloc(1, b_len);
+	if (!tlv)
+		return;
+
+	strtob(data, b_len, tlv);
+
+	*buff = cmdu_alloc_custom(cmdu_type, &mid, NULL, origin,
+			tlv, b_len);
+}
+
+struct cmdu_buff *buildcmdu(struct agent *a, uint16_t msg_type)
+{
+	struct blob_buf b = { 0 };
+	int ret = 0;
+	uint32_t id;
+	struct cmdu_buff *buff = NULL;
+
+	dbg("|%s:%d| Entry\n", __func__, __LINE__);
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+
+	blobmsg_add_u32(&b, "type", (uint32_t)msg_type);
+
+	if (ubus_lookup_id(a->ubus_ctx, "ieee1905", &id)) {
+		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);
+		goto out;
+	}
+
+	ret = ubus_invoke(a->ubus_ctx, id, "buildcmdu",
+			b.head, buildcmdu_cb,
+			&buff, 5000);
+	if (ret) {
+		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|",
+					__func__, __LINE__);
+		goto out;
+	}
+out:
+	blob_buf_free(&b);
+	return buff;
+}
+
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		struct wifi_radio_element *radio, char *intf_name,
 		uint8_t profile)
@@ -849,7 +926,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 //	return NULL;
 }
 
-struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
+struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event)
 {
 	return NULL;
@@ -951,135 +1028,52 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 //	return NULL;
 }
 
-/* TODO: This function should not be needed once extension is hooked into new
- *	 1905 stack */
-struct cmdu_buff *agent_gen_topology_response(struct agent *a,
-		struct cmdu_buff *request)
+struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin)
 {
-	return NULL;
-//	struct cmdu_buff *cmdu;
-//	struct tlv_device_info *p1;
-//	struct tlv_device_bridge_cap *p2;
-//	struct tlv_non1905_neighbor *p3;
-//	struct tlv_neighbor_device *p4;
-//	int tlv_index = 0;
-//
-//	if (!request)
-//		return NULL;
-//
-//	cmdu = calloc(1, sizeof(struct cmdu_buff));
-//	if (!cmdu) {
-//		fprintf(stderr, "failed to malloc cmdu\n");
-//		return NULL;
-//	}
-//
-//	cmdu->message_type = CMDU_TYPE_TOPOLOGY_RESPONSE;
-//	memcpy(cmdu->origin, request->origin, 6);
-//	strncpy(cmdu->intf_name, request->intf_name, IFNAMESIZE - 1);
-//	cmdu->message_id = request->message_id;
-//
-//	/* device information */
-//	p1 = agent_gen_device_info(a);
-//	if (!p1)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* device bridging capability */
-//	p2 = agent_gen_device_bridge_cap(a);
-//	if (!p2)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* non-1905 neighbor device */
-//	p3 = agent_gen_non1905_neighbor(a);
-//	if (!p3)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* 1905.1 neighbor device */
-//	p4 = agent_gen_neighbor_device(a);
-//	if (!p4)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* Add the TLVs to CMDU */
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu->tlvs)
-//		goto error;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
-//
-//	return cmdu;
-//
-//error:
-//	map_free_cmdu(cmdu);
-//
-//	return NULL;
-}
+	struct cmdu_buff *resp, *ext;
+	int ret;
 
-struct cmdu_buff *agent_gen_topology_response_extension(struct agent *a,
-		struct cmdu_buff *cmdu)
-{
+	/* query i1905d base CMDU */
+	resp = buildcmdu(a, CMDU_TYPE_TOPOLOGY_RESPONSE);
+	if (!resp) {
+		dbg("No response from stack when generating 0x%04x\n",
+				CMDU_TYPE_TOPOLOGY_RESPONSE);
+		return NULL;
+	}
+
+	ext = cmdu_realloc(resp, 1500);
+	if (!ext)
+		goto error;
+
+	resp = ext;
+
+	/* Supported Service */
+	ret = agent_gen_supported_service(a, resp,
+			SUPPORTED_SERVICE_MULTIAP_AGENT);
+	if (ret)
+		goto error;
+
+	/* AP Operational BSS */
+	ret = agent_gen_ap_oper_bss_tlv(a, resp);
+	if (ret)
+		goto error;
+
+	/* Associated Clients */
+	ret = agent_gen_assoc_client_tlv(a, resp);
+	if (ret)
+		goto error;
+
+	/* Multi-AP profile */
+	ret = agent_gen_map_profile(a, resp, MULTIAP_PROFILE_2);
+	if (ret)
+		goto error;
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_put_eom(resp);
+	return resp;
+error:
+	cmdu_free(resp);
 	return NULL;
-//	struct tlv_supp_service *p1;
-//	struct tlv_ap_oper_bss *p2;
-//	struct tlv_assoc_client *p3;
-//	struct tlv_map_profile *p4 = NULL;
-//	void *tmp;
-//	int tlv_index = cmdu->num_tlvs;
-//
-//	/* Supported Service */
-//	p1 = agent_gen_supp_service_tlv(a);
-//	if (!p1)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* AP Operational BSS */
-//	p2 = agent_gen_ap_oper_bss_tlv(a);
-//	if (!p2)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* Associated Clients */
-//	p3 = agent_gen_assoc_client_tlv(a);
-//	if (!p3)
-//		goto error;
-//
-//	cmdu->num_tlvs++;
-//
-//	/* Multi-AP profile */
-//	p4 = agent_gen_map_profile_tlv(a);
-//	if (p4)
-//		cmdu->num_tlvs++;
-//
-//	/* Add the TLVs to CMDU */
-//	tmp = realloc(cmdu->tlvs, cmdu->num_tlvs * sizeof(uint8_t *));
-//	if (!tmp)
-//		goto error;
-//
-//	cmdu->tlvs = (uint8_t **)tmp;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-//	if (p4)
-//		cmdu->tlvs[tlv_index++] = (uint8_t *)p4;
-//
-//	return cmdu;
-//
-//error:
-//	map_free_cmdu(cmdu);
-//
-//	return NULL;
 }
 
 int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)

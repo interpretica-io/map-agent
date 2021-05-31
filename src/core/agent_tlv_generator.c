@@ -31,7 +31,7 @@
 #include <1905_tlvs.h>
 #include <i1905_wsc.h>
 #include <map22.h>
-
+#include <bufutil.h>
 
 #include <uci.h>
 #include <map_module22.h>
@@ -877,7 +877,7 @@ int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm, uint8_t 
 	struct tlv *t;
 	int ret;
 
-	t = cmdu_reserve_tlv(frm, 256);
+	t = cmdu_reserve_tlv(frm, 128);
 	if (!t)
 		return -1;
 
@@ -2631,182 +2631,169 @@ struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a)
 //	return p;
 }
 
-/* Topology Response Extension TLVs */
-
-struct tlv_supp_service *agent_gen_supp_service_tlv(struct agent *a)
+int agent_gen_ap_oper_bss_tlv(struct agent *a,
+		struct cmdu_buff *frm)
 {
-	return NULL;
-//	struct tlv_supp_service *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_SUPPORTED_SERVICE;
-//
-//	p->supported_services_list = 1;
-//	p->supported_services = calloc(p->supported_services_list,
-//			sizeof(*p->supported_services));
-//	if (!p->supported_services)
-//		return NULL;
-//
-//	p->supported_services[0].service = SUPPORTED_SERVICE_MULTIAP_AGENT;
-//
-//	return p;
+	struct tlv *t;
+	struct tlv_ap_oper_bss *data;
+	int ret, i = 0;
+	uint8_t *ptr;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_OPERATIONAL_BSS;
+	t->len = 1;
+
+	ptr = data = (struct tlv_ap_oper_bss *) t->data;
+
+	data->num_radio = (uint8_t) a->num_radios;
+	ptr += 1;
+
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+
+		/* radio mac */
+		memcpy(ptr, a->radios[i].macaddr, 6);
+		ptr += 6;
+		t->len += 6;
+
+		/* num_bss */
+		*ptr = a->radios[i].num_bss;
+		ptr += 1;
+		t->len += 1;
+
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			/* only report BSS in PWR_ON or PWR_SAVE mode */
+			if (a->radios[i].bsslist[j].enabled) {
+				int len;
+
+				len = strlen(a->radios[i].bsslist[j].ssid);
+
+				/* iface bssid */
+				memcpy(ptr, a->radios[i].bsslist[j].bssid, 6);
+				ptr += 6;
+				t->len += 6;
+
+				/* ssid len */
+				memcpy(ptr, &len, 1);
+				ptr += 1;
+				t->len += 1;
+
+				/* ssid */
+				memcpy(ptr, a->radios[i].bsslist[j].ssid, len);
+				ptr += len;
+				t->len += len;
+			}
+		}
+	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
-struct tlv_ap_oper_bss *agent_gen_ap_oper_bss_tlv(struct agent *a)
+int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 {
-	return NULL;
-//	struct tlv_ap_oper_bss *p;
-//	void *tmp;
-//	int i, j;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_AP_OPERATIONAL_BSS;
-//
-//	p->radios_nr = a->num_radios;
-//	p->radio = calloc(p->radios_nr, sizeof(*p->radio));
-//	if (!p->radio)
-//		return NULL;
-//
-//	for (i = 0; i < p->radios_nr; i++) {
-//		memcpy(p->radio[i].radio_id, a->radios[i].macaddr, 6);
-//
-//		for (j = 0; j < a->radios[i].num_bss; j++) {
-//			/* only report BSS in PWR_ON or PWR_SAVE mode */
-//			if (a->radios[i].bsslist[j].enabled) {
-//				int idx = p->radio[i].bss_nr;
-//				tmp = realloc(p->radio[i].bss,
-//					      (idx + 1) * sizeof(*p->radio[i].bss));
-//				if (!tmp)
-//					return NULL;
-//
-//				p->radio[i].bss = tmp;
-//				p->radio[i].bss_nr++;
-//
-//				memcpy(p->radio[i].bss[idx].bssid,
-//				       a->radios[i].bsslist[j].bssid,
-//				       sizeof(p->radio[i].bss[idx].bssid));
-//				p->radio[i].bss[idx].ssid_len =
-//					strlen(a->radios[i].bsslist[j].ssid);
-//				memcpy(p->radio[i].bss[idx].ssid,
-//				       a->radios[i].bsslist[j].ssid,
-//				       sizeof(p->radio[i].bss[idx].ssid));
-//			}
-//		}
-//	}
-//
-//	return p;
-}
+	struct tlv *t;
+	uint8_t *ptr;
+	struct tlv_assoc_client *data;
+	int i, ret;
+	uint8_t num_bss = 0;
+	int offset = 0;
 
-struct tlv_assoc_client *agent_gen_assoc_client_tlv(struct agent *a)
-{
-	return NULL;
-//	struct tlv_assoc_client *p;
-//	void *tmp;
-//	int i, j, k;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_ASSOCIATED_CLIENTS;
-//
-//	for (i = 0; i < a->num_radios; i++) {
-//		int idx = p->bss_nr;
-//		tmp = realloc(p->bss,
-//			      (p->bss_nr + a->radios[i].num_bss) * sizeof(*p->bss));
-//		if (!tmp)
-//			return NULL;
-//
-//		p->bss = tmp;
-//		p->bss_nr += a->radios[i].num_bss;
-//
-//		for (j = 0; j < a->radios[i].num_bss; j++) {
-//			memcpy(p->bss[idx + j].bssid,
-//			       a->radios[i].bsslist[j].bssid,
-//			       sizeof(p->bss[idx + j].bssid));
-//
-//#if 1
-//			/* TODO: replace with stalist when ready for use */
-//			{
-//				struct netif_fh *fh;
-//				struct sta *s;
-//				int num_sta = 0;
-//
-//				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
-//				if (!fh)
-//					continue;
-//
-//				list_for_each_entry(s, &fh->stalist, list)
-//					num_sta++;
-//
-//				p->bss[idx + j].clients =
-//					calloc(num_sta, sizeof(*p->bss[idx + j].clients));
-//				if (!p->bss[idx + j].clients)
-//					return NULL;
-//
-//				p->bss[idx + j].assoc_clients_nr = num_sta;
-//
-//				k = 0;
-//				list_for_each_entry(s, &fh->stalist, list) {
-//					memcpy(p->bss[idx + j].clients[k].client_addr,
-//					       s->macaddr,
-//					       sizeof(p->bss[idx + j].clients[k].client_addr));
-//
-//					p->bss[idx + j].clients[k].uptime =
-//						((s->connected_ms / 1000) > 0xFFFF)
-//						? 0xFFFF
-//						: (s->connected_ms / 1000) & 0xFFFF;
-//					k++;
-//				}
-//			}
-//#else
-//			p->bss[idx + j].clients =
-//				calloc(a->radios[i].bsslist[j].num_stations,
-//				       sizeof(*p->bss[idx + j].clients));
-//			if (!p->bss[idx + j].clients)
-//				return NULL;
-//
-//			p->bss[idx + j].assoc_clients_nr =
-//				a->radios[i].bsslist[j].num_stations;
-//
-//			for (k = 0; k < p->bss[idx + j].assoc_clients_nr; k++) {
-//				memcpy(p->bss[idx + j].clients[k].client_addr,
-//				       a->radios[i].bsslist[j].stalist[k].macaddr,
-//				       sizeof(p->bss[idx + j].clients[k].client_addr));
-//
-//				/* Note: cap at 0xFFFF, see above */
-//				p->bss[idx + j].clients[k].uptime =
-//					a->radios[i].bsslist[j].stalist[k].conn_time;
-//			}
-//#endif
-//		}
-//	}
-//
-//	return p;
-}
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
 
-struct tlv_map_profile *agent_gen_map_profile_tlv(struct agent *a)
-{
-	return NULL;
-//	struct tlv_map_profile *p = NULL;
-//
-//	if (a->cfg.profile == MAP_PROFILE_2) {
-//		p = calloc(1, sizeof(*p));
-//		if (!p)
-//			return NULL;
-//
-//		p->tlv_type = MAP_TLV_MULTIAP_PROFILE;
-//
-//		p->profile = MAP_PROFILE_2;
-//	}
-//
-//	return p;
+	t->type = MAP_TLV_ASSOCIATED_CLIENTS;
+	t->len = 1;
+
+	data = (struct tlv_assoc_client *) t->data;
+	offset += 1;
+	data->num_bss = 0;
+
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+
+		data->num_bss += (uint8_t) a->radios[i].num_bss;
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+
+			/* bssid */
+			memcpy(&data[offset], a->radios[i].bsslist[j].bssid, 6);
+			offset += 6;
+
+#if 1 /* TODO: replace with stalist when ready for use */
+			{
+				struct netif_fh *fh;
+				struct sta *s;
+				uint16_t num_sta = 0;
+
+				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+				if (!fh)
+					continue;
+
+				list_for_each_entry(s, &fh->stalist, list)
+					num_sta++;
+
+				/* num_client */
+				BUF_PUT_BE16(data[offset], num_sta);
+				offset += 2;
+
+
+				list_for_each_entry(s, &fh->stalist, list) {
+					uint16_t conntime = 0;
+
+					/* macaddr */
+					memcpy(&data[offset], s->macaddr, 6);
+					offset += 6;
+
+					conntime = ((s->connected_ms / 1000) > 0xFFFF)
+						? 0xFFFF
+						: (s->connected_ms / 1000) & 0xFFFF;
+
+					/* conntime */
+					BUF_PUT_BE16(data[offset], conntime);
+
+					offset += 2;
+				}
+			}
+#endif
+#if 0
+			p->bss[idx + j].clients =
+				calloc(a->radios[i].bsslist[j].num_stations,
+				       sizeof(*p->bss[idx + j].clients));
+			if (!p->bss[idx + j].clients)
+				return NULL;
+
+			p->bss[idx + j].assoc_clients_nr =
+				a->radios[i].bsslist[j].num_stations;
+
+			for (k = 0; k < p->bss[idx + j].assoc_clients_nr; k++) {
+				memcpy(p->bss[idx + j].clients[k].client_addr,
+				       a->radios[i].bsslist[j].stalist[k].macaddr,
+				       sizeof(p->bss[idx + j].clients[k].client_addr));
+
+				/* Note: cap at 0xFFFF, see above */
+				p->bss[idx + j].clients[k].uptime =
+					a->radios[i].bsslist[j].stalist[k].conn_time;
+			}
+#endif
+		}
+	}
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,

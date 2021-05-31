@@ -2152,7 +2152,6 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 				return;
 			}
 
-
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
