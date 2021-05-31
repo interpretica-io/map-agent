@@ -28,7 +28,7 @@ AGENT_OBJS = \
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -lwifi-6 -leasy -pthread
 LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl
-LIBS += -li1905 -lmaputil
+LIBS += -lieee1905 -lmaputil
 
 plugin_subdirs ?= $(wildcard plugins/*)
 plugin_sofile = $(wildcard $(d)/*.so)
