@@ -2145,7 +2145,7 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 
 			if (!has_ipv4) {
 				dbg("|%s:%d| No IPv4 Address was found, not "\
-						" adding %s to bridge",
+						" adding %s to bridge\n",
 						__func__, __LINE__, ifname);
 				return;
 			}
