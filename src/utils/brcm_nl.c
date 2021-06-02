@@ -113,7 +113,6 @@ static int func(struct nl_msg *msg, void *arg)
 			if (!ret)
 				printf("Successfully brought up interface %s\n",
 						ifname);
-			runCmd("/etc/init.d/ieee1905 restart");
 			break;
 		}
 	default:
