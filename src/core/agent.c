@@ -3402,16 +3402,15 @@ static int enumerate_wifi_objects(struct agent *a)
 
 	blob_buf_init(&bb, 0);
 	while ((ret = ubus_invoke(a->ubus_ctx, a->wifi, "status", bb.head,
-			_enumerate_wifi_objects, a, 2 * 1000))) {
+			_enumerate_wifi_objects, a, 2 * 1000) || !a->num_radios)) {
 
-		info("Failed to get wifi status(ret = %d), retry in 2s\n", ret);
+		info("Failed to get wifi status(ret = %d), OR num_radios is 0 (%d) retry in 2s\n", ret, a->num_radios);
 		sleep(2);
 	}
 
 	blob_buf_free(&bb);
 	return 0;
 }
-
 /* TODO: global visibility */
 int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
 {
