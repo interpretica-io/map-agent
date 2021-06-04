@@ -3984,10 +3984,7 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 
 	blobmsg_add_u32(&b, "type", cmdu_get_type(cmdu));
 
-	if (hwaddr_is_zero(cmdu->origin))
-		hwaddr_ntoa("\x01\x80\xC2\x00\x00\x13", dst_addr);
-	else
-		hwaddr_ntoa(cmdu->origin, dst_addr);
+	hwaddr_ntoa(cmdu->origin, dst_addr);
 
 	blobmsg_add_string(&b, "dst", dst_addr);
 	blobmsg_add_u32(&b, "mid", (uint32_t)cmdu_get_mid(cmdu));

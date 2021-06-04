@@ -58,6 +58,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	int ret = 0;
 	uint8_t band = 0;
 	uint16_t mid = 0;
+	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH, &mid);
 	if (!frm) {
@@ -94,6 +95,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
+	memcpy(frm->origin, origin, 6);
 	cmdu_put_eom(frm);
 
 	dbg("%s:%d: radio = %s\n", __func__, __LINE__, radio->name);
