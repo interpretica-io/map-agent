@@ -1710,7 +1710,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		if (!s->supports_bcnreport)
 			s->supports_bcnreport = true;
-	} else if (!strcmp(event, "wds-station-added")) {
+	} else if (!strcmp(event, "wds-station-add")) {
 		uloop_timeout_set(&a->discovery_dispatcher, 0);  /* 30 mins */
 	}
 }
