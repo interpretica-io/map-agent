@@ -3958,7 +3958,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
 			//test_cmdu(cmdu);
 			ret = f[idx](a, cmdu);
-			//map_free_cmdu(cmdu);
+			cmdu_free(cmdu);
 		} else {
 			dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
 		}
