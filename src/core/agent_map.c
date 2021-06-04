@@ -1276,7 +1276,7 @@ teardown:
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
 	//uci_reload_services("wireless");
-	uloop_timeout_set(&a->reload_scheduler, 1 * 1000);
+	uloop_timeout_set(&a->reload_scheduler, 5 * 1000);
 	//uci_reload_services("dhcp");
 	return 0;
 }
