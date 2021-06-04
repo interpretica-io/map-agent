@@ -801,6 +801,12 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	uint8_t band;
 	int i, ret;
 
+	if (hwaddr_is_zero(rx_cmdu->origin)) {
+		dbg("|%s:%d| origin is zeroed out, drop response\n", __func__,
+				__LINE__);
+		return -1;
+	}
+
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
