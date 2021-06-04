@@ -508,6 +508,10 @@ struct agent {
 	uint32_t map_oid;
 	struct ubus_subscriber sub;
 	bool subscribed;
+
+	/* Topology Discovery */
+	struct uloop_timeout discovery_dispatcher;
+	uint8_t discovery_no; /* number of attempts issued */
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

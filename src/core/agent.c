@@ -1710,6 +1710,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		if (!s->supports_bcnreport)
 			s->supports_bcnreport = true;
+	} else if (!strcmp(event, "wds-station-added")) {
+		uloop_timeout_set(&a->discovery_dispatcher, 0);  /* 30 mins */
 	}
 }
 
@@ -2399,6 +2401,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		a->acs_interval = 5;
 		uloop_timeout_set(&a->autocfg_dispatcher,
 				a->acs_interval * 1000);
+		uloop_timeout_set(&a->discovery_dispatcher, 0);
 		agent_manage_bsta(a, ifname);
 		cmdu = bk->bsta_steer.cmdu;
 		if (cmdu)
@@ -4031,6 +4034,32 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 //	a->ignore_scan_finished_event = query->nbr_radios;
 }
 
+#define TOPO_DISCOVERY_MAX_ATTEMPTS 5
+static void agent_dispatch_discovery(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, discovery_dispatcher);
+	uint16_t mid = 0;
+	struct cmdu_buff *cmdu;
+
+	trace("|%s:%d| Triggering Topology Discovery\n", __func__, __LINE__);
+
+	cmdu = agent_gen_topology_discovery(a);
+	if (!cmdu)
+		return;
+
+	mid = agent_send_cmdu(a, cmdu);
+
+	trace("|%s:%d| Topology Discovery MID: %d\n", __func__, __LINE__, mid);
+
+	if (!mid && a->discovery_no < TOPO_DISCOVERY_MAX_ATTEMPTS) {
+		uloop_timeout_set(&a->discovery_dispatcher, 15 * 1000);
+		a->discovery_no++;
+	} else
+		a->discovery_no = 0;
+
+	cmdu_free(cmdu);
+}
+
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
@@ -4435,6 +4464,7 @@ int start_agent(void)
 	ubus_register_event_handler(ctx, &w->wifi_evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->wifi_evh, "ubus.object.*");
 
+	w->discovery_dispatcher.cb = agent_dispatch_discovery;
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
 	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
 	w->heartbeat.cb = agent_periodic_run;

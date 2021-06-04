@@ -826,7 +826,7 @@ int agent_gen_tlv_error_code(struct agent *a,
 	return 0;
 }
 
-int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *hwaddr)
+int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
 {
 	struct tlv *t;
 	struct tlv_aladdr *data;
@@ -839,7 +839,7 @@ int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *hwaddr)
 	t->len = 6;
 
 	data = (struct tlv_aladdr *) t->data;
-	memcpy(data->macaddr, a->almac, 6);
+	memcpy(data->macaddr, macaddr, 6);
 
 	if (cmdu_put_tlv(frm, t)) {
 		dbg("%s: error: cmdu_put_tlv()\n", __func__);
@@ -849,6 +849,28 @@ int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *hwaddr)
 	return 0;
 }
 
+int agent_gen_macaddr(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
+{
+	struct tlv *t;
+	struct tlv_macaddr *data;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = TLV_TYPE_MAC_ADDRESS_TYPE;
+	t->len = 6;
+
+	data = (struct tlv_macaddr *) t->data;
+	memcpy(data->macaddr, macaddr, 6);
+
+	if (cmdu_put_tlv(frm, t)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
 
 int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm, uint8_t service)
 {
