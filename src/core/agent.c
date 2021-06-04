@@ -2383,8 +2383,8 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				difftime(now, bk->connect_t));
 
 		if (memcmp(bssid, bk->wan_bssid, 6) ||
-				difftime(now, bk->connect_t) > 15) {
-			dbg("|%s:%d| new bssid or difftime exceeded 15s,"\
+				difftime(now, bk->connect_t) > 60) {
+			dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
 					"setting radio states to ACTIVE\n",
 					__func__, __LINE__);
 			/** upon connecting to new network - allow radios to be
