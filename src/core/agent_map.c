@@ -1330,9 +1330,14 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 
 	/* local cntlr enforced: accept renew from self only */
 	if (a->cntlr_select.local == true &&
-			memcmp(aladdr->macaddr, a->almac, 6))
+			memcmp(aladdr->macaddr, a->almac, 6)) {
+		dbg("|%s:%d| local set in controller_select - don't"\
+				"trigger WSC with "\
+				"non-local controller\n",
+				__func__, __LINE__);
+		/* local cntlr enforced: don't WSC with non-local one */
 		return -1;
-
+	}
 	/* TODO: at the moment we discard all renews not from current cntlr */
 	if (memcmp(aladdr->macaddr, a->cntlr_almac, 6))
 		return -1;
@@ -1346,6 +1351,13 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 		uint16_t mid = 0;
 
 		radio = a->radios + i;
+		if (radio->dedicated_bkhaul) {
+			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
+					"setting radio to heartbeat\n",
+					__func__, __LINE__);
+			return -1;
+		}
+
 		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
 		if (!resp)
 			continue;
