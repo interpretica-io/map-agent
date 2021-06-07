@@ -127,8 +127,7 @@ out:
 }
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
-		struct wifi_radio_element *radio, char *intf_name,
-		uint8_t profile)
+		struct wifi_radio_element *radio, uint8_t profile)
 {
 	struct cmdu_buff *frm = NULL;
 	struct tlv *t;
@@ -1069,7 +1068,8 @@ error:
 	return NULL;
 }
 
-int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
+struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
+		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;

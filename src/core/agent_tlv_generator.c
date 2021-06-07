@@ -234,17 +234,6 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 	}
 
 	return 0;
-//	struct tlv_profile2_ap_cap *p;
-//
-//	p = (struct tlv_profile2_ap_cap *)calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_PROFILE2_AP_CAPABILITY;
-//	p->byte_counter = 0;
-//	p->max_vids = (uint8_t)255;
-//
-//	return p;
 }
 
 int agent_gen_ap_radio_adv_cap(struct agent *a,
@@ -274,18 +263,6 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 	}
 
 	return 0;
-//	struct tlv_ap_radio_adv_cap *p;
-//
-//	p = (struct tlv_ap_radio_adv_cap *) calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_AP_RADIO_ADV_CAPABILITY;
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	p->combined_front_back = 0;
-//	p->combined_p1_p2 = (a->cfg.profile == 0x02);
-//
-//	return p;
 }
 
 int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
@@ -329,48 +306,6 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	dbg("size = %d\n", m1_size);
 
 	return 0;
-//	struct tlv_wsc *p;
-//	struct wsc_key *key;
-//	int rv;
-//	uint16_t len = 0;
-//
-//	p = (struct tlv_wsc *) calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_WSC;
-//
-//	// TODO: auth_type uses dummy value (WPA2PSK)
-//	rv = wscBuildM1(radio->name, &p->wsc_frame, &len, (void **)&key,
-//			a->almac, radio->band, 0x0020, 0);
-//	if (!rv)
-//		goto fail_p;
-//
-//	p->wsc_frame_size = len;
-//	radio->autconfig.m1_size = len;
-//
-//	/* discard previous frame if it has not been used */
-//	if (radio->autconfig.m1_frame)
-//		free(radio->autconfig.m1_frame);
-//	radio->autconfig.m1_frame = calloc(1, len);
-//	if (!radio->autconfig.m1_frame)
-//		goto fail_key;
-//
-//	memcpy(radio->autconfig.m1_frame, p->wsc_frame, len);
-//
-//	/* discard previous key if it has not been used */
-//	if (radio->autconfig.key) {
-//		free(radio->autconfig.key->key);
-//		free(radio->autconfig.key);
-//	}
-//	radio->autconfig.key = key;
-//
-//	return p;
-//fail_key:
-//	free(key);
-//fail_p:
-//	map_free_tlv_cstruct((uint8_t *) p);
-//	return NULL;
 }
 
 struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a)

@@ -11,8 +11,7 @@
 #define AGENT_CMDU_GEN_H
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
-		struct wifi_radio_element *radio, char *intf_name,
-		uint8_t profile);
+		struct wifi_radio_element *radio, uint8_t profile);
 struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu);
 struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
@@ -30,7 +29,8 @@ struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rec_cmdu,
 		struct wifi_radio_element *radio, uint16_t mid);
-int agent_gen_cmdu_backhaul_steer_resp(struct agent *a, uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
+struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
+		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
 struct cmdu_buff *agent_gen_topology_discovery(struct agent *a);
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin);
 

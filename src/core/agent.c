@@ -4112,7 +4112,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		}
 #endif
 
-		cmdu = agent_gen_ap_autoconfig_search(a, radio, NULL, 0x02);
+		cmdu = agent_gen_ap_autoconfig_search(a, radio, 0x02);
 		if (!cmdu)
 			continue;
 		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",

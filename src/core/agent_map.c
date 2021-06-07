@@ -3163,8 +3163,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int handle_backhaul_sta_steer_request(void *agent,
-		struct cmdu_buff *rx_cmdu)
+int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -3195,7 +3194,8 @@ int handle_backhaul_sta_steer_request(void *agent,
 	if (!bk)
 		return -1;
 
-	cmdu = agent_gen_cmdu_backhaul_steer_resp(a, req->target_bssid, req->macaddr, cmdu_get_mid(rx_cmdu));
+	cmdu = agent_gen_cmdu_backhaul_steer_resp(a, req->target_bssid,
+			req->macaddr, cmdu_get_mid(rx_cmdu));
 	if (!cmdu)
 		return -1;
 
