@@ -2294,7 +2294,7 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 
 	if (memcmp(bssid, p->target_bssid, 6)) {
 		p->result = 0x01;
-		if (!agent_gen_tlv_error_code(a, tv[0][0], NULL, 0x05))
+		if (!agent_gen_tlv_error_code(a, cmdu, NULL, 0x05))
 			goto out;
 	}
 
