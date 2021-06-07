@@ -1647,6 +1647,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_BAND,
 		WIFI_RADIO_CONFIGURED,
 		WIFI_RADIO_ONBOARDED,
+		WIFI_RADIO_DEDICATED,
 		NUM_WIFI_RADIO_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -1654,6 +1655,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "configured", .type = UCI_TYPE_STRING },
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
+		{ .name = "dedicated_bkhaul", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
 	const char *ifname = NULL;
@@ -1700,8 +1702,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 								true : false;
 	}
 
-	if (tb[WIFI_RADIO_ONBOARDED]) {
-		n->onboarded = atoi(tb[WIFI_RADIO_ONBOARDED]->v.string) == 1 ?
+	if (tb[WIFI_RADIO_DEDICATED]) {
+		n->dedicated_bkhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
 								true : false;
 	}
 

@@ -3336,6 +3336,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 
 			a->radios[i].onboarded = r_cfg->onboarded;
 			a->radios[i].configured = r_cfg->configured;
+			a->radios[i].dedicated_bkhaul = r_cfg->dedicated_bkhaul;
 			break;
 		}
 

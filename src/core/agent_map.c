@@ -765,6 +765,13 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 static void agent_reschedule_heartbeat_acs(struct agent *a)
 {
 	uint16_t remaining, elapsed = 0;
+	int i;
+
+	/* don't modify interval if there is an active radio */
+	for (i = 0; i < a->num_radios; i++) {
+		if (a->radios[i].state == ACS_ACTIVE)
+			return;
+	}
 
 	if (a->acs_interval == HEARTBEAT_ACS_INTERVAL)
 		return;
@@ -827,8 +834,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	if (tv[1][0]->data[0] > 0) {
-		int i;
-
 		for (i = 0; i < tv[1][0]->data[0]; i++) {
 			if (tv[1][0]->data[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
 				cntlr = true;
@@ -863,9 +868,21 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		uint16_t mid;
 
 		if (a->cntlr_select.local == true &&
-				memcmp(rx_cmdu->origin, a->almac, 6))
+				memcmp(rx_cmdu->origin, a->almac, 6)) {
+			dbg("|%s:%d| local set in controller_select - don't"\
+					"trigger WSC with "\
+					"non-local controller\n",
+					__func__, __LINE__);
 			/* local cntlr enforced: don't WSC with non-local one */
 			return -1;
+		}
+
+		if (radio->dedicated_bkhaul) {
+			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
+					"setting radio to heartbeat\n",
+					__func__, __LINE__);
+			return -1;
+		}
 
 		data = (struct tlv_supported_band *) tv[3][0]->data;
 
@@ -1189,6 +1206,14 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
+
+	if (radio->dedicated_bkhaul) {
+		dbg("|%s:%d| SHOULD NEVER BE REACHED - dedicated backhaul"\
+				" radio found - discard WSC and set to"\
+				" HEARTBEAT\n", __func__, __LINE__);
+		radio->state = ACS_HEARTBEAT;
+		goto teardown;
+	}
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
