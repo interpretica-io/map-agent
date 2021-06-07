@@ -2539,7 +2539,8 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 	struct uci_option *tb[NUM_POLICIES];
 	struct uci_element *e;
 
-	trace("reordering interfaces for device %s\n", device);
+	dbg("|%s:%d| reordering interfaces for device %s\n", __func__,
+			__LINE__, device);
 
 	devnum = get_device_num_from_name(device);
 	snprintf(ifname, IFNAMSIZ, "%s%d",
@@ -2547,7 +2548,6 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 			devnum);
 
 	for (i = 1; i < 16; i++) {
-		trace("iterating in search of %s\n", ifname);
 		uci_foreach_element(&pkg->sections, e) {
 			struct uci_section *s = uci_to_section(e);
 
@@ -2562,7 +2562,8 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 
 			if (strncmp(tb[W_IFNAME]->v.string, ifname, sizeof(ifname)))
 				continue;
-			trace("found interface %s, reordering to %d\n", ifname, j);
+			dbg("|%s:%d| found interface %s, reordering to %d\n",
+					__func__, __LINE__, ifname, j);
 			uci_reorder_section(ctx, s, j);
 			j++;
 			break;
