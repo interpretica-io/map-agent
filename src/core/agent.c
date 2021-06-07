@@ -3924,6 +3924,7 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
 
+	agent_exec_platform_scripts("sync_credentials");
 	uci_reload_services("wireless");
 }
 
