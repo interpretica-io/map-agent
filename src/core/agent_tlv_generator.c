@@ -2336,22 +2336,32 @@ struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *
 //	return p;
 }
 
-struct tlv_client_assoc_event *agent_gen_client_assoc_event_tlv(struct agent *agent,
+int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event)
 {
-	return NULL;
-//	struct tlv_client_assoc_event *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_CLIENT_ASSOCIATION_EVENT;
-//	memcpy(p->client_addr, mac, 6);
-//	memcpy(p->bssid, bssid, 6);
-//	p->assoc_event = assoc_event;
-//
-//	return p;
+	struct tlv *t;
+	struct tlv_client_assoc_event *data;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, 128);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_CLIENT_ASSOCIATION_EVENT;
+	t->len = 13;
+	data = (struct tlv_client_assoc_event *) t->data;
+
+	memcpy(data->macaddr, mac, 6);
+	memcpy(data->bssid, bssid, 6);
+	data->event = assoc_event;
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac)

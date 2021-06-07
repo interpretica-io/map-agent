@@ -929,45 +929,38 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event)
 {
+
+	struct cmdu_buff *frm = NULL;
+	struct tlv *t;
+	int ret = 0;
+	uint8_t band = 0;
+	uint16_t mid = 0;
+	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+
+	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_NOTIFICATION, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	CMDU_SET_RELAY_MCAST(frm->cdata);
+
+	ret = agent_gen_al_mac(agent, frm, agent->almac);
+	if (ret)
+		goto out;
+
+	/* Client Association Event TLV */
+	ret = agent_gen_client_assoc_event_tlv(agent, frm, mac, bssid,
+			assoc_event);
+	if (ret)
+		goto out;
+
+	memcpy(frm->origin, origin, 6);
+	cmdu_put_eom(frm);
+	return frm;
+out:
+	cmdu_free(frm);
 	return NULL;
-//	struct cmdu_cstruct *cmdu_data;
-//	struct agent *a = (struct agent *) agent;
-//	struct tlv_client_assoc_event *p;
-//	uint8_t mcast[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
-//
-//
-//	// Allocate the cmdu
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//	if (!cmdu_data) {
-//		dbg("Out of memory!\n");
-//		return NULL;
-//	}
-//	// Define the cmdu
-//	cmdu_data->message_type = CMDU_TYPE_TOPOLOGY_NOTIFICATION;
-//	strcpy(cmdu_data->intf_name, agent->cfg.al_bridge);
-//	memcpy(cmdu_data->origin, mcast, 6);
-//	cmdu_data->num_tlvs = 1;
-//	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
-//
-//	// Allocate the TLVs
-//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu_data->tlvs)
-//		goto error;
-//
-//	// Define the TLVs
-//	/* Client Association Event TLV */
-//	p = agent_gen_client_assoc_event_tlv(a, mac, bssid, assoc_event);
-//	if (!p)
-//		goto error;
-//	cmdu_data->tlvs[0] = (uint8_t *)p;
-//	trace("|%s:%d| Added %s\n", __func__, __LINE__,
-//			map_stringify_tlv_type(*cmdu_data->tlvs[0]));
-//	return cmdu_data;
-//
-//error:
-//	map_free_cmdu(cmdu_data);
-//	return NULL;
 }
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,

@@ -3991,6 +3991,7 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 					__func__, __LINE__, ret);
 		goto out;
 	}
+
 	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
 	ret = msgid;
 

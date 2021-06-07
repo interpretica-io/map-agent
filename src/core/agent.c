@@ -1486,16 +1486,15 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
 	struct netif_fh *fh;
+
 	fh = get_netif_by_name(a, ifname);
 	if (!fh)
 		return -1;
 
-	// Generate cmdu
 	cmdu = agent_gen_topology_notification(a, mac, fh->bssid, assoc_event);
 	if (!cmdu)
 		return -1;
 
-	// Send cmdu
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
@@ -1506,6 +1505,7 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 		agent_send_cmdu(a, cmdu);
 		cmdu_free(cmdu);
 	}
+
 	return 0;
 error:
 	cmdu_free(cmdu);
