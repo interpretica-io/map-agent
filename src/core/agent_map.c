@@ -601,7 +601,8 @@ static void agent_trigger_immediate_acs(struct agent *a)
 	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
 	if (remaining > MAX_IMMEDIATE_ACS_DELAY * 1000) { /* miliseconds */
-		uloop_timeout_set(&a->autocfg_dispatcher, 0 * 1000);
+		/* slight delay to allow local controller to have time to teardown */
+		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 }
 
