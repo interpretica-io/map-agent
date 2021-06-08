@@ -608,7 +608,7 @@ static void agent_trigger_immediate_acs(struct agent *a)
 
 int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 {
-	return 0;
+	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	bool cntlr = false;
 	int i;
@@ -638,8 +638,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 
 		return -1;
 	}
-
-	trace("agent: %s: --->\n", __func__);
 
 	/* Discard ACS in case it's been sent by ourself */
 	for (i = 0; i < a->num_radios; i++) {
