@@ -156,7 +156,7 @@ struct agent_config_radio {
 	uint8_t band;
 	bool configured;
 	bool onboarded;
-	bool dedicated_bkhaul;
+	bool dedicated_backhaul;
 	struct list_head list;
 };
 

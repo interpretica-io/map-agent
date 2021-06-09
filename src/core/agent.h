@@ -410,7 +410,7 @@ struct wifi_radio_element {
 	enum acs_state state;
 	bool onboarded;
 	bool configured;
-	bool dedicated_bkhaul;
+	bool dedicated_backhaul;
 	uint16_t mid;
 	struct wsc_data autconfig;
 	uint16_t wsc_mid;

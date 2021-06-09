@@ -798,7 +798,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 			return -1;
 		}
 
-		if (radio->dedicated_bkhaul) {
+		if (radio->dedicated_backhaul) {
 			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
 					"setting radio to heartbeat\n",
 					__func__, __LINE__);
@@ -1128,7 +1128,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
 
-	if (radio->dedicated_bkhaul) {
+	if (radio->dedicated_backhaul) {
 		dbg("|%s:%d| SHOULD NEVER BE REACHED - dedicated backhaul"\
 				" radio found - discard WSC and set to"\
 				" HEARTBEAT\n", __func__, __LINE__);
@@ -1272,7 +1272,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 		uint16_t mid = 0;
 
 		radio = a->radios + i;
-		if (radio->dedicated_bkhaul) {
+		if (radio->dedicated_backhaul) {
 			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
 					"setting radio to heartbeat\n",
 					__func__, __LINE__);

@@ -1655,7 +1655,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "configured", .type = UCI_TYPE_STRING },
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
-		{ .name = "dedicated_bkhaul", .type = UCI_TYPE_STRING },
+		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
 	const char *ifname = NULL;
@@ -1703,7 +1703,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	}
 
 	if (tb[WIFI_RADIO_DEDICATED]) {
-		n->dedicated_bkhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
+		n->dedicated_backhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
 								true : false;
 	}
 
