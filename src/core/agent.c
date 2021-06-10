@@ -4035,7 +4035,7 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 //	a->ignore_scan_finished_event = query->nbr_radios;
 }
 
-#define TOPO_DISCOVERY_MAX_ATTEMPTS 8
+#define TOPO_DISCOVERY_MAX_ATTEMPTS 5
 static void agent_dispatch_discovery(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, discovery_dispatcher);
@@ -4052,7 +4052,7 @@ static void agent_dispatch_discovery(struct uloop_timeout *t)
 
 	trace("|%s:%d| Topology Discovery MID: %d\n", __func__, __LINE__, mid);
 
-	if (a->discovery_no < TOPO_DISCOVERY_MAX_ATTEMPTS) {
+	if (!mid && a->discovery_no < TOPO_DISCOVERY_MAX_ATTEMPTS) {
 		uloop_timeout_set(&a->discovery_dispatcher, 15 * 1000);
 		a->discovery_no++;
 	} else
