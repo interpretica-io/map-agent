@@ -407,6 +407,21 @@ struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid)
 	return NULL;
 }
 
+void agent_link_ap_to_cfg(struct agent *a)
+{
+	struct netif_fhcfg *fcfg;
+
+	list_for_each_entry(fcfg, &a->cfg.fhlist, list) {
+		struct netif_fh *f;
+
+		f = get_netif_by_name(a, fcfg->name);
+		if (!f)
+			continue;
+
+		f->cfg = fcfg;
+	}
+}
+
 typedef void (*destructor)(void *);
 
 #define delete_expired_entries(vif, type, h, l, ts_member, tmo, func, _nr) \
@@ -775,6 +790,9 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		json_object_object_get_ex(sta_obj, "rssi", &sta_obj_rssi);
 		json_object_object_get_ex(sta_obj, "in_network", &sta_obj_conn_time);
 
+		json_object_object_get_ex(sta_obj, "tx_airtime", &sta_obj_tx_airtime);
+		json_object_object_get_ex(sta_obj, "rx_airtime", &sta_obj_rx_airtime);
+
 		json_object_object_get_ex(sta_obj, "stats", &sta_stats_obj);
 		json_object_object_get_ex(sta_stats_obj, "tx_total_bytes", &sta_obj_tx_bytes);
 		json_object_object_get_ex(sta_stats_obj, "rx_data_bytes", &sta_obj_rx_bytes);
@@ -999,6 +1017,8 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 				uloop_timeout_cancel(&s->sta_nbr_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
 				list_del(&s->list);
+				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
+				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
 				free(s);
 			}
 		}
@@ -1273,9 +1293,9 @@ static void wifi_sta_periodic_run(struct uloop_timeout *t)
 
 	/* if (strcmp(vif->name, s->vif_name))
 	 *	err(stderr, "%s: vif changed under the hood!\n", __func__);
-	 */
 
-	if (!vif->cfg->enabled)
+	 */
+	if (!vif || !vif->cfg || !vif->cfg->enabled)
 		return;
 
 	//trace("%s: STA = " MACFMT " ref = %d\n", __func__,
@@ -1470,6 +1490,8 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 				uloop_timeout_cancel(&s->sta_nbr_timer);
 				uloop_timeout_cancel(&s->sta_timer);
 				list_del(&s->list);
+				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
+				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
 				free(s);
 				return 0;
 			}
@@ -4195,6 +4217,8 @@ void clear_stalist(struct netif_fh *p)
 		uloop_timeout_cancel(&s->sta_nbr_timer);
 		uloop_timeout_cancel(&s->sta_timer);
 		list_del(&s->list);
+		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
+		list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
 		free(s);
 	}
 }
@@ -4429,6 +4453,8 @@ int start_agent(void)
 			fprintf(stderr, "Failed to create thread\n");
 			return -1;
 		}
+
+		pthread_detach(tid[0]);
 	}
 
 	//agent_config_reload(&w->cfg);

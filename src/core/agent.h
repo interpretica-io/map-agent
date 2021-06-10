@@ -357,8 +357,9 @@ struct iop_ext {
 
 struct wsc_key {
 	uint8_t *key;
-	uint32_t key_len;
-	uint8_t mac[6];
+	uint32_t keylen;
+	uint8_t nonce[16];
+	uint8_t macaddr[6];
 };
 
 struct wsc_data {
@@ -513,6 +514,7 @@ struct agent {
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
+void agent_link_ap_to_cfg(struct agent *a);
 
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);

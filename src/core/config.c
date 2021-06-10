@@ -1614,6 +1614,7 @@ static int agent_config_get_controller_select(struct agent_config *a,
 
 	if (!tb[CTRL_SELECT_LOCAL]) {
 		warn("Required option 'local' not found!\n");
+		free(cscfg);
 		return -1;
 	}
 	cscfg->local = atoi(tb[CTRL_SELECT_LOCAL]->v.string);
@@ -2519,7 +2520,8 @@ int agent_config_clean(struct agent_config *cfg)
 	clean_all_radios(cfg);
 	if (cfg->pcfg)
 		free(cfg->pcfg);
-
+	if (cfg->cscfg)
+		free(cfg->cscfg);
 	return 0;
 }
 

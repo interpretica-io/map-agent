@@ -906,6 +906,7 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 	}
 
 	agent_config_reload(&a->cfg);
+	agent_link_ap_to_cfg(a);
 	return 0;
 }
 
@@ -923,6 +924,7 @@ int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
 	}
 
 	agent_config_reload(&a->cfg);
+	agent_link_ap_to_cfg(a);
 
 	return 0;
 }
@@ -1048,7 +1050,7 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 			return -1;
 
 		if (attr_type == ATTR_VENDOR_EXTENSION) {
-			uint8_t id[3] =  {0};
+			uint8_t id[3] = {0};
 			uint8_t *end_of_ext;
 			uint8_t subelem;
 			uint8_t len;
@@ -1238,6 +1240,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	wifi_reorder_interfaces(&a->cfg);
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
+	agent_link_ap_to_cfg(a);
 	radio->state = ACS_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 teardown:
@@ -1310,6 +1313,8 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 			radio->wsc_mid = mid;
 			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
 		}
+
+		cmdu_free(resp);
 	}
 
 	return 0;

@@ -123,13 +123,13 @@ static int func(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
-int brcm_nl_loop(void *arg)
+void *brcm_nl_loop(void *arg)
 {
 	struct nl_sock *sk;
 
 	sk = nl_socket_alloc();
 	if (!sk)
-		return 1;
+		return NULL;
 
 	nl_socket_disable_seq_check(sk);
 
@@ -142,5 +142,7 @@ int brcm_nl_loop(void *arg)
 	for (;;)
 		nl_recvmsgs_default(sk);
 
-	return 0;
+	nl_socket_free(sk);
+
+	return NULL;
 }

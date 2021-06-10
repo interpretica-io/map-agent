@@ -271,22 +271,20 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	struct tlv *t;
 	uint8_t *m1;
 	uint16_t m1_size = 0;
-	void *key;
+	struct wsc_key *key;
 	struct wps_credential wps = {0};
 	int ret;
 
 	wps.band = radio->band;
 	memcpy(wps.macaddr, radio->macaddr, 6);
 
-	ret = wsc_build_m1(&wps, &m1, &m1_size, &key);
+	ret = wsc_build_m1(&wps, &m1, &m1_size, (void *)&key);
 	if (ret)
 		return -1;
 
 	t = cmdu_reserve_tlv(frm, 1024);
-	if (!t) {
-		cmdu_free(frm);
-		return -1;
-	}
+	if (!t)
+		goto error;
 
 	t->type = TLV_TYPE_WSC;
 	t->len = m1_size;
@@ -294,18 +292,28 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
-		cmdu_free(frm);
-		return -1;
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		goto error;
 	}
+
+	agent_free_wsc_data(&radio->autconfig);
 
 	radio->autconfig.m1_frame = m1;
 	radio->autconfig.m1_size = m1_size;
 	radio->autconfig.key = key;
 
 	dbg("size = %d\n", m1_size);
-
 	return 0;
+error:
+	if (m1)
+		free(m1);
+	if (key) {
+		if (key->key)
+			free(key->key);
+
+		free(key);
+	}
+	return -1;
 }
 
 struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a)
