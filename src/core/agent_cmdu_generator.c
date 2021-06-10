@@ -1020,7 +1020,8 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 //	return NULL;
 }
 
-struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin)
+struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
+	uint16_t mid)
 {
 	struct cmdu_buff *resp, *ext;
 	int ret;
@@ -1060,6 +1061,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin)
 	if (ret)
 		goto error;
 
+	cmdu_set_mid(resp, mid);
 	memcpy(resp->origin, origin, 6);
 	cmdu_put_eom(resp);
 	return resp;

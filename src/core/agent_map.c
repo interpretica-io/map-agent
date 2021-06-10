@@ -444,7 +444,7 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *resp;
 
-	resp = agent_gen_topology_response(agent, cmdu->origin);
+	resp = agent_gen_topology_response(agent, cmdu->origin, cmdu_get_mid(cmdu));
 	if (!resp)
 		return -1;
 
