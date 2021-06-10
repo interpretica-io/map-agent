@@ -1094,34 +1094,3 @@ out:
 	cmdu_free(frm);
 	return NULL;
 }
-
-struct cmdu_buff *agent_gen_topology_discovery(struct agent *a)
-{
-	struct cmdu_buff *frm;
-	uint16_t mid = 0;
-	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
-	int ret;
-
-	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_DISCOVERY, &mid);
-	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-
-	/* AL Mac */
-	ret = agent_gen_al_mac(a, frm, a->almac);
-	if (ret)
-		goto error;
-
-	/* Mac Addr */
-	ret = agent_gen_macaddr(a, frm, a->almac); /* TODO: don't use almac */
-	if (ret)
-		goto error;
-
-	memcpy(frm->origin, origin, 6);
-	cmdu_put_eom(frm);
-	return frm;
-error:
-	cmdu_free(frm);
-	return NULL;
-}
