@@ -2024,18 +2024,20 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
 	struct agent *agent = (struct agent *) c;
-	struct blob_attr *tb[2];
-	char radio[18] = {0}, action[14] = {0};
-	bool scan_finished;
-	static const struct blobmsg_policy ev_attr[2] = {
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy ev_attr[4] = {
 		[0] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "action", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[3] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 	};
 
-	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
-	if (!tb[0] || !tb[1])
-		dbg("Wifi event parse error.\n");
-	else {
+	blobmsg_parse(ev_attr, 4, tb, blob_data(msg), blob_len(msg));
+
+	if (tb[0] && tb[1]) {
+		char radio[18] = {0}, action[14] = {0};
+		bool scan_finished;
+
 		strncpy(radio, blobmsg_data(tb[0]), sizeof(radio) - 1);
 		strncpy(action, blobmsg_data(tb[1]), sizeof(action) - 1);
 		dbg("%s for %s\n", action, radio);
@@ -2046,6 +2048,24 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 			current_radio->scanned = 1;
 			handle_wifi_radio_scan_finished(agent);
+		}
+	} else if (tb[2] && tb[3]) {
+		char radio[18] = {0}, event[14] = {0};
+		bool scan_finished;
+
+		strncpy(radio, blobmsg_data(tb[3]), sizeof(radio) - 1);
+		strncpy(event, blobmsg_data(tb[2]), sizeof(event) - 1);
+		dbg("%s for %s\n", event, radio);
+
+		if (!strcmp(event, "ap-enabled")) {
+			/* TODO: do this on event-basis, meaning don't teardown
+			* everything and rebuild everything
+			*/
+			/* tear down existing data */
+			agent_free_radios(agent);
+			clear_fhlist(agent);
+			/* completely re-init data */
+			agent_init_interfaces(agent);
 		}
 	}
 }
@@ -3757,10 +3777,12 @@ static void parse_ap(struct ubus_request *req, int type,
 
 	if (tb[7])
 		fh->enabled = strcmp("down", blobmsg_data(tb[7])) == 0 ? false : true;
+		dbg("%s %d\n", __func__, __LINE__);
+
 }
 
 /* Initialize netif_fh/bk structs from ubus wifi objects */
-static int agent_init_interfaces(struct agent *a)
+int agent_init_interfaces(struct agent *a)
 {
 	struct agent_config *cfg = &a->cfg;
 	struct netif_fhcfg *f;
@@ -4504,19 +4526,22 @@ void agent_free_radios(struct agent *a)
 
 		free_scanresults(re);
 
-
 		for (j = 0; j < re->num_supp_opclass; j++) {
 			free(re->supp_opclass[j].supp_chanlist);
 			free(re->supp_opclass[j].exclude_chanlist);
 		}
 
 		free(re->bsslist);
+		re->bsslist = NULL;
 		free(re->supp_opclass);
+		re->supp_opclass = NULL;
 		agent_free_wsc_data(&re->autconfig);
 		re->autconfig.key = NULL;
 		re->autconfig.m1_frame = NULL;
+		re->num_bss = 0;
 
 	}
+	a->num_radios = 0;
 }
 
 void stop_agent(struct agent *w)

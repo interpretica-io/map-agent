@@ -566,5 +566,8 @@ struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_rad
 		uint8_t ch);
 void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
+void agent_free_radios(struct agent *a);
+void clear_fhlist(struct agent *a);
+int agent_init_interfaces(struct agent *a);
 
 #endif /* AGENT_H */
