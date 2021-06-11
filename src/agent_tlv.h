@@ -31,7 +31,7 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *radio);
 int agent_gen_wsc(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_radio_element *radio);
-struct tlv_ch_scan_cap *agent_gen_ch_scan_cap(struct agent *a);
+int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu);
 struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a);
 struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(struct agent *a);
 struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
@@ -90,9 +90,9 @@ struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
 struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
-int agent_gen_timestamp_tlv(struct agent *agent);
-struct tlv_ch_scan_res *agent_gen_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
-struct tlv_ch_scan_res *agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, uint32_t radio_index, uint32_t opclass, uint32_t channel);
+int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
+int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
+int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel);
 struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index);
 int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);

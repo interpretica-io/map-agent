@@ -523,8 +523,8 @@ struct agent {
 	uint16_t acs_interval;
 
 	/* channel scan */
-	struct cmdu_cstruct *req_channel_scan_cmdu;
-	uint8_t *status_code;
+	struct cmdu_buff *req_channel_scan_cmdu;
+	uint8_t status_code;
 	int ignore_scan_finished_event;
 	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
