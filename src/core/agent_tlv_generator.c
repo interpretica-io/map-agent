@@ -2606,8 +2606,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 
 				/* ssid */
 				memcpy(ptr, a->radios[i].bsslist[j].ssid, len);
-				ptr += len;
-				t->len += len;
+				ptr += 32;
+				t->len += 32;
 			}
 		}
 	}
