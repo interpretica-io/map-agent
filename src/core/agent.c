@@ -3217,6 +3217,7 @@ static void free_scanresults(struct wifi_radio_element *re)
 
 	free(scanres_el->opclass_scanlist);
 	free(scanres_el);
+	re->num_scanresult = 0;
 }
 
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -4531,6 +4532,9 @@ void agent_free_radios(struct agent *a)
 			free(re->supp_opclass[j].exclude_chanlist);
 		}
 
+		re->num_supp_opclass = 0;
+		re->num_curr_opclass = 0;
+
 		free(re->bsslist);
 		re->bsslist = NULL;
 		free(re->supp_opclass);
@@ -4539,9 +4543,9 @@ void agent_free_radios(struct agent *a)
 		re->autconfig.key = NULL;
 		re->autconfig.m1_frame = NULL;
 		re->num_bss = 0;
-
 	}
 	a->num_radios = 0;
+	memset(&a->radios, 0, sizeof(a->radios));
 }
 
 void stop_agent(struct agent *w)
