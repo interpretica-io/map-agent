@@ -545,6 +545,20 @@ void agent_remove_object(struct agent *a)
 	}
 }
 
+void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
+{
+	struct blob_buf b;
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+	if (ev_data)
+		blobmsg_add_json_from_string(&b, (char *)ev_data);
+
+	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
+	blob_buf_free(&b);
+}
+
+/* TODO: remove, but right now keep so nothing breaks*/
 #ifdef NOTIFY_EVENTS
 void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 {

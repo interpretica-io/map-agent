@@ -1093,6 +1093,25 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 	return 0;
 }
 
+void agent_autoconfig_event(struct agent *a, char *radio, char *status,
+		char *reason)
+{
+	char data[128] = { 0 };
+
+	snprintf(data, sizeof(data), "{"\
+			"\"ifname\":\"%s\","\
+			"\"event\":\"ap-autoconfiguration\","\
+			"\"data\": {"\
+				"\"status\":\"%s\","\
+				"\"reason\":\"%s\""\
+			"}"\
+		"}", radio, status, reason);
+
+	agent_notify_event(a, "wifi.radio", data);
+
+}
+
+#define RELOAD_TIMEOUT 5
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	struct agent *a = (struct agent *) agent;
@@ -1109,6 +1128,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv *tv[4][16] = {0};
 	bool agent_found;
 	int ret = 0, num = 0, i;
+
 	trace("%s: --->\n", __func__);
 
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
@@ -1167,6 +1187,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			/* Return rather than freeing because it may belong to
 			 * an updated frame
 			 */
+			agent_autoconfig_event(a, radio->name, "teardown",
+					"M2 process failure");
 			return -1;
 		}
 
@@ -1179,6 +1201,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			/* Return rather than freeing because it may belong to
 			 * an updated frame
 			 */
+			agent_autoconfig_event(a, radio->name, "teardown",
+					"IOPSYS extension process error");
 			return -1;
 		}
 
@@ -1187,19 +1211,20 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"all MAP interfaces for bssid "	MACFMT \
 					"\n", MAC2STR(bssid));
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
-			uci_set_wireless_interface_option("mapagent",
-					"wifi-radio", "device",
-					radio->name, "configured", "0");
+			agent_autoconfig_event(a, radio->name, "teardown",
+					"teardown bit set");
 			goto teardown;
 		}
 
 		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out,
 				radio->onboarded, &exts);
 		if (ret) {
-			err("Failure to process M2, tearing down all MAP "\
+			err("Failure to apply M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",
 					MAC2STR(bssid));
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
+			agent_autoconfig_event(a, radio->name, "teardown",
+					"M2 apply failure");
 			goto teardown;
 		}
 
@@ -1214,16 +1239,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
 	radio->state = ACS_HEARTBEAT;
-
-	//uci_apply_wps_credentials(&a->cfg, radio->band);
+	agent_autoconfig_event(a, radio->name, "success", "completed");
 teardown:
 	// TODO: freeing from here risks freeing an updated frame
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
-	//uci_reload_services("wireless");
-	uloop_timeout_set(&a->reload_scheduler, 5 * 1000);
-	//uci_reload_services("dhcp");
+	uloop_timeout_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	return 0;
 }
 
