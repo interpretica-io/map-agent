@@ -2304,11 +2304,10 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 
 	strncpy(path, blobmsg_data(tb[1]), sizeof(path) - 1);
 
-	if (strncmp(path, map_plugin, strlen(map_plugin)))
-		return;
-
-	/* TODO: how to handle failure? */
-	mapclient_subscribe_for_cmdus(a);
+	if (!strncmp(path, map_plugin, strlen(map_plugin))) {
+		/* TODO: how to handle failure? */
+		mapclient_subscribe_for_cmdus(a);
+	}
 }
 
 int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
