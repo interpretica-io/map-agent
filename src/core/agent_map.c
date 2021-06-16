@@ -683,18 +683,20 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 }
 
 #define HEARTBEAT_ACS_INTERVAL 70
-static void agent_reschedule_heartbeat_acs(struct agent *a)
+static void agent_reschedule_heartbeat_acs(struct agent *a, uint16_t interval)
 {
 	uint16_t remaining, elapsed = 0;
 	int i;
 
 	/* don't modify interval if there is an active radio */
-	for (i = 0; i < a->num_radios; i++) {
-		if (a->radios[i].state == ACS_ACTIVE)
-			return;
+	if (a->acs_interval < interval) {
+		for (i = 0; i < a->num_radios; i++) {
+			if (a->radios[i].state == ACS_ACTIVE)
+				return;
+		}
 	}
 
-	if (a->acs_interval == HEARTBEAT_ACS_INTERVAL)
+	if (a->acs_interval == interval)
 		return;
 
 	remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
@@ -703,7 +705,7 @@ static void agent_reschedule_heartbeat_acs(struct agent *a)
 	if (a->acs_interval > remaining)
 		elapsed = a->acs_interval - remaining;
 
-	a->acs_interval = HEARTBEAT_ACS_INTERVAL;
+	a->acs_interval = interval;
 
 	dbg("|%s:%d| Rescheduling ACS in %u seconds\n",
 			__func__, __LINE__, a->acs_interval - elapsed);
@@ -767,8 +769,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	/* ACS answered - increase ACS interval if needed */
-	agent_reschedule_heartbeat_acs(a);
 	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
@@ -824,10 +824,13 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
 		}
 		cmdu_free(resp);
+		agent_reschedule_heartbeat_acs(a, a->cntlr_select.probe_int);
 	} else if (radio->state == ACS_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
 		dbg("|%s:%d| Received ACS response from controller during"\
 				" heartbeat\n", __func__, __LINE__);
+		/* ACS answered - increase ACS interval if needed */
+		agent_reschedule_heartbeat_acs(a, HEARTBEAT_ACS_INTERVAL);
 	}
 
 	return 0;
