@@ -2164,7 +2164,8 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 	trace("|%s:%d| Triggering dhcp on %s\n", __func__, __LINE__,
 			ifname);
 
-	runCmd("timeout 2 udhcpc -i %s > /dev/null 2>&1", ifname);
+	/* send 2 DHCP discoveries at 1 sec intervals over bsta interface */
+	runCmd("timeout 2 udhcpc -t 2 -T 1 -q -n -i %s > /dev/null 2>&1", ifname);
 
 	if_getaddrs(ifname, addrs, &no_addrs);
 
