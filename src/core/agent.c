@@ -2262,7 +2262,6 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 
 static void ethport_event_handler(void *agent, struct blob_attr *msg)
 {
-#if 0
 	char ifname[16] = {0}, link[8] = {0};
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[4];
@@ -2284,7 +2283,11 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 	up = !strcmp(link, "up");
 	down = !strcmp(link, "down");
-#endif
+
+	if (up) {
+		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
+	}
+
 	return;
 }
 
