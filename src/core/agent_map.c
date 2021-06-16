@@ -1133,6 +1133,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 
 	trace("%s: --->\n", __func__);
 
+	if (memcmp(rx_cmdu->origin, a->cntlr_almac, 6)) {
+		dbg("|%s:%d| response was not from active controller!\n",
+				__func__, __LINE__);
+		return -1;
+	}
+
+
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
