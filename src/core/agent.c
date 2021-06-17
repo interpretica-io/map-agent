@@ -2145,6 +2145,8 @@ static int if_setip(const char *name, uint32_t ipaddr)
 	if (ioctl(fd, SIOCSIFADDR, &ifr) < 0)
 		return -1;
 
+	close(fd);
+
 	return 0;
 }
 

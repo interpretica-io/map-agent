@@ -92,6 +92,7 @@ static void buildcmdu_cb(struct ubus_request *req,
 
 	*buff = cmdu_alloc_custom(cmdu_type, &mid, NULL, origin,
 			tlv, b_len);
+	free(tlv);
 }
 
 struct cmdu_buff *buildcmdu(struct agent *a, uint16_t msg_type)
