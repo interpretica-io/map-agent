@@ -2215,6 +2215,11 @@ static void agent_reload_local_cntlr(struct agent *a, bool on)
 	set_value_by_string("mapcontroller", "controller",
 			"enabled", on ? "1" : "0", UCI_TYPE_STRING);
 	trace("Reloading mapcontroller\n");
+
+	/* procd is too slow to send signal - manual kill prior to reload
+	 * TODO: leverage pidfile
+	 */
+	runCmd("kill `pidof mapcontroller`");
 	uci_reload_services("mapcontroller");
 
 	/* Enable is now set to '1' in config; ensure service is started */
