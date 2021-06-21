@@ -4026,6 +4026,8 @@ static void agent_ensure_controller_running(struct agent * a)
 	if (difftime(now, a->observed_time) > max_misstime) {
 		a->active_cntlr = false;
 
+		memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
+
 		dbg("|%s:%d| No controller observed for over %d seconds\n",
 				__func__, __LINE__, max_misstime);
 
@@ -4041,8 +4043,10 @@ static void agent_ensure_controller_running(struct agent * a)
 			} else {
 				warn("Local cntlr unavailable: skip start\n");
 			}
-		} else {
-			/* Report controller absence to the user */
+		} else if (a->cntlr_miss_count) {
+			/* Report controller absence to the user first time
+			 * it goes missing
+			 */
 			wifiagent_log_cntlrinfo(a);
 		}
 
@@ -4106,7 +4110,6 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		trace("No active Controller present!\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = ACS_ACTIVE;
-		memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
 	}
 
 #if 0
