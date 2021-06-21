@@ -269,7 +269,7 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 				a->multiple_cntlr ? 1 : 0);
 
 	trace("cntlrinfo: %s\n", ev);
-	wifiagent_notify_event(a, "wifi.agent", ev);
+	agent_notify_event(a, "wifi.agent", ev);
 }
 
 // static
