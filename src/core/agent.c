@@ -1240,7 +1240,7 @@ static void wifi_sta_steer_timeout(struct uloop_timeout *t)
 static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 {
 	struct netif_fh *vif = s->vif;
-#define STA_NBR_REFRESH_BAD_RSSI	-60
+#define STA_NBR_REFRESH_BAD_RSSI	-78
 	char ev[256] = {0};
 	const char *fmt =
 		"{\"macaddr\":\""MACFMT"\"" \
