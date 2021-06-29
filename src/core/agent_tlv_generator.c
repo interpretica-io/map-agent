@@ -107,74 +107,49 @@ int agent_gen_ap_radio_basic_cap(struct agent *a,
 		struct cmdu_buff *frm, struct wifi_radio_element *radio)
 {
 	struct tlv *t;
-	struct tlv_ap_radio_basic_cap *data;
-	int i;
+	uint8_t *data;
+	int i, offset = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
-	t->len = 6 + 1 + 1;
 
-	data = (struct tlv_ap_radio_basic_cap *) t->data;
+	data = (uint8_t *) t->data;
+	memcpy(&data[offset], radio->macaddr, 6);
+	offset += 6;
+	data[offset] = 16; /* TODO: dummy: max BSS per radio */
+	offset += 1;
+	data[offset] = radio->num_supp_opclass;
+	offset += 1;
 
-	data->max_bssnum = 16; /* TODO: dummy: max BSS per radio */
-	data->num_opclass = radio->num_supp_opclass;
+	for (i = 0; i < radio->num_supp_opclass; i++) {
+		uint8_t num_nonop = radio->supp_opclass[i].num_exclude_channels;
 
-	for (i = 0; i < data->num_opclass; i++) {
-		t->len += 3;
-		data->opclass[i].classid = radio->supp_opclass[i].id;
-		data->opclass[i].max_txpower = radio->supp_opclass[i].max_txpower;
-		data->opclass[i].num_nonop_channel = radio->supp_opclass[i].num_exclude_channels;
-		if (data->opclass[i].num_nonop_channel > 0) {
-			t->len += data->opclass[i].num_nonop_channel;
-			memcpy(data->opclass[i].nonop_channel, radio->supp_opclass[i].exclude_chanlist,
-					data->opclass[i].num_nonop_channel);
+		data[offset] = radio->supp_opclass[i].id;
+		offset += 1;
+		data[offset] = radio->supp_opclass[i].max_txpower;
+		offset += 1;
+		data[offset] = num_nonop;
+		offset += 1;
+
+		if (num_nonop > 0) {
+			memcpy(&data[offset],
+					radio->supp_opclass[i].exclude_chanlist,
+					num_nonop);
+			offset += num_nonop;
 		}
 	}
+
+	t->len = offset;
+
 	if (cmdu_put_tlv(frm, t)) {
 		dbg("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
 	return 0;
-//	uint32_t j;
-//	struct tlv_ap_radio_basic_cap *p;
-//
-//	p = (struct tlv_ap_radio_basic_cap *)calloc(1,
-//			sizeof(struct tlv_ap_radio_basic_cap));
-//
-//	p->tlv_type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES;
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	p->max_bss_nr = 4; /* Max BSS per Radio */
-//	p->operating_classes_nr = radio->num_supp_opclass;
-//
-//	if (p->operating_classes_nr > 0)
-//		p->operating_class = calloc(p->operating_classes_nr,
-//				sizeof(*p->operating_class));
-//	if (!p->operating_class) {
-//		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
-//		p->operating_classes_nr = 0;
-//		return p;
-//	}
-//
-//	for (j = 0; j < p->operating_classes_nr; j++) {
-//		p->operating_class[j].op_class = radio->supp_opclass[j].id;
-//		p->operating_class[j].max_tx_power = radio->supp_opclass[j].max_txpower;
-//		p->operating_class[j].non_op_ch_nr = radio->supp_opclass[j].num_exclude_channels;
-//		if (p->operating_class[j].non_op_ch_nr > 0) {
-//			p->operating_class[j].channel =
-//					(uint8_t *)calloc(p->operating_class[j].non_op_ch_nr,
-//					sizeof(uint8_t));
-//			if (p->operating_class[j].channel) {
-//				memcpy(p->operating_class[j].channel, radio->supp_opclass[j].exclude_chanlist,
-//						p->operating_class[j].non_op_ch_nr);
-//			}
-//		}
-//	}
-//
-//	return p;
 }
 
 struct tlv_ap_vht_cap *agent_gen_ap_vht_caps(struct agent *a,
