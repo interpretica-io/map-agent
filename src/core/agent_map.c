@@ -21,7 +21,7 @@
 #define IFNAMSIZ 16
 #endif
 
-#define TMP_WIFI_IFACE_MAX_NUM 16
+#define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT (7 * 1000)
 
 #ifndef _GNU_SOURCE
@@ -977,8 +977,8 @@ int check_wireless_ifname(struct agent *a, const char *device,
 				num_ifs++;
 		}
 
-		/* TODO: should work with 16 instead of 4 */
-		if (num_ifs >= TMP_WIFI_IFACE_MAX_NUM) {
+		/* TODO: should work with 16 instead of 8 */
+		if (num_ifs >= AGENT_WIFI_IFACE_MAX_NUM) {
 			rv = true;
 			break;
 		}
@@ -1008,13 +1008,8 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 			a->cfg.netdev,
 			devnum);
 
-	/* maximum number of interface per BSSID is currently 4
-	 * setting a higher number may cause segfault within libwsc.so,
-	 * caused by DH_free() from platform_cyrpto.c in
-	 * PLATFORM_COMPUTE_DH_SHARED_SECRET() (verified with i <= 8)
-	 */
-	/* TODO: should work with 16 instead of 4 */
-	for (i = 1; i <= TMP_WIFI_IFACE_MAX_NUM; i++) {
+	/* TODO: should work with 16 instead of 8 */
+	for (i = 1; i <= AGENT_WIFI_IFACE_MAX_NUM; i++) {
 
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
