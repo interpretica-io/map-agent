@@ -1178,7 +1178,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"maximum number of interfaces have "\
 					"been reached\n", MACFMT "!\n",
 					MAC2STR(bssid));
-			return -1;
+			/* TODO: what should be the correct course of action? */
+			break;
 		}
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
