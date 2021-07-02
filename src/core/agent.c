@@ -2392,6 +2392,47 @@ out:
 	return ret;
 }
 
+static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
+		uint8_t *bssid)
+{
+	int i;
+	time_t now;
+
+	time(&now);
+
+	bk->connected = true;
+
+	if (!a->cntlr_select.local)
+		agent_disable_local_cntlr(a);
+
+	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
+
+	dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
+			" difftime %.2f(s)\n", __func__, __LINE__,
+			MAC2STR(bssid),	MAC2STR(bk->wan_bssid),
+			difftime(now, bk->connect_t));
+
+	if (memcmp(bssid, bk->wan_bssid, 6) ||
+			difftime(now, bk->connect_t) > 60) {
+		dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
+				"setting radio states to ACTIVE\n",
+				__func__, __LINE__);
+		/** upon connecting to new network - allow radios to be
+		 * reconfigured
+		 */
+		for (i = 0; i < a->num_radios; i++)
+			a->radios[i].state = ACS_ACTIVE;
+	}
+	//hwaddr_aton(bssid_str, bk->wan_bssid);
+
+	memcpy(bssid, bk->wan_bssid, 6);
+
+	time(&bk->connect_t);
+	a->acs_interval = 5;
+	uloop_timeout_set(&a->autocfg_dispatcher,
+			a->acs_interval * 1000);
+}
+
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
@@ -2405,7 +2446,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	struct netif_bk *bk;
 	struct tlv_backhaul_steer_resp *p;
 	uint8_t bssid[6] = {0};
-	struct cmdu_buff *cmdu;
 	bool add, del;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
@@ -2446,41 +2486,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	}
 
 	if (add) {
-		int i;
-		time_t now;
+		uint8_t bssid[6] = {0};
+		struct cmdu_buff *cmdu;
 
-		time(&now);
-
-		bk->connected = true;
-
-		if (!a->cntlr_select.local)
-			agent_disable_local_cntlr(a);
-
-		dbg("|%s:%d| connect event received\n", __func__, __LINE__);
-
-		dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
-				" difftime %.2f(s)\n", __func__, __LINE__,
-				MAC2STR(bssid),	MAC2STR(bk->wan_bssid),
-				difftime(now, bk->connect_t));
-
-		if (memcmp(bssid, bk->wan_bssid, 6) ||
-				difftime(now, bk->connect_t) > 60) {
-			dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
-					"setting radio states to ACTIVE\n",
-					__func__, __LINE__);
-			/** upon connecting to new network - allow radios to be
-			 * reconfigured
-			 */
-			for (i = 0; i < a->num_radios; i++)
-				a->radios[i].state = ACS_ACTIVE;
-		}
-		hwaddr_aton(bssid_str, bk->wan_bssid);
-
-		time(&bk->connect_t);
-		a->acs_interval = 5;
-		uloop_timeout_set(&a->autocfg_dispatcher,
-				a->acs_interval * 1000);
-		agent_manage_bsta(a, ifname);
+		hwaddr_aton(bssid_str, bssid);
+		wifi_bsta_connect(a, bk, bssid);
+		agent_manage_bsta(a, bk->name);
 		cmdu = bk->bsta_steer.cmdu;
 		if (cmdu)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
@@ -3627,19 +3638,31 @@ static void parse_bk(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct netif_bk *bk = (struct netif_bk *)req->priv;
-	char bssid[18] = { 0 };
-	struct blob_attr *tb[1];
-	static const struct blobmsg_policy ap_attr[1] = {
-		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING }
+	struct agent *a = bk->agent;
+	char bssid_str[18] = {0}, macaddr[18] = {0};
+	uint8_t bssid[6] = {0};
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy ap_attr[2] = {
+		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING }
 	};
 
-	blobmsg_parse(ap_attr, 1, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, 2, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0])
 		return;
 
-	strncpy(bssid, blobmsg_data(tb[0]), 17);
-	hwaddr_aton(bssid, bk->bssid);
+	strncpy(macaddr, blobmsg_data(tb[0]), 17);
+	hwaddr_aton(macaddr, bk->bssid);
+
+	if (tb[1]) {
+		strncpy(bssid_str, blobmsg_data(tb[1]), 17);
+		hwaddr_aton(bssid_str, bssid);
+
+		if (!hwaddr_is_zero(bssid))
+			wifi_bsta_connect(a, bk, bssid);
+	}
+
 }
 
 static void parse_esp_params(struct ubus_request *req, int type,
@@ -3975,7 +3998,6 @@ int agent_init_interfaces(struct agent *a)
 
 			re->onboarded = 1;
 			trace("radio (%s) has been onboarded\n", re->name);
-			agent_manage_bsta(a, b->name);
 		}
 
 	}
