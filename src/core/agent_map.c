@@ -1307,7 +1307,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
 					"setting radio to heartbeat\n",
 					__func__, __LINE__);
-			return -1;
+			continue;
 		}
 
 		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
