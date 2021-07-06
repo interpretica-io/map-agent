@@ -2375,7 +2375,10 @@ int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 
 	memcpy(data->macaddr, mac, 6);
 	memcpy(data->bssid, bssid, 6);
-	data->event = assoc_event;
+	if (assoc_event == 0x01)
+		data->event = 1 << 7;
+	else
+		data->event = 0;
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
