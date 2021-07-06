@@ -653,6 +653,94 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 //	return NULL;
 }
 
+struct cmdu_buff *agent_gen_beacon_metrics_query(struct agent *a,
+			uint8_t *agent_mac, uint8_t *sta_addr, uint8_t opclass,
+			uint8_t channel, uint8_t *bssid,
+			uint8_t reporting_detail, char *ssid,
+			uint8_t num_report, struct sta_channel_report *report,
+			uint8_t num_element, uint8_t *element)
+{
+	struct cmdu_buff *frm = NULL;
+	int ret = 0;
+	uint16_t mid = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!agent_mac || !sta_addr || !bssid)
+		return NULL;
+
+	frm = cmdu_alloc_simple(CMDU_BEACON_METRICS_QUERY, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	/* Beacon metrics query TLV */
+	ret = agent_gen_tlv_beacon_metrics_query(a, frm,
+			sta_addr, opclass, channel, bssid,
+			reporting_detail, ssid, num_report,
+			report, num_element, element);
+
+	if (ret)
+		goto fail;
+
+	/* destination agent */
+	memcpy(frm->origin, agent_mac, 6);
+
+	cmdu_put_eom(frm);
+
+	return frm;
+fail:
+	cmdu_free(frm);
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_cmdu_beacon_metrics_resp(struct agent *a,
+			uint8_t *sta_addr, uint8_t report_elems_nr,
+			uint8_t *report_elem, uint16_t elem_len)
+{
+	struct cmdu_buff *frm = NULL;
+	uint8_t *tlv = NULL;
+	uint16_t mid = 0;
+	uint8_t origin[6] = { 0 };
+	uint32_t t_len = 0;
+
+	/* Since no excess allocation (1500 octets in cmdu_alloc_simple)
+	 * and cmdu_put_tlv is not used - one must specify the exact size.
+	 * I.e. must manually add +3: +1 for type and +2 for length.
+	 */
+	t_len = sizeof(struct tlv_beacon_metrics_resp) + elem_len + 3;
+
+	tlv = (uint8_t *) calloc(1, t_len);
+
+	if (!tlv)
+		return NULL;
+
+	if (agent_gen_tlv_beacon_metrics_resp(
+					a, tlv, sta_addr,
+					report_elems_nr,
+					report_elem,
+					elem_len))
+		return NULL;
+
+	frm = cmdu_alloc_custom(CMDU_BEACON_METRICS_RESPONSE,
+				&mid, NULL, origin, tlv, t_len);
+
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		goto out;
+	}
+
+	/* destination controller */
+	memcpy(frm->origin, a->cntlr_almac, 6);
+
+	cmdu_put_eom(frm);
+out:
+	if (tlv)
+		free(tlv);
+	return frm;
+}
+
 struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		uint8_t *sta, int frame_len, uint8_t *frame_body)
 {
@@ -1071,6 +1159,34 @@ error:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_cmdu_1905_ack(
+		struct agent *a, struct cmdu_buff *rx_cmdu,
+		struct sta_error_response *sta_resp, uint32_t sta_count)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct cmdu_buff *frm = NULL;
+	uint16_t mid;
+	int j;
+
+	frm = cmdu_alloc_simple(CMDU_1905_ACK, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, rx_cmdu->origin, 6);
+
+	/* Error Code TLV 17.2.36 */
+	for (j = 0; j < sta_count; j++) {
+		if (agent_gen_tlv_error_code(a, frm,
+				sta_resp[j].sta_mac, sta_resp[j].response))
+			continue;
+
+	}
+
+	cmdu_put_eom(frm);
+	return frm;
+}
 struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
 {
@@ -1097,3 +1213,4 @@ out:
 	cmdu_free(frm);
 	return NULL;
 }
+

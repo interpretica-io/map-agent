@@ -731,8 +731,9 @@ int agent_gen_tlv_error_code(struct agent *a,
 	t->type = MAP_TLV_ERROR_CODE;
 	t->len = 7;
 
-	data->reason = reason_code;
 	data = (struct tlv_error_code *) t->data;
+	data->reason = reason_code;
+
 	if (macaddr)
 		memcpy(data->macaddr, macaddr, 6);
 
@@ -833,6 +834,131 @@ int agent_gen_map_profile(struct agent *a, struct cmdu_buff *frm, uint8_t profil
 	if (ret) {
 		dbg("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_tlv_beacon_metrics_query(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *sta_addr,
+		uint8_t opclass, uint8_t channel,
+		uint8_t *bssid, uint8_t reporting_detail, char *ssid,
+		uint8_t num_report, struct sta_channel_report *report,
+		uint8_t num_element, uint8_t *element)
+{
+	struct tlv *t;
+	struct tlv_beacon_metrics_query *data;
+	uint8_t *data_p;
+	struct ssid_query *ssidq;
+	size_t ssid_len = strlen(ssid);
+	int i, ret;
+
+	/* TODO: check size */
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BEACON_METRICS_QUERY;
+	/* It will be increased later for variable params */
+	t->len = sizeof(struct tlv_beacon_metrics_query);
+
+	/* Note: this cast holds only till 'reporting_detail' field */
+	data = (struct tlv_beacon_metrics_query *) t->data;
+
+	memcpy(data->sta_macaddr, sta_addr, 6);
+	data->opclass = opclass;
+	data->channel = channel;
+	memcpy(data->bssid, bssid, 6);
+	data->reporting_detail = reporting_detail;
+
+	/* Flexible array in the middle of the struct - cast to ssid_query */
+	ssidq = (struct ssid_query *) &data->ssid;
+	ssidq->ssidlen = ssid_len;
+	memcpy(ssidq->ssid, ssid, ssid_len);
+
+	t->len += ssid_len;
+
+	/* No more direct use of tlv_beacon_metrics_query structure layout
+	 * from here on: data->num_report doesn't point to num_report anymore!
+	 * From now on just use the data pointer to pack the data manually.
+	 */
+	data_p = &(ssidq->ssidlen) + 1 + ssid_len;
+
+	/* Channel reports */
+	if (num_report && report) {
+		/* data->num_report */
+		*data_p = num_report;
+		data_p++;
+
+		/* data->report */
+		/* -1: one report always counted for in sizeof query struct */
+		t->len += (num_report - 1) * sizeof(struct ap_channel_report);
+
+		for (i = 0; i < num_report; i++) {
+			struct ap_channel_report *ch_rep =
+					(struct ap_channel_report *) data_p;
+			int num_channel = report[i].num_channel;
+
+			ch_rep->opclass = report[i].opclass;
+			/* opclass + channel[] */
+			ch_rep->len = 1 + num_channel;
+			memcpy(ch_rep->channel, report[i].channel, num_channel);
+
+			/* Increase t->len by number of channels */
+			t->len += num_channel;
+			/* (len + opclass) + channel[] */
+			data_p += 2 + num_channel;
+		}
+	}
+
+	/* Request elements */
+	if (reporting_detail == 1 && num_element) {
+		/* data->num_element */
+		*data_p = num_element;
+		/* num_element already counted for in len */
+		data_p++;
+
+		if (element) {
+			/* data->element */
+			t->len += num_element;
+			for (i = 0; i < num_element; i++) {
+				*data_p = element[i];
+				data_p++;
+			}
+		}
+	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_tlv_beacon_metrics_resp(struct agent *a,
+		uint8_t *tlv, uint8_t *sta_addr,
+		uint8_t report_elems_nr, uint8_t *report_elem,
+		uint16_t elem_len)
+{
+	struct tlv_beacon_metrics_resp *data;
+	struct tlv *t = (struct tlv *) tlv;
+	uint16_t len = sizeof(struct tlv_beacon_metrics_resp) + elem_len;
+
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BEACON_METRICS_RESPONSE;
+	buf_put_be16((uint8_t *)&t->len, len); /* swap */
+	data = (struct tlv_beacon_metrics_resp *) t->data;
+
+	memcpy(data->sta_macaddr, sta_addr, 6);
+	//data->reserved = 0;
+	data->num_element = report_elems_nr;
+
+	if (report_elems_nr) {
+		memcpy(data->element, report_elem, elem_len);
 	}
 
 	return 0;

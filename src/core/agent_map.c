@@ -72,11 +72,6 @@ struct channel_response {
 	uint8_t response;
 };
 
-struct sta_error_response {
-	uint8_t sta_mac[6];
-	uint8_t response;
-};
-
 typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_buff *cmdu);
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_buff *cmdu);
 
@@ -344,9 +339,26 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	return 0;
 }
 
-int send_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu)
+int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
+		uint8_t report_elems_nr, uint8_t *report_elem,
+		uint16_t elem_len)
 {
-	return 0;
+	struct cmdu_buff *response;
+	struct agent *a = (struct agent *) agent;
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	response = agent_gen_cmdu_beacon_metrics_resp(a, sta_addr,
+					report_elems_nr, report_elem, elem_len);
+
+	if (!response)
+		return -1;
+
+	ret = agent_send_cmdu(a, response);
+	cmdu_free(response);
+
+	return ret;
 }
 
 int send_backhaul_sta_steer_response(void *agent, struct cmdu_buff *cmdu)
@@ -403,7 +415,7 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 	[0x0c] = send_ap_metrics_response,
 	[0x0e] = send_sta_link_metrics_response,
 	[0x10] = send_unassoc_sta_link_metrics_response,
-	[0x12] = send_beacon_metrics_response,
+	//[0x12] = send_beacon_metrics_response,
 	//[0x15] = send_steer_btm_report,
 	//[0x17] = send_sta_steer_complete,
 	[0x1a] = send_backhaul_sta_steer_response,
@@ -2434,12 +2446,6 @@ int handle_unassoc_sta_link_metrics_response(void *agent,
 	return 0;
 }
 
-int handle_beacon_metrics_query(void *agent, struct cmdu_buff *cmdu)
-{
-	trace("%s: --->\n", __func__);
-	return 0;
-}
-
 int handle_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
@@ -2502,6 +2508,126 @@ int validate_sta_bssid_assoc(struct netif_fh *fh, uint8_t *p,
 //	}
 //	*cnt += count;
 //	return 0;
+}
+
+static int agent_sent_request_beacon_metrics(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr, uint8_t opclass,
+	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
+	uint8_t ssid_len, char *ssid, uint8_t num_report,
+	uint8_t *report, uint8_t num_element, uint8_t *element)
+{
+	char client_macstr[18] = { 0 };
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char objname[32] = {0};
+	char ssid_str[33] = {0};
+	uint32_t id;
+	uint8_t *pos;
+	int i, j, ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!sta_addr)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	snprintf(objname, 31, "wifi.ap.%s", fh->name);
+	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
+		trace("[%s:%d] id not present\n", __func__, __LINE__);
+		goto out;
+	}
+
+	if (!sta_addr)
+		goto out;
+
+	hwaddr_ntoa(sta_addr, client_macstr);
+	blobmsg_add_string(&bb, "client", client_macstr);
+
+	if (opclass)
+		blobmsg_add_u32(&bb, "opclass", opclass);
+
+	if (channel)
+		blobmsg_add_u32(&bb, "channel", channel);
+
+	if (bssid) {
+		hwaddr_ntoa(bssid, bssid_macstr);
+		blobmsg_add_string(&bb, "bssid", bssid_macstr);
+	}
+
+	if (reporting_detail)
+		blobmsg_add_u32(&bb, "reporting_detail", reporting_detail);
+
+	if (ssid_len && ssid) {
+		if (ssid_len > 32) {
+			trace("[%s:%d] ssid too long\n", __func__, __LINE__);
+			goto out;
+		}
+		snprintf(ssid_str, 33, "%s", ssid);
+		blobmsg_add_string(&bb, "ssid", ssid_str);
+	}
+
+	/* If the value of the Number of AP Channel Reports field (h)
+	 * in the query is greater than zero and the value of the
+	 * Channel Number field in the query is 255, then h AP Channel
+	 * Report subelements shall be included in the 802.11 Beacon
+	 * request, each containing the specified Operating Class and
+	 * Channel List.
+	 */
+	if (num_report && channel == 255) {
+		void *a, *t, *b;
+
+		dbg("|%s:%d| adding AP Channel Reports\n",
+				__func__, __LINE__);
+
+		a = blobmsg_open_array(&bb, "channel_report");
+		pos = report;
+		for (i = 0; i < num_report; i++) {
+			struct ap_channel_report *rep =
+					(struct ap_channel_report *) pos;
+
+			t = blobmsg_open_table(&bb, "");
+			blobmsg_add_u32(&bb, "opclass", rep->opclass);
+			b = blobmsg_open_array(&bb, "channels");
+			for (j = 0; j < (rep->len - 1); j++)
+				blobmsg_add_u32(&bb, NULL, rep->channel[j]);
+			blobmsg_close_array(&bb, b);
+			blobmsg_close_table(&bb, t);
+			pos += 1 + rep->len;
+		}
+		blobmsg_close_array(&bb, a);
+	}
+
+	if (num_element) {
+		void *c;
+
+		dbg("|%s:%d| adding Element IDs\n",
+				__func__, __LINE__);
+
+		c = blobmsg_open_array(&bb, "request_element");
+		pos = element;
+		for (i = 0; i < num_element; i++) {
+			blobmsg_add_u32(&bb, NULL, *pos);
+			pos += 1;
+		}
+		blobmsg_close_array(&bb, c);
+	}
+
+	dbg("|%s:%d| ubus call request_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "request_neighbor", bb.head,
+		NULL, NULL, UBUS_TIMEOUT);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
+			__func__, __LINE__, objname, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
 }
 
 int agent_send_request_transition(void *agent, uint8_t *client_sta,
@@ -2572,52 +2698,18 @@ int send_1905_acknowledge(void *agent,
 	struct cmdu_buff *rx_cmdu,
 	struct sta_error_response *sta_resp, uint32_t sta_count)
 {
+	struct cmdu_buff *response;
+	struct agent *a = (struct agent *) agent;
+	trace("agent: %s: --->\n", __func__);
+
+	response = agent_gen_cmdu_1905_ack(a, rx_cmdu, sta_resp, sta_count);
+	if (!response)
+		return -1;
+
+	agent_send_cmdu(agent, response);
+	cmdu_free(response);
+
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	uint16_t tlv_index = 0;
-//	uint32_t j;
-//	struct cmdu_cstruct *cmdu_data;
-//	int ret = 0;
-//
-//	trace("agent: %s: --->\n", __func__);
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//
-//	if (!cmdu_data) {
-//		fprintf(stderr, "Out of memory!\n");
-//		return -1;
-//	}
-//
-//	cmdu_data->message_type = CMDU_1905_ACK;
-//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
-//	//cmdu_data->message_id = 11;
-//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
-//
-//	cmdu_data->num_tlvs = sta_count; /* (TLV for error) */
-//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-//				sizeof(uint8_t *));
-//
-//	if (!cmdu_data->tlvs) {
-//		map_free_cmdu(cmdu_data);
-//		return -1;
-//	}
-//
-//	/* Error Code TLV 17.2.36 */
-//	for (j = 0; j < sta_count; j++) {
-//		struct tlv_error_code *p = NULL;
-//		/**
-//		 * Here we need to check that the sta error
-//		 * response
-//		 */
-//		p = agent_gen_tlv_error_code(a, rx_cmdu,
-//			sta_resp[j].sta_mac, sta_resp[j].response);
-//		if (!p)
-//			continue;
-//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-//	}
-//	ret = agent_send_cmdu(a, cmdu_data);
-//	map_free_cmdu(cmdu_data);
-//	return ret;
 }
 
 int agent_send_restrict_sta(void *agent, uint32_t count_sta,
@@ -3120,6 +3212,135 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 //		}
 //	}
 //	return ret;
+}
+
+int agent_process_beacon_metrics_query_tlv(void *agent, void *data,
+		struct cmdu_buff *cmdu)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct sta_error_response sta_resp[MAX_STA];
+	struct netif_fh *fh;
+	struct sta *s;
+	uint32_t found = 0;
+	uint32_t count = 0;
+	struct tlv_beacon_metrics_query *query;
+	int ret = 0;
+
+	/* This cast holds only up to the 'reporting_detail' field */
+	query = (struct tlv_beacon_metrics_query *) data;
+
+
+	/* TODO: get netif by sta (allow wildcards) */
+	fh = get_netif_by_bssid(a, query->bssid);
+	if (!fh) {
+		trace("[%s:%d] Error BSSID " MACFMT " not present\n",
+				__func__, __LINE__, MAC2STR(query->bssid));
+		return -1;
+	}
+
+	list_for_each_entry(s, &fh->stalist, list) {
+		trace("stalist: " MACFMT "\n", MAC2STR(s->macaddr));
+		if (memcmp(s->macaddr, query->sta_macaddr, 6) == 0) {
+			found = 1;
+			break;
+		}
+	}
+
+	if (!found || !s) {
+		/*
+		 * If the specified STA in the Beacon Metrics Query message
+		 * is not associated with any of the BSS operated by the
+		 * Multi-AP Agent (an error scenario), the Multi-AP Agent
+		 * shall include an Error Code TLV with the reason code field
+		 * set to 0x02 and the STA MAC address field included per
+		 * section 17.2.36 in the 1905 Ack message.
+		 */
+		dbg("Specified STA not in BSS operated by Agent!\n");
+		memcpy(sta_resp[count].sta_mac, query->sta_macaddr, 6);
+		sta_resp[count].response = 0x02;
+		ret = -1;
+		goto send_ack;
+	} else {
+		struct ssid_query *ssidq;
+		char ssid[33] = {0};
+		uint8_t *data_p;
+		uint8_t num_report = 0;
+		uint8_t *reports;
+		uint8_t num_element = 0;
+		uint8_t *elements;
+		int i;
+
+		/* Since there's a flexible array member in the middle of
+		 * the structure, we must now proceed manually in order to
+		 * properly recover remaining 'query' fields from 'data'.
+		 */
+
+		/* Still possible to use struct ssid_query here */
+		ssidq = (struct ssid_query *) &(query->ssid);
+		if (ssidq->ssidlen)
+			memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
+
+		/* Must use data pointer to get rest of the tlv */
+
+		/* query->num_report */
+		data_p = &(ssidq->ssidlen) + ssidq->ssidlen + 1;
+		num_report = *data_p;
+		data_p++;
+
+		/* query->report */
+		reports = data_p;
+		for (i = 0; i < num_report; i++) {
+			struct ap_channel_report *rep =
+					(struct ap_channel_report *) data_p;
+			data_p += 1 + rep->len;
+		}
+
+		/* query->num_element */
+		num_element = *data_p;
+		data_p++;
+
+		/* query->element */
+		elements = data_p;
+
+		dbg("[%s:%d] num_report = %d, num_element = %d\n",
+				__func__, __LINE__, num_report, num_element);
+
+		/* Send an 802.11 Beacon request to STA */
+		agent_sent_request_beacon_metrics(a, fh, query->sta_macaddr,
+				query->opclass, query->channel, query->bssid,
+				query->reporting_detail, ssidq->ssidlen, ssid,
+				num_report, reports, num_element, elements);
+	}
+
+	/* If a Multi-AP Agent receives a Beacon Metrics Query message,
+	 * then it shall respond within one second with a 1905 Ack message.
+	 */
+send_ack:
+	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+	return ret;
+}
+
+int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
+{
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_BEACON_METRICS_QUERY,
+				.present = TLV_PRESENT_ONE },
+	};
+	struct tlv *tv[1][16] = {0};
+	int ret = 0;
+
+	trace("%s: --->\n", __func__);
+
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+
+	if (!tv[0][0])
+		return -1;
+
+	ret = agent_process_beacon_metrics_query_tlv(agent,
+				tv[0][0]->data, rx_cmdu);
+
+	return ret;
 }
 
 int agent_transition_sta(struct agent *a, uint8_t *p, struct netif_fh *fh,
@@ -3753,7 +3974,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x0f] = handle_unassoc_sta_link_metrics_query,
 	[0x10] = handle_unassoc_sta_link_metrics_response,
 	[0x11] = handle_beacon_metrics_query,
-	[0x12] = handle_beacon_metrics_response,
+	/* [0x12] = handle_beacon_metrics_response, */
 	[0x13] = handle_combined_infra_metrics,
 	[0x14] = handle_sta_steer_request,
 	/*[0x15] = handle_sta_steer_btm_report,*/

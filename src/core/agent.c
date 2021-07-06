@@ -1710,23 +1710,35 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			 */
 		}
 	} else if (!strcmp(event, "bcn-report")) {
-		struct blob_attr *data[1];
-		static const struct blobmsg_policy data_attr[1] = {
+		struct blob_attr *data[4];
+		static const struct blobmsg_policy data_attr[4] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "token", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "mode", .type = BLOBMSG_TYPE_STRING },
+			[3] = { .name = "nbr", .type = BLOBMSG_TYPE_STRING },
 		};
 		char mac_str[18] = {0};
-		uint8_t mac[6] = {0};
+		uint8_t sta_addr[6] = {0};
 		struct sta *s;
+		uint8_t mode = 0;
 
-		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
+		blobmsg_parse(data_attr, 4, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1] || !data[2] || !data[3])
+			return;
+
+		mode = atoi(blobmsg_data(data[2]));
+
+		if (mode) /* Measurement Report Mode should be 0x00 */
+			return;
 
 		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str) - 1);
 
-		if (!hwaddr_aton(mac_str, mac))
+		if (!hwaddr_aton(mac_str, sta_addr))
 			return;
 
-		s = find_sta_by_mac(a, mac);
+		s = find_sta_by_mac(a, sta_addr);
 		if (!s)
 			return;
 
@@ -1864,6 +1876,91 @@ static int wifi_parse_all_frame(struct agent *a, struct json_object *frameobj)
 	return 0;
 }
 
+static int wifi_process_action_frame(struct agent *a, const char *framestr)
+{
+	trace("%s\n", __func__);
+
+	int len;
+	uint8_t *frame;
+	int i;
+
+	if (!framestr)
+		return -1;
+
+	len = strlen(framestr);
+	len = len / 2; /* octets */
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return -1;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto out_frame;
+
+	if (frame) {
+		struct action_frame_container *frame_ptr;
+		uint16_t head_len = sizeof(struct action_frame_container);
+		uint16_t tags_len = len - head_len;
+		uint16_t pos = 0;
+		int count = 0;
+		struct sta *s;
+
+		/* TODO: use fragments for more tags data */
+		if (tags_len > MAX_BCN_DATA_SIZE) /* alocated by 1905 */
+			warn("Insufficient space for tag data: truncate\n");
+
+		frame_ptr = (struct action_frame_container *) frame;
+
+		/* Obtain number of Measurement Reports */
+		while (pos < tags_len && pos < MAX_BCN_DATA_SIZE) {
+			if (frame_ptr->tags[pos] != 0x27)
+				return -1;
+			/* +2 for tag_no & tag_len */
+			pos += (frame_ptr->tags[pos+1] + 2);
+			count++;
+		}
+
+		s = find_sta_by_mac(a, frame_ptr->src);
+		if (!s)
+			return -1;
+
+		if (!s->supports_bcnreport)
+			s->supports_bcnreport = true;
+
+		trace("|%s:%d| sending beacon metrics response to the cntlr\n",
+				__func__, __LINE__);
+
+		send_beacon_metrics_response(a, frame_ptr->src,
+				count, frame_ptr->tags, tags_len);
+	}
+
+	return 0;
+out_frame:
+	free(frame);
+	return -1;
+}
+
+static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
+{
+	trace("%s\n", __func__);
+	const char *framestr = NULL;
+	int stype;
+
+	stype = get_frame_type(a, frameobj);
+	if (stype == -1)
+		return -1;
+
+	if (stype == WIFI_FRAME_ACTION) {
+		framestr = json_get_string(frameobj, "action");
+		if (framestr) {
+			dbg("|%s:%d| processing action frame %s\n",
+					__func__, __LINE__, framestr);
+			return wifi_process_action_frame(a, framestr);
+		}
+	}
+
+	return -1;
+}
+
 static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -1903,6 +2000,8 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 		 * (assoc, reassoc, BTM, WNM, ANQP)
 		 */
 		wifi_parse_all_frame(a, data);
+	} else if (!strcmp(event, "frame-rx")) {
+		wifi_process_rx_frame(a, data);
 	}
 
 out_json:
@@ -4398,6 +4497,8 @@ static void mapclient_subscribe_for_cmdus(struct agent *a)
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RENEW,
+			CMDU_1905_ACK,
+			CMDU_BEACON_METRICS_QUERY,
 			CMDU_BACKHAUL_STEER_REQUEST,
 			-1);
 

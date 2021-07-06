@@ -52,6 +52,15 @@ struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
 int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr);
+int agent_gen_tlv_beacon_metrics_query(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *sta_addr,
+		uint8_t opclass, uint8_t channel,
+		uint8_t *bssid, uint8_t reporting_detail, char *ssid,
+		uint8_t num_report, struct sta_channel_report *report,
+		uint8_t num_element, uint8_t *element);
+int agent_gen_tlv_beacon_metrics_resp(struct agent *a, uint8_t *tlv,
+		uint8_t *sta_addr, uint8_t report_elems_nr,
+		uint8_t *report_elem, uint16_t elem_len);
 int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm, uint8_t service);
 int agent_gen_searched_service(struct agent *a, struct cmdu_buff *frm, uint8_t service);
 int agent_gen_map_profile(struct agent *a, struct cmdu_buff *frm, uint8_t profile);

@@ -18,6 +18,18 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 		struct agent *a, char *ifname);
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_buff *rec_cmdu);
+struct cmdu_buff *agent_gen_beacon_metrics_query(struct agent *a,
+		uint8_t *agent_mac, uint8_t *sta_addr, uint8_t opclass,
+		uint8_t channel, uint8_t *bssid,
+		uint8_t reporting_detail, char *ssid,
+		uint8_t num_report, struct sta_channel_report *report,
+		uint8_t num_element, uint8_t *element);
+struct cmdu_buff *agent_gen_cmdu_beacon_metrics_resp(struct agent *a,
+		uint8_t *sta_addr, uint8_t report_elems_nr,
+		uint8_t *report_elem, uint16_t elem_len);
+struct cmdu_buff *agent_gen_cmdu_beacon_metrics_resp_old(struct agent *a,
+		uint8_t *sta_addr, uint8_t report_elems_nr,
+		uint8_t *report_elem, uint16_t elem_len);
 struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		uint8_t *sta, int frame_len, uint8_t *frame_body);
 struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a, uint8_t *origin, uint8_t depth);
@@ -29,6 +41,9 @@ struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rec_cmdu,
 		struct wifi_radio_element *radio, uint16_t mid);
+struct cmdu_buff *agent_gen_cmdu_1905_ack(
+		struct agent *a, struct cmdu_buff *rx_cmdu,
+		struct sta_error_response *sta_resp, uint32_t sta_count);
 struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,

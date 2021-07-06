@@ -47,6 +47,32 @@ struct sta_neighbor {
 	struct list_head list;
 };
 
+struct sta_channel_report {
+	uint8_t opclass;
+	uint8_t num_channel;
+	uint8_t channel[128];
+};
+
+struct action_frame_container {
+	uint8_t frame_control[2];
+	uint8_t duration[2];
+	uint8_t dst[6];
+	uint8_t src[6];
+	uint8_t bssid[6];
+	uint8_t seq_num[2];
+	uint8_t category_code;
+	uint8_t action_code;
+	uint8_t dialog_token;
+	uint8_t tags[];
+}  __packed__;
+
+#define MAX_BCN_DATA_SIZE 1024
+
+struct sta_error_response {
+	uint8_t sta_mac[6];
+	uint8_t response;
+};
+
 struct wifi_assoc_frame {
 	uint16_t len;
 	uint8_t macaddr[6];
