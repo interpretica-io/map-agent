@@ -10,7 +10,6 @@
 #ifndef DEBUG_H
 #define DEBUG_H
 
-#include "alloctrace.h"
 
 void start_logging(void);
 void stop_logging(void);

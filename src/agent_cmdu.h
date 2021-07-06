@@ -1,5 +1,5 @@
 /*
- * agent_tlv_generator.h - tlv building function declarations
+ * agent_cmdu.h - cmdu building function declarations
  *
  * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
@@ -7,8 +7,8 @@
  *
  */
 
-#ifndef AGENT_CMDU_GEN_H
-#define AGENT_CMDU_GEN_H
+#ifndef MAPAGENT_CMDU_H
+#define MAPAGENT_CMDU_H
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		struct wifi_radio_element *radio, uint8_t profile);
@@ -49,4 +49,7 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		uint16_t mid);
 
-#endif
+struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
+					    uint8_t *mac, uint8_t *bssid);
+
+#endif /* MAPAGENT_CMDU_H */

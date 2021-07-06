@@ -16,6 +16,9 @@
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
 
+
+#define MAPAGENT_OBJECT		"map.agent"
+
 #define MAX_STA 32
 typedef char timestamp_t[32];
 
@@ -250,11 +253,13 @@ struct netif_bk {
 	struct uloop_timeout connect_timer;
 };
 
+#if 0
 struct agent_msg {
 	void *ctx;
 	struct CMD_struct msg;
 	struct list_head list;
 };
+#endif
 
 #define WIFI_DEVICE_MAX_NUM	4
 #define WIFI_IFACE_MAX_NUM	16
@@ -375,8 +380,8 @@ struct wifi_unassoc_sta_element {
 };
 
 struct iop_ext {
-	uint8_t bridge[16];
-	uint8_t proto[8];
+	char bridge[16];
+	char proto[8];
 	uint8_t vid;
 	uint32_t br_ip;
 };
@@ -473,10 +478,6 @@ struct agent {
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
-	struct ubus_context *ubus_ctx;
-	struct ubus_event_handler wifi_evh;
-	struct ubus_event_handler ieee1905_evh;
-	struct ubus_object obj;
 	wifi_object_t wifi;
 	int num_radios;
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
@@ -492,10 +493,6 @@ struct agent {
 		bool autostart;
 		uint8_t alid[6];
 	} cntlr_select;
-
-	/* msg handling from/to remotes */
-	struct msg_queue msgqueue;
-	struct worker cmd_dispatcher;
 
 	/* plugins */
 	struct list_head pluginlist;
@@ -536,6 +533,12 @@ struct agent {
 	uint32_t map_oid;
 	struct ubus_subscriber sub;
 	bool subscribed;
+
+	/* ubus object and events */
+	struct ubus_context *ubus_ctx;
+	struct ubus_event_handler evh;
+	struct ubus_event_handler ieee1905_evh;
+	struct ubus_object obj;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

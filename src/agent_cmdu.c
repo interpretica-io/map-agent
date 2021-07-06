@@ -1,5 +1,5 @@
 /*
- * agent_tlv_generator.c - tlv building function
+ * agent_cmdu.c - cmdu building functions
  *
  * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
@@ -29,31 +29,27 @@
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
-#include <map22.h>
+#include <map2.h>
 #include <i1905_wsc.h>
-#include <map_module22.h>
+#include <map_module.h>
 
 #include <uci.h>
 
-#include "map_module.h"
 #include "utils.h"
 #include "debug.h"
 #include "liblist.h"
 #include "steer_rules.h"
 #include "config.h"
-#include "comm.h"
-#include "msgqueue.h"
-#include "worker.h"
 #include "agent.h"
 
-#include "agent_tlv_generator.h"
-#include "agent_cmdu_generator.h"
+#include "agent_tlv.h"
+#include "agent_cmdu.h"
 
 
 static void buildcmdu_cb(struct ubus_request *req,
 			  int type, struct blob_attr *msg)
 {
-	struct cmdu_buff **buff = (struct cmdu_buff *) req->priv;
+	struct cmdu_buff **buff = (struct cmdu_buff **) req->priv;
 	struct blob_attr *tb[2];
 	static const struct blobmsg_policy ev_attr[2] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
@@ -64,7 +60,6 @@ static void buildcmdu_cb(struct ubus_request *req,
 	uint8_t origin[6] = { 0 };
 	uint8_t *tlv;
 	uint32_t b_len;
-	int len;
 
 	if (!msg)
 		return;
@@ -131,11 +126,11 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		struct wifi_radio_element *radio, uint8_t profile)
 {
 	struct cmdu_buff *frm = NULL;
-	struct tlv *t;
 	int ret = 0;
 	uint8_t band = 0;
 	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH, &mid);
 	if (!frm) {
@@ -187,9 +182,8 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff 
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
-	struct tlv *t;
 	int ret = 0;
-	uint8_t band = 0;
+
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_WSC, &mid);
 	if (!frm) {
@@ -1019,11 +1013,10 @@ struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 {
 
 	struct cmdu_buff *frm = NULL;
-	struct tlv *t;
 	int ret = 0;
-	uint8_t band = 0;
 	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_NOTIFICATION, &mid);
 	if (!frm) {
@@ -1192,9 +1185,8 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
-	struct tlv *t;
 	int ret = 0;
-	uint8_t band = 0;
+
 
 	frm = cmdu_alloc_simple(CMDU_BACKHAUL_STEER_RESPONSE, &mid);
 	if (!frm) {

@@ -1,8 +1,3 @@
-
-/*
- * compile:
- *   gcc -I/usr/include/libnl3 -o nl_rtlink nl_rtlink.c -lnl-3 -lnl-route-3
- */
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/socket.h>
@@ -11,6 +6,7 @@
 #include <string.h>
 
 #include <netlink/netlink.h>
+#include <netlink/route/rtnl.h>
 #include <netlink/socket.h>
 #include <netlink/msg.h>
 
@@ -123,13 +119,13 @@ static int func(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
-void *brcm_nl_loop(void *arg)
+int nl_loop(void *arg)
 {
 	struct nl_sock *sk;
 
 	sk = nl_socket_alloc();
 	if (!sk)
-		return NULL;
+		return 1;
 
 	nl_socket_disable_seq_check(sk);
 
@@ -142,7 +138,5 @@ void *brcm_nl_loop(void *arg)
 	for (;;)
 		nl_recvmsgs_default(sk);
 
-	nl_socket_free(sk);
-
-	return NULL;
+	return 0;
 }

@@ -22,10 +22,9 @@
 #include "debug.h"
 
 
-static int ffd, tfd;
+static int ffd;
 extern const char *outfile_path;
 const char *testfile_path = "/tmp/agent.test.log";
-static FILE *testfile;
 static FILE *outfile;
 extern const char *PROG_NAME;
 extern int verbose;
@@ -135,91 +134,4 @@ void dump(unsigned char *buf, int len, char *label)
 
 	if (label)
 		printf("\n--------------\n");
-}
-
-// TODO: duplicate of start_logging
-void start_test_logging(void)
-{
-	return;
-//	if (!testfile) {
-//		if (testfile_path) {
-//			if (usefifo) {
-//				struct stat st;
-//				int rfd;
-//
-//				if (stat(testfile_path, &st))
-//					unlink(testfile_path);
-//
-//				mkfifo(testfile_path, 0600);
-//				if (stat(testfile_path, &st) == -1 ||
-//						!S_ISFIFO(st.st_mode))
-//					return;
-//
-//				rfd = open(testfile_path,
-//						O_RDONLY | O_NONBLOCK);
-//				if (rfd) {
-//					tfd = open(testfile_path,
-//							O_WRONLY | O_NONBLOCK);
-//					close(rfd);
-//				}
-//			} else {
-//				testfile = fopen(testfile_path, "w+");
-//			}
-//		} else {
-//			testfile = stderr;
-//		}
-//	}
-}
-
-void stop_test_logging(void)
-{
-	return;
-//	if (testfile)
-//		fclose(testfile);
-//
-//	if (tfd) {
-//		close(tfd);
-//		unlink(testfile_path);
-//	}
-}
-
-void log_test(int level, void *var, int len)
-{
-	return;
-//	char *bstr;
-//
-//	if (level > verbose)
-//		return;
-//
-//	bstr = calloc(1, (len * 2) + 1);
-//	if (!bstr)
-//		return;
-//
-//	btostr(var, len, bstr);
-//
-//	fprintf(testfile, "%s\n", bstr);
-//	fflush(testfile);
-//	free(bstr);
-}
-
-void log_cmdu(int level, void *var)
-{
-	return;
-//	struct cmdu_cstruct *cmdu = (struct cmdu_cstruct *) var;
-//	int i;
-//
-//	if (level > verbose)
-//		return;
-//
-//	for (i = 0; i < cmdu->num_tlvs; i++) {
-//		uint16_t len;
-//		uint8_t *btlv;
-//
-//		btlv = map_put_tlv_cstruct(cmdu->tlvs[i], &len);
-//		if (!btlv)
-//			continue;
-//
-//		log_test(level, btlv, len);
-//		free(btlv);
-//	}
 }

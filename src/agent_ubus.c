@@ -16,27 +16,22 @@
 #include <libubus.h>
 #include <uci.h>
 
-#include <timer_impl.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 
 #include <easy/easy.h>
 #include <wifi.h>
-#include <map_module22.h>
-#include <map22.h>
+#include <map_module.h>
+#include <map2.h>
 #include <i1905_wsc.h>
 
 #include "utils.h"
 #include "debug.h"
 #include "config.h"
-#include "map_module.h"
-#include "comm.h"
-#include "msgqueue.h"
-#include "worker.h"
 #include "agent.h"
 #include "agent_map.h"
 #include "agent_ubus.h"
-#include "agent_cmdu_generator.h"
+#include "agent_cmdu.h"
 
 #define OBJECT_INVALID	((uint32_t)-1)
 
@@ -44,14 +39,12 @@
 enum {
 	STEER_POLICY_IFNAME,
 	STEER_POLICY_RULE,     /* "rssi","load","capacity","user","custom" */
-	STEER_POLICY_ORDER,    /* "strict","auto"; {default = "auto"} */
 	_STEER_POLICY_MAX,
 };
 
 static const struct blobmsg_policy steer_policy_params[_STEER_POLICY_MAX] = {
 	[STEER_POLICY_IFNAME] = { .name = "vif", .type = BLOBMSG_TYPE_STRING },
 	[STEER_POLICY_RULE] = { .name = "rule", .type = BLOBMSG_TYPE_STRING },
-	[STEER_POLICY_ORDER] = { .name = "order", .type = BLOBMSG_TYPE_STRING },
 };
 
 /* steer */
@@ -132,6 +125,7 @@ static const struct blobmsg_policy cmd_params[_CMD_MAX] = {
 	[CMD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
 };
 
+#if 0
 enum {
 	CFG_POLICY_AGENT,
 	CFG_POLICY_BSSID,
@@ -142,6 +136,7 @@ static const struct blobmsg_policy config_policy_params[__CFG_POLICY_MAX] = {
 	[CFG_POLICY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
 	[CFG_POLICY_BSSID] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 };
+#endif
 
 enum {
 	SEARCH_POLICY_BAND,
@@ -158,8 +153,7 @@ static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct blob_attr *tb[_STEER_POLICY_MAX];
 	char ifname[16] = {0};
-	char order[16] = {0};
-	int ord = 0;	/* TODO: STEER_POLICY_ORDER_AUTO; */
+
 
 	blobmsg_parse(steer_policy_params, _STEER_POLICY_MAX, tb,
 		blob_data(msg), blob_len(msg));
@@ -171,13 +165,6 @@ static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 	memset(ifname, '\0', sizeof(ifname));
 	strncpy(ifname, blobmsg_data(tb[STEER_POLICY_IFNAME]),
 			sizeof(ifname) - 1);
-
-	if ((tb[STEER_POLICY_ORDER])) {
-		strncpy(order, blobmsg_data(tb[STEER_POLICY_ORDER]),
-				sizeof(order)-1);
-		if (!strncmp(order, "strict", 6))
-			ord = 1;	/* TODO: STEER_POLICY_ORDER_STRICT; */
-	}
 
 	if (!(tb[STEER_POLICY_RULE])) {
 		dbg("%s(): Steer rule not specified!\n", __func__);
@@ -544,39 +531,6 @@ static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
-static int cmd_async(struct ubus_context *ctx, struct ubus_object *obj,
-		      struct ubus_request_data *req, const char *method,
-		      struct blob_attr *msg)
-{
-	struct blob_attr *tb[_CMD_MAX];
-	int cmd_id = 0;
-	char cmd_data[512] = {0};
-	int len = 0;
-
-	dbg("Agent: received '%s'\n", __func__);
-	blobmsg_parse(cmd_params, _CMD_MAX, tb, blob_data(msg), blob_len(msg));
-
-	if (!(tb[CMD_ID])) {
-		dbg("%s(): ID not specified!\n", __func__);
-		return UBUS_STATUS_INVALID_ARGUMENT;
-	}
-	cmd_id = blobmsg_get_u32(tb[CMD_ID]);
-
-	if (tb[CMD_DATA]) {
-		len = blobmsg_data_len(tb[CMD_DATA]);
-		memcpy(cmd_data, blobmsg_data(tb[CMD_DATA]),
-					blobmsg_data_len(tb[CMD_DATA]));
-	}
-
-	dbg("Agent: received CMD-%d with len = %d\n", cmd_id, len);
-
-	if (wifiagent_process_cmd_async(ctx, req, cmd_id, cmd_data, len) != 0)
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	dbg("Agent: CMD async returned OK\n");
-	return UBUS_STATUS_OK;
-}
-
 static int agent_status(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)
@@ -591,50 +545,53 @@ static int agent_info(struct ubus_context *ctx, struct ubus_object *obj,
 	return wifiagent_get_info(ctx, req);
 }
 
+#if 0
 static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
 			struct blob_attr *msg)
 {
 	return 0;
-//	struct agent *a = container_of(obj, struct agent, obj);
-//	struct blob_attr *tb[__CFG_POLICY_MAX];
-//	char agent[18] = {0}, bssidstr[18] = {0};
-//	struct wifi_radio_element *radio, *found = NULL;
-//	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
-//	int i;
-//
-//	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
-//			blob_data(msg), blob_len(msg));
-//
-//	if (!tb[CFG_POLICY_AGENT] || !tb[CFG_POLICY_BSSID]) {
-//		fprintf(stderr, "STA Capability Query: provide BSSID " \
-//				"address in format 11:22:33...\n");
-//		return UBUS_STATUS_INVALID_ARGUMENT;
-//	}
-//
-//	strncpy(agent, blobmsg_data(tb[CFG_POLICY_AGENT]), sizeof(agent) - 1);
-//	if (!hwaddr_aton(agent, hwaddr))
-//		return UBUS_STATUS_UNKNOWN_ERROR;
-//
-//	strncpy(bssidstr, blobmsg_data(tb[CFG_POLICY_BSSID]),
-//			sizeof(bssidstr) - 1);
-//	if (!hwaddr_aton(bssidstr, bssid))
-//		return UBUS_STATUS_UNKNOWN_ERROR;
-//
-//	for (i = 0; i < a->num_radios; i++) {
-//		radio = a->radios + i;
-//
-//		if (memcmp(radio->macaddr, bssid, 6))
-//			continue;
-//		found = radio;
-//	}
-//	if (!found)
-//		return UBUS_STATUS_UNKNOWN_ERROR;
-//
-//	build_ap_autoconfig_wsc(a, hwaddr, radio, i);
-//
-//	return 0;
+
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_attr *tb[__CFG_POLICY_MAX];
+	char agent[18] = {0}, bssidstr[18] = {0};
+	struct wifi_radio_element *radio, *found = NULL;
+	uint8_t hwaddr[6] = {0}, bssid[6] = {0};
+	int i;
+
+	blobmsg_parse(config_policy_params, __CFG_POLICY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (!tb[CFG_POLICY_AGENT] || !tb[CFG_POLICY_BSSID]) {
+		fprintf(stderr, "STA Capability Query: provide BSSID " \
+				"address in format 11:22:33...\n");
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	strncpy(agent, blobmsg_data(tb[CFG_POLICY_AGENT]), sizeof(agent) - 1);
+	if (!hwaddr_aton(agent, hwaddr))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	strncpy(bssidstr, blobmsg_data(tb[CFG_POLICY_BSSID]),
+			sizeof(bssidstr) - 1);
+	if (!hwaddr_aton(bssidstr, bssid))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+
+		if (memcmp(radio->macaddr, bssid, 6))
+			continue;
+		found = radio;
+	}
+	if (!found)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	build_ap_autoconfig_wsc(a, hwaddr, radio, i);
+
+	return 0;
 }
+#endif
 
 static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
@@ -686,10 +643,7 @@ static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 
 int agent_publish_object(struct agent *a, const char *objname)
 {
-	struct ubus_object *obj;
-	struct ubus_object_type *obj_type;
-	struct ubus_method *obj_methods;
-	struct ubus_method m[9] = {
+	struct ubus_method m[8] = {
 		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
 		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
@@ -699,17 +653,15 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("bcn_metrics_query", bcn_metrics_query,
 				bcn_metrics_query_params),
 		UBUS_METHOD("cmd", cmd, cmd_params),
-		UBUS_METHOD("cmd_async", cmd_async, cmd_params),
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("info", agent_info),
 	};
 	int num_methods = ARRAY_SIZE(m);
+	struct ubus_object_type *obj_type;
+	struct ubus_method *obj_methods;
+	struct ubus_object *obj;
 	int ret;
-#define agent_sign	"f6dfa346957f45cb8d82dc6b77e2df61"
-	uint8_t agent_sig[16];
-	uint32_t map_id;
-	struct blob_buf bb = {};
-	const char *map_plugin = "map.1905";
+
 
 	obj = &a->obj;
 	memset(obj, 0, sizeof(*obj));
@@ -745,8 +697,6 @@ int agent_publish_object(struct agent *a, const char *objname)
 
 	info("Published '%s' object\n", objname);
 
-	blob_buf_free(&bb);
-
 	return ret;
 }
 
@@ -771,19 +721,3 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
 	blob_buf_free(&b);
 }
-
-/* TODO: remove, but right now keep so nothing breaks*/
-#ifdef NOTIFY_EVENTS
-void wifiagent_notify_event(struct agent *a, void *ev_type, void *ev_data)
-{
-	struct blob_buf b;
-
-	memset(&b, 0, sizeof(struct blob_buf));
-	blob_buf_init(&b, 0);
-	if (ev_data)
-		blobmsg_add_json_from_string(&b, (char *)ev_data);
-
-	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
-	blob_buf_free(&b);
-}
-#endif

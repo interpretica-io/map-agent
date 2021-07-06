@@ -43,9 +43,9 @@
 
 #include <i1905_wsc.h>
 #include <1905_tlvs.h>
-#include <map22.h>
+#include <map2.h>
 #include <easy/easy.h>
-#include <map_module22.h>
+#include <map_module.h>
 #include <bufutil.h>
 
 #include <easy/easy.h>
@@ -53,9 +53,6 @@
 #include "debug.h"
 #include "utils.h"
 #include "steer_rules.h"
-#include "comm.h"
-#include "msgqueue.h"
-#include "worker.h"
 #include "config.h"
 #include "agent.h"
 
@@ -107,7 +104,7 @@ int set_value_by_string(const char *package, const char *section,
 {
 	struct uci_ptr ptr = {0};
 	struct uci_context *ctx;
-	int rv;
+	int rv = 0;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
@@ -292,7 +289,6 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_section *section;
-	struct uci_ptr ptr = {0};
 	char bssid_str[18] = {0};
 	int ret = -1;
 
@@ -491,7 +487,6 @@ int config_add_default_wifi_iface(const char *config, const char *type,
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_section *section;
-	int rv = -1;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
@@ -513,7 +508,6 @@ int config_add_default_wifi_iface(const char *config, const char *type,
 
 	uci_commit(ctx, &pkg, false);
 
-out_pkg:
 	uci_unload(ctx, pkg);
 out_uci:
 	uci_free_context(ctx);
@@ -527,7 +521,6 @@ int config_add_default_agent_iface(const char *config, const char *type,
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_section *section;
-	int rv = -1;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
@@ -551,7 +544,6 @@ int config_add_default_agent_iface(const char *config, const char *type,
 
 	uci_commit(ctx, &pkg, false);
 
-out_pkg:
 	uci_unload(ctx, pkg);
 out_uci:
 	uci_free_context(ctx);
@@ -849,7 +841,7 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 	int i;
 	uint8_t *ptr;
 
-	ptr = tlv;
+	ptr = (uint8_t *)tlv;
 	ptr++;
 	for (i = 0; i < tlv->num_ssid; i++) {
 		char ssid[33] = {0};
@@ -888,9 +880,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	dbg("%s %d band = %d\n", __func__, __LINE__, out->band);
 	if (out->band == BAND_5)
-		strncpy(band_str, "5", 1);
+		strcpy(band_str, "5");
 	else if (out->band == BAND_2)
-		strncpy(band_str, "2", 1);
+		strcpy(band_str, "2");
 	else /* TODO: 60 */
 		return M2_PROCESS_ERROR;
 
@@ -1696,16 +1688,16 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		strncpy(n->name, ifname, 16);
 		n->name[15] = '\0';
 		n->band = band;
-	}
 
-	if (tb[WIFI_RADIO_CONFIGURED]) {
-		n->configured = atoi(tb[WIFI_RADIO_CONFIGURED]->v.string) == 1 ?
-								true : false;
-	}
+		if (tb[WIFI_RADIO_CONFIGURED]) {
+			n->configured = atoi(tb[WIFI_RADIO_CONFIGURED]->v.string) == 1 ?
+									true : false;
+		}
 
-	if (tb[WIFI_RADIO_DEDICATED]) {
-		n->dedicated_backhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
-								true : false;
+		if (tb[WIFI_RADIO_DEDICATED]) {
+			n->dedicated_backhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
+									true : false;
+		}
 	}
 
 	return 0;
@@ -2125,7 +2117,7 @@ int agent_config_reload(struct agent_config *cfg)
 }
 
 int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
-		char *device, uint8_t band)
+			  const char *device, uint8_t band)
 {
 	struct uci_package *pkg;
 	struct uci_section *s;
@@ -2179,11 +2171,10 @@ int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx
 }
 
 int config_find_radio(struct agent_config *cfg, struct uci_context *ctx,
-		char *radio)
+		      const char *radio)
 {
 	struct uci_package *pkg;
 	struct uci_section *s;
-	struct uci_element *e;
 	bool found = false;
 	int rv;
 
@@ -2328,13 +2319,13 @@ out:
 }
 
 bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
-		char *device)
+			    const char *device)
 {
 	struct uci_package *pkg;
 	struct uci_element *e;
-	struct uci_section *section = NULL;
-	int rv;
 	bool found = false;
+	int rv;
+
 
 	rv = uci_load(ctx, UCI_AGENT, &pkg);
 	if (rv)
@@ -2342,7 +2333,7 @@ bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
-		char *c_device;
+		const char *c_device;
 
 		if (strncmp(s->type, UCI_BK_AGENT, strlen(UCI_BK_AGENT)))
 			continue;
@@ -2363,14 +2354,15 @@ bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 }
 
 struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
-		struct uci_context *ctx, struct uci_package *pkg, const char *device)
+					      struct uci_context *ctx,
+					      struct uci_package *pkg,
+					      const char *device)
 {
 	struct uci_element *e;
-	int rv;
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
-		char *c_device, *mode;
+		const char *c_device, *mode;
 
 		if (strncmp(s->type, UCI_WLAN_IFACE, strlen(UCI_WLAN_IFACE)))
 			continue;
@@ -2385,7 +2377,6 @@ struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
 
 		return s;
 	}
-
 
 	return NULL;
 }
@@ -2450,7 +2441,7 @@ int agent_config_prepare(struct agent_config *cfg)
 	return 0;
 }
 
-int agent_config_init(struct agent_config *cfg)
+int agent_config_init(struct agent *a, struct agent_config *cfg)
 {
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
@@ -2460,6 +2451,20 @@ int agent_config_init(struct agent_config *cfg)
 
 	agent_config_prepare(cfg);
 	agent_config_reload(cfg);
+
+	if (a->cfg.cscfg) {
+		a->cntlr_select.local = a->cfg.cscfg->local;
+		a->cntlr_select.auto_detect = a->cfg.cscfg->auto_detect;
+		a->cntlr_select.probe_int = a->cfg.cscfg->probe_int;
+		a->cntlr_select.retry_int = a->cfg.cscfg->retry_int;
+		a->cntlr_select.autostart = a->cfg.cscfg->autostart;
+		memcpy(a->cntlr_select.alid, a->cfg.cscfg->alid, 6);
+	}
+
+	//agent_config_get_ethwan(a->ethwan);
+
+	memcpy(a->cntlr_almac, a->cfg.cntlr_almac, 6);
+
 	return 0;
 }
 
@@ -2529,7 +2534,7 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 		struct uci_context *ctx, struct uci_package *pkg, char *device)
 {
 	int i, j = 0;
-	int devnum = 0;
+	uint8_t devnum = 0;
 	char ifname[IFNAMSIZ] = {0};
 	enum {
 		W_IFNAME,
@@ -2545,9 +2550,8 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 			__LINE__, device);
 
 	devnum = get_device_num_from_name(device);
-	snprintf(ifname, IFNAMSIZ, "%s%d",
-			ac->netdev,
-			devnum);
+	snprintf(ifname, IFNAMSIZ, "%s", ac->netdev);
+	snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
 
 	for (i = 1; i < 16; i++) {
 		uci_foreach_element(&pkg->sections, e) {
@@ -2571,11 +2575,10 @@ int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 			break;
 		}
 
-		snprintf(ifname, IFNAMSIZ, "%s%d%s%d",
-				ac->netdev,
-				devnum,
-				(ac->brcm_setup ? "." : "_"),
-				i);
+		snprintf(ifname, IFNAMSIZ, "%s", ac->netdev);
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%d", devnum);
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%s", ac->brcm_setup ? "." : "_");
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%d", i);
 	}
 
 	return 0;
@@ -2717,7 +2720,6 @@ int uci_add_fw(struct agent_config *cfg, char *iface)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
-	struct uci_element *e;
 	struct uci_section *section = NULL;
 	int rv;
 

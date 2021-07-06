@@ -1,5 +1,5 @@
 /*
- * agent_tlv_generator.c - tlv building function
+ * agent_tlv.c - tlv building functions
  *
  * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
@@ -30,11 +30,11 @@
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <i1905_wsc.h>
-#include <map22.h>
+#include <map2.h>
 #include <bufutil.h>
 
 #include <uci.h>
-#include <map_module22.h>
+#include <map_module.h>
 
 //#include "map_module.h"
 #include "utils.h"
@@ -42,12 +42,9 @@
 #include "liblist.h"
 #include "steer_rules.h"
 #include "config.h"
-#include "comm.h"
-#include "msgqueue.h"
-#include "worker.h"
 #include "agent.h"
 //#include "platform_interfaces.h"
-#include "agent_tlv_generator.h"
+#include "agent_tlv.h"
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 
@@ -639,7 +636,8 @@ void agent_gen_radio_restrict_channel(struct agent *a,
 		struct tlv_radio_oper_restrict *p,
 		uint32_t radio_index)
 {
-	return NULL;
+	return;
+
 //	uint32_t j, k, l, m;
 //	struct wifi_radio_element *radio = a->radios + radio_index;
 //
@@ -718,8 +716,8 @@ void agent_gen_cac_comp_report(struct agent *a,
 //	}
 }
 
-int agent_gen_tlv_error_code(struct agent *a,
-	struct cmdu_buff *frm, uint8_t *macaddr, uint8_t reason_code)
+int agent_gen_tlv_error_code(struct agent *a, struct cmdu_buff *frm,
+			     uint8_t *macaddr, uint8_t reason_code)
 {
 	struct tlv *t;
 	struct tlv_error_code *data;
@@ -731,7 +729,7 @@ int agent_gen_tlv_error_code(struct agent *a,
 	t->type = MAP_TLV_ERROR_CODE;
 	t->len = 7;
 
-	data = (struct tlv_error_code *) t->data;
+	data = (struct tlv_error_code *)t->data;
 	data->reason = reason_code;
 
 	if (macaddr)
@@ -2681,7 +2679,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 	t->type = MAP_TLV_AP_OPERATIONAL_BSS;
 	t->len = 1;
 
-	ptr = data = (struct tlv_ap_oper_bss *) t->data;
+	ptr = t->data;
+	data = (struct tlv_ap_oper_bss *)t->data;
 
 	data->num_radio = (uint8_t) a->num_radios;
 	ptr += 1;
@@ -2736,10 +2735,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *t;
-	uint8_t *ptr;
 	struct tlv_assoc_client *data;
 	int i, ret;
-	uint8_t num_bss = 0;
 	int offset = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);

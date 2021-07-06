@@ -94,14 +94,9 @@ int main(int argc, char **argv)
 	if (daemonize)
 		do_daemonize(pidfile);
 
-	start_test_logging();
 	start_logging();
-	init_alloctrace("wifiagent");
-
 	start_agent();
-
 	stop_logging();
-	stop_test_logging();
 
 	return 0;
 }

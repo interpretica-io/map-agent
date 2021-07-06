@@ -1,5 +1,5 @@
 /*
- * agent_tlv_generator.h - tlv building function declarations
+ * agent_tlv.h - tlv building function declarations
  *
  * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
  *
@@ -7,8 +7,8 @@
  *
  */
 
-#ifndef CNTLR_TLV_GEN_H
-#define CNTLR_TLV_GEN_H
+#ifndef MAPAGENT_TLV_H
+#define MAPAGENT_TLV_H
 
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
 
@@ -133,4 +133,5 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p,
 		struct uci_context *ctx, struct uci_package *pkg);
-#endif
+
+#endif /* MAPAGENT_TLV_H */

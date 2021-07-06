@@ -32,9 +32,9 @@ enum steer_action {
 #define ASSOC_CONTROL_INT		10	/* secs */
 
 #define CONTROLLER_SELECT_LOCAL			0	/* external cntlr */
-#define CONTROLLER_SELECT_AUTODETECT		1	/* discover cntlr ID */
+#define CONTROLLER_SELECT_AUTODETECT	1	/* discover cntlr ID */
 #define CONTROLLER_SELECT_PROBE_INT		20	/* secs */
-#define CONTROLLER_SELECT_RETRY_INT		15	/* attempts */
+#define CONTROLLER_SELECT_RETRY_INT		3	/* attempts */
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 
 struct iop_ext;
@@ -68,6 +68,7 @@ enum agent_steer_policy {
  * per-sta config is overkill, or maybe not ;)
  */
 struct netif_fhcfg {
+	bool invalid;
 	char name[16];
 	char device[16];
 	char ssid[33];
@@ -221,7 +222,7 @@ char *uci_get_bridge(char *ifname, char *bridge);
 /* END TODO */
 char *agent_config_get_ethwan(char *ifname);
 
-int agent_config_init(struct agent_config *cfg);
+int agent_config_init(struct agent *a, struct agent_config *cfg);
 int agent_config_reload(struct agent_config *cfg);
 int agent_config_clean(struct agent_config *cfg);
 int agent_config_defaults(struct agent *a, struct agent_config *cfg);

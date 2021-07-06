@@ -41,9 +41,9 @@
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
-#include <map22.h>
+#include <map2.h>
 #include <easy/easy.h>
-#include <map_module22.h>
+#include <map_module.h>
 
 //#include "map_module.h"
 #include "utils.h"
@@ -51,13 +51,11 @@
 #include "liblist.h"
 #include "steer_rules.h"
 #include "config.h"
-#include "comm.h"
-#include "msgqueue.h"
-#include "worker.h"
 #include "agent.h"
 
-#include "agent_cmdu_generator.h"
+#include "agent_cmdu.h"
 
+#include "agent_ubus.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -632,12 +630,11 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 		[4] = { .type = MAP_TLV_SEARCHED_SERVICE, .present = TLV_PRESENT_ONE },
 		[5] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE }
 	};
-	struct cmdu_buff *cmdu;
 	uint8_t aladdr_origin[6] = {0};
 	struct tlv *tv[6][16] = {0};
-	int ret = 0;
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 6);
+
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 6);
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0] || !tv[4][0]
 			|| !tv[5][0])
@@ -738,10 +735,10 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	};
 	struct wifi_radio_element *radio = NULL;
 	struct tlv *tv[4][16] = {0};
-	char mac_str[18] = {0};
 	bool cntlr = false;
 	uint8_t band;
-	int i, ret;
+	int i;
+
 
 	if (hwaddr_is_zero(rx_cmdu->origin)) {
 		dbg("|%s:%d| origin is zeroed out, drop response\n", __func__,
@@ -749,7 +746,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
 		return -1;
@@ -910,7 +907,6 @@ int wifi_teardown_iface(const char *ifname)
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
 	struct netif_fhcfg *fh, *fh_tmp;
-	struct netif_bkcfg *bk, *bk_tmp;
 
 	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
 		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
@@ -928,7 +924,6 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
 {
 	struct netif_fhcfg *fh, *fh_tmp;
-	struct netif_bkcfg *bk, *bk_tmp;
 
 	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
 		if (fh->band != band)
@@ -1014,11 +1009,11 @@ int check_wireless_ifname(struct agent *a, const char *device,
 char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 {
 	int i;
-	int devnum = get_device_num_from_name(device);
+	uint8_t devnum = get_device_num_from_name(device);
 
-	snprintf(ifname, IFNAMSIZ, "%s%d",
-			a->cfg.netdev,
-			devnum);
+
+	snprintf(ifname, IFNAMSIZ, "%s", a->cfg.netdev);
+	snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
 
 	/* TODO: should work with 16 instead of 8 */
 	for (i = 1; i <= AGENT_WIFI_IFACE_MAX_NUM; i++) {
@@ -1026,11 +1021,10 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
 
-		snprintf(ifname, IFNAMSIZ, "%s%d%s%d",
-				a->cfg.netdev,
-				devnum,
-				(a->cfg.brcm_setup ? "." : "_"),
-				i);
+		snprintf(ifname, IFNAMSIZ, "%s", a->cfg.netdev);
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%s", a->cfg.brcm_setup ? "." : "_");
+		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%d", i);
 	}
 
 	return NULL;
@@ -1134,12 +1128,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		[3] = { .type = TLV_TYPE_WSC, .present = TLV_PRESENT_NUM }
 	};
 	uint8_t bssid[6];
-	struct tlv *tlv = NULL;
+	//struct tlv *tlv = NULL;
 	struct wifi_radio_element *radio;
-	struct tlv_traffic_sep_policy *traffic_sep;
+	//struct tlv_traffic_sep_policy *traffic_sep;
 	struct tlv *tv[4][16] = {0};
-	bool agent_found;
-	int ret = 0, num = 0, i;
+	int ret = 0, num = 0;
+
 
 	trace("%s: --->\n", __func__);
 
@@ -1180,7 +1174,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	while (tv[3][num]) {
 		struct wps_credential out = {0};
 		char ifname[IFNAMSIZ] = {0};
-		int rv;
 		uint8_t *ext = NULL;
 		uint16_t extlen = 0;
 		struct iop_ext exts = {0};
@@ -1783,6 +1776,7 @@ static int agent_process_policy_config(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
+
 //	int i;
 //	struct agent_config *cfg = &a->cfg;
 //	struct policy_cfg *c = cfg->pcfg;
@@ -2713,17 +2707,16 @@ int send_1905_acknowledge(void *agent,
 }
 
 int agent_send_restrict_sta(void *agent, uint32_t count_sta,
-	uint8_t client_sta[][6], struct netif_fh *fh,
-	uint8_t enable)
+			    uint8_t client_sta[][6], struct netif_fh *fh,
+			    uint8_t enable)
 {
 	struct agent *a = (struct agent *) agent;
 	char client_macstr[18] = { 0 };
-	char bssid_str[18] = { 0 };
+	//char bssid_str[18] = { 0 };
 	struct blob_buf bb = { 0 };
 	int ret = 0, i = 0;
-	uint32_t id;
-	char ap_ifname[30] = { 0 };
 	void *tbl;
+
 
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta)
@@ -2747,7 +2740,7 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 		trace("[%s:%d] ubus call failed for assoc_control",
 			__func__, __LINE__);
 	}
-out:
+
 	blob_buf_free(&bb);
 	return ret;
 }
@@ -2762,8 +2755,9 @@ static void wifi_restrict_sta_timeout(struct uloop_timeout *t)
 	fh = s->vif;
 	if (!fh) {
 		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-		return -1;
+		return;
 	}
+
 	agent_send_restrict_sta(fh->agent, 1, s->sta, fh, 1);
 	list_del(&s->list);
 	free(s);
@@ -2834,8 +2828,8 @@ int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
 }
 
 int agent_process_assoc_cntl_tlv(void *agent,
-		struct tlv_client_assoc_control_req *p,
-		struct cmdu_buff *cmdu)
+				 struct tlv_client_assoc_ctrl_request *p,
+				 struct cmdu_buff *cmdu)
 {
 	return 0;
 	trace("agent: %s: --->\n", __func__);
@@ -3423,18 +3417,16 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv_policy a_policy[] = {
 		[0] = { .type = MAP_TLV_BACKHAUL_STEERING_REQUEST, .present = TLV_PRESENT_ONE },
 	};
-	uint8_t bssid[6];
-	struct tlv *tlv = NULL;
-	struct wifi_radio_element *radio;
+	//uint8_t bssid[6];
+	//struct tlv *tlv = NULL;
 	struct tlv_backhaul_steer_request *req;
 	struct tlv *tv[1][16] = {0};
-	bool agent_found;
-	int ret = 0, num = 0, i;
 	struct netif_bk *bk;
 	struct cmdu_buff *cmdu;
 	char fmt[128] = {0};
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
 
 	if (!tv[0][0])
 		return -1;
@@ -3496,7 +3488,7 @@ void free_scanresults_neighbors(struct wifi_radio_element *re)
 //	}
 }
 
-bool scan_supported(struct agent *a, struct tlv_ch_scan_req *query)
+bool scan_supported(struct agent *a, struct tlv_channel_scan_request *query)
 {
 	return -1;
 //	struct tlv_ch_scan_cap *p = agent_gen_ch_scan_cap(a);
@@ -3535,7 +3527,7 @@ bool scan_supported(struct agent *a, struct tlv_ch_scan_req *query)
 //	return 1;
 }
 
-bool scan_too_soon(struct agent *a, struct tlv_ch_scan_req *query)
+bool scan_too_soon(struct agent *a, struct tlv_channel_scan_request *query)
 {
 	return 1;
 //	int i, ri;
@@ -3623,7 +3615,7 @@ void deep_copy_cmdu_for_agent(void *agent, struct cmdu_cstruct *cmdu)
 //	free(ss);
 }
 
-int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
+int handle_channel_scan_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -3750,7 +3742,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_cstruct *cmdu)
 //	return 0;
 }
 
-bool all_channel_scanned(struct agent *a, struct tlv_ch_scan_req *query)
+bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query)
 {
 	return 0;
 //	int ri, i;
@@ -3934,9 +3926,6 @@ int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
  * Agent must implement the send cmdu functions corresponding to the
  * same.
  */
-
-#define CMDU_TYPE_1905_START	0x0000
-#define CMDU_TYPE_1905_END	0x000a
 
 static const map_cmdu_handler_t i1905ftable[] = {
 	[0x00] = handle_topology_discovery,
@@ -4183,17 +4172,12 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 {
-	char *tlv_data = NULL;
-	uint16_t tlv_data_len = 1;
-	uint16_t tlv_str_len = 0;
-	int copy_index;
 	struct blob_buf b = { 0 };
 	char dst_addr[18] = { 0 };
-	uint8_t *ss = NULL;
 	uint16_t msgid = 0;
 	int ret = 0;
-	size_t i;
 	uint32_t id;
+
 
 	trace("|%s:%d| Entry\n", __func__, __LINE__);
 
