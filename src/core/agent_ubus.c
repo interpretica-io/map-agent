@@ -689,7 +689,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 	struct ubus_object *obj;
 	struct ubus_object_type *obj_type;
 	struct ubus_method *obj_methods;
-	struct ubus_method m[8] = {
+	struct ubus_method m[9] = {
 		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
 		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
