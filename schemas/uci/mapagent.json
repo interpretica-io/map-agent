@@ -1,0 +1,243 @@
+{
+	"mapagent": [
+	{
+	    "section": "mapagent",
+	    "description": "Mapagent daemon Configuration",
+	    "multi": false,
+	    "options": [
+	    {
+		"name": "enabled",
+		"type": "boolean",
+		"required": "no",
+		"default": true,
+		"description": "Enables mapagent daemon"
+	    },
+	    {
+		"name": "debug",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Mapagent debug level"
+	    },
+	    {
+		"name": "profile",
+		"type": "integer",
+		"required": "no",
+		"default": "2",
+		"description": "Currently unused"
+	    },
+	    {
+		"name": "brcm_setup",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "For broadcom platforms, mapagent is responsible for adding the wds interface to the bridge"
+	    },
+	    {
+		"name": "al_bridge",
+		"type": "string",
+		"required": "no",
+		"default": "br-lan",
+		"description": "The bridge which the wds interface will be attached to."
+	    },
+	    {
+		"name": "netdev",
+		"type": "string",
+		"required": "no",
+		"default": "wl if brcm_setup is set, else wlan",
+		"description": "The interface names that will be created by mapagent are using the specified netdev"
+	    },
+	    {
+		"name": "controller_mac",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Will be set at runtime by mapagent"
+	    }
+	    ]
+	},
+	{
+	    "section": "controller_select",
+	    "description": "Configure controller selection parameters",
+	    "multi": false,
+	    "options": [
+	    {
+		"name":"local",
+		"type":"boolean",
+		"required":"no",
+		"default": false,
+		"description": "Enforce local controller. If set, the device will not be configurable by a non-local controller. If set, it also enables autostart"
+	    },
+	    {
+		"name":"id",
+		"type":"string",
+		"required":"no",
+		"default": "auto",
+		"description": "Lock mapagent to a specific controller AL-ID. NOT YET IMPLEMENTED"
+	    },
+	    {
+		"name":"probe_int",
+		"type":"integer",
+		"required":"no",
+		"default": "20",
+		"description": "The interval at which AP-Autoconfig Search (discovery) will be sent"
+	    },
+	    {
+		"name":"retry_int",
+		"type":"integer",
+		"required":"no",
+		"default": "15",
+		"description": "After these many failed attempts mapagent infers no controller is active and accordingly takes next action"
+	    },
+	    {
+		"name":"autostart",
+		"type":"boolean",
+		"required":"no",
+		"default": true,
+		"description": "When this is set to true, the agent will try to start the controller after not finding one in the network."
+	    }
+	    ]
+	},
+	{
+	    "section": "wifi-radio",
+	    "description": "Represents a radio",
+	    "multi": true,
+	    "options":[
+	    {
+		"name": "device",
+		"type": "string",
+		"required": "yes",
+		"default": "",
+		"description": "Radio name"
+	    },
+	    {
+		"name": "band",
+		"type": "integer",
+		"required": "yes",
+		"default": "",
+		"description": "Band on which the radio operates"
+	    },
+	    {
+		"name": "onboarded",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Set by mapagent if the radio has been onboarded (credentials received)"
+	    },
+	    {
+		"name": "dedicated_backhaul",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "This radio will not be configured with fronthaul interfaces"
+	    }
+	    ]
+	},
+	{
+	    "section":"bk-iface",
+	    "description": "Represents a backhaul station interface",
+	    "required": "no",
+	    "multi": true,
+	    "options": [
+	    {
+		"name":"ifname",
+		"type":"boolean",
+		"required":"yes",
+		"default": "",
+		"description": "Interface name of backhaul station interface"
+	    },
+	    {
+		"name":"band",
+		"type":"integer",
+		"required":"yes",
+		"default": "",
+		"description": "Frequency of the interface"
+	    },
+	    {
+		"name":"device",
+		"type":"string",
+		"required":"yes",
+		"default": "",
+		"description": "Radio on which the interface is operating"
+	    },
+	    {
+		"name":"onboarded",
+		"type":"boolean",
+		"required":"no",
+		"default": false,
+		"description": "Reference list of datamodel objects"
+	    }
+	    ]
+	},
+	{
+	    "section": "fh-iface",
+	    "description": "An AP interface (front or backhaul)",
+	    "multi": true,
+	    "options": [
+	    {
+		"name": "ifname",
+		"type": "string",
+		"required": "yes",
+		"default": "",
+		"description": "Interface name"
+	    },
+	    {
+		"name": "band",
+		"type": "string",
+		"required": "yes",
+		"default": "",
+		"description": "Frequency on which the interface operates"
+	    },
+	    {
+		"name": "device",
+		"type": "string",
+		"required": "yes",
+		"default": "",
+		"description": "Radio of which the interface belongs"
+	    },
+	    {
+		"name": "ssid",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "SSID of the interface"
+	    },
+	    {
+		"name": "key",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Password to the SSID"
+	    },
+	    {
+		"name": "encryption",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Encryption for the SSID"
+	    },
+	    {
+		"name": "multi_ap",
+		"type": "integer",
+		"required": "no",
+		"default": "",
+		"description": "The multi_ap option of the interface. 1(backhaul), 2(fronthaul) or 3(combined)"
+	    },
+	    {
+		"name": "disallow_bsta",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Whether to disallow an backhaul connections for certain profiles. 1(profile 1), 2(profile 2) 3 (both). NOT YET IMPLEMENTED"
+	    },
+	    {
+		"name": "vid",
+		"type": "integer",
+		"required": "no",
+		"default": "",
+		"description": "Vlan ID of this interface NOT YET IMPLEMENTED"
+	    }
+	    ]
+	}
+	]
+    }
