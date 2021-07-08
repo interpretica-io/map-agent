@@ -3785,7 +3785,8 @@ static void parse_esp_params(struct ubus_request *req, int type,
 		 * esp string having this format: "ff xx 0b"
 		 * where xx: 4 or 7 or 10 or 13
 		 */
-		if (!strncmp(iestr, "ff", 2)) {
+		if ((!strncmp(iestr, "ff", 2)) &&
+			(!strncmp(iestr+4, "0b", 2))) {
 			uint8_t *ie, *ie1;
 			int i, slen, esp_len;
 			int ac;		/* Access Category */
@@ -4440,6 +4441,8 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_1905_ACK,
 			CMDU_BEACON_METRICS_QUERY,
 			CMDU_BACKHAUL_STEER_REQUEST,
+			CMDU_AP_METRICS_QUERY,
+			CMDU_ASSOC_STA_LINK_METRICS_QUERY,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);

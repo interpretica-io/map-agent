@@ -1378,141 +1378,102 @@ int get_radio_and_bss_index(struct agent *a, uint8_t *bssid,
 static struct cmdu_buff *prepare_ap_metrics_query(
 		void *agent, char *ifname)
 {
-	return 0;
-//	int total_bss = 0;
-//	int i, j, k;
-//	int tlv_index = 0;
-//	struct agent *a = (struct agent *)agent;
-//	struct wifi_radio_element *radio;
-//	struct wifi_bss_element *bss;
-//	struct tlv_ap_metric_query *p1;
-//	struct cmdu_cstruct *cmdu;
-//
-//	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
-//	if (!cmdu)
-//		return NULL;
-//
-//	cmdu->message_type = CMDU_AP_METRICS_QUERY;
-//	memcpy(cmdu->origin, a->cntlr_almac, 6);
-//	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
-//
-//	if (ifname == NULL) {
-//		/* AP Metrics Query TLV */
-//		cmdu->num_tlvs++;
-//// #ifdef PROFILE2
-//		/* AP Radio Identifier TLV */
-//		cmdu->num_tlvs += a->num_radios;
-//// #endif
-//
-//		for (i = 0; i < a->num_radios; i++)
-//			total_bss += a->radios[i].num_bss;
-//
-//	} else if (ifname && (ifname[0] != '\0')) {
-//		/* AP Metrics Query TLV */
-//		cmdu->num_tlvs++;
-//// #ifdef PROFILE2
-//		/* AP Radio Identifier TLV */
-//		cmdu->num_tlvs++;
-//// #endif
-//
-//		radio = wifi_ifname_to_radio_element(a, ifname);
-//		if (!radio) {
-//			cmdu->num_tlvs = 0;
-//			goto error;
-//		}
-//
-//		total_bss = radio->num_bss;
-//	}
-//
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu->tlvs) {
-//		cmdu->num_tlvs = 0;
-//		goto error;
-//	}
-//
-//
-//	p1 = calloc(1, sizeof(*p1));
-//	if (!p1)
-//		goto error;
-//
-//	p1->tlv_type = MAP_TLV_AP_METRIC_QUERY;
-//	p1->bssid_nr = total_bss;
-//	p1->ap_metric_query_bssid = calloc(p1->bssid_nr,
-//			sizeof(*p1->ap_metric_query_bssid));
-//	if (!p1->ap_metric_query_bssid) {
-//		free(p1);
-//		goto error;
-//	}
-//
-//	if (ifname == NULL) {
-//		struct tlv_ap_radio_identifier *p2;
-//
-//		k = 0;
-//		for (i = 0; i < a->num_radios; i++) {
-//			radio = a->radios + i;
-//// #ifdef PROFILE2
-//			p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
-//			if (p2)
-//				cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//// #endif
-//
-//			for (j = 0; j < radio->num_bss; j++) {
-//				bss = radio->bsslist + j;
-//				memcpy(p1->ap_metric_query_bssid[k].bssid,
-//						bss->bssid, 6);
-//				k++;
-//			}
-//		}
-//
-//	} else if (ifname && (ifname[0] != '\0')) {
-//		struct tlv_ap_radio_identifier *p2;
-//
-//		k = 0;
-//		radio = wifi_ifname_to_radio_element(a, ifname);
-//		if (!radio) {
-//			map_free_tlv_cstruct((uint8_t *)p1);
-//			goto error;
-//		}
-//
-//// #ifdef PROFILE2
-//		p2 = agent_gen_ap_radio_identifier(a, radio->macaddr);
-//		if (p2)
-//			cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//// #endif
-//
-//		for (i = 0; i < radio->num_bss; i++) {
-//			bss = radio->bsslist + i;
-//			memcpy(p1->ap_metric_query_bssid[k].bssid,
-//					bss->bssid, 6);
-//			k++;
-//		}
-//
-//	}
-//
-//	cmdu->tlvs[tlv_index] = (uint8_t *)p1;
-//
-//	return cmdu;
-//error:
-//	map_free_cmdu(cmdu);
-//	return NULL;
+	int i, j;
+	int ret;
+	struct agent *a = (struct agent *)agent;
+	struct wifi_radio_element *radio;
+	struct wifi_bss_element *bss;
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+	int total_bss = 0;
+	int c_index = 0;
+	uint8_t *bsslist = NULL;
+
+	cmdu = cmdu_alloc_simple(CMDU_AP_METRICS_QUERY, &mid);
+	if (!cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+
+	if (ifname == NULL) {
+		for (i = 0; i < a->num_radios; i++) {
+			radio = a->radios + i;
+
+//#ifdef PROFILE2
+			/* Radio Identifier TLV */
+			ret = agent_gen_ap_radio_identifier(a,
+					cmdu, radio->macaddr);
+			if (!ret)
+				goto error;
+//#endif
+
+			total_bss += radio->num_bss;
+			bsslist = (uint8_t *)realloc(bsslist,
+					total_bss * sizeof(uint8_t));
+			if (!bsslist)
+				goto error;
+
+			for (j = 0; j < radio->num_bss; j++) {
+				bss = radio->bsslist + j;
+				memcpy(&bsslist[c_index * 6], bss->bssid, 6);
+				c_index++;
+			}
+		}
+	} else if (ifname && (ifname[0] != '\0')) {
+		radio = wifi_ifname_to_radio_element(a, ifname);
+		if (!radio)
+			goto error;
+
+//#ifdef PROFILE2
+		/* Radio Identifier TLV */
+		ret = agent_gen_ap_radio_identifier(a,
+				cmdu, radio->macaddr);
+		if (!ret)
+			goto error;
+//#endif
+
+		total_bss += radio->num_bss;
+		bsslist = (uint8_t *)realloc(bsslist,
+				total_bss * sizeof(uint8_t));
+		if (!bsslist)
+			goto error;
+
+		for (j = 0; j < radio->num_bss; j++) {
+			bss = radio->bsslist + j;
+			memcpy(&bsslist[c_index * 6], bss->bssid, 6);
+			c_index++;
+		}
+	}
+
+	/* AP Metrics TLV */
+	ret = agent_gen_ap_metric_query(a, cmdu, total_bss, bsslist);
+	if (ret)
+		goto error;
+
+	return cmdu;
+error:
+	cmdu_free(cmdu);
+
+	return NULL;
 }
 
 static int prepare_ap_metrics_response(void *agent,
 		struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	struct cmdu_buff *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
-//	struct cmdu_cstruct *cmdu;
-//	struct agent *a = (struct agent *)agent;
-//
-//	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
-//	if (!cmdu)
-//		return -1;
-//
-//	agent_send_cmdu(a, cmdu);
-//	map_free_cmdu(cmdu);
-//
-//	return 0;
 }
 
 static int prepare_assoc_sta_metric_response(void *agent, char *ifname)
@@ -2402,28 +2363,28 @@ int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 //	return rv;
 }
 
-int handle_ap_metrics_query(void *agent, struct cmdu_buff *cmdu)
+int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-//	prepare_ap_metrics_response(agent, cmdu);
+	prepare_ap_metrics_response(agent, rx_cmdu);
 	return 0;
 }
 
 int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
+	uint16_t ret;
+	struct cmdu_buff *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu);
+	if (!cmdu)
+		return -1;
+
+	ret = agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
-//	struct cmdu_cstruct *cmdu;
-//	struct agent *a = (struct agent *)agent;
-//
-//	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu);
-//	if (!cmdu)
-//		return -1;
-//
-//	agent_send_cmdu(a, cmdu);
-//	map_free_cmdu(cmdu);
-//
-//	return 0;
 }
 
 int handle_unassoc_sta_link_metrics_query(void *agent,

@@ -68,20 +68,22 @@ int agent_gen_autoconf_freq_band(struct agent *a, struct cmdu_buff *frm,
 		uint8_t band);
 int agent_gen_searched_role(struct agent *a, struct cmdu_buff *frm,
 		uint8_t role);
-struct tlv_radio_metrics *agent_gen_radio_metrics(struct agent *a,
+int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 		int radio_index);
-struct tlv_ap_metrics *agent_gen_ap_metrics(struct agent *a,
+int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 		int radio_index, int bss_index);
-struct tlv_ap_ext_metrics *agent_gen_ap_ext_metrics(struct agent *a,
+int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
 		int radio_index, int bss_index);
-struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats(
-		struct agent *a, struct sta *s);
-struct tlv_assoc_sta_link_metrics *agent_gen_assoc_sta_link_metrics(
-		struct agent *a, struct sta *s, uint8_t *bssid);
-struct tlv_assoc_sta_ext_link_metric *agent_gen_assoc_sta_ext_link_metric(
-		struct agent *a, struct sta *s, uint8_t *bssid);
-struct tlv_ap_radio_identifier *agent_gen_ap_radio_identifier(
-		struct agent *a, uint8_t *radio_id);
+int agent_gen_assoc_sta_traffic_stats(struct agent *a,
+		struct cmdu_buff *frm, struct sta *s);
+int agent_gen_assoc_sta_link_metrics(struct agent *a,
+		struct cmdu_buff *frm, struct sta *s, uint8_t *bssid);
+int agent_gen_assoc_sta_ext_link_metric(struct agent *a,
+		struct cmdu_buff *frm, struct sta *s, uint8_t *bssid);
+int agent_gen_ap_radio_identifier(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *radio_id);
+int agent_gen_ap_metric_query(struct agent *a, struct cmdu_buff *frm,
+		int num_bss, uint8_t *bsslist);
 struct tlv_source_info *agent_gen_source_info(struct agent *a, uint8_t *mac);
 struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
 		struct agent *a, uint8_t protocol);
