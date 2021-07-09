@@ -54,6 +54,7 @@
 #include "agent.h"
 
 #include "agent_cmdu.h"
+#include "agent_tlv.h"
 
 #include "agent_ubus.h"
 
@@ -1479,18 +1480,18 @@ static int prepare_ap_metrics_response(void *agent,
 static int prepare_assoc_sta_metric_response(void *agent, char *ifname)
 {
 	trace("%s: --->\n", __func__);
+
+	struct cmdu_buff *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_assoc_sta_metric_response_per_intf(a, ifname);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
-//	struct cmdu_cstruct *cmdu;
-//	struct agent *a = (struct agent *)agent;
-//
-//	cmdu = agent_gen_assoc_sta_metric_response_per_intf(a, ifname);
-//	if (!cmdu)
-//		return -1;
-//
-//	agent_send_cmdu(a, cmdu);
-//	map_free_cmdu(cmdu);
-//
-//	return 0;
 }
 
 int handle_1905_ack(void *agent, struct cmdu_buff *cmdu)
@@ -1620,6 +1621,18 @@ int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 //	return -1;
 }
 
+uint8_t rssi_to_rcpi(int rssi)
+{
+	if (!rssi)
+		return 255;
+	else if (rssi < -110)
+		return 0;
+	else if (rssi > 0)
+		return 220;
+	else
+		return (rssi + 110) * 2;
+}
+
 static uint8_t calculate_radio_util(struct agent *a, char *ifname)
 {
 	struct wifi_radio_element *radio;
@@ -1633,285 +1646,268 @@ static uint8_t calculate_radio_util(struct agent *a, char *ifname)
 
 static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 {
-	return 0;
-//	int j, k;
-//	struct wifi_radio_element *radio;
-//	struct wifi_bss_element *bss;
-//	struct wifi_sta_element *sta;
-//	int8_t rssi = 0;
-//	uint8_t rcpi = 0;
-//
-//	radio = wifi_ifname_to_radio_element(a, ifname);
-//	if (!radio)
-//		return 0;
-//
-//	for (j = 0; j < radio->num_bss; j++) {
-//		bss = radio->bsslist + j;
-//		for (k = 0; k < bss->num_stations; k++) {
-//			sta = bss->stalist + k;
-//			rssi += sta->rssi;
-//		}
-//	}
-//
-//	rcpi = rssi_to_rcpi(rssi);
-//
-//	return rcpi;
+	int j, k;
+	struct wifi_radio_element *radio;
+	struct wifi_bss_element *bss;
+	struct wifi_sta_element *sta;
+	int8_t rssi = 0;
+	uint8_t rcpi = 0;
+
+	radio = wifi_ifname_to_radio_element(a, ifname);
+	if (!radio)
+		return 0;
+
+	for (j = 0; j < radio->num_bss; j++) {
+		bss = radio->bsslist + j;
+		for (k = 0; k < bss->num_stations; k++) {
+			sta = bss->stalist + k;
+			rssi += sta->rssi;
+		}
+	}
+
+	rcpi = rssi_to_rcpi(rssi);
+
+	return rcpi;
 }
 
 static void agent_metric_report_timer_cb(struct uloop_timeout *t)
 {
-	return;
-//	struct agent_config *cfg =
-//			container_of(t, struct agent_config, metric_report_timer);
-//	struct agent *a = container_of(cfg, struct agent, cfg);
-//	struct cmdu_cstruct *cmdu;
-//	char *ifname = NULL;
-//
-//	cmdu = prepare_ap_metrics_query((void *)a, ifname);
-//	if (!cmdu)
-//		goto refresh_interval;
-//
-//	prepare_ap_metrics_response(a, cmdu);
-//	map_free_cmdu(cmdu);
-//
-//refresh_interval:
-//	uloop_timeout_set(&cfg->metric_report_timer,
-//			cfg->pcfg->report_interval * 1000);
+	struct agent_config *cfg =
+		container_of(t, struct agent_config, metric_report_timer);
+	struct agent *a = container_of(cfg, struct agent, cfg);
+	struct cmdu_buff *cmdu;
+	char *ifname = NULL;
+
+	cmdu = prepare_ap_metrics_query((void *)a, ifname);
+	if (!cmdu)
+		goto refresh_interval;
+
+	prepare_ap_metrics_response(a, cmdu);
+	cmdu_free(cmdu);
+
+refresh_interval:
+	uloop_timeout_set(&cfg->metric_report_timer,
+			cfg->pcfg->report_interval * 1000);
 }
 
 static void agent_util_threshold_timer_cb(struct uloop_timeout *t)
 {
-	return;
-//	struct netif_fh *p = container_of(t, struct netif_fh,
-//			util_threshold_timer);
-//	struct agent *a = p->agent;
-//	struct cmdu_cstruct *cmdu;
-//	uint8_t curr_util = 0;
-//	uint8_t prev_util;
-//
-//	curr_util = calculate_radio_util(a, p->name);
-//	prev_util = p->prev_util;
-//	if (((prev_util > p->cfg->util_threshold) &&
-//				(curr_util > p->cfg->util_threshold)) ||
-//			((prev_util < p->cfg->util_threshold) &&
-//			 (curr_util < p->cfg->util_threshold)))
-//		goto refresh_interval;
-//
-//	cmdu = prepare_ap_metrics_query((void *)a, p->name);
-//	if (!cmdu)
-//		goto refresh_interval;
-//
-//	prepare_ap_metrics_response(a, cmdu);
-//	map_free_cmdu(cmdu);
-//
-//refresh_interval:
-//	p->prev_util = curr_util;
-//	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
+	struct netif_fh *p = container_of(t, struct netif_fh,
+			util_threshold_timer);
+	struct agent *a = p->agent;
+	struct cmdu_buff *cmdu;
+	uint8_t curr_util = 0;
+	uint8_t prev_util;
+
+	curr_util = calculate_radio_util(a, p->name);
+	prev_util = p->prev_util;
+	if (((prev_util > p->cfg->util_threshold) &&
+				(curr_util > p->cfg->util_threshold)) ||
+			((prev_util < p->cfg->util_threshold) &&
+			 (curr_util < p->cfg->util_threshold)))
+		goto refresh_interval;
+
+	cmdu = prepare_ap_metrics_query((void *)a, p->name);
+	if (!cmdu)
+		goto refresh_interval;
+
+	prepare_ap_metrics_response(a, cmdu);
+	cmdu_free(cmdu);
+
+refresh_interval:
+	p->prev_util = curr_util;
+	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 }
 
 static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 {
-	return;
-//	struct netif_fh *p = container_of(t, struct netif_fh,
-//			rcpi_threshold_timer);
-//	struct agent *a = p->agent;
-//	uint8_t curr_rcpi = 0;
-//	uint8_t prev_rcpi;
-//
-//	curr_rcpi = calculate_radio_rcpi(a, p->name);
-//	prev_rcpi = p->prev_rcpi;
-//	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
-//				(curr_rcpi > p->cfg->rcpi_threshold)) ||
-//			((prev_rcpi < p->cfg->rcpi_threshold) &&
-//			 (curr_rcpi < p->cfg->rcpi_threshold)))
-//		goto refresh_interval;
-//
-//	prepare_assoc_sta_metric_response(a, p->name);
-//
-//refresh_interval:
-//	p->prev_rcpi = curr_rcpi;
-//	uloop_timeout_set(&p->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
+	struct netif_fh *p = container_of(t, struct netif_fh,
+			rcpi_threshold_timer);
+	struct agent *a = p->agent;
+	uint8_t curr_rcpi = 0;
+	uint8_t prev_rcpi;
+
+	curr_rcpi = calculate_radio_rcpi(a, p->name);
+	prev_rcpi = p->prev_rcpi;
+	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
+				(curr_rcpi > p->cfg->rcpi_threshold)) ||
+			((prev_rcpi < p->cfg->rcpi_threshold) &&
+			 (curr_rcpi < p->cfg->rcpi_threshold)))
+		goto refresh_interval;
+
+	prepare_assoc_sta_metric_response(a, p->name);
+
+refresh_interval:
+	p->prev_rcpi = curr_rcpi;
+	uloop_timeout_set(&p->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
 
 static int agent_process_policy_config(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-	return 0;
 
-//	int i;
-//	struct agent_config *cfg = &a->cfg;
-//	struct policy_cfg *c = cfg->pcfg;
-//
-//	/* timer cleanup */
-//	if (cfg->metric_report_timer.cb) {
-//		uloop_timeout_cancel(&cfg->metric_report_timer);
-//		cfg->metric_report_timer.cb = NULL;
-//	}
-//
-//
-//	if (c && (c->report_interval > 0)) {
-//		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
-//		uloop_timeout_set(&cfg->metric_report_timer,
-//				c->report_interval * 1000);
-//	}
-//
-//	for (i = 0; i < a->num_radios; i++) {
-//		struct netif_fh *p;
-//
-//		p = wifi_radio_to_ap(a, a->radios[i].name);
-//		if (!p)
-//			continue;
-//
-//		/* timers cleanup fh specific */
-//		if (p->util_threshold_timer.cb) {
-//			uloop_timeout_cancel(&p->util_threshold_timer);
-//			p->util_threshold_timer.cb = NULL;
-//		}
-//
-//		if (p->rcpi_threshold_timer.cb) {
-//			uloop_timeout_cancel(&p->rcpi_threshold_timer);
-//			p->rcpi_threshold_timer.cb = NULL;
-//		}
-//
-//		if (p->cfg->util_threshold > 0) {
-//			p->util_threshold_timer.cb =
-//				agent_util_threshold_timer_cb;
-//			uloop_timeout_set(&p->util_threshold_timer,
-//					UTIL_THRESHOLD_TIMER);
-//		}
-//
-//		if (p->cfg->rcpi_threshold > 0) {
-//			p->rcpi_threshold_timer.cb =
-//				agent_rcpi_thresold_timer_cb;
-//			uloop_timeout_set(&p->rcpi_threshold_timer,
-//					RCPI_THRESHOLD_TIMER);
-//		}
-//	}
-//
-//	/* TODO:
-//	 * 17.2.37: report independent channel scan,
-//	 * will be useful while extending channel scan response
-//	 *
-//	 * 17.2.66: Backhaul configuration
-//	 * 17.2.49, 17.2.50: Will be used in traffic seperation
-//	 *
-//	 * 17.2.58: report unsuccesful association,
-//	 * Sta events should be checked & reported accordingly
-//	 */
-//
-//	return 0;
+	int i;
+	struct agent_config *cfg = &a->cfg;
+	struct policy_cfg *c = cfg->pcfg;
+
+	/* timer cleanup */
+	if (cfg->metric_report_timer.cb) {
+		uloop_timeout_cancel(&cfg->metric_report_timer);
+		cfg->metric_report_timer.cb = NULL;
+	}
+
+
+	if (c && (c->report_interval > 0)) {
+		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
+		uloop_timeout_set(&cfg->metric_report_timer,
+				c->report_interval * 1000);
+	}
+
+	for (i = 0; i < a->num_radios; i++) {
+		struct netif_fh *p;
+
+		p = wifi_radio_to_ap(a, a->radios[i].name);
+		if (!p)
+			continue;
+
+		/* timers cleanup fh specific */
+		if (p->util_threshold_timer.cb) {
+			uloop_timeout_cancel(&p->util_threshold_timer);
+			p->util_threshold_timer.cb = NULL;
+		}
+
+		if (p->rcpi_threshold_timer.cb) {
+			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+			p->rcpi_threshold_timer.cb = NULL;
+		}
+
+		if (p->cfg->util_threshold > 0) {
+			p->util_threshold_timer.cb =
+				agent_util_threshold_timer_cb;
+			uloop_timeout_set(&p->util_threshold_timer,
+					UTIL_THRESHOLD_TIMER);
+		}
+
+		if (p->cfg->rcpi_threshold > 0) {
+			p->rcpi_threshold_timer.cb =
+				agent_rcpi_thresold_timer_cb;
+			uloop_timeout_set(&p->rcpi_threshold_timer,
+					RCPI_THRESHOLD_TIMER);
+		}
+	}
+
+	/* TODO:
+	 * 17.2.37: report independent channel scan,
+	 * will be useful while extending channel scan response
+	 *
+	 * 17.2.66: Backhaul configuration
+	 * 17.2.49, 17.2.50: Will be used in traffic seperation
+	 *
+	 * 17.2.58: report unsuccesful association,
+	 * Sta events should be checked & reported accordingly
+	 */
+
+	return 0;
 }
 
 int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
+
+	int idx = 0;
+	struct agent *a = (struct agent *)agent;
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct tlv *tv[7][16] = {0};
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_STEERING_POLICY, .present = TLV_PRESENT_ONE },
+		[1] = { .type = MAP_TLV_METRIC_REPORTING_POLICY, .present = TLV_PRESENT_ONE },
+		[2] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS, .present = TLV_PRESENT_ONE },
+		[3] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY, .present = TLV_PRESENT_ONE },
+		[4] = { .type = MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY, .present = TLV_PRESENT_ONE },
+		[5] = { .type = MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY, .present = TLV_PRESENT_ONE },
+		[6] = { .type = MAP_TLV_BACKHAUL_BSS_CONFIG, .present = TLV_PRESENT_MORE },
+	};
+
+	cmdu_parse_tlvs(cmdu, tv, a_policy, 7);
+
+	/* send the 1905 ack message to controller */
+	// handle_1905_ack(a, cmdu);
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "mapagent", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		struct tlv_steering_policy *p =
+			(struct tlv_steering_policy *)tv[0][0]->data;
+
+		agent_fill_steering_policy(a, p, ctx, pkg);
+	}
+
+	if (tv[1][0]) {
+		struct tlv_metric_report_policy *p =
+			(struct tlv_metric_report_policy *)tv[1][0]->data;
+
+		agent_fill_metric_report_policy(a, p, ctx, pkg);
+	}
+
+	if (tv[2][0]) {
+		struct tlv_default_8021q_settings *p =
+			(struct tlv_default_8021q_settings *)tv[2][0]->data;
+
+		agent_fill_8021q_setting(a, p, ctx, pkg);
+	}
+
+	if (tv[3][0]) {
+		struct tlv_traffic_sep_policy *p =
+			(struct tlv_traffic_sep_policy *)tv[3][0]->data;
+
+		agent_fill_traffic_sep_policy(a, p, ctx, pkg);
+	}
+
+	if (tv[4][0]) {
+		struct tlv_channel_scan_report_policy *p =
+			(struct tlv_channel_scan_report_policy *)tv[4][0]->data;
+
+		agent_fill_ch_scan_rep_policy(a, p, ctx, pkg);
+	}
+
+	if (tv[5][0]) {
+		struct tlv_unsuccess_assoc_policy *p =
+			(struct tlv_unsuccess_assoc_policy *)tv[5][0]->data;
+
+		agent_fill_unsuccess_assoc_policy(a, p, ctx, pkg);
+	}
+
+	idx = 0;
+	while (tv[6][idx]) {
+		uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
+		struct tlv_bbss_config *p =
+			(struct tlv_bbss_config *)tv[6][idx++]->data;
+
+		if (!memcmp(p->bssid, generic_id, 6)) {
+			agent_fill_backhaul_bss_config_all(a, p, ctx, pkg);
+		} else
+			agent_fill_backhaul_bss_config(a, p, ctx, pkg);
+	}
+
+	/* update agent config file */
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+
+	/* Reload agent config */
+	agent_config_reload(&a->cfg);
+
+	agent_process_policy_config(a);
+
 	return 0;
-//	int i;
-//	uint8_t *tlv;
-//	struct agent *a = (struct agent *)agent;
-//	struct uci_context *ctx;
-//	struct uci_package *pkg;
-//
-//	/* send the 1905 ack message to controller */
-//	// handle_1905_ack(a, cmdu);
-//
-//	ctx = uci_alloc_context();
-//	if (!ctx)
-//		return -1;
-//
-//	if (uci_load(ctx, "mapagent", &pkg)) {
-//		uci_free_context(ctx);
-//		return -1;
-//	}
-//
-//	for (i = 0; i < cmdu->num_tlvs; i++) {
-//		tlv = (uint8_t *)cmdu->tlvs[i];
-//		fprintf(stderr, "TLV: %s\n", map_stringify_tlv_type(*tlv));
-//
-//		switch (*tlv) {
-//		case MAP_TLV_STEERING_POLICY:
-//			{
-//				struct tlv_steering_policy *p =
-//					(struct tlv_steering_policy *)tlv;
-//
-//				agent_fill_steering_policy(a, p, ctx, pkg);
-//
-//				break;
-//			}
-//
-//		case MAP_TLV_METRIC_REPORTING_POLICY:
-//			{
-//				struct tlv_metric_report_policy *p =
-//					(struct tlv_metric_report_policy *)tlv;
-//
-//				agent_fill_metric_report_policy(a, p, ctx, pkg);
-//
-//				break;
-//			}
-//
-//		case MAP_TLV_DEFAULT_8021Q_SETTINGS:
-//			{
-//				struct tlv_default_8021q_settings *p =
-//					(struct tlv_default_8021q_settings *)tlv;
-//
-//				agent_fill_8021q_setting(a, p, ctx, pkg);
-//				break;
-//			}
-//
-//		case MAP_TLV_TRAFFIC_SEPARATION_POLICY:
-//			{
-//				struct tlv_traffic_sep_policy *p =
-//					(struct tlv_traffic_sep_policy *)tlv;
-//
-//				agent_fill_traffic_sep_policy(a, p, ctx, pkg);
-//				break;
-//			}
-//
-//		case MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY:
-//			{
-//				struct tlv_ch_scan_rep_policy *p =
-//					(struct tlv_ch_scan_rep_policy *)tlv;
-//
-//				agent_fill_ch_scan_rep_policy(a, p, ctx, pkg);
-//				break;
-//			}
-//
-//		case MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY:
-//			{
-//				struct tlv_unsuccess_assoc_policy *p =
-//					(struct tlv_unsuccess_assoc_policy *)tlv;
-//
-//				agent_fill_unsuccess_assoc_policy(a, p, ctx, pkg);
-//				break;
-//			}
-//
-//		case MAP_TLV_BACKHAUL_BSS_CONFIG:
-//			{
-//				uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
-//				struct tlv_backhaul_bss_config *p =
-//					(struct tlv_backhaul_bss_config *)tlv;
-//
-//				if (!memcmp(p->bssid, generic_id, 6)) {
-//					agent_fill_backhaul_bss_config_all(a, p, ctx, pkg);
-//				} else
-//					agent_fill_backhaul_bss_config(a, p, ctx, pkg);
-//
-//				break;
-//			}
-//		}
-//	}
-//
-//	/* update agent config file */
-//	uci_commit(ctx, &pkg, false);
-//	uci_unload(ctx, pkg);
-//	uci_free_context(ctx);
-//
-//	/* Reload agent config */
-//	agent_config_reload(&a->cfg);
-//
-//	agent_process_policy_config(a);
-//
-//	return 0;
 }
 
 int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
@@ -3904,56 +3900,82 @@ int handle_error_response(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int prepare_tunneled_message(void *agent,
+int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr)
 {
 	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *)agent;
+	struct cmdu_buff *cmdu;
+	struct netif_fh *fh;
+	bool is_fh_found = false;
+	uint8_t *frame;
+	uint8_t sta_mac[6] = { 0 };
+	uint8_t bss_mac[6] = { 0 };
+	int len;
+	int index;
+
+	if (!framestr)
+		return -1;
+
+	/* check protocol type;
+	 * 0x00: association req
+	 * 0x01: re-association req
+	 * 0x02: BTM query
+	 * 0x03: WNM req
+	 * 0x04: ANQP req
+	 */
+	if ((protocol < 0x00) && (protocol > 0x04))
+		return -1;
+
+	len = strlen(framestr);
+	len = (len - 1) / 2;
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return -1;
+
+	if (len < (2 + 2 + 6 + 6 + 6))
+		goto error;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto error;
+
+	index = 2 + 2 + 6;	/* sta mac index */
+	memcpy(sta_mac, frame + index, 6);
+
+	index  = 2 + 2 + 6 + 6; /* bssid index */
+	memcpy(bss_mac, frame + index, 6);
+
+	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
+			len, frame);
+	if (!cmdu)
+		goto error;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+	free(frame);
+
+	/* in case of BTM message type,
+	 * generate BTM request to the STA
+	 */
+	if (protocol == 0x02) {
+		list_for_each_entry(fh, &a->fhlist, list) {
+			if (!strcmp(fh->name, ifname)) {
+				is_fh_found = true;
+				break;
+			}
+		}
+
+		if (is_fh_found)
+			agent_send_request_transition(a, sta_mac,
+					fh, bss_mac, 0);
+	}
+
 	return 0;
-//	struct agent *a = (struct agent *)agent;
-//	struct cmdu_cstruct *cmdu;
-//	uint8_t *frame;
-//	uint8_t sta_mac[6] = { 0 };
-//	int len;
-//	int index;
-//
-//	if (!framestr)
-//		return -1;
-//
-//	/* TODO/FIXME: add other protocol
-//	 * checking (BTM/WNM/ANQP)
-//	 * as of now checking assoc/reassoc
-//	 * type only.
-//	 */
-//	if ((protocol != 0x00) && (protocol != 0x01))
-//		return -1;
-//
-//	len = strlen(framestr);
-//	len = (len - 1) / 2;
-//	frame = calloc(len, sizeof(uint8_t));
-//	if (!frame)
-//		return -1;
-//
-//	if (!strtob((char *)framestr, len, frame))
-//		goto error;
-//
-//	index = 2 + 2 + 6;	/* sta mac index */
-//	memcpy(sta_mac, frame + index, 6);
-//
-//	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
-//			len, frame);
-//	if (!cmdu)
-//		goto error;
-//
-//	agent_send_cmdu(a, cmdu);
-//	map_free_cmdu(cmdu);
-//	free(frame);
-//
-//	return 0;
-//
-//error:
-//	free(frame);
-//
-//	return -1;
+
+error:
+	free(frame);
+
+	return -1;
 }
 
 int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu)

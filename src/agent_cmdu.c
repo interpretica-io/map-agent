@@ -578,69 +578,51 @@ out:
 struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		uint8_t *sta, int frame_len, uint8_t *frame_body)
 {
+	int ret;
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+
+	/* TODO: check profile type
+	 * return NULL,in case of PROFILE-1
+	 * #ifdef PROFILE1
+	 * return NULL;
+	 * #endif
+	 */
+
+	if (!sta && !frame_body)
+		return NULL;
+
+	cmdu = cmdu_alloc_simple(CMDU_TUNNELED, &mid);
+	if (!cmdu) {
+		err("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+
+	/* Source Info TLV */
+	ret = agent_gen_source_info(a, cmdu, sta);
+	if (ret)
+		goto error;
+
+	/* Tunneled message type TLV */
+	ret = agent_gen_tunnel_msg_type(a, cmdu, protocol);
+	if (ret)
+		goto error;
+
+	/* Tunneled TLV */
+	ret = agent_gen_tunneled(a, cmdu, frame_len, frame_body);
+	if (ret)
+		goto error;
+
+	cmdu_put_eom(cmdu);
+
+	return cmdu;
+
+error:
+	cmdu_free(cmdu);
+
 	return NULL;
-//	struct cmdu_cstruct *cmdu;
-//	struct tlv_source_info *p1;
-//	struct tlv_tunnel_msg_type *p2;
-//	struct tlv_tunneled *p3;
-//	int tlv_index = 0;
-//
-//	/* TODO: check profile type
-//	 * return NULL,in case of PROFILE-1
-//	 * #ifdef PROFILE1
-//	 * return NULL;
-//	 * #endif
-//	 */
-//
-//	if (!sta && !frame_body)
-//		return NULL;
-//
-//	cmdu = calloc(1, sizeof(struct cmdu_cstruct));
-//	if (!cmdu)
-//		return NULL;
-//
-//	cmdu->message_type = CMDU_TUNNELED;
-//	memcpy(cmdu->origin, a->cntlr_almac, 6);
-//	/* TODO/FIXME: interface name
-//	 * hardcoded: br-lan
-//	 */
-//	strncpy(cmdu->intf_name, "br-lan", IFNAMESIZE - 1);
-//
-//	cmdu->num_tlvs = 3;
-//	cmdu->tlvs = (uint8_t **)calloc(cmdu->num_tlvs,
-//			sizeof(uint8_t *));
-//	if (!cmdu->tlvs) {
-//		cmdu->num_tlvs = 0;
-//		goto error;
-//	}
-//
-//	/* Source Info TLV */
-//	p1 = agent_gen_source_info(a, sta);
-//	if (!p1)
-//		goto error;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p1;
-//
-//	/* Tunneled message type TLV */
-//	p2 = agent_gen_tunnel_msg_type(a, protocol);
-//	if (!p2)
-//		goto error;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p2;
-//
-//	/* Tunneled TLV */
-//	p3 = agent_gen_tunneled(a, frame_len, frame_body);
-//	if (!p3)
-//		goto error;
-//
-//	cmdu->tlvs[tlv_index++] = (uint8_t *)p3;
-//
-//	return cmdu;
-//
-//error:
-//	map_free_cmdu(cmdu);
-//
-//	return NULL;
 }
 
 

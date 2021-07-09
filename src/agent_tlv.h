@@ -84,10 +84,11 @@ int agent_gen_ap_radio_identifier(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *radio_id);
 int agent_gen_ap_metric_query(struct agent *a, struct cmdu_buff *frm,
 		int num_bss, uint8_t *bsslist);
-struct tlv_source_info *agent_gen_source_info(struct agent *a, uint8_t *mac);
-struct tlv_tunnel_msg_type *agent_gen_tunnel_msg_type(
-		struct agent *a, uint8_t protocol);
-struct tlv_tunneled *agent_gen_tunneled(struct agent *a,
+int agent_gen_source_info(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *mac);
+int agent_gen_tunnel_msg_type(struct agent *a,
+		struct cmdu_buff *frm, uint8_t protocol);
+int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);

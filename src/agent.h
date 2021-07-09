@@ -585,8 +585,8 @@ extern int plugins_unload(struct list_head *plugins);
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
-int prepare_tunneled_message(void *agent, uint8_t protocol,
-		const char *framestr);
+int prepare_tunneled_message(void *agent, const char *ifname,
+		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
 
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);

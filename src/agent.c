@@ -1803,6 +1803,52 @@ out_frame:
 	return -1;
 }
 
+static void check_protocol(const char *framestr, uint8_t *protocol)
+{
+	uint8_t *frame;
+	uint8_t category;
+	uint8_t action;
+	int offset = 0;
+	int len;
+
+	len = strlen(framestr);
+	len = (len - 1)/2;
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto out;
+
+	if (len < 26)
+		goto out;
+
+	/* 2: frame control,
+	 * 2: duration,
+	 * 6: destination addr,
+	 * 6: source addr,
+	 * 6: bssid,
+	 * 2: seq control
+	 */
+	offset = 2 + 2 + 6 + 6 + 6 + 2;
+	memcpy(&category, frame + 24, 1);
+	memcpy(&action, frame + 24 + 1, 1);
+
+	if (category == 0x0a) {
+		if (action == 0x06)
+			*protocol = 0x02;
+		else if (action == 0x1a)
+			*protocol = 0x03;
+	}
+
+	/* TODO:check the action frame category &
+	 * type for ANQP.
+	 */
+
+out:
+	free(frame);
+}
+
 static int get_frame_type(struct agent *a, struct json_object *frameobj)
 {
 	const char *framestr;
@@ -1816,17 +1862,14 @@ static int get_frame_type(struct agent *a, struct json_object *frameobj)
 		frame_type = WIFI_FRAME_REASSOC_REQ;
 	else if (strstr(framestr, "assoc"))
 		frame_type = WIFI_FRAME_ASSOC_REQ;
-	else if (strstr(framestr, "deauth"))
-		frame_type = WIFI_FRAME_DEAUTH;
-	else if (strstr(framestr, "auth"))
-		frame_type = WIFI_FRAME_AUTH;
 	else if (strstr(framestr, "action"))
 		frame_type = WIFI_FRAME_ACTION;
 
 	return frame_type;
 }
 
-static int wifi_parse_all_frame(struct agent *a, struct json_object *frameobj)
+static int wifi_parse_all_frame(struct agent *a, const char *ifname,
+		struct json_object *frameobj)
 {
 	trace("%s\n", __func__);
 	const char *framestr;
@@ -1846,14 +1889,9 @@ static int wifi_parse_all_frame(struct agent *a, struct json_object *frameobj)
 		protocol = 0x00;
 		framestr = json_get_string(frameobj, "assoc");
 		break;
-	case WIFI_FRAME_DEAUTH:
-		framestr = json_get_string(frameobj, "deauth");
-		break;
-	case WIFI_FRAME_AUTH:
-		framestr = json_get_string(frameobj, "auth");
-		break;
 	case WIFI_FRAME_ACTION:
 		framestr = json_get_string(frameobj, "action");
+		check_protocol(framestr, &protocol);
 		break;
 	default:
 		framestr = NULL;
@@ -1863,7 +1901,7 @@ static int wifi_parse_all_frame(struct agent *a, struct json_object *frameobj)
 	if (!framestr)
 		return -1;
 
-	prepare_tunneled_message((void *)a, protocol, framestr);
+	prepare_tunneled_message((void *)a, ifname, protocol, framestr);
 
 	return 0;
 }
@@ -1988,12 +2026,16 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 	if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
 		wifi_parse_frame(a, data);
 
-		/* parse all tunneled type message
-		 * (assoc, reassoc, BTM, WNM, ANQP)
+		/* parse (re-)assoc message
 		 */
-		wifi_parse_all_frame(a, data);
+		wifi_parse_all_frame(a, ifname, data);
 	} else if (!strcmp(event, "frame-rx")) {
 		wifi_process_rx_frame(a, data);
+	} else if (!strcmp(event, "action")) {
+		/* parse action frame
+		 * BTM, WNM, ANQP
+		 */
+		wifi_parse_all_frame(a, ifname, data);
 	}
 
 out_json:
@@ -4077,11 +4119,17 @@ int agent_init_interfaces(struct agent *a)
 
 		fn = netif_alloc_fh(f->name);
 		if (fn) {
+			/* subscribe following frames
+			 * WIFI_FRAME_ASSOC_REQ,
+			 * WIFI_FRAME_REASSOC_REQ,
+			 * WIFI_FRAME_ACTION
+			 */
+			// TODO: call unsubscribe_frame method on cleanup.
+
 			struct subscribe_fr {
 				uint8_t type;
 				uint8_t stype;
-			} subfr[] = {{0, 0}, {0, 2}, {0, 10},
-				{0, 11}, {0, 12}, {0, 13}};
+			} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
 			int num_subfr = ARRAY_SIZE(subfr);
 			int k;
 
@@ -4505,6 +4553,7 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_ASSOC_STA_LINK_METRICS_QUERY,
 			CMDU_CHANNEL_SCAN_REQUEST,
 			CMDU_CHANNEL_SCAN_REPORT,
+			CMDU_POLICY_CONFIG_REQ,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);
