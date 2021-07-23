@@ -1,6 +1,6 @@
 # MAP Agent
 
-[Map-agent](https://dev.iopsys.eu/iopsys/map-controller)
+[Map-agent](https://dev.iopsys.eu/iopsys/map-agent)
 
 
 ## Introduction
