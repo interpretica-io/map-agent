@@ -292,7 +292,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
 	trace("%s ---->\n", __func__);
 	struct tlv *t;
-	int i, offset, ret;
+	int i, offset = 0, ret;
 
 	if (a->num_radios <= 0)
 		return NULL;
@@ -300,6 +300,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	t = cmdu_reserve_tlv(cmdu, 256);
 	if (!t)
 		return -1;
+
 	t->type = MAP_TLV_CHANNEL_SCAN_CAPABILITY;
 	t->data[offset++] = a->num_radios;
 
@@ -2477,7 +2478,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint3
 	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
 	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
-	int i, ret, offset;
+	int i, ret, offset = 0;
 	char tsp[32] = {0};
 
 	t = cmdu_reserve_tlv(cmdu, 256);
@@ -2553,7 +2554,7 @@ int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff 
 	struct tlv *t;
 	// struct tlv_ch_scan_res *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
-	int ret, offset;
+	int ret, offset = 0;
 
 	t = cmdu_reserve_tlv(cmdu, 256);
 	if (!t)

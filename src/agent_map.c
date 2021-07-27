@@ -3454,7 +3454,7 @@ struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff 
 		return NULL;
 	}
 	/* Define the cmdu */
-	int mid = 1;
+	uint16_t mid = 1;
 
 	cmdu = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
 	if (!cmdu) {
@@ -3483,7 +3483,7 @@ int get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, i
 {
 	trace("%s: --->\n", __func__);
 	struct tlv *t;
-	int num_opclass, num_radio, offset, min_scan_interval;
+	int num_opclass, num_radio, offset = 0, min_scan_interval;
 
 	t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
 	num_radio = t->data[offset];
@@ -3703,16 +3703,18 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	for (i = 0; i < query->num_radio; i++) {
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
+		struct wifi_radio_element *radio;
+
 		offset += sizeof(*r);
 		trace("\t\tmac of query - actual: " MACFMT "\n", MAC2STR(r->radio));
-		radio_name = wifi_get_radio_by_mac(a, r->radio);
-		if (!radio_name) {
-			continue;
+		radio = wifi_get_radio_by_mac(a, r->radio);
+		if (!radio) {
 			trace("no radio \n");
+			continue;
 		} else {
-			trace("there is a radio %s\n", radio_name);
+			trace("there is a radio %s\n", radio->name);
 		}
-		snprintf(r_objname, 31, r_fmt, radio_name);
+		snprintf(r_objname, 31, r_fmt, radio->name);
 		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
 		if (r_wobj == WIFI_OBJECT_INVALID) {
 			trace("invalid object\n");
@@ -3806,7 +3808,7 @@ int handle_wifi_radio_scan_finished(void *agent)
 	uloop_timeout_cancel(&a->available_scan_timer);
 	int offset, j;
 	/* The received (request) cmdu */
-	struct cmdu_cstruct *cmdu = a->req_channel_scan_cmdu;
+	struct cmdu_buff *cmdu = a->req_channel_scan_cmdu;
 	/* The received TLV */
 	struct tlv_channel_scan_request *query;
 	struct tlv *tv[1][16];
@@ -3817,7 +3819,7 @@ int handle_wifi_radio_scan_finished(void *agent)
 		}
 	};
 	/* The response cmdu */
-	struct cmdu_cstruct *cmdu_data = NULL;
+	struct cmdu_buff *cmdu_data = NULL;
 	/* For parsing the ubus method scanresults */
 	char r_objname[32] = {0};
 	const char *r_fmt = "wifi.radio.%s";

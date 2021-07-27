@@ -1831,8 +1831,8 @@ static void check_protocol(const char *framestr, uint8_t *protocol)
 	 * 2: seq control
 	 */
 	offset = 2 + 2 + 6 + 6 + 6 + 2;
-	memcpy(&category, frame + 24, 1);
-	memcpy(&action, frame + 24 + 1, 1);
+	memcpy(&category, frame + offset, 1);
+	memcpy(&action, frame + offset + 1, 1);
 
 	if (category == 0x0a) {
 		if (action == 0x06)
