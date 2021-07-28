@@ -3378,7 +3378,7 @@ static void parse_radio(struct ubus_request *req, int type,
 			}
 			blobmsg_for_each_attr(cur1, data[2], rem1) {
 				re->supp_opclass[i].supp_chanlist[k].channel = blobmsg_get_u32(cur1);
-				re->supp_opclass[i].supp_chanlist[k].pref = 0xff;
+				re->supp_opclass[i].supp_chanlist[k].pref = 0x0f;
 				k++;
 			}
 			re->supp_opclass[i].num_exclude_channels = 1;
@@ -4556,6 +4556,7 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_POLICY_CONFIG_REQ,
 			CMDU_BACKHAUL_STA_CAPABILITY_QUERY,
 			CMDU_BACKHAUL_STA_CAPABILITY_REPORT,
+			CMDU_CHANNEL_PREFERENCE_QUERY,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);

@@ -38,14 +38,12 @@ struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
 struct tlv_ch_selection_resp *agent_gen_operate_channel_response(struct agent *a,
 		struct cmdu_buff *cmdu, uint8_t *radio_recvd, uint8_t reason_code);
-void agent_gen_radio_channel_preference(struct agent *a,
-		struct tlv_channel_pref *p,
-		uint32_t radio_index);
-void agent_gen_radio_restrict_channel(struct agent *a,
-		struct tlv_radio_oper_restrict *p,
-		uint32_t radio_index);
-void agent_gen_cac_comp_report(struct agent *a,
-		struct tlv_cac_complete_report *p);
+int agent_gen_channel_pref (struct agent *a,
+		struct cmdu_buff *frm, int radio_index);
+int agent_gen_radio_oper_restrict(struct agent *a,
+		struct cmdu_buff *frm, int radio_index);
+int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_tlv_error_code(struct agent *a,
 	struct cmdu_buff *cmdu, uint8_t *macaddr, uint8_t reason_code);
 struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,

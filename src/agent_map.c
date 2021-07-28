@@ -1913,88 +1913,18 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
+
+	struct cmdu_buff *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_channel_preference_report(a, rx_cmdu);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	uint16_t tlv_index = 0;
-//	uint32_t j;
-//	struct cmdu_cstruct *cmdu_data;
-//	int ret = 0;
-//
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//	if (!cmdu_data) {
-//		fprintf(stderr, "Out of memory!\n");
-//		return -1;
-//	}
-//
-//	cmdu_data->message_type = CMDU_CHANNEL_PREFERENCE_REPORT;
-//	memcpy(cmdu_data->origin, rx_cmdu->origin, 6);
-//	cmdu_data->message_id = rx_cmdu->message_id;
-//	strcpy(cmdu_data->intf_name, rx_cmdu->intf_name);
-//
-//	cmdu_data->num_tlvs = 2 * a->num_radios + 1 + 1; /* (Preference TLV + Restriction TLV)+(CAC status + CAC_report) */
-//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-//			sizeof(uint8_t *));
-//	if (!cmdu_data->tlvs) {
-//		map_free_cmdu(cmdu_data);
-//		return -1;
-//	}
-//
-//	/* Channel Preference TLV 17.2.13 */
-//	for (j = 0; j < a->num_radios; j++) {
-//		struct tlv_channel_pref *p =
-//			(struct tlv_channel_pref *)calloc(1,
-//				sizeof(struct tlv_channel_pref));
-//		if (p) {
-//			p->tlv_type = MAP_TLV_CHANNEL_PREFERENCE;
-//			agent_gen_radio_channel_preference(a, p, j);
-//			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-//		}
-//	}
-//
-//	/* Radio Operation Restriction TLV 17.2.14*/
-//	for (j = 0; j < a->num_radios; j++) {
-//		struct tlv_radio_oper_restrict *p1 =
-//			(struct tlv_radio_oper_restrict *)calloc(1,
-//				sizeof(struct tlv_radio_oper_restrict));
-//		if (p1) {
-//			p1->tlv_type = MAP_TLV_RADIO_OPERATION_RESTRICTION;
-//			agent_gen_radio_restrict_channel(a, p1, j);
-//			cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
-//		}
-//	}
-//
-//
-////#ifdef profile2
-//	/*TODO CAC Completion Report TLV (section 17.2.44). [Profile-2]*/
-//	struct tlv_cac_comp_report *p2 =
-//		(struct tlv_cac_comp_report *)calloc(1,
-//			sizeof(struct tlv_cac_comp_report));
-//	if (p2) {
-//		p2->tlv_type = MAP_TLV_CAC_COMPLETION_REPORT;
-//		agent_gen_cac_comp_report(a, p2);
-//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
-//	}
-//
-//	/*TODO CAC Status Report TLV (section 17.2.45). [Profile-2]*/
-//	struct tlv_cac_status_report *p3 =
-//		(struct tlv_cac_status_report *)calloc(1,
-//			sizeof(struct tlv_cac_status_report));
-//	if (p3) {
-//		p3->tlv_type = MAP_TLV_CAC_STATUS_REPORT;
-//		p3->nbr_available_ch = 0;	//TODO dummy value
-//		p3->ch_data = NULL;		//TODO dummy value
-//		p3->nbr_pairs_duration = 0;	//TODO dummy value
-//		p3->duration_pair_data = NULL;	//TODO dummy value
-//		p3->nbr_pairs_coundown = 0;	//TODO dummy value
-//		p3->count_pair_data = NULL;	//TODO dummy value
-//		cmdu_data->tlvs[tlv_index++] = (uint8_t *)p3;
-//	}
-////#endif
-//	ret = agent_send_cmdu(a, cmdu_data);
-//	map_free_cmdu(cmdu_data);
-//
-//	return ret;
+
 }
 
 int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,

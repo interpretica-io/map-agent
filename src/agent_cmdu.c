@@ -1033,3 +1033,52 @@ out:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
+		struct cmdu_buff *rx_cmdu)
+{
+	uint16_t mid = 0;
+	int i, ret;
+	struct cmdu_buff *frm;
+
+	mid = cmdu_get_mid(rx_cmdu);
+	frm = cmdu_alloc_simple(CMDU_CHANNEL_PREFERENCE_REPORT, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, rx_cmdu->origin, 6);
+
+	for (i = 0; i < a->num_radios; i++) {
+		/* Channel Preference TLV */
+		ret = agent_gen_channel_pref(a, frm, i);
+		if (ret)
+			goto error;
+	}
+
+	for (i = 0; i < a->num_radios; i++) {
+		/* Radio Operation Restriction TLV */
+		ret = agent_gen_radio_oper_restrict(a, frm, i);
+		if (ret)
+			goto error;
+	}
+
+//#ifdef PROFILE2
+	/* CAC Completion Report TLV */
+	ret = agent_gen_cac_complete_report(a, frm);
+	if (ret)
+		goto error;
+
+	/* CAC Status Report TLV */
+	ret = agent_gen_cac_status_report(a, frm);
+	if (ret)
+		goto error;
+//#endif
+
+	cmdu_put_eom(frm);
+	return frm;
+
+error:
+	cmdu_free(frm);
+	return NULL;
+}
