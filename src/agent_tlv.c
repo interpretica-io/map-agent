@@ -974,29 +974,35 @@ int agent_gen_tlv_beacon_metrics_resp(struct agent *a,
 	return 0;
 }
 
-struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
+int agent_gen_steer_btm_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code)
 {
-	return NULL;
-//	struct tlv_steer_btm_report *p;
-//
-//	p = (struct tlv_steer_btm_report *)calloc(1,
-//		sizeof(struct tlv_steer_btm_report));
-//
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_STEERING_BTM_REPORT;
-//	memcpy(p->bssid, src_bssid, 6);
-//	p->status_code = status_code;
-//
-//	if (p->status_code == 0x00)
-//		memcpy(p->target_bssid, target_bssid, 6);
-//
-//	memcpy(p->sta_mac_addr, sta, 6);
-//
-//	return p;
+	int ret;
+	struct tlv *t;
+	struct tlv_steer_btm_report *data;
+
+	t = cmdu_reserve_tlv(frm, 40);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_STEERING_BTM_REPORT;
+	t->len = sizeof(*data);
+	data = (struct tlv_steer_btm_report *)t->data;
+
+	memcpy(data->bssid, src_bssid, 6);
+	memcpy(data->sta_macaddr, sta, 6);
+	data->status = status_code;
+	if (status_code == 0x00)
+		memcpy(data->target_bssid, target_bssid, 6);
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 /**

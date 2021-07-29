@@ -46,7 +46,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_tlv_error_code(struct agent *a,
 	struct cmdu_buff *cmdu, uint8_t *macaddr, uint8_t reason_code);
-struct tlv_steer_btm_report *agent_gen_steer_btm_report(struct agent *a,
+int agent_gen_steer_btm_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
 int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr);

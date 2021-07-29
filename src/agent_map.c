@@ -193,40 +193,38 @@ int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 {
 	trace("agent: %s: --->\n", __func__);
+
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+	int ret = 0;
+
+	cmdu = cmdu_alloc_simple(CMDU_STEERING_COMPLETED, &mid);
+	if (!cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return -1;
+	}
+
+	memcpy(cmdu->origin, origin, 6);
+
+	if (a->is_sta_steer_start) {
+		/**
+		 * Here we are sending the steering completed message
+		 * so we need to reset all the values of the
+		 * steering opportunity
+		 */
+		a->is_sta_steer_start = 0;
+		a->sta_steerlist_count = 0;
+		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
+		/* stop the timer if it is running */
+		uloop_timeout_cancel(&a->sta_steer_req_timer);
+	}
+
+	cmdu_put_eom(cmdu);
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	struct cmdu_cstruct *cmdu_data;
-//	int ret = 0;
-//
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//	if (!cmdu_data) {
-//		fprintf(stderr, "Out of memory!\n");
-//		return -1;
-//	}
-//
-//	cmdu_data->message_type = CMDU_STEERING_COMPLETED;
-//	memcpy(cmdu_data->origin, origin, 6);
-//	//cmdu_data->message_id = 19;
-//	strcpy(cmdu_data->intf_name, intf_name);
-//
-//	cmdu_data->num_tlvs = 0; /* (No TLVs) */
-//	if (a->is_sta_steer_start) {
-//		/**
-//		 * Here we are sending the steering completed message
-//		 * so we need to reset all the values of the
-//		 * steering opportunity
-//		 */
-//		a->is_sta_steer_start = 0;
-//		a->sta_steerlist_count = 0;
-//		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
-//		/* stop the timer if it is running */
-//		uloop_timeout_cancel(&a->sta_steer_req_timer);
-//	}
-//
-//	agent_send_cmdu(a, cmdu_data);
-//	map_free_cmdu(cmdu_data);
-//	return ret;
 }
 
 int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
@@ -235,86 +233,69 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 {
 
 	trace("agent: %s: --->\n", __func__);
-	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	uint16_t tlv_index = 0;
-//	struct cmdu_cstruct *cmdu_data;
-//	int ret = 0, all_complete = 1;
-//
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//
-//	if (!cmdu_data) {
-//		fprintf(stderr, "Out of memory!\n");
-//		return -1;
-//	}
-//
-//	cmdu_data->message_type = CMDU_CLIENT_STEERING_BTM_REPORT;
-//	memcpy(cmdu_data->origin, origin, 6);
-//	//cmdu_data->message_id = 15;
-//	strcpy(cmdu_data->intf_name, intf_name);
-//
-//	cmdu_data->num_tlvs = 1; /* (Steering BTM report) */
-//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs,
-//			sizeof(uint8_t *));
-//
-//	if (!cmdu_data->tlvs) {
-//		map_free_cmdu(cmdu_data);
-//		return -1;
-//	}
-//
-//	/* Clent Steering BTM Report TLV 17.2.30 */
-//	struct tlv_steer_btm_report *p =
-//	p = agent_gen_steer_btm_report(a, target_bssid,
-//			src_bssid, sta, status_code);
-//	if (!p) {
-//		map_free_cmdu(cmdu_data);
-//		return -1;
-//	}
-//
-//	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-//
-//	ret = agent_send_cmdu(a, cmdu_data);
-//	map_free_cmdu(cmdu_data);
-//
-//	trace("is_steer is %d steer count %d\n",
-//			a->is_sta_steer_start, a->sta_steerlist_count);
-//
-//	/**
-//	 * Check that the report is sent for a steering opportunity.
-//	 * Here we store the status in the sta list and check
-//	 * if the steering completed message can be sent
-//	 */
-//	if (a->is_sta_steer_start) {
-//		int i;
-//
-//		/* iterate list of clients attempted to be steered */
-//		for (i = 0; i < a->sta_steerlist_count; i++) {
-//
-//			/* mark all steered clients as completed */
-//			ret = memcmp(sta, a->sta_steer_list[i].sta_mac, 6);
-//			if (ret == 0)
-//				a->sta_steer_list[i].complete = 1;
-//		}
-//
-//		/**
-//		 * Now we need to check if the steering completed
-//		 * message can be sent
-//		 */
-//		for (i = 0; i < a->sta_steerlist_count; i++) {
-//			if (a->sta_steer_list[i].complete != 1) {
-//				all_complete = 0;
-//				break;
-//			}
-//		}
-//
-//		if (all_complete) {
-//			/* Here we need to send the steering completed CMDU */
-//			send_sta_steer_complete(agent, origin, intf_name);
-//		}
-//	}
-//
-//	return ret;
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+	int ret = 0, all_complete = 1;
+
+	cmdu = cmdu_alloc_simple(CMDU_CLIENT_STEERING_BTM_REPORT, &mid);
+	if (!cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return -1;
+	}
+
+	memcpy(cmdu->origin, origin, 6);
+
+	/* Clent Steering BTM Report TLV 17.2.30 */
+	ret = agent_gen_steer_btm_report(a, cmdu, target_bssid,
+			src_bssid, sta, status_code);
+	if (ret) {
+		cmdu_free(cmdu);
+		return -1;
+	}
+
+	cmdu_put_eom(cmdu);
+	ret = agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	trace("is_steer is %d steer count %d\n",
+			a->is_sta_steer_start, a->sta_steerlist_count);
+
+	/**
+	 * Check that the report is sent for a steering opportunity.
+	 * Here we store the status in the sta list and check
+	 * if the steering completed message can be sent
+	 */
+	if (a->is_sta_steer_start) {
+		int i;
+
+		/* iterate list of clients attempted to be steered */
+		for (i = 0; i < a->sta_steerlist_count; i++) {
+
+			/* mark all steered clients as completed */
+			ret = memcmp(sta, a->sta_steer_list[i].sta_mac, 6);
+			if (ret == 0)
+				a->sta_steer_list[i].complete = 1;
+		}
+
+		/**
+		 * Now we need to check if the steering completed
+		 * message can be sent
+		 */
+		for (i = 0; i < a->sta_steerlist_count; i++) {
+			if (a->sta_steer_list[i].complete != 1) {
+				all_complete = 0;
+				break;
+			}
+		}
+
+		if (all_complete) {
+			/* Here we need to send the steering completed CMDU */
+			send_sta_steer_complete(agent, origin, intf_name);
+		}
+	}
+
+	return ret;
 }
 
 int send_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
