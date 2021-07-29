@@ -4557,6 +4557,7 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_BACKHAUL_STA_CAPABILITY_QUERY,
 			CMDU_BACKHAUL_STA_CAPABILITY_REPORT,
 			CMDU_CHANNEL_PREFERENCE_QUERY,
+			CMDU_CLIENT_STEERING_REQUEST,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);
