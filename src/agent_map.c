@@ -146,40 +146,17 @@ int send_channel_pref_report(void *agent, struct cmdu_buff *cmdu)
 
 int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 {
-	trace("agent: %s: --->\n", __func__);
-
 	struct agent *a = (struct agent *) agent;
-	uint32_t j;
-	uint16_t mid = 0;
 	struct cmdu_buff *cmdu;
-	int ret;
 
-	mid = cmdu_get_mid(rx_cmdu);
-	cmdu = cmdu_alloc_simple(CMDU_OPERATING_CHANNEL_REPORT, &mid);
-	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+	cmdu = agent_gen_oper_channel_response(a, rx_cmdu);
+	if (!cmdu)
 		return -1;
-	}
 
-	memcpy(cmdu->origin, rx_cmdu->origin, 6);
-
-	/* Operating Channel Report TLV 17.2.17 */
-	for (j = 0; j < a->num_radios; j++) {
-		ret = agent_gen_oper_channel_report(a, cmdu, j);
-		if (ret)
-			goto error;
-	}
-
-	cmdu_put_eom(cmdu);
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
 	return 0;
-
-error:
-	cmdu_free(cmdu);
-
-	return -1;
 }
 
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)

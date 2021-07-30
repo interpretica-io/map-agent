@@ -54,5 +54,7 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
                 struct cmdu_buff *rx_cmdu);
 struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data);
+struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
+		struct cmdu_buff *rx_cmdu);
 
 #endif /* MAPAGENT_CMDU_H */
