@@ -34,9 +34,9 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *cmdu,
 int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu);
 struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a);
 struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(struct agent *a);
-struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
-		struct cmdu_buff *cmdu, uint32_t radio_index);
-struct tlv_ch_selection_resp *agent_gen_operate_channel_response(struct agent *a,
+int agent_gen_oper_channel_report(struct agent *a,
+		struct cmdu_buff *frm, uint32_t radio_index);
+int agent_gen_channel_selection_resp(struct agent *a,
 		struct cmdu_buff *cmdu, uint8_t *radio_recvd, uint8_t reason_code);
 int agent_gen_channel_pref (struct agent *a,
 		struct cmdu_buff *frm, int radio_index);

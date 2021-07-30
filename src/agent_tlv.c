@@ -453,69 +453,77 @@ struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(stru
 //	return p;
 }
 
-struct tlv_oper_ch_report *agent_gen_operate_channel_report(struct agent *a,
-		struct cmdu_buff *cmdu, uint32_t radio_index)
+int agent_gen_oper_channel_report(struct agent *a,
+		struct cmdu_buff *frm, uint32_t radio_index)
 {
-	return NULL;
-//	struct tlv_oper_ch_report *p;
-//	struct wifi_radio_element *radio;
-//	uint32_t j = 0;
-//
-//	radio = a->radios + radio_index;
-//
-//	p = (struct tlv_oper_ch_report *)calloc(1,
-//		sizeof(struct tlv_oper_ch_report));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_OPERATING_CHANNEL_REPORT;
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	p->op_ch_op_class_nr = 1;
-//
-//	if (p->op_ch_op_class_nr > 0)
-//		p->op_ch_op_class = calloc(p->op_ch_op_class_nr,
-//			sizeof(*p->op_ch_op_class));
-//
-//	if (!p->op_ch_op_class) {
-//		fprintf(stderr, "|%s:%d| out of memory!\n", __func__, __LINE__);
-//		p->op_ch_op_class_nr = 0;
-//		return NULL;
-//	}
-//
-//	for (j = 0; j < p->op_ch_op_class_nr; j++) {
-//		p->op_ch_op_class[j].op_class = radio->current_opclass;
-//		p->op_ch_op_class[j].channel = radio->current_channel;
-//	}
-//
-//	/* current transmit power is the (operating class tx power) *
-//	 *	(current_tx_power_percent)/100
-//	 */
-//	for (j = 0; j < radio->num_supp_opclass; j++) {
-//		if (radio->supp_opclass[j].id == radio->current_opclass)
-//			p->curr_tx_power =
-//				radio->supp_opclass[j].max_txpower *
-//					((radio->current_txpower_percent)/100);
-//	}
-//	return p;
+	int j;
+	int ret, offset = 0;
+	int num_opclass = 1;
+	uint8_t txpower = 0;
+	struct tlv *t;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+
+	t = cmdu_reserve_tlv(frm, 100);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_OPERATING_CHANNEL_REPORT;
+	memcpy(&t->data[offset], radio->macaddr, 6);
+	offset += 6;
+	t->data[offset++] = num_opclass;	/* num opclass */
+	for (j = 0; j < num_opclass; j++) {
+		t->data[offset++] = radio->current_opclass;
+		t->data[offset++] = radio->current_channel;
+	}
+
+	/* current transmit power is the (operating class tx power) *
+	 *	(current_tx_power_percent)/100
+	 */
+	for (j = 0; j < radio->num_supp_opclass; j++) {
+		if (radio->supp_opclass[j].id == radio->current_opclass) {
+			txpower = radio->supp_opclass[j].max_txpower *
+					((radio->current_txpower_percent)/100);
+			break;
+		}
+	}
+
+	t->data[offset++] = txpower;
+
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
-struct tlv_ch_selection_resp *agent_gen_operate_channel_response(struct agent *a,
-		struct cmdu_buff *cmdu, uint8_t *radio_recvd, uint8_t reason_code)
+int agent_gen_channel_selection_resp(struct agent *a, struct cmdu_buff *frm,
+		uint8_t *radio_recvd, uint8_t reason_code)
 {
-	return NULL;
-//	struct tlv_ch_selection_resp *p;
-//
-//	p = (struct tlv_ch_selection_resp *)calloc(1,
-//		sizeof(struct tlv_ch_selection_resp));
-//
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_CHANNEL_SELECTION_RESPONSE;
-//	memcpy(p->radio_id, radio_recvd, 6);
-//	p->response_code = reason_code;
-//
-//	return p;
+	int ret;
+	struct tlv *t;
+	struct tlv_channel_selection_resp *data;
+
+	t = cmdu_reserve_tlv(frm, 30);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_CHANNEL_SELECTION_RESPONSE;
+	t->len = sizeof(*data);
+	data = (struct tlv_channel_selection_resp *)t->data;
+
+	memcpy(data->radio, radio_recvd, 6);
+	data->response = reason_code;
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 int agent_gen_channel_pref (struct agent *a,
