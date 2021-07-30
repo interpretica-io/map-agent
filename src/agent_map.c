@@ -2719,104 +2719,110 @@ int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
 	return 0;
 }
 
-int agent_process_assoc_cntl_tlv(void *agent,
-				 struct tlv_client_assoc_ctrl_request *p,
+int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 				 struct cmdu_buff *cmdu)
 {
-	return 0;
 	trace("agent: %s: --->\n", __func__);
-//	struct agent *a = (struct agent *) agent;
-//	int ret = 0, result = 0;
-//	uint32_t  match = 0, found = 0;
-//	int i, j, k, l, m;
-//	struct netif_fh *fh;
-//	struct sta *s;
-//	struct sta_error_response  sta_resp[MAX_STA];
-//	uint32_t count = 0;
-//	uint32_t res = 0, present = 0;
-//	uint8_t sta_list[30][6];
-//
-//	for (m = 0; m < p->sta_list_cnt; m++)
-//		memcpy(sta_list[m], p->client_assoc_ctrl_req_stas[m].addr, 6);
-//
-//	fh = get_netif_by_bssid(a, p->bssid);
-//	if (!fh) {
-//		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-//		return -1;
-//	}
-//
-//	/*Here we first validate that the STA has been sent for
-//	 * blocking */
-//	if (p->assoc_control == 0x00) {
-//
-//		/*Check if the validity timer value is not zero*/
-//		if (p->validity_period == 0) {
-//			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
-//			return -1;
-//		}
-//
-//		/* Here we validate if the sta is associated with the bssid
-//		 * then we need to send an error TLV as the STA should not
-//		 * be associated with the bssid for which the blocking mode is
-//		 * set */
-//
-//		for (l = 0; l < p->sta_list_cnt; l++) {
-//			list_for_each_entry(s, &fh->stalist, list) {
-//				trace("stalist :" MACFMT "\n",
-//					MAC2STR(s->macaddr));
-//				res = memcmp(s->macaddr, p->client_assoc_ctrl_req_stas[l].addr, 6);
-//				if (res == 0) {
-//					found = 1;
-//					break;
-//				}
-//			}
-//			if (found == 1) {
-//				dbg("STA client already associated with the bssid!\n");
-//				memcpy(sta_resp[count].sta_mac, p->client_assoc_ctrl_req_stas[l].addr, 6);
-//				sta_resp[count].response = 0x01;
-//				count++;
-//			}
-//		}
-//		/*Here we need the logic to block the STA*/
-//		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
-//			sta_list, fh, p->assoc_control);
-//		if (ret != 0) {
-//			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-//			return -1;
-//		}
-//		/* Here we need to start the timer for which the sta is blocked as
-//		 * per the validity period  also need to check if the sta is all
-//		 * in the blocking list */
-//		ret = agent_check_start_validity_tmr(p->validity_period, p->sta_list_cnt, sta_list, fh);
-//		if (ret != 0) {
-//			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
-//			return -1;
-//		}
-//	} else if (p->assoc_control == 0x01) {
-//
-//		/*Here we will ignore the validity timer value in the request
-//		 * as the validity timer value is ignored in the unblock case */
-//		/*Here we need to check if the validity timer is already running
-//		 * in that case we need to stop the validity timer */
-//		ret = agent_check_stop_validity_tmr(p->sta_list_cnt, sta_list, fh);
-//		if (ret != 0) {
-//			trace("[%s:%d] Error in stop validity tmr\n", __func__, __LINE__);
-//			return -1;
-//		}
-//		/*Here we need the logic to unblock the STA */
-//		ret = agent_send_restrict_sta(agent, p->sta_list_cnt,
-//			sta_list, fh, p->assoc_control);
-//		if (ret != 0) {
-//			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-//			return -1;
-//		}
-//	} else {
-//		trace("[%s:%d] Reserved mode is called", __func__, __LINE__);
-//	}
-//
-//send_ack:
-//	send_1905_acknowledge(agent, cmdu, sta_resp, count);
-//	return ret;
+
+	struct tlv_client_assoc_ctrl_request *data =
+		(struct tlv_client_assoc_ctrl_request *)p;
+	struct agent *a = (struct agent *) agent;
+	int ret = 0, result = 0;
+	uint32_t  match = 0, found = 0;
+	int i, j, k, l, m;
+	struct netif_fh *fh;
+	struct sta *s;
+	struct sta_error_response  sta_resp[MAX_STA];
+	uint32_t count = 0;
+	uint32_t res = 0, present = 0;
+	int offset = 0;
+	uint8_t sta_list[30][6];
+
+	offset = sizeof(*data);
+	for (m = 0; m < data->num_sta; m++) {
+		memcpy(sta_list[m], &p[offset], 6);
+		offset += 6;
+	}
+
+	fh = get_netif_by_bssid(a, data->bssid);
+	if (!fh) {
+		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
+		return -1;
+	}
+
+	/*Here we first validate that the STA has been sent for
+	 * blocking */
+	if (data->control == 0x00) {
+
+		/*Check if the validity timer value is not zero*/
+		if (data->validity_period == 0) {
+			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
+			return -1;
+		}
+
+		/* Here we validate if the sta is associated with the bssid
+		 * then we need to send an error TLV as the STA should not
+		 * be associated with the bssid for which the blocking mode is
+		 * set */
+
+		for (l = 0; l < data->num_sta; l++) {
+			list_for_each_entry(s, &fh->stalist, list) {
+				trace("stalist :" MACFMT "\n",
+					MAC2STR(s->macaddr));
+				res = memcmp(s->macaddr, sta_list[l], 6);
+				if (res == 0) {
+					found = 1;
+					break;
+				}
+			}
+			if (found == 1) {
+				dbg("STA client already associated with the bssid!\n");
+				memcpy(sta_resp[count].sta_mac, sta_list[l], 6);
+				sta_resp[count].response = 0x01;
+				count++;
+			}
+		}
+		/*Here we need the logic to block the STA*/
+		ret = agent_send_restrict_sta(agent, data->num_sta,
+			sta_list, fh, data->control);
+		if (ret != 0) {
+			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
+			return -1;
+		}
+		/* Here we need to start the timer for which the sta is blocked as
+		 * per the validity period  also need to check if the sta is all
+		 * in the blocking list */
+		ret = agent_check_start_validity_tmr(data->validity_period,
+				data->num_sta, sta_list, fh);
+		if (ret != 0) {
+			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
+			return -1;
+		}
+	} else if (data->control == 0x01) {
+
+		/*Here we will ignore the validity timer value in the request
+		 * as the validity timer value is ignored in the unblock case */
+		/*Here we need to check if the validity timer is already running
+		 * in that case we need to stop the validity timer */
+		ret = agent_check_stop_validity_tmr(data->num_sta, sta_list, fh);
+		if (ret != 0) {
+			trace("[%s:%d] Error in stop validity tmr\n", __func__, __LINE__);
+			return -1;
+		}
+		/*Here we need the logic to unblock the STA */
+		ret = agent_send_restrict_sta(agent, data->num_sta,
+			sta_list, fh, data->control);
+		if (ret != 0) {
+			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
+			return -1;
+		}
+	} else {
+		trace("[%s:%d] Reserved mode is called", __func__, __LINE__);
+	}
+
+send_ack:
+	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+	return ret;
 }
 
 int agent_process_steer_request_tlv(void *agent,
@@ -3315,31 +3321,24 @@ int agent_transition_sta(struct agent *a, struct netif_fh *fh,
 int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	return 0;
-//	struct agent *a = (struct agent *) agent;
-//	int ret = 0;
-//	int i;
-//	uint8_t *tlv = NULL;
-//
-//	/* Here we first parse the steer request */
-//	if (cmdu->num_tlvs != 0) {
-//		for (i = 0; i < cmdu->num_tlvs; i++) {
-//			tlv = (uint8_t *) cmdu->tlvs[i];
-//			switch (*tlv) {
-//			case MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST:
-//				{
-//					struct tlv_client_assoc_control_req *p =
-//						(struct tlv_client_assoc_control_req *)tlv;
-//
-//					ret = agent_process_assoc_cntl_tlv(agent,
-//						p, cmdu);
-//				}
-//			default:
-//				break;
-//			}
-//		}
-//	}
-//	return ret;
+
+	int ret, idx;
+	struct tlv *tv[1][16];
+	struct agent *a = (struct agent *) agent;
+	struct tlv_policy client_cntlr_policy[] = {
+		[0] = { .type = MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST, .present = TLV_PRESENT_MORE }
+	};
+
+	cmdu_parse_tlvs(cmdu, tv, client_cntlr_policy, 1);
+
+	idx = 0;
+	while (tv[0][idx]) {
+		uint8_t *p = (uint8_t *)tv[0][idx++]->data;
+
+		ret = agent_process_assoc_cntl_tlv(agent, p, cmdu);
+	}
+
+	return ret;
 }
 
 int handle_hld_message(void *agent, struct cmdu_buff *cmdu)
