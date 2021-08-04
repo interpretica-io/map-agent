@@ -2620,10 +2620,16 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 	struct uci_package *pkg;
 	struct uci_element *e;
 	struct uci_section *section = NULL;
+	char ifname[IFNAMSIZ] = {0};
+	char *alias;
 
-	/** if bridge starts with br prefix, step past */
+	/* if bridge starts with br prefix, step past */
 	if (!strncmp(bridge, "br-", 3))
-		bridge += 3;
+		strncpy(ifname, bridge, IFNAMSIZ - 1);
+	else
+		snprintf(ifname, IFNAMSIZ, "br-%s", bridge);
+
+	alias = ifname + 3;
 
 	pkg = uci_load_pkg(&ctx, "network");
 	if (!pkg)
@@ -2632,7 +2638,7 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strncmp(s->e.name, bridge, 16))
+		if (strncmp(s->e.name, alias, 16))
 			continue;
 
 		section = s;
@@ -2643,14 +2649,14 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 		struct uci_ptr ptr = {0};
 
 		ptr.p = pkg;
-		ptr.section = bridge;
+		ptr.section = alias;
 		ptr.value = "interface";
 		ptr.option = NULL;
 		uci_set(ctx, &ptr);
 		section = ptr.s;
 	}
 
-	set_value(ctx, pkg, section, "type", "bridge", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "device", ifname, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "is_lan", "1", UCI_TYPE_STRING);
 	if (strlen(proto))
 		set_value(ctx, pkg, section, "proto", proto, UCI_TYPE_STRING);
@@ -2661,6 +2667,19 @@ int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
 				UCI_TYPE_STRING);
 	}
 
+
+	/* Set config device section for bridge */
+	section = config_get_section(ctx, pkg, "device", "name", ifname);
+	if (!section) {
+		if (uci_add_section(ctx, pkg, "device", &section))
+			goto out;
+
+		set_value(ctx, pkg, section, "name", ifname, UCI_TYPE_STRING);
+	}
+
+	set_value(ctx, pkg, section, "type", "bridge", UCI_TYPE_STRING);
+
+out:
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
