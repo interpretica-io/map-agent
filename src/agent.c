@@ -2577,12 +2577,9 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 	if (p->result == 0x00) {
 		char fmt[64] = {0};
 
-		trace("%s %d " MACFMT "\n", __func__, __LINE__, MAC2STR(p->target_bssid));
-
 		wifi_set_iface_bssid(bk, bssid);
 		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 		agent_exec_platform_scripts(fmt);
-		trace("%s %d\n", __func__, __LINE__);
 	}
 out:
 	cmdu_free(cmdu);
@@ -2623,7 +2620,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	}
 	//hwaddr_aton(bssid_str, bk->wan_bssid);
 
-	memcpy(bssid, bk->wan_bssid, 6);
+	memcpy(bk->wan_bssid, bssid, 6);
 
 	time(&bk->connect_t);
 	a->acs_interval = 5;
@@ -2668,7 +2665,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	add = !strcmp(event, "connected");
 	del = !strcmp(event, "disconnected");
 
-	if (tb[2]) {
+	{
 		struct blob_attr *data[1];
 		static const struct blobmsg_policy data_attr[1] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
@@ -2681,13 +2678,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				sizeof(bssid_str) - 1);
 
 		hwaddr_aton(bssid_str, bssid);
+
 	}
 
 	if (add) {
-		uint8_t bssid[6] = {0};
 		struct cmdu_buff *cmdu;
 
-		hwaddr_aton(bssid_str, bssid);
 		wifi_bsta_connect(a, bk, bssid);
 		agent_manage_bsta(a, bk->name);
 		cmdu = bk->bsta_steer.cmdu;

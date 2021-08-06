@@ -3303,6 +3303,8 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	trace("fmt = %s\n", fmt);
 
+	wifi_mod_bridge(a, bk->name, "remove");
+
 	agent_exec_platform_scripts(fmt);
 
 	//wifi_set_iface_bssid(bk, req->target_bssid);
