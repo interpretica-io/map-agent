@@ -94,7 +94,7 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
 int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel);
-struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index);
+int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct cmdu_buff *cmdu);
 int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
 struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);

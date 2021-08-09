@@ -3983,20 +3983,19 @@ error:
 int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
-	return 0;
-//	trace("%s: --->\n", __func__);
-//	struct agent *a = (struct agent *) agent;
-//	struct cmdu_cstruct *cmdu_data;
-//	int ret;
-//
-//	cmdu_data = agent_gen_bk_caps_response(a,cmdu);
-//	if (!cmdu_data)
-//		return -1;
-//
-//	// Send cmdu
-//	ret = agent_send_cmdu(a, cmdu_data);
-//	map_free_cmdu(cmdu_data);
-//	return ret;
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *cmdu_data;
+	int ret;
+
+	/* Generate response cmdu */
+	cmdu_data = agent_gen_bk_caps_response(a, cmdu);
+	if (!cmdu_data)
+		return -1;
+
+	/* Send cmdu */
+	ret = agent_send_cmdu(a, cmdu_data);
+	cmdu_free(cmdu_data);
+	return ret;
 }
 
 int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)

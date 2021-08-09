@@ -295,7 +295,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	int i, offset = 0, ret;
 
 	if (a->num_radios <= 0)
-		return NULL;
+		return -1;
 
 	t = cmdu_reserve_tlv(cmdu, 256);
 	if (!t)
@@ -2579,39 +2579,47 @@ int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff 
 	return 0;
 }
 
-struct tlv_backhaul_sta_radio_cap *agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index)
+int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct cmdu_buff *cmdu)
 {
-	return NULL;
-//	struct wifi_radio_element *radio = a->radios + radio_index;
-//	struct tlv_backhaul_sta_radio_cap *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY;
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	p->mac_include = 0;
-//	struct netif_bk *bk;
-//	struct wifi_radio_element *bk_radio;
-//
-//	list_for_each_entry(bk, &a->bklist, list) {
-//		dbg("bk ifname: %s\n", bk->cfg->name);
-//		bk_radio = wifi_ifname_to_radio_element(a,
-//				bk->cfg->name);
-//		if (!bk_radio)
-//			return NULL;
-//
-//		dbg("bk radio name: %s\n", bk_radio->name);
-//		dbg("bk radio mac: " MACFMT "\n",
-//				MAC2STR(bk_radio->macaddr));
-//		if (!strcmp(radio->name, bk_radio->name)) {
-//			memcpy(p->mac, bk->bssid, 6);
-//			p->mac_include = 1;
-//		}
-//		dbg("mac_included: %d", p->mac_include);
-//	}
-//	return p;
+	struct wifi_radio_element *radio = a->radios + radio_index;
+	struct tlv *t;
+	struct tlv_bsta_radio_cap *p;
+	struct netif_bk *bk;
+	struct wifi_radio_element *bk_radio;
+	int ret;
+
+	/* Allocate the TLV of the cmdu_data */
+	t = cmdu_reserve_tlv(cmdu, 256);
+	if (!t)
+		return -1;
+
+	/* Define the TLV */
+	t->type = MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY;
+	t->len = 7;
+	p = (struct tlv_bsta_radio_cap *) t->data;
+	memcpy(p->radio, radio->macaddr, 6);
+	p->macaddr_included = 0;
+	list_for_each_entry(bk, &a->bklist, list) {
+		bk_radio = wifi_ifname_to_radio_element(a,
+				bk->cfg->name);
+		if (!bk_radio)
+			return NULL;
+
+		if (!strcmp(radio->name, bk_radio->name)) {
+			memcpy(p->macaddr, bk->bssid, 6);
+			p->macaddr_included = BSTA_MACADDRESS_INCLUDED;
+			t->len += 6;
+			break;
+		}
+	}
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		trace("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
