@@ -316,7 +316,7 @@ out_pkg:
 	return ret;
 }
 
-#if 0 /* strive to not touch /etc/config/wireless */
+#if 0 /* strive to not touch /etc/config/wireless upon bsta steer */
 /* TODO: can it be generalized? */
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 {

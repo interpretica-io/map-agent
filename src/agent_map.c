@@ -3272,7 +3272,8 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	struct netif_bk *bk;
 	struct cmdu_buff *cmdu;
 	char fmt[128] = {0};
-
+	int rv = 0;
+	int timeout = BSTA_STEER_TIMEOUT;
 
 	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
 
@@ -3305,10 +3306,14 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	wifi_mod_bridge(a, bk->name, "remove");
 
-	agent_exec_platform_scripts(fmt);
+	rv = agent_exec_platform_scripts(fmt);
+	if (rv) {
+		wifi_mod_bridge(a, bk->name, "add");
+		timeout = 0;
+	}
 
 	//wifi_set_iface_bssid(bk, req->target_bssid);
-	uloop_timeout_set(&bk->connect_timer, 10 * 1000); /* TODO: why the long timeout */
+	uloop_timeout_set(&bk->connect_timer, timeout * 1000); /* TODO: why the long timeout */
 
 	memcpy(cmdu->origin, rx_cmdu->origin, 6);
 	return 0;

@@ -548,7 +548,7 @@ void agent_link_ap_to_cfg(struct agent *a);
 extern int start_agent(void);
 extern void stop_agent(struct agent *a);
 
-void agent_exec_platform_scripts(char *arg);
+int agent_exec_platform_scripts(char *arg);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta, int bsscnt, unsigned char *bsss,
