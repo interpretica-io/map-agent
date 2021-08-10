@@ -1208,7 +1208,7 @@ int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 	BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
 	BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
 	BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
-	BUF_PUT_BE32(data->tx_err_packets, s->rx_fail_pkts);
+	BUF_PUT_BE32(data->rx_err_packets, s->rx_fail_pkts);
 	//TODO:FIXME. align this field
 	BUF_PUT_BE32(data->rtx_packets, 0);
 
@@ -2728,57 +2728,54 @@ int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 	return 0;
 }
 
-struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac)
+int agent_gen_sta_mac(struct agent *agent,
+		struct cmdu_buff *frm, uint8_t *mac)
 {
-	return NULL;
-//	struct tlv_sta_mac *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_STA_MAC_ADDRESS;
-//	memcpy(p->addr, mac, 6);
-//
-//	return p;
+	int ret;
+	struct tlv *t;
+	struct tlv_sta_mac *data;
+
+	t = cmdu_reserve_tlv(frm, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_STA_MAC_ADDRESS;
+	t->len = sizeof(*data);
+	data = (struct tlv_sta_mac *) t->data;
+
+	memcpy(data->macaddr, mac, 6);
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
-struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent)
+int agent_gen_reason_code(struct agent *agent,
+		struct cmdu_buff *frm, uint16_t reason_code)
 {
-	return NULL;
-//	struct tlv_reason_code *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_REASON_CODE;
-//	p->reason_code = 1; // dummy ?
-//
-//	return p;
-}
+	int ret;
+	struct tlv *t;
+	struct tlv_reason_code *data;
 
-struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a,
-		uint8_t *mac)
-{
-	return NULL;
-//	struct tlv_assoc_sta_traffic_stats *p;
-//
-//		p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_ASSOCIATED_STA_TRAFFIC_STATS;
-//	memcpy(p->addr, mac, 6);
-//	p->bytes_sent = 0; // dummy ?
-//	p->bytes_received = 0;
-//	p->packets_sent = 0;
-//	p->packets_received = 0;
-//	p->tx_packets_err = 0;
-//	p->rx_packets_err = 0;
-//	p->retransmission_cnt = 0;
-//
-//	return p;
+	t = cmdu_reserve_tlv(frm, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_REASON_CODE;
+	t->len = sizeof(*data);
+	data = (struct tlv_reason_code *) t->data;
+
+	BUF_PUT_BE16(data->code, reason_code);
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 /********************************************************

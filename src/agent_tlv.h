@@ -95,9 +95,10 @@ int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff 
 int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct cmdu_buff *cmdu);
 int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
-struct tlv_sta_mac *agent_gen_sta_mac_tlv(struct agent *agent, uint8_t *mac);
-struct tlv_reason_code *agent_gen_reason_code_tlv(struct agent *agent);
-struct tlv_assoc_sta_traffic_stats *agent_gen_assoc_sta_traffic_stats_tlv(struct agent *a, uint8_t *mac);
+int agent_gen_sta_mac(struct agent *agent,
+		struct cmdu_buff *frm, uint8_t *mac);
+int agent_gen_reason_code(struct agent *agent,
+		struct cmdu_buff *frm, uint16_t reason_code);
 int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *target_bssid, uint8_t *macaddr);
 int agent_gen_ap_oper_bss_tlv(struct agent *a, struct cmdu_buff *frm);

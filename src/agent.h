@@ -600,5 +600,6 @@ void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void clear_fhlist(struct agent *a);
 int agent_init_interfaces(struct agent *a);
+struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
 
 #endif /* AGENT_H */

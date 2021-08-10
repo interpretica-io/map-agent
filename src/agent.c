@@ -359,7 +359,7 @@ static struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
 }
 
 /* find sta by macaddress */
-static struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)
+struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)
 {
 	struct netif_fh *p;
 	struct sta *s;
@@ -1511,9 +1511,14 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	cmdu_free(cmdu);
 
 	if (!assoc_event) {
+		/* TODO:need to check
+		 * send this event for every disassociation event
+		 * or when s->ref count set to zero.
+		 */
 		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid);
 		if (!cmdu)
 			goto error;
+
 		agent_send_cmdu(a, cmdu);
 		cmdu_free(cmdu);
 	}

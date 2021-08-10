@@ -874,59 +874,53 @@ out:
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 		uint8_t *mac, uint8_t *bssid)
 {
+	uint16_t mid = 0;
+	int ret;
+	struct cmdu_buff *cmdu;
+	struct sta *s;
+
+	/* TODO/hardcoded
+	 * need this data from wifi.sta event
+	 */
+	uint16_t reason_code = 0x00;
+
+	cmdu = cmdu_alloc_simple(CMDU_CLIENT_DISASSOCIATION_STATS, &mid);
+	if (!cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+
+	s = find_sta_by_mac(a, mac);
+	if (!s) {
+		dbg("sta " MACFMT " is not associated with any BSS\n",
+				MAC2STR(mac));
+		goto error;
+	}
+
+	/* STA MAC Address TLV */
+	ret = agent_gen_sta_mac(a, cmdu, mac);
+	if (ret)
+		goto error;
+
+	/* Reason Code TLV */
+	ret = agent_gen_reason_code(a, cmdu, reason_code);
+	if (ret)
+		goto error;
+
+	/* Associated STA Traffic Stats TLV */
+	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, s);
+	if (ret)
+		goto error;
+
+	cmdu_put_eom(cmdu);
+
+	return cmdu;
+error:
+	cmdu_free(cmdu);
+
 	return NULL;
-//	struct cmdu_cstruct *cmdu_data;
-//	struct tlv_sta_mac *p;
-//	struct tlv_reason_code *p1;
-//	struct tlv_assoc_sta_traffic_stats *p2;
-//	uint16_t tlv_index = 0;
-//
-//	// Allocate the cmdu
-//	cmdu_data = (struct cmdu_cstruct *)calloc(1,
-//			sizeof(struct cmdu_cstruct));
-//	if (!cmdu_data) {
-//		dbg("Out of memory!\n");
-//		return NULL;
-//	}
-//	// Define the cmdu
-//	cmdu_data->message_type = CMDU_CLIENT_DISASSOCIATION_STATS;
-//	strcpy(cmdu_data->intf_name, a->cfg.al_bridge);
-//	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
-//	cmdu_data->num_tlvs = 3;
-//	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
-//
-//	// Allocate the TLVs
-//	cmdu_data->tlvs = (uint8_t **)calloc(cmdu_data->num_tlvs, sizeof(uint8_t *));
-//	if (!cmdu_data->tlvs)
-//		goto error;
-//
-//	// Define the TLVs
-//	/* STA MAC Address TLV */
-//	p = agent_gen_sta_mac_tlv(a, mac);
-//	if (!p)
-//		goto error;
-//	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p;
-//	trace("|%s:%d| Added %s\n", __func__, __LINE__,
-//			map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
-//	/* Reason Code TLV */
-//	p1 = agent_gen_reason_code_tlv(a);
-//	if (!p1)
-//		goto error;
-//	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p1;
-//	trace("|%s:%d| Added %s\n", __func__, __LINE__,
-//			map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
-//	/* Associated STA Traffic Stats TLV */
-//	p2 = agent_gen_assoc_sta_traffic_stats_tlv(a, mac);
-//	if (!p2)
-//		goto error;
-//	cmdu_data->tlvs[tlv_index++] = (uint8_t *)p2;
-//	trace("|%s:%d| Added %s\n", __func__, __LINE__,
-//			map_stringify_tlv_type(*cmdu_data->tlvs[tlv_index-1]));
-//	return cmdu_data;
-//
-//error:
-//	map_free_cmdu(cmdu_data);
-//	return NULL;
 }
 
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
