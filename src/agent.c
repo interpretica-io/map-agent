@@ -4693,19 +4693,6 @@ int start_agent(void)
 
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
 
-	list_for_each_entry(f, &w->cfg.fhlist, list) {
-		for (;;) {
-			uint32_t flags;
-
-			if_getflags(f->name, &flags);
-			if (flags & IFF_UP)
-				break;
-
-			trace("Interface %s (found in mapagent UCI) is not up, waiting for it to come up\n", f->name);
-			sleep(2);
-		}
-	}
-
 	agent_init_interfaces(w);
 
 	ubus_register_event_handler(ctx, &w->evh, "ethport");
