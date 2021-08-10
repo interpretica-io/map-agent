@@ -69,8 +69,6 @@ struct action_frame_container {
 	uint8_t tags[];
 }  __packed__;
 
-#define MAX_BCN_DATA_SIZE 1024
-
 struct sta_error_response {
 	uint8_t sta_mac[6];
 	uint8_t response;

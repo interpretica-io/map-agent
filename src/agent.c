@@ -1939,14 +1939,10 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 		int count = 0;
 		struct sta *s;
 
-		/* TODO: use fragments for more tags data */
-		if (tags_len > MAX_BCN_DATA_SIZE) /* alocated by 1905 */
-			warn("Insufficient space for tag data: truncate\n");
-
 		frame_ptr = (struct action_frame_container *) frame;
 
 		/* Obtain number of Measurement Reports */
-		while (pos < tags_len && pos < MAX_BCN_DATA_SIZE) {
+		while (pos < tags_len) {
 			if (frame_ptr->tags[pos] != 0x27)
 				return -1;
 			/* +2 for tag_no & tag_len */
@@ -1963,6 +1959,14 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 		trace("|%s:%d| sending beacon metrics response to the cntlr\n",
 				__func__, __LINE__);
+
+		/* TODO: consider adding some time constrains on the metrics
+		 * received, so that we don't use outdated data. Current
+		 * implementation seems to  work with accordance to
+		 * specification (10.3.3 & 17.2.28) though. This is the
+		 * good place to add constraints in case of future issues.
+		 * Please check issue 5455 for more details.
+		 */
 
 		send_beacon_metrics_response(a, frame_ptr->src,
 				count, frame_ptr->tags, tags_len);
