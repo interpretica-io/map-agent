@@ -346,7 +346,7 @@ struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
 }
 
 /* lookup netif struct by name */
-static struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
+struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
 {
 	struct netif_fh *p;
 

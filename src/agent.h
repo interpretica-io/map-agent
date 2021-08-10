@@ -193,6 +193,7 @@ struct netif_fh {
 	char ssid[33];
 	char standard[32];
 	bool enabled;
+	bool torndown;
 	int bssload;
 	struct netif_fhcfg *cfg;
 	int nbr_scan;
@@ -579,10 +580,11 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 
 extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 extern int plugins_unload(struct list_head *plugins);
-
+struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
+const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);

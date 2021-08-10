@@ -868,13 +868,44 @@ int wifi_get_radio_index_by_mac(struct agent *a,
 	return -1;
 }
 
+int wifi_disable_iface(char *ifname)
+{
+	uci_set_wireless_interface_option("mapagent", "fh-iface", "ifname",
+			ifname, "enabled", "0");
+	uci_set_wireless_interface_option("wireless", "wifi-iface", "ifname",
+			ifname, "start_disabled", "1");
+	dbg("|%s:%d|Disabled interface %s\n", __func__, __LINE__, ifname);
+	return 0;
+}
+
 int wifi_teardown_iface(const char *ifname)
 {
 	config_del_iface("wireless", "wifi-iface", ifname);
-	//config_del_iface("ieee1905", "wifi-iface", ifname);
 	config_del_iface("mapagent", "fh-iface", ifname);
-	config_del_iface("mapagent", "bk-iface", ifname);
 
+	return 0;
+}
+
+int wifi_disable_map_ifaces_by_radio(struct agent *a, char *device)
+{
+	struct netif_fhcfg *fh, *fh_tmp;
+
+	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
+		struct netif_fh *f;
+
+		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
+			continue;
+
+		wifi_disable_iface(fh->name);
+		//fh->enabled = 0;
+		//clean_fh(fh);
+		f = get_netif_by_name(a, fh->name);
+		if (f)
+			f->torndown = true;
+	}
+
+	agent_config_reload(&a->cfg);
+	agent_link_ap_to_cfg(a);
 	return 0;
 }
 
@@ -999,6 +1030,25 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
 		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%s", a->cfg.brcm_setup ? "." : "_");
 		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%d", i);
+	}
+
+	return NULL;
+}
+
+/* return ifname buffer */
+struct netif_fh *wifi_get_first_available_map(struct agent *a, char *device, char *ifname)
+{
+	struct netif_fh *fh;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (!fh->torndown)
+			continue;
+
+		if (strncmp(fh->cfg->device, device, IFNAMSIZ))
+			continue;
+
+		strncpy(ifname, fh->name, IFNAMSIZ - 1);
+		return fh;
 	}
 
 	return NULL;
@@ -1143,7 +1193,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		goto teardown;
 	}
 
-	wifi_teardown_map_ifaces_by_radio(a, radio->name);
+	wifi_disable_map_ifaces_by_radio(a, radio->name);
 
 	while (tv[3][num]) {
 		struct wps_credential out = {0};
@@ -1151,14 +1201,18 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		uint8_t *ext = NULL;
 		uint16_t extlen = 0;
 		struct iop_ext exts = {0};
+		struct netif_fh *fh;
 
-		if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
-			err("Failed to find valid interface name, probably "\
-					"maximum number of interfaces have "\
-					"been reached\n", MACFMT "!\n",
-					MAC2STR(bssid));
-			/* TODO: what should be the correct course of action? */
-			break;
+		fh = wifi_get_first_available_map(a, radio->name, ifname);
+		if (!fh) {
+			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
+				err("Failed to find valid interface name, probably "\
+						"maximum number of interfaces have "\
+						"been reached\n", MACFMT "!\n",
+						MAC2STR(bssid));
+				/* TODO: what should be the correct course of action? */
+				break;
+			}
 		}
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
@@ -1214,6 +1268,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"M2 apply failure");
 			goto teardown;
 		}
+
+		if (fh)
+			fh->torndown = false;
 
 		free(ext);
 		num++;

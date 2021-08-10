@@ -950,6 +950,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name,	"encryption", auth_type_str);
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name, "multi_ap", multiap_str);
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+			interface_name, "enabled", "1");
 	if (multi_ap & 0x01) {
 		char disallow_str[2] = {0};
 
@@ -993,6 +995,10 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "ieee80211k", "1");
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 			interface_name, "ieee80211v", "1");
+	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+			interface_name, "start_disabled", "0");
+	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
+			interface_name);
 
 	do {
 		char buf[512] = {0};
