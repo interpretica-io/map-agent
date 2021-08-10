@@ -641,9 +641,102 @@ static int agent_ap_search(struct ubus_context *ctx, struct ubus_object *obj,
 //	return 0;
 }
 
+enum {
+	ASSOC_NOTIFY_BSSARR,
+	_ASSOC_NOTIFY_MAX
+};
+
+static const struct blobmsg_policy assoc_notify_params[_ASSOC_NOTIFY_MAX] = {
+	[ASSOC_NOTIFY_BSSARR] = { .name = "bss_status_list", .type = BLOBMSG_TYPE_ARRAY }
+};
+
+/* i.e.
+ * ubus call map.agent assoc_notify '{"bss_status_list":[{"bssid":"11:11:11:11:11:11","status":0},{"bssid":"12:12:12:12:12:12","status":1}]}'
+ */
+static int assoc_notify(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	int rem, num_data = 0;
+	struct blob_attr *cur;
+	struct bss_data {
+		uint8_t bssid[6];
+		uint8_t status;
+	} *bss_data = NULL;
+
+	void *tmp = NULL;
+	struct blob_attr *tb[_ASSOC_NOTIFY_MAX];
+	struct cmdu_buff *cmdu;
+	struct agent *a = container_of(obj, struct agent, obj);
+
+	blobmsg_parse(assoc_notify_params, _ASSOC_NOTIFY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (!tb[ASSOC_NOTIFY_BSSARR])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	blobmsg_for_each_attr(cur, tb[ASSOC_NOTIFY_BSSARR], rem) {
+		int status, idx;
+		char bss[18] = {0};
+		struct blob_attr *tb1[2];
+		struct blobmsg_policy assoc_notify_data[] = {
+			[0] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "status", .type = BLOBMSG_TYPE_INT32 }
+		};
+
+		blobmsg_parse(assoc_notify_data, 2,
+				tb1, blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!tb1[0] || !tb1[1])
+			continue;
+
+		/* allowed status value should be
+		 * '0x00' or '0x01'
+		 */
+		status = blobmsg_get_u32(tb1[1]);
+		if (!((status == 0x00) || (status == 0x01)))
+			continue;
+
+		tmp = realloc(bss_data, (num_data + 1) * sizeof(*bss_data));
+		if (!tmp) {
+			dbg("%s: -ENOMEM\n", __func__);
+			goto error;
+		}
+
+		bss_data = tmp;
+		idx = num_data;
+		memset(bss_data + idx, 0, sizeof(struct bss_data));
+		strncpy(bss, blobmsg_data(tb1[0]),
+				sizeof(bss) - 1);
+		if (!hwaddr_aton(bss, bss_data[idx].bssid))
+			goto error;
+
+		bss_data[idx].status = (uint8_t) status;
+		num_data++;
+	}
+
+	if (!num_data)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	cmdu = agent_gen_association_staus_notify(a, num_data, (void *)bss_data);
+	if (!cmdu)
+		goto error;
+
+	free(bss_data);
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	return UBUS_STATUS_OK;
+
+error:
+	free(bss_data);
+
+	return UBUS_STATUS_UNKNOWN_ERROR;
+}
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
-	struct ubus_method m[8] = {
+	struct ubus_method m[9] = {
 		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
 		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
@@ -655,6 +748,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("info", agent_info),
+		UBUS_METHOD("assoc_notify", assoc_notify,
+				assoc_notify_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

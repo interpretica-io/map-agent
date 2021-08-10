@@ -1001,6 +1001,7 @@ struct cmdu_buff *agent_gen_cmdu_1905_ack(
 	cmdu_put_eom(frm);
 	return frm;
 }
+
 struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
 {
@@ -1074,5 +1075,37 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 
 error:
 	cmdu_free(frm);
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_association_staus_notify(struct agent *a,
+		int num_data, void *data)
+{
+	uint16_t mid = 0;
+	int ret;
+	struct cmdu_buff *frm;
+
+	trace("%s: %d\n", __func__, __LINE__);
+	frm = cmdu_alloc_simple(CMDU_ASSOCIATION_STATUS_NOTIFICATION, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	/* send notifiy to Multi-AP Controller
+	 * and all the other Multi-AP Agent (TODO)
+	 */
+	memcpy(frm->origin, a->cfg.cntlr_almac, 6);
+
+	ret = agent_gen_assoc_status_notif(a, frm, num_data, data);
+	if (ret)
+		goto error;
+
+	cmdu_put_eom(frm);
+
+	return frm;
+error:
+	cmdu_free(frm);
+
 	return NULL;
 }

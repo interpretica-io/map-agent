@@ -103,6 +103,8 @@ int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *target_bssid, uint8_t *macaddr);
 int agent_gen_ap_oper_bss_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
+		int num_data, void *data);
 
 /* 1905 Topology Response TLVs */
 struct tlv_device_info *agent_gen_device_info(struct agent *a);

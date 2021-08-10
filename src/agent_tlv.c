@@ -3193,3 +3193,41 @@ int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
 
 	return 0;
 }
+
+int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
+		int num_data, void *data)
+{
+	int i, ret;
+	int offset = 0;
+	struct tlv *t;
+	struct bss_data {
+		uint8_t bssid[6];
+		uint8_t status;
+	} *bss_data = NULL;
+
+	if (!data)
+		return -1;
+
+	bss_data = (struct bss_data *)data;
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_ASSOCIATION_STATUS_NOTIF;
+
+	t->data[offset++] = (uint8_t) num_data;		/* num bss */
+	for (i = 0; i < num_data; i++) {
+		memcpy(&t->data[offset], bss_data[i].bssid, 6);	/* bssid */
+		offset += 6;
+		t->data[offset++] = bss_data[i].status;		/* status */
+	}
+
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
