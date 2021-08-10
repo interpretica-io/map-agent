@@ -1279,7 +1279,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	uci_apply_traffic_sep((struct tlv_traffic_sep_policy *)tv[1][0]->data);
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);
-	wifi_reorder_interfaces(&a->cfg);
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
 	agent_link_ap_to_cfg(a);
