@@ -868,25 +868,18 @@ int wifi_get_radio_index_by_mac(struct agent *a,
 	return -1;
 }
 
-int wifi_disable_iface(char *ifname)
+int wifi_teardown_iface(const char *ifname)
 {
-	uci_set_wireless_interface_option("mapagent", "fh-iface", "ifname",
-			ifname, "enabled", "0");
-	uci_set_wireless_interface_option("wireless", "wifi-iface", "ifname",
-			ifname, "start_disabled", "1");
+	char fmt[128] = {0};
+
+	snprintf(fmt, sizeof(fmt), "teardown_iface %s", ifname);
+	agent_exec_platform_scripts(fmt);
+
 	dbg("|%s:%d|Disabled interface %s\n", __func__, __LINE__, ifname);
 	return 0;
 }
 
-int wifi_teardown_iface(const char *ifname)
-{
-	config_del_iface("wireless", "wifi-iface", ifname);
-	config_del_iface("mapagent", "fh-iface", ifname);
-
-	return 0;
-}
-
-int wifi_disable_map_ifaces_by_radio(struct agent *a, char *device)
+int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
 	struct netif_fhcfg *fh, *fh_tmp;
 
@@ -896,29 +889,10 @@ int wifi_disable_map_ifaces_by_radio(struct agent *a, char *device)
 		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
 			continue;
 
-		wifi_disable_iface(fh->name);
-		//fh->enabled = 0;
-		//clean_fh(fh);
+		wifi_teardown_iface(fh->name);
 		f = get_netif_by_name(a, fh->name);
 		if (f)
 			f->torndown = true;
-	}
-
-	agent_config_reload(&a->cfg);
-	agent_link_ap_to_cfg(a);
-	return 0;
-}
-
-int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
-{
-	struct netif_fhcfg *fh, *fh_tmp;
-
-	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
-		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
-			continue;
-
-		wifi_teardown_iface(fh->name);
-		clean_fh(fh);
 	}
 
 	agent_config_reload(&a->cfg);
@@ -1193,7 +1167,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		goto teardown;
 	}
 
-	wifi_disable_map_ifaces_by_radio(a, radio->name);
+	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
 	while (tv[3][num]) {
 		struct wps_credential out = {0};
