@@ -666,6 +666,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 	uint8_t query_channel; /* The current channel from the request TLV */
 	int offset = 0;
 	uint16_t mid = 0;
+	struct cmdu_buff *cmdu_data; /* The response cmdu */
 	struct tlv *tv[1][16];
 	struct tlv_policy d_policy[] = {
 		[0] = {
@@ -689,38 +690,19 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 
 
 	/* Allocate the cmdu */
-	struct cmdu_buff *cmdu_data; /* The response cmdu */
-
-	cmdu_data = cmdu_alloc_frame(7000);
+	cmdu_data = cmdu_alloc_frame(3000);
 	if (!cmdu_data) {
 		trace("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 	/* Define the cmdu */
 	mid = cmdu_get_mid(cmdu);
-	cmdu_data = cmdu_alloc_simple(CMDU_CHANNEL_SCAN_REPORT, &mid);
-	if (!cmdu_data) {
-		fprintf(stderr, "%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
+	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
+	cmdu_set_mid(cmdu_data, mid);
 
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
-//	cmdu_data->num_tlvs = 1; // timestamp tlv
-//	for (m = 0; m < query->nbr_radios; m++) {
-//		if (query->radio_data[m].nbr_op_class == 0 || query->radio_data[m].op_class_data->nbr_ch == 0) { // all_ch_scan
-//			radio_index = wifi_get_radio_index_by_mac(a, query->radio_data[m].radio_id);
-//			for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
-//				if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
-//					for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++)
-//						cmdu_data->num_tlvs++;
-//				}
-//			}
-//		} else // specified channels
-//			cmdu_data->num_tlvs += query->radio_data[m].op_class_data->nbr_ch; // ch scan res tlvs
-//	}
-//	trace("Number of tlvs: %d\n", cmdu_data->num_tlvs);
 
-	// Define the TLVs
+	/* Define the TLVs */
 	/* Timestamp TLV */
 	ret = agent_gen_timestamp_tlv(a, cmdu_data);
 	if (ret)

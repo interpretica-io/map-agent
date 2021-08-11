@@ -379,7 +379,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		memcpy(&t->data[offset], radio->macaddr, 6);	/* radio */
 		offset += 6;
 		t->data[offset++] = SCAN_CAP_IMPACT;	/* cap */
-		t->data[offset++] = 30;	/* minimum scan interval */
+		t->data[offset++] = 1;	/* minimum scan interval */
 		t->data[offset++] = radio->num_supp_opclass;	/* number of op classes*/
 
 		if (radio->num_supp_opclass <= 0)
@@ -2679,7 +2679,6 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index)
 {
 	struct tlv *t;
-	// struct tlv_ch_scan_res *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
 	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
@@ -2688,8 +2687,10 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint3
 	char tsp[32] = {0};
 
 	t = cmdu_reserve_tlv(cmdu, 256);
-	if (!t)
+	if (!t) {
+		trace("\t INFO: radio index %d, channel %d\n", radio_index, ch->channel);
 		return -1;
+	}
 
 	t->type = MAP_TLV_CHANNEL_SCAN_RES;
 	memcpy(&t->data[offset], radio->macaddr, 6);

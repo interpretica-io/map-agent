@@ -3330,11 +3330,11 @@ void free_scanresults_neighbors(struct wifi_radio_element *re)
 struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff *rx_cmdu)
 {
 	struct cmdu_buff *cmdu;
-	cmdu = cmdu_alloc_frame(7000);
-	if (!cmdu) {
-		trace("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
+	// cmdu = cmdu_alloc_frame(7000);
+	// if (!cmdu) {
+	// 	trace("%s: -ENOMEM\n", __func__);
+	// 	return NULL;
+	// }
 	/* Define the cmdu */
 	uint16_t mid = 1;
 
@@ -3530,8 +3530,8 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		/* Send the response cmdu */
 		agent_send_cmdu(a, cmdu_data);
 		cmdu_free(cmdu_data);
-		a->req_channel_scan_cmdu = NULL;
 		cmdu_free(a->req_channel_scan_cmdu);
+		a->req_channel_scan_cmdu = NULL;
 		a->ignore_scan_finished_event = query->num_radio;
 	}
 
@@ -3578,21 +3578,17 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		struct wifi_radio_element *radio;
 
 		offset += sizeof(*r);
-		trace("\t\tmac of query - actual: " MACFMT "\n", MAC2STR(r->radio));
 		radio = wifi_get_radio_by_mac(a, r->radio);
 		if (!radio) {
-			trace("no radio \n");
+			trace("No radio\n");
 			continue;
-		} else {
-			trace("there is a radio %s\n", radio->name);
 		}
 		snprintf(r_objname, 31, r_fmt, radio->name);
 		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
 		if (r_wobj == WIFI_OBJECT_INVALID) {
-			trace("invalid object\n");
+			trace("Invalid object\n");
 			continue;
-		} else
-			trace("valid object\n");
+		}
 
 		ri = wifi_get_radio_index_by_mac(a, r->radio);
 		free_scanresults_neighbors(&a->radios[ri]);
