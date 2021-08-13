@@ -1917,7 +1917,6 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 	int len;
 	uint8_t *frame;
-	int i;
 
 	if (!framestr)
 		return -1;
@@ -2211,8 +2210,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		[6] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	}; /* TODO: poor solution*/
 
-	struct blob_attr *cur;
-	int rem, dBm;
+	int dBm;
 	int radio_index, op_index, ch_index;
 	uint32_t cur_ch;
 
@@ -4640,7 +4638,6 @@ int start_agent(void)
 	struct agent *w;
 	struct ubus_context *ctx;
 	pthread_t tid[1];
-	struct netif_fhcfg *f;
 
 
 	signal_pending = 0;

@@ -2744,7 +2744,7 @@ int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct
 		bk_radio = wifi_ifname_to_radio_element(a,
 				bk->cfg->name);
 		if (!bk_radio)
-			return NULL;
+			return -1;
 
 		if (!strcmp(radio->name, bk_radio->name)) {
 			memcpy(p->macaddr, bk->bssid, 6);

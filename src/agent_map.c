@@ -166,7 +166,6 @@ int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
-	int ret = 0;
 
 	cmdu = cmdu_alloc_simple(CMDU_STEERING_COMPLETED, &mid);
 	if (!cmdu) {
@@ -2004,7 +2003,7 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 	int ret = 0;
 	struct channel_response channel_resp[MAX_RADIO];
 	uint32_t channel_resp_nr = 0, match = 0;
-	int i, idx;
+	int idx;
 	struct wifi_radio_element *radio;
 	uint32_t pref_tlv_present = 0;
 	struct tlv *tv[2][16];
@@ -2196,7 +2195,6 @@ int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	uint16_t ret;
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
 
@@ -2204,7 +2202,7 @@ int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 	if (!cmdu)
 		return -1;
 
-	ret = agent_send_cmdu(a, cmdu);
+	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
 	return 0;
@@ -2632,14 +2630,14 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 	struct tlv_client_assoc_ctrl_request *data =
 		(struct tlv_client_assoc_ctrl_request *)p;
 	struct agent *a = (struct agent *) agent;
-	int ret = 0, result = 0;
-	uint32_t  match = 0, found = 0;
-	int i, j, k, l, m;
+	int ret = 0;
+	uint32_t found = 0;
+	int l, m;
 	struct netif_fh *fh;
 	struct sta *s;
 	struct sta_error_response  sta_resp[MAX_STA];
 	uint32_t count = 0;
-	uint32_t res = 0, present = 0;
+	uint32_t res = 0;
 	int offset = 0;
 	uint8_t sta_list[30][6];
 
@@ -3031,8 +3029,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int i, ret = 0;
-	uint8_t *tlv = NULL;
+	int ret = 0;
 	struct tlv *tv[2][16];
 	struct tlv_policy steer_policy[] = {
 		[0] = { .type = MAP_TLV_STEERING_REQUEST, .present = TLV_PRESENT_ONE },
@@ -3058,7 +3055,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 	}
 //#endif
 
-	return 0;
+	return ret;
 }
 
 int agent_process_beacon_metrics_query_tlv(void *agent, void *data,
@@ -3227,7 +3224,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 
-	int ret, idx;
+	int ret = -1, idx;
 	struct tlv *tv[1][16];
 	struct agent *a = (struct agent *) agent;
 	struct tlv_policy client_cntlr_policy[] = {
@@ -3357,9 +3354,6 @@ struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff 
 		trace("Tlv extraction failed\n");
 		return NULL;
 	}
-	uint8_t *qu_data = (uint8_t *)t->data;
-	struct tlv_channel_scan_capability *p =
-		(struct tlv_channel_scan_capability *)qu_data;
 
 	return t;
 }
@@ -3368,13 +3362,12 @@ int get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, i
 {
 	trace("%s: --->\n", __func__);
 	struct tlv *t;
-	int num_opclass, num_radio, offset = 0, min_scan_interval;
+	int num_opclass, num_radio, offset = 0;
 
 	t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
 	num_radio = t->data[offset];
 	offset = 1;
 	for (int i = 0; i < num_radio; i++) {
-	struct channel_scan_capability_radio *r = (struct channel_scan_capability_radio *)&t->data[offset];
 		offset += 7; /* min_scan_interval */
 		if (i == ri)
 			return t->data[offset];
@@ -3394,15 +3387,11 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 	struct tlv *t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
 	/* m for numeration of radios in query */
 	/* ri for numeration of radios in agent */
-	int m, ri, ch, i, j, offset, cap_offset, cap_num_radio, cap_num_opclass, num_opclass, first_cap_offset, real_cap_offset;
+	int m, ri, ch, i, j, offset, cap_offset, cap_num_radio, cap_num_opclass, num_opclass, first_cap_offset;
 	uint8_t query_channel;
-
 	uint8_t *q_data = (uint8_t *)tv->data;
 	struct tlv_channel_scan_request *query = (struct tlv_channel_scan_request *)q_data;
-
 	uint8_t *cap = (uint8_t *)t->data;
-	struct tlv_channel_scan_capability *capabilities = (struct tlv_channel_scan_capability *)cap;
-
 	struct channel_scan_capability_opclass *cap_op;
 	struct channel_scan_capability_radio *cap_r;
 
@@ -3470,7 +3459,7 @@ next_ch:
 bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channel_scan_request *query)
 {
 	/* TODO: I need the rx_cmdu only for the origin, I get it from somewhere else. */
-	int i, j, ri, num_radios, num_opclass, offset;
+	int i, j, ri, num_opclass, offset;
 	time_t now;
 	uint8_t *q_data = (uint8_t *)query;
 	time(&now);
@@ -3496,17 +3485,15 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int i, j, ri, ret, offset;
+	int i, j, ri, offset;
 	/* The response cmdu */
 	struct cmdu_buff *cmdu_data = NULL;
 	/* For calling the ubus method scan */
 	char r_objname[32] = {0};
 	const char *r_fmt = "wifi.radio.%s";
-	char *radio_name;
 	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
-	struct tlv *tlv = NULL;
 	struct tlv_channel_scan_request *query;
 	struct tlv_policy a_policy[] = {
 		[0] = {
@@ -3515,7 +3502,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 	};
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
 	if (!tv[0][0]) {
 		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
 		time(&a->last_scan_time);

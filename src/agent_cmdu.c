@@ -761,8 +761,6 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 			} else {
 				// trace("|%s:%d| The number of channels in the request %d \n", __func__, __LINE__, op->num_channel);
 				for (k = 0; k < op->num_channel; k++) {
-					uint8_t *ch = (uint8_t *)&q_data[offset];
-
 					query_channel = op->channel[k];
 					for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
 						for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
@@ -890,7 +888,8 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 {
 	struct cmdu_buff *cmdu_data;
 	uint32_t i;
-	int mid, ret;
+	uint16_t mid;
+	int ret;
 
 	/* Allocate and define the cmdu */
 	mid = cmdu_get_mid(cmdu);
