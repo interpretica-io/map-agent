@@ -5048,11 +5048,11 @@ int wifiagent_get_info(struct ubus_context *ctx,
 
 	memset(&bb, 0, sizeof(bb));
 	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "active_cntlr: ", a->active_cntlr);
+	blobmsg_add_u32(&bb, "active_cntlr", a->active_cntlr);
 	hwaddr_ntoa(a->cntlr_almac, almac_str);
-	blobmsg_add_string(&bb, "cntlr_almac: ", almac_str);
-	blobmsg_add_u32(&bb, "local_cntlr: ", is_local_cntlr_running());
-	blobmsg_add_u32(&bb, "multiple_cntlr_found: ", a->multiple_cntlr);
+	blobmsg_add_string(&bb, "cntlr_almac", almac_str);
+	blobmsg_add_u32(&bb, "local_cntlr", is_local_cntlr_running());
+	blobmsg_add_u32(&bb, "multiple_cntlr_found", a->multiple_cntlr);
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
