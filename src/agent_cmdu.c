@@ -1078,7 +1078,7 @@ error:
 	return NULL;
 }
 
-struct cmdu_buff *agent_gen_association_staus_notify(struct agent *a,
+struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data)
 {
 	uint16_t mid = 0;

@@ -718,7 +718,7 @@ static int assoc_notify(struct ubus_context *ctx, struct ubus_object *obj,
 	if (!num_data)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
-	cmdu = agent_gen_association_staus_notify(a, num_data, (void *)bss_data);
+	cmdu = agent_gen_association_status_notify(a, num_data, (void *)bss_data);
 	if (!cmdu)
 		goto error;
 

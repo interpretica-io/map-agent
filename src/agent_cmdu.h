@@ -50,7 +50,7 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 					    uint8_t *mac, uint8_t *bssid);
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
                 struct cmdu_buff *rx_cmdu);
-struct cmdu_buff *agent_gen_association_staus_notify(struct agent *a,
+struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data);
 
 #endif /* MAPAGENT_CMDU_H */
