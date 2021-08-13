@@ -4674,7 +4674,7 @@ int start_agent(void)
 	//agent_handle_netlink_events();
 
 	agent_config_get_ethwan(w->ethwan);
-	memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
+	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 	if (w->cfg.brcm_setup) {
 		int ret;
 

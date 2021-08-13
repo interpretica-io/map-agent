@@ -2469,7 +2469,7 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 
 	//agent_config_get_ethwan(a->ethwan);
 
-	memcpy(a->cntlr_almac, a->cfg.cntlr_almac, 6);
+	//memcpy(a->cntlr_almac, a->cfg.cntlr_almac, 6);
 
 	return 0;
 }
