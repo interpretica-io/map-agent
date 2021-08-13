@@ -17,14 +17,15 @@ int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
 uint8_t rssi_to_rcpi(int rssi);
 struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
-
-struct tlv_ap_ht_cap *agent_gen_ap_ht_caps(struct agent *a,
+int agent_gen_ap_ht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
-struct tlv_ap_cap *agent_gen_ap_caps(struct agent *a,
+int agent_gen_ap_he_caps(struct agent *a,
+		struct cmdu_buff *cmdu, uint32_t radio_index);
+int agent_gen_ap_caps(struct agent *a,
 		struct cmdu_buff *cmdu);
 int agent_gen_ap_radio_basic_cap(struct agent *a,
 		struct cmdu_buff *frm, struct wifi_radio_element *radio);
-struct tlv_ap_vht_cap *agent_gen_ap_vht_caps(struct agent *a,
+int agent_gen_ap_vht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
 int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_ap_radio_adv_cap(struct agent *a,
@@ -32,12 +33,12 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 int agent_gen_wsc(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_radio_element *radio);
 int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu);
-struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a);
-struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(struct agent *a);
 int agent_gen_oper_channel_report(struct agent *a,
 		struct cmdu_buff *frm, uint32_t radio_index);
 int agent_gen_channel_selection_resp(struct agent *a,
 		struct cmdu_buff *cmdu, uint8_t *radio_recvd, uint8_t reason_code);
+int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu);
+int agent_gen_metric_collection_interval(struct agent *a, struct cmdu_buff *cmdu);
 int agent_gen_channel_pref (struct agent *a,
 		struct cmdu_buff *frm, int radio_index);
 int agent_gen_radio_oper_restrict(struct agent *a,

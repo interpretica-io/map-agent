@@ -689,7 +689,6 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 
 
 	/* Allocate the cmdu */
-
 	struct cmdu_buff *cmdu_data; /* The response cmdu */
 
 	cmdu_data = cmdu_alloc_frame(7000);
@@ -800,6 +799,89 @@ found:
 error:
 	dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 	cmdu_free(cmdu_data);
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
+		struct cmdu_buff *rec_cmdu)
+{
+	int i, ret;
+	uint16_t mid = 0;
+	struct cmdu_buff *resp;
+	struct wifi_radio_element *radio;
+
+	mid = cmdu_get_mid(rec_cmdu);
+	resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
+	if (!resp) {
+		fprintf(stderr, "%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+	memcpy(resp->origin, rec_cmdu->origin, 6);
+
+	/* AP Capability TLV */
+	ret = agent_gen_ap_caps(a, resp);
+	if (ret)
+		goto error;
+
+	/* AP Radio Basic Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+		ret = agent_gen_ap_radio_basic_cap(a, resp, radio);
+		if (ret)
+			goto error;
+	}
+
+	/* AP HT Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		ret = agent_gen_ap_ht_caps(a, resp, i);
+		if (ret)
+			goto error;
+	}
+
+	/* AP VHT Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		ret = agent_gen_ap_vht_caps(a, resp, i);
+		if (ret)
+			goto error;
+	}
+
+	/* AP HE Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+		ret = agent_gen_ap_he_caps(a, resp, i);
+		if (ret)
+			goto error;
+	}
+
+	if (a->cfg.profile == 2) {
+		/* Channel Scan Capabilities TLV */
+		ret = agent_gen_ch_scan_cap(a, resp);
+		if (ret)
+			goto error;
+
+		/* CAC Capabilities TLV */
+		ret = agent_gen_cac_cap(a, resp);
+		if (ret)
+			goto error;
+
+		/* Profile-2 AP Capability TLV */
+		ret = agent_gen_profile2_ap_cap(a, resp);
+		if (ret)
+			goto error;
+
+		/* Metric Collection Interval TLV */
+		ret = agent_gen_metric_collection_interval(a, resp);
+		if (ret)
+			goto error;
+	}
+
+	cmdu_put_eom(resp);
+
+	return resp;
+
+error:
+	cmdu_free(resp);
+
 	return NULL;
 }
 

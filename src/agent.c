@@ -4569,6 +4569,8 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_CHANNEL_SELECTION_REQ,
 			CMDU_CLIENT_STEERING_REQUEST,
 			CMDU_CLIENT_ASSOC_CONTROL_REQUEST,
+			CMDU_AP_CAPABILITY_QUERY,
+			CMDU_AP_CAPABILITY_REPORT,
 			-1);
 
 	trace("<----------------------------------- %s\n", __func__);

@@ -48,43 +48,108 @@
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 
-struct tlv_ap_ht_cap *agent_gen_ap_ht_caps(struct agent *a,
+int agent_gen_ap_ht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index)
 {
-	return NULL;
-//	struct tlv_ap_ht_cap *p;
-//	struct wifi_radio_element *radio;
-//	struct netif_fh *fh;
-//
-//	radio = a->radios + radio_index;
-//
-//	p = (struct tlv_ap_ht_cap *)calloc(1,
-//			sizeof(struct tlv_ap_ht_cap));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_AP_HT_CAPABILITIES;
-//
-//	fh = wifi_radio_to_ap(a, radio->name);
-//	if (!fh) {
-//		free(p);
-//		return NULL;
-//	}
-//
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	p->max_tx_streams_supported = (radio->tx_streams - 1) & 0xff;
-//	p->max_rx_streams_supported = (radio->rx_streams - 1) & 0xff;
-//	p->gi_20_support = fh->caps.ht & (1 << 3) ? 1 : 0;
-//	p->gi_40_support = fh->caps.ht & (1 << 2) ? 1 : 0;
-//	p->ht_40_support = fh->caps.ht & (1 << 1) ? 1 : 0;
-//
-//	return p;
+	int ret;
+	struct tlv *t;
+	struct tlv_ap_ht_cap *data;
+	struct wifi_radio_element *radio;
+	struct netif_fh *fh;
+
+	t = cmdu_reserve_tlv(cmdu, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_HT_CAPABILITIES;
+	t->len = sizeof(*data);
+	data = (struct tlv_ap_ht_cap *)t->data;
+	radio = a->radios + radio_index;
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return -1;
+
+	memcpy(data->radio, radio->macaddr, 6);
+	memcpy(&data->cap, &fh->caps.ht, 1);
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
-struct tlv_ap_cap *agent_gen_ap_caps(struct agent *a,
+int agent_gen_ap_he_caps(struct agent *a,
+		struct cmdu_buff *cmdu, uint32_t radio_index)
+{
+	int ret;
+	int offset = 0;
+	int index, mcs_len;
+	struct tlv *t;
+	struct wifi_radio_element *radio;
+	struct netif_fh *fh;
+
+	t = cmdu_reserve_tlv(cmdu, 40);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_HE_CAPABILITIES;
+
+	radio = a->radios + radio_index;
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return -1;
+
+	memcpy(&t->data[offset], radio->macaddr, 6);
+	offset += 6;
+	t->data[offset++] = fh->caps.he[0];
+	mcs_len = fh->caps.he[0];
+
+	if (mcs_len > 0)
+		memcpy(&t->data[offset], &fh->caps.he[1], mcs_len);
+
+	offset += mcs_len;
+	index = 1 + mcs_len;
+	memcpy(&t->data[offset], &fh->caps.he[index], 2);
+
+	t->len = offset + 2;
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_ap_caps(struct agent *a,
 		struct cmdu_buff *cmdu)
 {
-	return NULL;
+	int ret;
+	struct tlv *t;
+	struct tlv_ap_cap *data;
+
+	t = cmdu_reserve_tlv(cmdu, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_CAPABILITY;
+	t->len = sizeof(*data);
+	data = (struct tlv_ap_cap *)t->data;
+	/* Support Agent-initiated RCPI-based Steering */
+	data->cap |= AGENT_SUPPORTS_RCPI_STEER;
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+
 //	struct tlv_ap_cap *p;
 //
 //	p = (struct tlv_ap_cap *)calloc(1,
@@ -149,39 +214,39 @@ int agent_gen_ap_radio_basic_cap(struct agent *a,
 	return 0;
 }
 
-struct tlv_ap_vht_cap *agent_gen_ap_vht_caps(struct agent *a,
+int agent_gen_ap_vht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index)
 {
-	return NULL;
-//	struct tlv_ap_vht_cap *p;
-//	struct wifi_radio_element *radio;
-//	struct netif_fh *fh;
-//
-//	radio = a->radios + radio_index;
-//
-//	fh = wifi_radio_to_ap(a, radio->name);
-//	if (!fh)
-//		return NULL;
-//
-//	p = (struct tlv_ap_vht_cap *)calloc(1,
-//			sizeof(struct tlv_ap_vht_cap));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_AP_VHT_CAPABILITIES;
-//	memcpy(p->radio_id, radio->macaddr, 6);
-//	memcpy(&p->vht_tx_mcs_supported, &fh->caps.mcs.vht_mcs_txmap, 2);
-//	memcpy(&p->vht_rx_mcs_supported, &fh->caps.mcs.vht_mcs_rxmap, 2);
-//	p->max_tx_streams_supported = (fh->tx_spatial_streams - 1);
-//	p->max_rx_streams_supported = (fh->rx_spatial_streams - 1);
-//	p->gi_80_support = fh->caps.vht[4] & (1 << 1) ? 1 : 0;
-//	p->gi_160_support = fh->caps.vht[4] & (1 << 0) ? 1 : 0;
-//	p->vht_8080_support = fh->caps.vht[5] & (1 << 7) ? 1 : 0;
-//	p->vht_160_support = fh->caps.vht[5] & (1 << 6) ? 1 : 0;
-//	p->su_beamformer_capable = fh->caps.vht[5] & (1 << 5) ? 1 : 0;
-//	p->mu_beamformer_capable = fh->caps.vht[5] & (1 << 4) ? 1 : 0;
-//
-//	return p;
+	int ret;
+	struct tlv *t;
+	struct tlv_ap_vht_cap *data;
+	struct wifi_radio_element *radio;
+	struct netif_fh *fh;
+
+	t = cmdu_reserve_tlv(cmdu, 30);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_VHT_CAPABILITIES;
+	t->len = sizeof(*data);
+	data = (struct tlv_ap_vht_cap *)t->data;
+	radio = a->radios + radio_index;
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return -1;
+
+	memcpy(data->radio, radio->macaddr, 6);
+	data->tx_mcs_supported = BUF_GET_BE16(fh->caps.vht[0]);
+	data->rx_mcs_supported = BUF_GET_BE16(fh->caps.vht[2]);
+	memcpy(data->cap, &fh->caps.vht[4], 2);
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
@@ -292,7 +357,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
 	trace("%s ---->\n", __func__);
 	struct tlv *t;
-	int i, offset = 0, ret;
+	int ret, i, offset = 0;
 
 	if (a->num_radios <= 0)
 		return -1;
@@ -316,8 +381,6 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		t->data[offset++] = SCAN_CAP_IMPACT;	/* cap */
 		t->data[offset++] = 30;	/* minimum scan interval */
 		t->data[offset++] = radio->num_supp_opclass;	/* number of op classes*/
-
-		// trace("\n\t\t The number of sup op classes is %d\n\n", radio->num_supp_opclass);
 
 		if (radio->num_supp_opclass <= 0)
 			continue;
@@ -349,108 +412,111 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-struct tlv_cac_cap *agent_gen_cac_cap(struct agent *a)
+static inline void put_duration_data(uint8_t *buf, uint32_t val)
 {
-	return NULL;
-//	struct tlv_cac_cap *p;
-//	int i;
-//
-//	p = (struct tlv_cac_cap *) calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_CAC_CAPABILITY;
-//	memcpy(p->country_code, a->radios[0].country_code, 2);
-//	p->nbr_radios = a->num_radios;
-//
-//	p->radio_data = calloc(p->nbr_radios, sizeof(*p->radio_data));
-//	if (!p->radio_data)
-//		goto fail_p;
-//
-//	for (i = 0; i < p->nbr_radios; i++) {
-//		struct wifi_radio_element *radio;
-//		struct wifi_opclass_supported_element *opclass;
-//		int j;
-//
-//		radio = a->radios + i;
-//
-//		memcpy(p->radio_data[i].radio_id, radio->macaddr, 6);
-//		p->radio_data[i].nbr_cac_types = 1;
-//
-//		if (p->radio_data[i].nbr_cac_types <= 0)
-//			continue;
-//
-//		p->radio_data[i].cac_data = calloc(p->radio_data[i].nbr_cac_types,
-//				sizeof(*p->radio_data[i].cac_data));
-//		if (!p->radio_data[i].cac_data)
-//			continue;
-//
-//		for (j = 0; j < p->radio_data[i].nbr_cac_types; j++) {
-//			int k;
-//
-//			p->radio_data[i].cac_data[j].cac_method_supported = CAC_CAP_METHOD_CONTI_CAC;
-//			p->radio_data[i].cac_data[j].duration = 60; /* Default duration is 60, 600 for channels (120, 124 & 128) */
-//			// TODO: Assumption, All the supporting op_class supported continuous CAC method,
-//			// Currently no parmaeter/method to classify the same.
-//			p->radio_data[i].cac_data[j].nbr_op_classes = radio->num_supp_opclass;
-//
-//			if (p->radio_data[i].cac_data[j].nbr_op_classes <= 0)
-//				continue;
-//
-//			p->radio_data[i].cac_data[j].op_class_data =
-//					calloc(radio->num_supp_opclass,
-//					sizeof(*p->radio_data[i].cac_data[j].op_class_data));
-//
-//			if (!p->radio_data[i].cac_data[j].op_class_data)
-//				continue;
-//
-//			for (k = 0; k < radio->num_supp_opclass; k++) {
-//				int l;
-//
-//				opclass = radio->supp_opclass + k;
-//				p->radio_data[i].cac_data[j].op_class_data[k].op_class = opclass->id;
-//				p->radio_data[i].cac_data[j].op_class_data[k].nbr_ch = opclass->num_supported_channels;
-//
-//				if (opclass->num_supported_channels <= 0)
-//					continue;
-//
-//				p->radio_data[i].cac_data[j].op_class_data[k].ch =
-//						calloc(opclass->num_supported_channels, sizeof(struct supp_channel));
-//
-//				if (!p->radio_data[i].cac_data[j].op_class_data[k].ch)
-//					continue;
-//
-//				for (l = 0; l < opclass->num_supported_channels; l++) {
-//					uint8_t ch;
-//
-//					p->radio_data[i].cac_data[j].op_class_data[k].ch[l] = opclass->supp_chanlist[l].channel;
-//
-//					ch = p->radio_data[i].cac_data[j].op_class_data[k].ch[l];
-//					if (ch == 120 || ch == 124 || ch == 128)
-//						p->radio_data[i].cac_data[j].duration = 600;
-//				}
-//			}
-//		}
-//	}
-//	return p;
-//fail_p:
-//	map_free_tlv_cstruct((uint8_t *) p);
-//	return NULL;
+	/* ignore val MSB data */
+	buf[0] = (val >> 16) & 0x0ff;
+	buf[1] = (val >> 8) & 0xff;
+	buf[2] = val & 0xff;
 }
 
-struct tlv_metric_collection_interval *agent_gen_metric_collection_interval(struct agent *a)
+int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
-	return NULL;
-//	struct tlv_metric_collection_interval *p;
-//
-//	p = (struct tlv_metric_collection_interval *) calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
-//	p->collection_interval = AP_COLLECTION_INTERVAL;
-//
-//	return p;
+	int i, j, k, l;
+	int ret;
+	int offset = 0;
+	uint8_t ch;
+	struct tlv *t;
+	struct tlv_cac_cap *data;
+	struct wifi_radio_element *radio;
+	struct wifi_opclass_supported_element *sop;
+
+	t = cmdu_reserve_tlv(cmdu, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_CAC_CAPABILITY;
+	data = (struct tlv_cac_cap *)t->data;
+
+	memcpy(data->country, a->radios[0].country_code, 2);
+	data->num_radio = a->num_radios;
+	offset = sizeof(*data);
+	for (i = 0; i < data->num_radio; i++) {
+		struct cac_cap_radio *r =
+			(struct cac_cap_radio *)&t->data[offset];
+
+		radio = a->radios + i;
+		memcpy(r->radio, radio->macaddr, 6);
+		r->num_cac = 1;
+		offset += sizeof(*r);
+		for (j = 0; j < r->num_cac; j++) {
+			struct cac_cap_cac *c =
+				(struct cac_cap_cac *)&t->data[offset];
+
+			c->supp_method |= CAC_METHOD_CONTINUOUS_CAC;
+			/* Default duration is 60,,, 600 for channels (120, 124 & 128).
+			 * TODO: Assumption, All the supporting op_class supported continuous CAC method,
+			 * Currently no parmaeter/method to classify the same
+			 */
+			/* TODO/revisit for putting data in duration buffer, 3 byte */
+			put_duration_data(c->duration, 60);
+			c->num_opclass = radio->num_supp_opclass;
+			offset += sizeof(*c);
+			for (k = 0; k < radio->num_supp_opclass; k++) {
+				struct cac_cap_opclass *op =
+					(struct cac_cap_opclass *)&t->data[offset];
+
+				sop = radio->supp_opclass + k;
+
+				op->classid = sop->id;
+				op->num_channel = sop->num_supported_channels;
+				offset += sizeof(*op) + op->num_channel;
+
+				for (l = 0; l < sop->num_supported_channels; l++) {
+					op->channel[l] = sop->supp_chanlist[l].channel;
+					ch = op->channel[l];
+					if (ch == 120 || ch == 124 || ch == 128)
+						put_duration_data(c->duration, 600);
+				}
+			}
+		}
+	}
+
+	/* update the tlv length */
+	t->len = offset;
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+#define AP_COLLECTION_INTERVAL	(10 * 1000)
+int agent_gen_metric_collection_interval(struct agent *a, struct cmdu_buff *cmdu)
+{
+	int ret;
+	struct tlv *t;
+	struct tlv_metric_collection_int *data;
+
+	t = cmdu_reserve_tlv(cmdu, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_METRIC_COLLECTION_INTERVAL;
+	t->len = sizeof(*data);
+	data = (struct tlv_metric_collection_int *)t->data;
+	BUF_PUT_BE32(data->interval, AP_COLLECTION_INTERVAL);
+
+	ret = cmdu_put_tlv(cmdu, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
 }
 
 int agent_gen_oper_channel_report(struct agent *a,
