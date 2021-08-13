@@ -569,7 +569,7 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 
 			set_value_by_string("mapagent",
 					"agent",
-					"controller_mac",
+					"controller_macaddr",
 					mac_str, UCI_TYPE_STRING);
 
 			ret = CTRL_MAC_NEW;
