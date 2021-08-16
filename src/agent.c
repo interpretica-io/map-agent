@@ -4181,7 +4181,11 @@ int agent_init_interfaces(struct agent *a)
 			continue;
 		}
 
-		bn = netif_alloc_bk(b->name);
+
+		bn = find_bkhaul_by_ifname(a, b->name);
+		if (!bn)
+			bn = netif_alloc_bk(b->name);
+
 		if (bn) {
 			bn->wifi = wobj;
 			bn->radio = r_wobj;
