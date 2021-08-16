@@ -2601,6 +2601,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 {
 	int i;
 	time_t now;
+	char fmt[64] = {0};
 
 	time(&now);
 
@@ -2630,7 +2631,9 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	//hwaddr_aton(bssid_str, bk->wan_bssid);
 
 	memcpy(bk->wan_bssid, bssid, 6);
-
+	wifi_set_iface_bssid(bk, bssid);
+	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
+	agent_exec_platform_scripts(fmt);
 	time(&bk->connect_t);
 	a->acs_interval = 5;
 	uloop_timeout_set(&a->autocfg_dispatcher,
@@ -2687,7 +2690,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				sizeof(bssid_str) - 1);
 
 		hwaddr_aton(bssid_str, bssid);
-
 	}
 
 	if (add) {
