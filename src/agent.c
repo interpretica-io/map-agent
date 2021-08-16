@@ -79,6 +79,7 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	struct tlv *tv[1][16] = {0};
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	struct agent *a = bk->agent;
+	char fmt[64] = {0};
 
 	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
 			"bsta %s\n",
@@ -88,6 +89,11 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	cmdu = bk->bsta_steer.cmdu;
 
 	wifi_set_iface_bssid(bk, bk->bsta_steer.prev_bssid);
+
+	snprintf(fmt, sizeof(fmt), "set_network %s %d "MACFMT, bk->name, 0,
+			MAC2STR(bk->bsta_steer.prev_bssid));
+	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
+	agent_exec_platform_scripts(fmt);
 
 	cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
 
