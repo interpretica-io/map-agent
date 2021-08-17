@@ -1055,12 +1055,11 @@ error:
 }
 
 struct cmdu_buff *agent_gen_cmdu_1905_ack(
-		struct agent *a, struct cmdu_buff *rx_cmdu,
+		struct agent *a, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
-	uint16_t mid;
 	int j;
 
 	frm = cmdu_alloc_simple(CMDU_1905_ACK, &mid);
@@ -1069,7 +1068,7 @@ struct cmdu_buff *agent_gen_cmdu_1905_ack(
 		return NULL;
 	}
 
-	memcpy(frm->origin, rx_cmdu->origin, 6);
+	memcpy(frm->origin, origin, 6);
 
 	/* Error Code TLV 17.2.36 */
 	for (j = 0; j < sta_count; j++) {

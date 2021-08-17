@@ -2484,14 +2484,14 @@ int agent_search_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *bssid,
 }
 
 int send_1905_acknowledge(void *agent,
-	struct cmdu_buff *rx_cmdu,
+	uint8_t *origin, uint16_t mid,
 	struct sta_error_response *sta_resp, uint32_t sta_count)
 {
 	struct cmdu_buff *resp;
 	struct agent *a = (struct agent *) agent;
 
 	trace("agent: %s: --->\n", __func__);
-	resp = agent_gen_cmdu_1905_ack(a, rx_cmdu, sta_resp, sta_count);
+	resp = agent_gen_cmdu_1905_ack(a, origin, mid, sta_resp, sta_count);
 	if (!resp)
 		return -1;
 
@@ -2724,7 +2724,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 	}
 
 send_ack:
-	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), sta_resp, count);
 	return ret;
 }
 
@@ -3006,7 +3006,7 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 send_ack:
-	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), sta_resp, count);
 	if (stalist)
 		free(stalist);
 
@@ -3161,7 +3161,7 @@ int agent_process_beacon_metrics_query_tlv(void *agent, void *data,
 	 * then it shall respond within one second with a 1905 Ack message.
 	 */
 send_ack:
-	send_1905_acknowledge(agent, cmdu, sta_resp, count);
+	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), sta_resp, count);
 	return ret;
 }
 
