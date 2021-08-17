@@ -1312,7 +1312,7 @@ static void wifi_sta_periodic_run(struct uloop_timeout *t)
 
 	hwaddr_ntoa(s->macaddr, macstr);
 	blobmsg_add_string(&bb, "sta", macstr);
-	dbg("|%s:%d| Wifi object is [%d] [%u]\n", __func__, __LINE__, vif->wifi, vif->wifi);
+	//dbg("|%s:%d| Wifi object is [%d] [%u]\n", __func__, __LINE__, vif->wifi, vif->wifi);
 	ret = ubus_invoke(a->ubus_ctx, vif->wifi, "stations", bb.head,
 				wifi_sta_info_cb, vif, 2 * 1000);
 	if (ret) {
