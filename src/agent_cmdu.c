@@ -1040,6 +1040,11 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	if (ret)
 		goto error;
 
+	/* Vendor Specific tlv added to get the sta link metrics in host.devices*/
+	ret = agent_gen_vendor_specific_sta_linkmetric_tlv(a, resp);
+	if (ret)
+		goto error;
+
 	/* Multi-AP profile */
 	ret = agent_gen_map_profile(a, resp, MULTIAP_PROFILE_2);
 	if (ret)

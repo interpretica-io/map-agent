@@ -11,6 +11,32 @@
 #define MAPAGENT_TLV_H
 
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
+#define TLV_TYPE_VENDOR_SPECIFIC                     (0x11)
+static inline void buf_put_be64(uint8_t *buf, uint64_t val)
+{
+	buf[0] = (val >> 56) & 0xff;
+	buf[1] = (val >> 48) & 0xff;
+	buf[2] = (val >> 40) & 0xff;
+	buf[3] = (val >> 32) & 0xff;
+	buf[4] = (val >> 24) & 0xff;
+	buf[5] = (val >> 16) & 0xff;
+	buf[6] = (val >> 8) & 0xff;
+	buf[7] = val & 0xff;
+}
+
+#define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
+/** TLV: Vendor Specific TLV */
+struct tlv_vendor_metric_specific {
+	uint8_t oui[3];
+	uint16_t num_sta;
+	struct assoc_sta_metrics {
+		uint8_t macaddr[6];
+		uint64_t tx_bytes;
+		uint64_t rx_bytes;
+		uint64_t tx_packets;
+		uint64_t rx_packets;
+	} sta[];
+} __attribute__((packed));
 
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
@@ -112,6 +138,7 @@ struct tlv_device_info *agent_gen_device_info(struct agent *a);
 struct tlv_device_bridge_cap *agent_gen_device_bridge_cap(struct agent *a);
 struct tlv_non1905_neighbor *agent_gen_non1905_neighbor(struct agent *a);
 struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a);
+struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,

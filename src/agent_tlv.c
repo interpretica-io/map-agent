@@ -2512,6 +2512,71 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 //	return NULL;
 }
 
+struct tlv_vendor_metric_specific *agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	struct tlv_vendor_metric_specific *data;
+	int i, ret;
+	int offset = 0;
+	int num_sta = 0;
+
+	t = cmdu_reserve_tlv(frm, 128);
+	if (!t)
+		return -1;
+
+	t->type = TLV_TYPE_VENDOR_SPECIFIC;
+
+	data = (struct tlv_vendor_metric_specific *) t->data;
+	data->oui[0] = 0x00;
+	data->oui[1] = 0x22;
+	data->oui[2] = 0x07;
+	offset += 3;
+	offset += 2;
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+
+			struct netif_fh *fh;
+			struct sta *s;
+
+			fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+			if (!fh)
+				continue;
+
+			list_for_each_entry(s, &fh->stalist, list) {
+				num_sta++;
+
+				/* macaddr */
+				memcpy(&t->data[offset], s->macaddr, 6);
+				offset += 6;
+
+				/*sta metric information*/
+				BUF_PUT_BE64(t->data[offset], s->tx_bytes);
+				offset += 8;
+				BUF_PUT_BE64(t->data[offset], s->rx_bytes);
+				offset += 8;
+				BUF_PUT_BE64(t->data[offset], s->tx_pkts);
+				offset += 8;
+				BUF_PUT_BE64(t->data[offset], s->rx_pkts);
+				offset += 8;
+				dbg("|%s:%d|Vendor txbyte [%lld] rxbyte [%lld] txpackets [%lld] rxpackets [%lld] is \n"
+					, __func__, __LINE__, s->tx_bytes, s->rx_bytes, s->tx_pkts, s->rx_pkts);
+			}
+		}
+	}
+
+	BUF_PUT_BE16(data->num_sta, num_sta);
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 char *get_timestamp_old(time_t *t, char **tbuf)
 {
 	char tmpbuf[64] = {0};

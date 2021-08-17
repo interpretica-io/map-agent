@@ -773,6 +773,7 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		struct json_object *sta_obj_tx_rate_last, *sta_obj_rx_rate_last;
 		struct json_object *sta_obj_conn_time;
 		struct json_object *sta_obj_tx_airtime, *sta_obj_rx_airtime;
+		struct json_object *jobj_ptr;
 		/* struct json_object *sta_obj_tx_fail_bytes; */
 		/* struct json_object *sta_obj_rx_fail_bytes; */
 
@@ -787,10 +788,26 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 		json_object_object_get_ex(sta_obj, "rx_airtime", &sta_obj_rx_airtime);
 
 		json_object_object_get_ex(sta_obj, "stats", &sta_stats_obj);
-		json_object_object_get_ex(sta_stats_obj, "tx_total_bytes", &sta_obj_tx_bytes);
-		json_object_object_get_ex(sta_stats_obj, "rx_data_bytes", &sta_obj_rx_bytes);
-		json_object_object_get_ex(sta_stats_obj, "tx_total_pkts", &sta_obj_tx_pkts);
-		json_object_object_get_ex(sta_stats_obj, "rx_data_pkts", &sta_obj_rx_pkts);
+		json_object_object_get_ex(sta_stats_obj, "rx_data_bytes", &jobj_ptr);
+		if (!jobj_ptr)
+			continue;
+
+		sta.rx_bytes = json_object_get_int64(jobj_ptr);
+		json_object_object_get_ex(sta_stats_obj, "tx_total_bytes", &jobj_ptr);
+		if (!jobj_ptr)
+			continue;
+
+		sta.tx_bytes = json_object_get_int64(jobj_ptr);
+		json_object_object_get_ex(sta_stats_obj, "rx_data_pkts", &jobj_ptr);
+		if (!jobj_ptr)
+			continue;
+
+		sta.rx_pkts = json_object_get_int64(jobj_ptr);
+		json_object_object_get_ex(sta_stats_obj, "tx_total_pkts", &jobj_ptr);
+		if (!jobj_ptr)
+			continue;
+
+		sta.tx_pkts = json_object_get_int64(jobj_ptr);
 		json_object_object_get_ex(sta_stats_obj, "tx_failures", &sta_obj_tx_fail_pkts);
 		json_object_object_get_ex(sta_stats_obj, "rx_failures", &sta_obj_rx_fail_pkts);
 		json_object_object_get_ex(sta_stats_obj, "tx_rate_latest", &sta_obj_tx_rate_latest);
@@ -803,10 +820,6 @@ static void wifi_sta_info_cb(struct ubus_request *req, int type,
 
 		sta.rssi[0] = json_object_get_int(sta_obj_rssi);
 		sta.connected_ms = json_object_get_int(sta_obj_conn_time) * 1000;   // s -> ms
-		sta.tx_bytes = json_object_get_int(sta_obj_tx_bytes);
-		sta.rx_bytes = json_object_get_int(sta_obj_rx_bytes);
-		sta.tx_pkts = json_object_get_int(sta_obj_tx_pkts);
-		sta.rx_pkts = json_object_get_int(sta_obj_rx_pkts);
 		sta.tx_fail_pkts = json_object_get_int(sta_obj_tx_fail_pkts);
 		sta.rx_fail_pkts = json_object_get_int(sta_obj_rx_fail_pkts);
 		sta.tx_rate = json_object_get_int(sta_obj_tx_rate_last);
@@ -1299,6 +1312,7 @@ static void wifi_sta_periodic_run(struct uloop_timeout *t)
 
 	hwaddr_ntoa(s->macaddr, macstr);
 	blobmsg_add_string(&bb, "sta", macstr);
+	dbg("|%s:%d| Wifi object is [%d] [%u]\n", __func__, __LINE__, vif->wifi, vif->wifi);
 	ret = ubus_invoke(a->ubus_ctx, vif->wifi, "stations", bb.head,
 				wifi_sta_info_cb, vif, 2 * 1000);
 	if (ret) {
@@ -2526,6 +2540,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 {
 	char path[32] = {0};
+	uint32_t id = 0;
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[2];
 	static const struct blobmsg_policy ev_attr[2] = {
@@ -2539,10 +2554,20 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		return;
 
 	strncpy(path, blobmsg_data(tb[1]), sizeof(path) - 1);
-
+	id = (uint32_t) blobmsg_get_u32(tb[0]);
+	dbg("|%s:%d| path = [%s] id = [%d] [%u]\n", __func__, __LINE__, path, id, id);
 	if (!strncmp(path, map_plugin, strlen(map_plugin))) {
 		/* TODO: how to handle failure? */
 		agent_subscribe_for_cmdus(a);
+	} else if (!strncmp(path, "wifi.ap.", 8)) {
+		char *ifname = path + 8;
+		struct netif_fh *fh;
+		dbg("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
+		fh = get_netif_by_name(a, ifname);
+		if (!fh)
+			return;
+		fh->wifi = id;
+		dbg("|%s:%d|wifi object added is [%d] [%u]\n", __func__, __LINE__, fh->wifi, fh->wifi);
 	}
 }
 
