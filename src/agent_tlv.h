@@ -120,6 +120,10 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
 		int num_data, void *data);
+int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
+		uint8_t *sta, uint8_t *bssid);
+int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
+		uint8_t result, struct sta *s);
 
 /* 1905 Topology Response TLVs */
 struct tlv_device_info *agent_gen_device_info(struct agent *a);

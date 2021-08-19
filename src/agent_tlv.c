@@ -3363,3 +3363,95 @@ int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
 
 	return 0;
 }
+
+int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
+		uint8_t *sta, uint8_t *bssid)
+{
+	int ret;
+	struct tlv *t;
+	struct tlv_client_info *data;
+
+	t = cmdu_reserve_tlv(frm, 30);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_CLIENT_INFO;
+	t->len = sizeof(*data);
+	data = (struct tlv_client_info *)t->data;
+	memcpy(data->bssid, bssid, 6);
+	memcpy(data->macaddr, sta, 6);
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
+		uint8_t result, struct sta *s)
+{
+	int ret;
+	struct tlv *t;
+	struct tlv_client_cap_report *data;
+
+	if (result != 0x00) {
+		t = cmdu_reserve_tlv(frm, 10);
+		if (!t)
+			return -1;
+
+		t->type = MAP_TLV_CLIENT_CAPABILITY_REPORT;
+		t->len = sizeof(*data);
+		data = (struct tlv_client_cap_report *)t->data;
+
+		data->result = result;
+	} else {
+		/* frame ctrl: 2,
+		 * duration/id: 2,
+		 * addr1: 6,
+		 * addr2: 6,
+		 * addr3: 6,
+		 * sequence control: 2
+		 */
+		int offset = 2 + 2 + 6 + 6 + 6 + 2;
+		uint8_t *body;
+		int len;
+
+		/* if bit is set, HT Control section is included and
+		 * should be skipped
+		 */
+		if (!(s->assoc_frame->frame[0] & 0x80))
+			offset += 4;
+
+		body = s->assoc_frame->frame + offset;
+		/* subtract 4 from remaining len to not include FCS section */
+		len = s->assoc_frame->len - offset - 4;
+
+		/* reseve addition few bytes (say 10 more bytes)
+		 * actual required: len + 3; (1: tlv_type, 2: tlv_len)
+		 */
+		t = cmdu_reserve_tlv(frm, len + 10);
+		if (!t)
+			return -1;
+
+		t->type = MAP_TLV_CLIENT_CAPABILITY_REPORT;
+		t->len = sizeof(*data);
+		data = (struct tlv_client_cap_report *)t->data;
+		data->result = result;
+
+		/* copy the raw frame */
+		memcpy(data->frame, body, len);
+
+		t->len += len;
+	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}

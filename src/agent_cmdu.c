@@ -473,7 +473,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 		/* Error Code TLV */
 		reason_code = 0x02;	/* STA not associated with any BSS */
-		ret = agent_gen_tlv_error_code(a, frm, query->macaddr, reason_code);
+		ret = agent_gen_tlv_error_code(a, frm,
+				query->macaddr, reason_code);
 		if (ret)
 			goto error;
 	}
@@ -1207,6 +1208,92 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 
 error:
 	cmdu_free(cmdu);
+
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
+		struct cmdu_buff *rx_cmdu)
+{
+	uint8_t result_code = 0x00;
+	uint8_t reason_code = 0x00;
+	uint16_t mid = 0;
+	int ret;
+	struct cmdu_buff *resp;
+	struct sta *s = NULL;
+	struct tlv_client_info *tmp = NULL;
+	struct tlv *tv[1][16];
+	struct tlv_policy cap_policy[] = {
+		[0] = {
+			.type = MAP_TLV_CLIENT_INFO,
+			.present = TLV_PRESENT_ONE
+		}
+	};
+
+	/* parse received CMDU */
+	cmdu_parse_tlvs(rx_cmdu, tv, cap_policy, 1);
+	if (!tv[0][0])
+		return NULL;
+
+	mid = cmdu_get_mid(rx_cmdu);
+	resp = cmdu_alloc_simple(CMDU_CLIENT_CAPABILITY_REPORT, &mid);
+	if (!resp) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, rx_cmdu->origin, 6);
+
+	tmp = (struct tlv_client_info *)tv[0][0]->data;
+
+	/* Client Info TLV */
+	ret = agent_gen_client_info(a, resp, tmp->macaddr, tmp->bssid);
+	if (ret)
+		goto error;
+
+	s = find_sta_by_mac(a, tmp->macaddr);
+	if (s && (s->assoc_frame)) {
+		/* sta is associated */
+		trace("sta associated\n");
+
+		/* Client Capability Report TLV */
+		ret = agent_gen_client_cap_report(a, resp,
+				result_code, s);
+		if (ret)
+			goto error;
+
+	} else {
+		result_code = 0x01;
+
+		if (s) {
+			/* assoc frame is not available */
+			trace("no assoc frame for sta " MACFMT "\n",
+					MAC2STR(tmp->macaddr));
+			reason_code = 0x03;
+		} else {
+			/* sta is not associated with any BSS*/
+			trace("sta not associated\n");
+			reason_code = 0x02;
+		}
+
+		/* Client Capability Report TLV */
+		ret = agent_gen_client_cap_report(a, resp,
+				result_code, NULL);
+		if (ret)
+			goto error;
+
+		/* Error Code TLV */
+		ret = agent_gen_tlv_error_code(a, resp,
+				tmp->macaddr, reason_code);
+		if (ret)
+			goto error;
+	}
+
+	cmdu_put_eom(resp);
+
+	return resp;
+error:
+	cmdu_free(resp);
 
 	return NULL;
 }
