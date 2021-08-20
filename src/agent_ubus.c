@@ -256,14 +256,12 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 
 	trace("agent: %s: --->\n", __func__);
 
-	blobmsg_parse(bcn_metrics_query_params, __BCN_METRICS_QUERY_MAX, tb,
-			blob_data(msg), blob_len(msg));
+	blobmsg_parse(bcn_metrics_query_params, __BCN_METRICS_QUERY_MAX,
+			tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[BCN_METRICS_AGENT]
-			|| !tb[BCN_METRICS_STA]
-			|| !tb[BCN_METRICS_BSSID]) {
+	if (!tb[BCN_METRICS_AGENT] || !tb[BCN_METRICS_STA]) {
 		fprintf(stderr, "Beacon metrics query:" \
-				" provide agent, STA & bssid" \
+				" provide agent & STA" \
 				" in format 11:22:33...\n");
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
@@ -272,8 +270,13 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 			sizeof(agent) - 1);
 	strncpy(sta, blobmsg_data(tb[BCN_METRICS_STA]),
 			sizeof(sta) - 1);
-	strncpy(bssid, blobmsg_data(tb[BCN_METRICS_BSSID]),
-			sizeof(bssid) - 1);
+
+	if (tb[BCN_METRICS_BSSID])
+		strncpy(bssid, blobmsg_data(tb[BCN_METRICS_BSSID]),
+				sizeof(bssid) - 1);
+	else
+		strncpy(bssid, "ff:ff:ff:ff:ff:ff",
+				sizeof(bssid) - 1);
 
 	if (!hwaddr_aton(agent, agent_mac)
 			|| !hwaddr_aton(sta, sta_mac)

@@ -2952,40 +2952,151 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int agent_process_beacon_metrics_query_tlv(void *agent, void *data,
-		struct cmdu_buff *cmdu)
+int agent_process_beacon_metrics_query_tlv(struct agent *a,
+		struct tlv_beacon_metrics_query *query,
+		struct cmdu_buff *cmdu, struct netif_fh *fh)
 {
-	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	struct sta_error_response sta_resp[MAX_STA];
-	struct netif_fh *fh;
-	struct sta *s;
-	uint32_t found = 0;
-	uint32_t count = 0;
-	struct tlv_beacon_metrics_query *query;
+	struct ssid_query *ssidq;
+	char ssid[33] = {0};
+	uint8_t *data_p;
+	uint8_t num_report = 0;
+	uint8_t *reports;
+	uint8_t num_element = 0;
+	uint8_t *elements;
+	int i;
 	int ret = 0;
 
-	/* This cast holds only up to the 'reporting_detail' field */
-	query = (struct tlv_beacon_metrics_query *) data;
+	trace("agent: %s: --->\n", __func__);
 
+	/* Since there's a flexible array member in the middle of
+	 * the structure, one must proceed manually in order to
+	 * properly recover remaining 'query' fields from 'data'.
+	 */
 
-	/* TODO: get netif by sta (allow wildcards) */
-	fh = get_netif_by_bssid(a, query->bssid);
-	if (!fh) {
-		trace("[%s:%d] Error BSSID " MACFMT " not present\n",
-				__func__, __LINE__, MAC2STR(query->bssid));
-		return -1;
+	/* Still possible to use struct ssid_query here */
+	ssidq = (struct ssid_query *) &(query->ssid);
+	if (ssidq->ssidlen)
+		memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
+
+	/* Must use data pointer to get rest of the tlv */
+
+	/* query->num_report */
+	data_p = &(ssidq->ssidlen) + ssidq->ssidlen + 1;
+	num_report = *data_p;
+	data_p++;
+
+	/* query->report */
+	reports = data_p;
+	for (i = 0; i < num_report; i++) {
+		struct ap_channel_report *rep =
+				(struct ap_channel_report *) data_p;
+		data_p += 1 + rep->len;
 	}
 
-	list_for_each_entry(s, &fh->stalist, list) {
-		trace("stalist: " MACFMT "\n", MAC2STR(s->macaddr));
-		if (memcmp(s->macaddr, query->sta_macaddr, 6) == 0) {
-			found = 1;
-			break;
+	/* query->num_element */
+	num_element = *data_p;
+	data_p++;
+
+	/* query->element */
+	elements = data_p;
+
+	dbg("[%s:%d] num_report = %d, num_element = %d\n",
+			__func__, __LINE__, num_report, num_element);
+
+	/* Send an 802.11 Beacon request to STA */
+	agent_sent_request_beacon_metrics(a, fh, query->sta_macaddr,
+			query->opclass, query->channel, query->bssid,
+			query->reporting_detail, ssidq->ssidlen, ssid,
+			num_report, reports, num_element, elements);
+
+	return ret;
+}
+
+static bool is_wildcard_ssid(uint8_t *ssid)
+{
+	uint8_t wildcard[6];
+	char wildcard_str[18] = { 0x0 };
+	int result = 0;
+
+	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
+	hwaddr_aton(wildcard_str, wildcard);
+
+	result = memcmp(ssid, wildcard, 6);
+
+	return result ? false : true;
+}
+
+static struct netif_fh *get_netif_by_sta(struct agent *a,
+		uint8_t *sta, uint8_t *bssid)
+{
+	struct netif_fh *p;
+	struct sta *s;
+	bool found = false;
+
+	if (!bssid || is_wildcard_ssid(bssid)) {
+		list_for_each_entry(p, &a->fhlist, list) {
+			trace("Looking for STAs in bssid = " MACFMT "\n",
+				  MAC2STR(p->bssid));
+
+			list_for_each_entry(s, &p->stalist, list) {
+				trace("stalist: " MACFMT "\n",
+					 MAC2STR(s->macaddr));
+				if (memcmp(s->macaddr, sta, 6) == 0) {
+					found = true;
+					break;
+				}
+			}
+			if (found)
+				break;
+		}
+	} else {
+		p = get_netif_by_bssid(a, bssid);
+		if (!p) {
+			trace("[%s:%d] Error BSSID " MACFMT " not present\n",
+				  __func__, __LINE__, MAC2STR(bssid));
+		} else {
+			list_for_each_entry(s, &p->stalist, list) {
+				trace("stalist: " MACFMT "\n",
+					  MAC2STR(s->macaddr));
+				if (memcmp(s->macaddr, sta, 6) == 0) {
+					found = true;
+					break;
+				}
+			}
 		}
 	}
 
-	if (!found || !s) {
+	if (!found)
+		return NULL;
+
+	return p;
+}
+
+int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
+{
+	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_BEACON_METRICS_QUERY,
+				.present = TLV_PRESENT_ONE },
+	};
+	struct tlv *tv[1][16] = {0};
+	struct tlv_beacon_metrics_query *query;
+	struct sta_error_response sta_resp[1];
+	struct netif_fh *fh;
+	int ret = 0;
+
+	trace("%s: --->\n", __func__);
+
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+
+	if (ret || !tv[0][0])
+		return -1;
+
+	query = (struct tlv_beacon_metrics_query *) tv[0][0]->data;
+
+	fh = get_netif_by_sta(a, query->sta_macaddr, query->bssid);
+
+	if (!fh) {
 		/*
 		 * If the specified STA in the Beacon Metrics Query message
 		 * is not associated with any of the BSS operated by the
@@ -2994,91 +3105,28 @@ int agent_process_beacon_metrics_query_tlv(void *agent, void *data,
 		 * set to 0x02 and the STA MAC address field included per
 		 * section 17.2.36 in the 1905 Ack message.
 		 */
-		dbg("Specified STA not in BSS operated by Agent!\n");
-		memcpy(sta_resp[count].sta_mac, query->sta_macaddr, 6);
-		sta_resp[count].response = 0x02;
+		dbg("Specified STA not associated with any BSS operated"\
+				 " by the Multi-AP Agent!\n");
+		sta_resp[0].response = 0x02;
 		ret = -1;
-		goto send_ack;
+
 	} else {
-		struct ssid_query *ssidq;
-		char ssid[33] = {0};
-		uint8_t *data_p;
-		uint8_t num_report = 0;
-		uint8_t *reports;
-		uint8_t num_element = 0;
-		uint8_t *elements;
-		int i;
-
-		/* Since there's a flexible array member in the middle of
-		 * the structure, we must now proceed manually in order to
-		 * properly recover remaining 'query' fields from 'data'.
-		 */
-
-		/* Still possible to use struct ssid_query here */
-		ssidq = (struct ssid_query *) &(query->ssid);
-		if (ssidq->ssidlen)
-			memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
-
-		/* Must use data pointer to get rest of the tlv */
-
-		/* query->num_report */
-		data_p = &(ssidq->ssidlen) + ssidq->ssidlen + 1;
-		num_report = *data_p;
-		data_p++;
-
-		/* query->report */
-		reports = data_p;
-		for (i = 0; i < num_report; i++) {
-			struct ap_channel_report *rep =
-					(struct ap_channel_report *) data_p;
-			data_p += 1 + rep->len;
-		}
-
-		/* query->num_element */
-		num_element = *data_p;
-		data_p++;
-
-		/* query->element */
-		elements = data_p;
-
-		dbg("[%s:%d] num_report = %d, num_element = %d\n",
-				__func__, __LINE__, num_report, num_element);
-
-		/* Send an 802.11 Beacon request to STA */
-		agent_sent_request_beacon_metrics(a, fh, query->sta_macaddr,
-				query->opclass, query->channel, query->bssid,
-				query->reporting_detail, ssidq->ssidlen, ssid,
-				num_report, reports, num_element, elements);
+		dbg("Specified STA associated with a BSS operated"\
+				 " by the Multi-AP Agent!\n");
+		sta_resp[0].response = 0x01;
 	}
 
 	/* If a Multi-AP Agent receives a Beacon Metrics Query message,
 	 * then it shall respond within one second with a 1905 Ack message.
 	 */
-send_ack:
-	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), sta_resp, count);
-	return ret;
-}
+	memcpy(sta_resp[0].sta_mac, query->sta_macaddr, 6);
+	send_1905_acknowledge(agent, rx_cmdu->origin,
+		 cmdu_get_mid(rx_cmdu), sta_resp, 1);
 
-int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
-{
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = MAP_TLV_BEACON_METRICS_QUERY,
-				.present = TLV_PRESENT_ONE },
-	};
-	struct tlv *tv[1][16] = {0};
-	int ret = 0;
-
-	trace("%s: --->\n", __func__);
-
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
-
-	if (!tv[0][0])
+	if (ret)
 		return -1;
 
-	ret = agent_process_beacon_metrics_query_tlv(agent,
-				tv[0][0]->data, rx_cmdu);
-
-	return ret;
+	return agent_process_beacon_metrics_query_tlv(a, query, rx_cmdu, fh);
 }
 
 int agent_transition_sta(struct agent *a, struct netif_fh *fh,
@@ -3090,6 +3138,7 @@ int agent_transition_sta(struct agent *a, struct netif_fh *fh,
 	char wildcard_str[18] = { 0x0 };
 	int ret = 0;
 
+	/* TODO: use is_wildcard_ssid() instead */
 	trace("agent: %s: --->\n", __func__);
 	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
 	hwaddr_aton(wildcard_str, wildcard);
