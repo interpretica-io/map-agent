@@ -11,18 +11,6 @@
 #define MAPAGENT_TLV_H
 
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
-#define TLV_TYPE_VENDOR_SPECIFIC                     (0x11)
-static inline void buf_put_be64(uint8_t *buf, uint64_t val)
-{
-	buf[0] = (val >> 56) & 0xff;
-	buf[1] = (val >> 48) & 0xff;
-	buf[2] = (val >> 40) & 0xff;
-	buf[3] = (val >> 32) & 0xff;
-	buf[4] = (val >> 24) & 0xff;
-	buf[5] = (val >> 16) & 0xff;
-	buf[6] = (val >> 8) & 0xff;
-	buf[7] = val & 0xff;
-}
 
 #define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
 /** TLV: Vendor Specific TLV */
