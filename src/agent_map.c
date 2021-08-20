@@ -2461,6 +2461,7 @@ int agent_check_start_validity_tmr(uint16_t validity_period,
 	struct restrict_sta_entry *ss;
 
 	trace("agent: %s: --->\n", __func__);
+
 	if (stalist == NULL)
 		return -1;
 
@@ -2497,6 +2498,7 @@ int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
 	struct restrict_sta_entry *s = NULL, *tmp = NULL;
 
 	trace("agent: %s: --->\n", __func__);
+
 	if (stalist == NULL)
 		return -1;
 
@@ -2524,17 +2526,16 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 	struct tlv_client_assoc_ctrl_request *data =
 		(struct tlv_client_assoc_ctrl_request *)p;
 	struct agent *a = (struct agent *) agent;
-	int ret = 0;
 	uint32_t found = 0;
 	int l, m;
 	struct netif_fh *fh;
 	struct sta *s;
 	struct sta_error_response  sta_resp[MAX_STA];
 	uint32_t count = 0;
-	uint32_t res = 0;
 	int offset = 0;
 	uint8_t sta_list[30][6];
-	uint16_t validity;
+	uint16_t validity_period;
+	int ret = 0;
 
 	offset = sizeof(*data);
 	for (m = 0; m < data->num_sta; m++) {
@@ -2544,37 +2545,37 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 
 	fh = get_netif_by_bssid(a, data->bssid);
 	if (!fh) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-		return -1;
+		err("[%s:%d] BSSID not present", __func__, __LINE__);
+		ret = -1;
 	}
 
-	validity = BUF_GET_BE16(data->validity_period);
-
-	/*Here we first validate that the STA has been sent for
-	 * blocking */
-	if (data->control == 0x00) {
-
-		/*Check if the validity timer value is not zero*/
-		if (validity == 0) {
-			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
-			return -1;
-		}
+	/* First validate that the STA has been sent for blocking */
+	if (!ret && data->control == 0x00) {
 
 		/* Here we validate if the sta is associated with the bssid
 		 * then we need to send an error TLV as the STA should not
-		 * be associated with the bssid for which the blocking mode is
-		 * set */
-
+		 * be associated with the bssid for which the blocking mode
+		 * is set.
+		 */
 		for (l = 0; l < data->num_sta; l++) {
+			found = 0;
 			list_for_each_entry(s, &fh->stalist, list) {
 				trace("stalist: " MACFMT "\n",
 					MAC2STR(s->macaddr));
-				res = memcmp(s->macaddr, sta_list[l], 6);
-				if (res == 0) {
+				if (!memcmp(s->macaddr, sta_list[l], 6)) {
 					found = 1;
 					break;
 				}
 			}
+
+			/* If any of the STAs specified in the message
+			 * with Association Control field set to 0x00
+			 * is associated with the BSSID specified in the
+			 * same message (an error scenario), then for
+			 * each of those associated STAs, Agent shall
+			 * include an Error Code TLV with the reason set
+			 * to 0x01 and the STA MAC address field included.
+			 */
 			if (found == 1) {
 				dbg("STA client already associated with the bssid!\n");
 				memcpy(sta_resp[count].sta_mac, sta_list[l], 6);
@@ -2582,46 +2583,73 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 				count++;
 			}
 		}
-		/*Here we need the logic to block the STA*/
-		ret = agent_send_restrict_sta(agent, data->num_sta,
-			sta_list, fh, data->control);
-		if (ret != 0) {
-			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-			return -1;
-		}
-		/* Here we need to start the timer for which the sta is blocked as
-		 * per the validity period  also need to check if the sta is all
-		 * in the blocking list */
-		ret = agent_check_start_validity_tmr(validity,
-				data->num_sta, sta_list, fh);
-		if (ret != 0) {
-			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
-			return -1;
-		}
-	} else if (data->control == 0x01) {
 
-		/*Here we will ignore the validity timer value in the request
-		 * as the validity timer value is ignored in the unblock case */
-		/*Here we need to check if the validity timer is already running
-		 * in that case we need to stop the validity timer */
-		ret = agent_check_stop_validity_tmr(data->num_sta, sta_list, fh);
-		if (ret != 0) {
-			trace("[%s:%d] Error in stop validity tmr\n", __func__, __LINE__);
-			return -1;
-		}
-		/*Here we need the logic to unblock the STA */
-		ret = agent_send_restrict_sta(agent, data->num_sta,
-			sta_list, fh, data->control);
-		if (ret != 0) {
-			trace("[%s:%d] Error in agent_send_restrict_sta\n", __func__, __LINE__);
-			return -1;
-		}
-	} else {
-		trace("[%s:%d] Reserved mode is called", __func__, __LINE__);
+	} else if (!ret && data->control != 0x01) {
+		err("[%s:%d] Reserved mode is called!", __func__, __LINE__);
+		ret = -1;
 	}
 
-send_ack:
-	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), sta_resp, count);
+	/* If a Multi-AP Agent receives a Client Association Control
+	 * Request message, then it shall respond within one second
+	 * with a 1905 ACK message.
+	 */
+	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu),
+			      sta_resp, count);
+
+	if (!ret) {
+
+		if (data->control == 0x01) {
+			/* Unblock: ignore the validity timer value in the
+			 * request as the validity timer value is ignored
+			 * in the unblock case. Check if the validity timer
+			 * is running - in that case stop the validity timer
+			 */
+			ret = agent_check_stop_validity_tmr(data->num_sta,
+						sta_list, fh);
+
+			if (ret) {
+				err("[%s:%d] Error in stop validity tmr\n",
+						__func__, __LINE__);
+				goto out;
+			}
+		}
+
+		/* Call method with logic to block/unblock the STA */
+		ret = agent_send_restrict_sta(agent, data->num_sta,
+			sta_list, fh, data->control);
+
+		if (ret) {
+			err("[%s:%d] Error in agent_send_restrict_sta\n",
+					__func__, __LINE__);
+			goto out;
+		}
+
+		if (data->control == 0x00) {
+
+			validity_period = BUF_GET_BE16(data->validity_period);
+
+			/* Check if the validity timer value is not zero */
+			if (validity_period == 0) {
+				err("[%s:%d] Validity period is invalid\n",
+					__func__, __LINE__);
+				ret = -1;
+				goto out;
+			}
+
+			/* Block: start the timer for which the sta is
+			 * blocked as per the validity period also check
+			 * if the sta is already in the blocking list.
+			 */
+			ret = agent_check_start_validity_tmr(validity_period,
+					data->num_sta, sta_list, fh);
+
+			if (ret)
+				trace("[%s:%d] Error in start validity tmr\n",
+						__func__, __LINE__);
+		}
+	}
+
+out:
 	return ret;
 }
 
