@@ -3132,19 +3132,13 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 int agent_transition_sta(struct agent *a, struct netif_fh *fh,
 		uint8_t *bssid, uint8_t *sta, uint8_t *target_bssid)
 {
-	uint8_t wildcard[6];
 	uint8_t wildcard_bssid[6];
 	int result = 0;
-	char wildcard_str[18] = { 0x0 };
 	int ret = 0;
 
-	/* TODO: use is_wildcard_ssid() instead */
 	trace("agent: %s: --->\n", __func__);
-	snprintf(wildcard_str, 18, "FF:FF:FF:FF:FF:FF");
-	hwaddr_aton(wildcard_str, wildcard);
 
-	result = memcmp(target_bssid, wildcard, 6);
-	if (result == 0) {
+	if (is_wildcard_ssid(target_bssid)) {
 		/**
 		 * code to search bssid as the bssid is a
 		 * wildcard
