@@ -3086,6 +3086,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv_beacon_metrics_query *query;
 	struct sta_error_response sta_resp[1];
 	struct netif_fh *fh;
+	int error_tlv_count = 0;
 	int ret = 0;
 
 	trace("%s: --->\n", __func__);
@@ -3110,21 +3111,18 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 		 */
 		dbg("Specified STA not associated with any BSS operated"\
 				 " by the Multi-AP Agent!\n");
-		sta_resp[0].response = 0x02;
-		ret = -1;
 
-	} else {
-		dbg("Specified STA associated with a BSS operated"\
-				 " by the Multi-AP Agent!\n");
-		sta_resp[0].response = 0x01;
+		sta_resp[0].response = 0x02;
+		memcpy(sta_resp[0].sta_mac, query->sta_macaddr, 6);
+		error_tlv_count = 1;
+		ret = -1;
 	}
 
 	/* If a Multi-AP Agent receives a Beacon Metrics Query message,
 	 * then it shall respond within one second with a 1905 Ack message.
 	 */
-	memcpy(sta_resp[0].sta_mac, query->sta_macaddr, 6);
 	send_1905_acknowledge(agent, rx_cmdu->origin,
-		 cmdu_get_mid(rx_cmdu), sta_resp, 1);
+		 cmdu_get_mid(rx_cmdu), sta_resp, error_tlv_count);
 
 	if (ret)
 		return -1;
