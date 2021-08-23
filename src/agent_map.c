@@ -2401,11 +2401,9 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 {
 	struct agent *a = (struct agent *) agent;
 	char client_macstr[18] = { 0 };
-	//char bssid_str[18] = { 0 };
 	struct blob_buf bb = { 0 };
 	int ret = 0, i = 0;
 	void *tbl;
-
 
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta)
@@ -2416,11 +2414,11 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 	tbl = blobmsg_open_array(&bb, "client");
 	for (i = 0; i < count_sta; i++) {
 		hwaddr_ntoa(client_sta[i], client_macstr);
-		trace("agent: stalist :" MACFMT "\n",
+		trace("agent: stalist: " MACFMT "\n",
 			MAC2STR(client_sta[i]));
 		blobmsg_add_string(&bb, NULL, client_macstr);
 	}
-	blobmsg_close_table(&bb, tbl);
+	blobmsg_close_array(&bb, tbl);
 	blobmsg_add_u32(&bb, "enable", enable);
 	trace("Enable value is %d\n", enable);
 	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "assoc_control", bb.head,
@@ -2439,6 +2437,7 @@ static void wifi_restrict_sta_timeout(struct uloop_timeout *t)
 	struct netif_fh *fh;
 	struct restrict_sta_entry *s =
 		container_of(t, struct restrict_sta_entry, restrict_timer);
+	uint8_t client_sta_list[1][6];
 
 	trace("agent: %s: --->\n", __func__);
 	fh = s->vif;
@@ -2447,7 +2446,8 @@ static void wifi_restrict_sta_timeout(struct uloop_timeout *t)
 		return;
 	}
 
-	agent_send_restrict_sta(fh->agent, 1, s->sta, fh, 1);
+	memcpy(client_sta_list[0], s->sta, 6);
+	agent_send_restrict_sta(fh->agent, 1, client_sta_list, fh, 1);
 	list_del(&s->list);
 	free(s);
 }
@@ -2534,6 +2534,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 	uint32_t res = 0;
 	int offset = 0;
 	uint8_t sta_list[30][6];
+	uint16_t validity;
 
 	offset = sizeof(*data);
 	for (m = 0; m < data->num_sta; m++) {
@@ -2547,12 +2548,14 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		return -1;
 	}
 
+	validity = BUF_GET_BE16(data->validity_period);
+
 	/*Here we first validate that the STA has been sent for
 	 * blocking */
 	if (data->control == 0x00) {
 
 		/*Check if the validity timer value is not zero*/
-		if (data->validity_period == 0) {
+		if (validity == 0) {
 			trace("[%s:%d] Error validity period is invalid\n", __func__, __LINE__);
 			return -1;
 		}
@@ -2564,7 +2567,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 
 		for (l = 0; l < data->num_sta; l++) {
 			list_for_each_entry(s, &fh->stalist, list) {
-				trace("stalist :" MACFMT "\n",
+				trace("stalist: " MACFMT "\n",
 					MAC2STR(s->macaddr));
 				res = memcmp(s->macaddr, sta_list[l], 6);
 				if (res == 0) {
@@ -2589,7 +2592,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		/* Here we need to start the timer for which the sta is blocked as
 		 * per the validity period  also need to check if the sta is all
 		 * in the blocking list */
-		ret = agent_check_start_validity_tmr(data->validity_period,
+		ret = agent_check_start_validity_tmr(validity,
 				data->num_sta, sta_list, fh);
 		if (ret != 0) {
 			trace("[%s:%d] Error in start validity tmr\n", __func__, __LINE__);
@@ -3163,7 +3166,6 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 
 	int ret = -1, idx;
 	struct tlv *tv[1][16];
-	struct agent *a = (struct agent *) agent;
 	struct tlv_policy client_cntlr_policy[] = {
 		[0] = { .type = MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST, .present = TLV_PRESENT_MORE }
 	};
