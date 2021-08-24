@@ -1008,6 +1008,7 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 {
 	uint8_t *p;
 	uint8_t *msg_end;
+#define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
 
 	if (!msg || msglen == 0 || !exts)
 		return -1;
@@ -1060,6 +1061,8 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 						memcpy(&exts->vid, p, len);
 					else if (subelem == ATTR_BR_IP)
 						memcpy(&exts->br_ip, p, len);
+					else if (subelem == ATTR_ENABLED)
+						memcpy(&exts->enabled, p, len);
 
 					p += len;
 					attr_len -= len;

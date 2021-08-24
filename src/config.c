@@ -915,6 +915,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - VID             : 0x%02x\n", exts->vid);
 	dbg("  - BR_IP           : %s\n", ipaddr_str);
 	dbg("  - BAND            : %s\n", band_str);
+	dbg("  - ENABLED        : %d\n", exts->enabled);
 
 	// if teardown bit is set, return
 	if (BIT(4, out->mapie))
@@ -963,7 +964,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name, "multi_ap", multiap_str);
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
-			interface_name, "enabled", "1");
+			interface_name, "enabled", (exts->enabled ? "1" : "0"));
 	if (multi_ap & 0x01) {
 		char disallow_str[2] = {0};
 
@@ -1013,7 +1014,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				"ieee80211w", mfp == 1 ? "1" : "2");
 	}
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "start_disabled", "0");
+			interface_name, "start_disabled", (exts->enabled ? "0" : "1"));
+
+
 	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
 			interface_name);
 
@@ -1858,6 +1861,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_REPORT_UTIL_THRESHOLD,
 		FH_INCLUDE_STA_STATS,
 		FH_INCLUDE_STA_METRIC,
+		FH_ENABLED,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -1882,7 +1886,9 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
-		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING }
+		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
+		{ .name = "enabled", .type = UCI_TYPE_STRING }
+
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -2020,6 +2026,9 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 	if (tb[FH_INCLUDE_STA_METRIC])
 		fh->include_sta_metric =
 			atoi(tb[FH_INCLUDE_STA_METRIC]->v.string);
+
+	if (tb[FH_ENABLED])
+		fh->enabled = atoi(tb[FH_ENABLED]->v.string);
 
 	return 0;
 }
