@@ -230,11 +230,13 @@ struct netif_fh {
 /* backhaul wifi (sta) interface */
 struct netif_bk {
 	char name[16];
+	bool enabled;
 	int channel;
 	unsigned char bssid[6];
 	unsigned char wan_bssid[6];
 	char ssid[33];
 	bool connected;
+	bool wps_active;
 	time_t connect_t;
 	struct netif_bkcfg *cfg;
 	/* enum netif_type iftype; */
@@ -478,6 +480,7 @@ struct agent {
 	struct uloop_timeout loop_detection_dispatcher;
 	struct uloop_timeout reload_scheduler;
 	struct uloop_timeout cntlr_scheduler;
+	struct uloop_timeout onboarding_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;

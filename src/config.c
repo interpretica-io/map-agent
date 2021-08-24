@@ -398,20 +398,21 @@ int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 	if (!ctx)
 		goto out;
 
-	if (uci_load(ctx, "wireless", &pkg) != UCI_OK) {
+	if (uci_load(ctx, UCI_AGENT, &pkg) != UCI_OK) {
 		dbg("config file 'wireless' not found!\n");
 		goto out_uci;
 	}
 
-	section = config_get_section(ctx, pkg, "wifi-iface", "ifname", ifname);
+	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", ifname);
 	if (!section)
 		goto out_pkg;
 
 	set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "wds", "1", UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "default_disabled", "0", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "onboarded", "1", UCI_TYPE_STRING);
+	//set_value(ctx, pkg, section, "wds", "1", UCI_TYPE_STRING);
 
 	uci_commit(ctx, &pkg, false);
 out_pkg:

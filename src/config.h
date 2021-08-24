@@ -125,6 +125,7 @@ struct netif_bkcfg {
 	char encryption[32];
 	bool enabled;
 	bool onboarded;
+	uint8_t priority;
 	bool disallowed_bsta_p1;
 	bool disallowed_bsta_p2;
 	/* TODO: others as needed */

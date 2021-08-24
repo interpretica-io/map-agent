@@ -2615,6 +2615,13 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 	}
 }
 
+static void agent_trigger_bsta_sync(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, onboarding_scheduler);
+
+	agent_exec_platform_scripts("bsta_to_wireless");
+}
+
 static void ethport_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, link[8] = {0};
@@ -2773,9 +2780,13 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			a->acs_interval * 1000);
 }
 
+/*
+{ "wifi.bsta": {"ifname":"wl0","event":"wps-pbc-active"} }
+{ "wifi.bsta": {"ifname":"wl2","event":"wps-timeout"} }
+*/
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
-	char ifname[16] = {0}, event[16] = {0}, bssid_str[18] = {0};
+	char ifname[16] = {0}, event[16] = {0};
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[3];
 	static const struct blobmsg_policy ev_attr[3] = {
@@ -2784,8 +2795,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
 	struct netif_bk *bk;
-	//struct tlv_backhaul_steer_resp *p;
-	uint8_t bssid[6] = {0};
+	bool onboarded = false;
 	bool add, del;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
@@ -2797,24 +2807,29 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
 
 	bk = find_bkhaul_by_ifname(a, ifname);
-	if (!bk || !bk->cfg || !bk->cfg->onboarded)
+	if (!bk)
 		return;
+
+	onboarded = bk->cfg && bk->cfg->onboarded;
 
 	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
-			&& is_bsta_global_disable())
+			&& is_bsta_global_disable() && onboarded)
 		wifi_bsta_disconnect(a, ifname);
-
-	if (!tb[2])
-		return;
 
 	add = !strcmp(event, "connected");
 	del = !strcmp(event, "disconnected");
 
-	{
+	if (add && onboarded) {
+		uint8_t bssid[6] = {0};
+		char bssid_str[18] = {0};
+		struct cmdu_buff *cmdu;
 		struct blob_attr *data[1];
 		static const struct blobmsg_policy data_attr[1] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		};
+
+		if (!tb[2])
+			return;
 
 		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -2823,19 +2838,19 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				sizeof(bssid_str) - 1);
 
 		hwaddr_aton(bssid_str, bssid);
-	}
-
-	if (add) {
-		struct cmdu_buff *cmdu;
 
 		wifi_bsta_connect(a, bk, bssid);
 		agent_manage_bsta(a, bk->name);
 		cmdu = bk->bsta_steer.cmdu;
 		if (cmdu)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
-	} else if (del) {
+	} else if (del && onboarded) {
 		bk->connected = false;
 		wifi_mod_bridge(a, ifname, "remove");
+	} else if (!strcmp(event, "wps-pbc-active")) {
+		bk->wps_active = true;
+	} else if (!strcmp(event, "wps-timeout")) {
+		bk->wps_active = false;
 	}
 }
 
@@ -2853,7 +2868,9 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		[3] = { .name = "key", .type = BLOBMSG_TYPE_STRING },
 	};
 	int ret;
-	struct netif_bk *bk;
+	struct netif_bk *bk, *p;
+	int timeout = 0;
+	char seconds_str[64] = {0};
 
 	blobmsg_parse(ap_attr, 4, tb, blob_data(msg), blob_len(msg));
 
@@ -2869,23 +2886,24 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	if (!bk)
 		return;
 
-	wifi_apply_iface_cfg(ifname, encryption, ssid, key);
+	list_for_each_entry(p, &a->bklist, list) {
+		if (bk->cfg->band != p->cfg->band) {
+			if (p->wps_active) {
+				int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
 
-	/* set agent section to onboarded */
-	ret = uci_check_wifi_iface("mapagent", ifname, "bk-iface");
-	if (!ret) {
-		ret = uci_add_wireless_iface_sec("mapagent", ifname,
-				"bk-iface", NULL);
-		if (!ret)
-			return;
+				/* allow up to 10 extra seconds for the other
+				 * band(s) to complete
+				 */
+				timeout = 10 - (remaining == -1 ? 0 : remaining);
+			}
+		}
 	}
 
-	uci_set_wireless_interface_option("mapagent", "bk-iface", "ifname",
-			ifname, "onboarded", "1");
-
+	wifi_apply_iface_cfg(bk->name, encryption, ssid, key);
+	bk->wps_active = false;
 	bk->cfg->onboarded = true;
 
-	uci_reload_services("wireless");
+	//uci_reload_services("wireless"); /* move to platform script? */
 
 	radio = wifi_ifname_to_radio_element(a, ifname);
 	if (!radio)
@@ -2894,6 +2912,8 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	radio->onboarded = 1;
 	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
 			radio->name, "onboarded", "1");
+
+	uloop_timeout_set(&a->onboarding_scheduler, timeout * 1000);
 }
 
 static void agent_event_handler(struct ubus_context *ctx,
@@ -4869,6 +4889,8 @@ int start_agent(void)
 	w->reload_scheduler.cb = agent_reload_wireless;
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
+	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
+
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
 	agent_load_plugins(w);
