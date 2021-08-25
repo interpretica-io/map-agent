@@ -3030,43 +3030,27 @@ static bool is_wildcard_ssid(uint8_t *ssid)
 }
 
 static struct netif_fh *get_netif_by_sta(struct agent *a,
-		uint8_t *sta, uint8_t *bssid)
+		uint8_t *sta)
 {
 	struct netif_fh *p;
 	struct sta *s;
 	bool found = false;
 
-	if (!bssid || is_wildcard_ssid(bssid)) {
-		list_for_each_entry(p, &a->fhlist, list) {
-			trace("Looking for STAs in bssid = " MACFMT "\n",
-				  MAC2STR(p->bssid));
+	list_for_each_entry(p, &a->fhlist, list) {
+		trace("Looking for STAs in bssid = " MACFMT "\n",
+				MAC2STR(p->bssid));
 
-			list_for_each_entry(s, &p->stalist, list) {
-				trace("stalist: " MACFMT "\n",
-					 MAC2STR(s->macaddr));
-				if (memcmp(s->macaddr, sta, 6) == 0) {
-					found = true;
-					break;
-				}
-			}
-			if (found)
+		list_for_each_entry(s, &p->stalist, list) {
+			trace("stalist: " MACFMT "\n",
+					MAC2STR(s->macaddr));
+			if (memcmp(s->macaddr, sta, 6) == 0) {
+				found = true;
 				break;
-		}
-	} else {
-		p = get_netif_by_bssid(a, bssid);
-		if (!p) {
-			trace("[%s:%d] Error BSSID " MACFMT " not present\n",
-				  __func__, __LINE__, MAC2STR(bssid));
-		} else {
-			list_for_each_entry(s, &p->stalist, list) {
-				trace("stalist: " MACFMT "\n",
-					  MAC2STR(s->macaddr));
-				if (memcmp(s->macaddr, sta, 6) == 0) {
-					found = true;
-					break;
-				}
 			}
 		}
+
+		if (found)
+			break;
 	}
 
 	if (!found)
