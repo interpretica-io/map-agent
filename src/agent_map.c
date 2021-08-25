@@ -3082,7 +3082,15 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 
 	query = (struct tlv_beacon_metrics_query *) tv[0][0]->data;
 
-	fh = get_netif_by_sta(a, query->sta_macaddr, query->bssid);
+	if (query->bssid && !is_wildcard_ssid(query->bssid)) {
+		trace("[%s:%d] checking bssid specified in query\n",
+				__func__, __LINE__);
+		fh = get_netif_by_bssid(a, query->bssid);
+	} else {
+		trace("[%s:%d] using wildcard bssid\n",
+				__func__, __LINE__);
+		fh = get_netif_by_sta(a, query->sta_macaddr);
+	}
 
 	if (!fh) {
 		/*
@@ -3093,7 +3101,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 		 * set to 0x02 and the STA MAC address field included per
 		 * section 17.2.36 in the 1905 Ack message.
 		 */
-		dbg("Specified STA not associated with any BSS operated"\
+		dbg("Specified STA not associated with a BSS operated"\
 				 " by the Multi-AP Agent!\n");
 
 		sta_resp[0].response = 0x02;
