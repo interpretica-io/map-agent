@@ -1153,7 +1153,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		char ifname[IFNAMSIZ] = {0};
 		uint8_t *ext = NULL;
 		uint16_t extlen = 0;
-		struct iop_ext exts = {0};
+		struct iop_ext exts = {
+			.enabled = true
+		};
 		struct netif_fh *fh;
 
 		fh = wifi_get_first_available_map(a, radio->name, ifname);
