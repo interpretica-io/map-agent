@@ -81,6 +81,7 @@ struct netif_fhcfg {
 	bool enabled;
 	bool sta_steer_enabled;
 	bool assoc_control;
+	uint8_t multi_ap; /* this is parsed from config.c with rest of fh options */
 
 	/* int steer_policy; */
 

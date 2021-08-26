@@ -26,6 +26,18 @@ struct tlv_vendor_metric_specific {
 	} sta[];
 } __attribute__((packed));
 
+struct tlv_vendor_bbss {
+	uint8_t oui[3];
+	uint8_t num_radios;
+	struct radio {
+		uint8_t radio_id[6];
+		uint8_t num_bbss;
+		struct backhaul_bss {
+			uint8_t bssid[6];
+		} bbss[];
+	} radios[];
+} __attribute__((packed));
+
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
@@ -104,6 +116,8 @@ int agent_gen_tunnel_msg_type(struct agent *a,
 int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
+
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
 int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel);

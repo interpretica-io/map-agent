@@ -1861,6 +1861,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_INCLUDE_STA_STATS,
 		FH_INCLUDE_STA_METRIC,
 		FH_ENABLED,
+		FH_MULTI_AP,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -1886,8 +1887,8 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
-		{ .name = "enabled", .type = UCI_TYPE_STRING }
-
+		{ .name = "enabled", .type = UCI_TYPE_STRING },
+		{ .name = "multi_ap", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -2028,6 +2029,9 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 
 	if (tb[FH_ENABLED])
 		fh->enabled = atoi(tb[FH_ENABLED]->v.string);
+
+	if (tb[FH_MULTI_AP])
+		fh->multi_ap = atoi(tb[FH_MULTI_AP]->v.string);
 
 	return 0;
 }
