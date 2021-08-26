@@ -113,6 +113,20 @@ static const struct blobmsg_policy
 			.type = BLOBMSG_TYPE_ARRAY },
 };
 
+enum {
+	HLD_AGENT,
+	HLD_PROTOCOL,
+	HLD_DATA,
+	_HLD_MAX,
+};
+
+static const struct blobmsg_policy higher_layer_data_params[_HLD_MAX] = {
+	[HLD_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
+	[HLD_PROTOCOL] = { .name = "protocol", .type = BLOBMSG_TYPE_INT32 },
+	[HLD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
+};
+
+
 /* cmd (f.e. from controller) */
 enum {
 	CMD_ID,
@@ -502,6 +516,87 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
+static int higher_layer_data(struct ubus_context *ctx, struct ubus_object *obj,
+		      struct ubus_request_data *req, const char *method,
+		      struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct cmdu_buff *cmdu;
+	struct blob_attr *tb[_HLD_MAX];
+	uint8_t agent_mac[6];
+	uint8_t proto;
+	int len, tmp;
+	uint8_t *data;
+	char *datastr;
+
+	dbg("Agent: received '%s'\n", __func__);
+	blobmsg_parse(higher_layer_data_params, _HLD_MAX, tb, blob_data(msg),
+			blob_len(msg));
+
+	if (!tb[HLD_AGENT]) {
+		dbg("%s(): ADDR not specified!\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+	len = blobmsg_data_len(tb[HLD_AGENT]);
+	if (len < 17) {
+		dbg("%s(): wrong ADDR length %d!\n", __func__, len);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+	if (hwaddr_aton(blobmsg_data(tb[HLD_AGENT]), agent_mac) == NULL) {
+		dbg("%s(): wrong ADDR!\n", __func__, len);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	if (!tb[HLD_PROTOCOL]) {
+		dbg("%s(): PROTOCOL not specified!\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+	tmp = blobmsg_get_u32(tb[HLD_PROTOCOL]);
+	if (tmp < 0 || tmp > 255) {
+		dbg("%s(): PROTOCOL not withing the 0-255 range !\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+	proto = (uint8_t) tmp;
+
+	if (!tb[HLD_DATA]) {
+		dbg("%s(): DATA not specified!\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+	datastr = blobmsg_get_string(tb[HLD_DATA]);
+	len = blobmsg_data_len(tb[HLD_DATA]);
+	if (len % 2 != 1) {
+		/* expect n*2 hex digits + '\0' termination character  */
+		dbg("%s(): wrong DATA length %d!\n", __func__, len);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	len = len / 2;
+	data = calloc(len, sizeof(uint8_t));
+	if (!data) {
+		dbg("%s(): alloc failure!\n", __func__, len);
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	if (strtob(datastr, len, data) == NULL) {
+		dbg("%s(): wrong DATA %d!\n", __func__, len);
+		goto error;
+	}
+
+	cmdu = agent_gen_higher_layer_data(a, agent_mac, proto, data, len);
+	if (!cmdu)
+		goto error;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	dbg("Agent: CMD returned OK\n");
+	return UBUS_STATUS_OK;
+
+error:
+	free(data);
+	return UBUS_STATUS_UNKNOWN_ERROR;
+}
+
 static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
 		      struct blob_attr *msg)
@@ -739,7 +834,7 @@ error:
 
 int agent_publish_object(struct agent *a, const char *objname)
 {
-	struct ubus_method m[9] = {
+	struct ubus_method m[] = {
 		UBUS_METHOD("apconfig", agent_ap_search, search_policy_params),
 		//UBUS_METHOD("config_ap", agent_config_ap, config_policy_params),
 		UBUS_METHOD("steer_policy", steer_policy, steer_policy_params),
@@ -749,6 +844,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("bcn_metrics_query", bcn_metrics_query,
 				bcn_metrics_query_params),
 		UBUS_METHOD("cmd", cmd, cmd_params),
+		UBUS_METHOD("higher_layer_data", higher_layer_data, higher_layer_data_params),
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("info", agent_info),
 		UBUS_METHOD("assoc_notify", assoc_notify,

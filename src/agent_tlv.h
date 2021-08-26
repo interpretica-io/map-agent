@@ -120,6 +120,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
 		int num_data, void *data);
+int agent_gen_tlv_higher_layer_data(struct agent *a, struct cmdu_buff *frm,
+		uint8_t proto, uint8_t *data, int len);
 int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *sta, uint8_t *bssid);
 int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,

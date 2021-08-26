@@ -3200,10 +3200,57 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int handle_hld_message(void *agent, struct cmdu_buff *cmdu)
+int agent_hld_event(struct agent *a, uint8_t proto, uint8_t *data,
+		int data_len)
 {
-	trace("%s: --->\n", __func__);
+	const int len = data_len*2 + 128;
+	char *str;
+	int idx;
+
+	str = calloc(len, sizeof(char));
+	if (!str)
+		return -1;
+
+	idx = snprintf(str, len, "{\"protocol\":%d,\"data\":\"", proto);
+	btostr(data, data_len, str + idx);
+	idx += data_len*2;
+	snprintf(str + idx, len - idx, "\"}");
+
+	agent_notify_event(a, "map.agent.higher_layer_data", str);
+
+	free(str);
+
 	return 0;
+}
+
+int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
+{
+	struct agent *a = (struct agent *) agent;
+	struct tlv *t;
+	uint8_t proto;
+	uint8_t *data;
+	int data_len;
+	int ret;
+
+	trace("%s: --->\n", __func__);
+
+	t = cmdu_peek_tlv(rx_cmdu, MAP_TLV_HIGHER_LAYER_DATA);
+	if (!t) {
+		dbg("%s: higher layer data TLV not found\n", __func__);
+		return -1;
+	}
+
+	data_len = tlv_length(t) - 1;
+	proto = t->data[0];
+	data = t->data + 1;
+
+	dbg("%s TLV received proto %u data_len %u!!\n", __func__, proto, data_len);
+
+	ret = agent_hld_event(a, proto, data, data_len);
+	if (ret == 0)
+		send_1905_acknowledge(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu), NULL, 0);
+
+	return ret;
 }
 
 int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)

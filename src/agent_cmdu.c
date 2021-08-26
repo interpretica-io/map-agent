@@ -1208,7 +1208,31 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 
 error:
 	cmdu_free(cmdu);
+}
 
+struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
+		uint8_t proto, uint8_t *data, int len)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
+	int ret;
+
+	frm = cmdu_alloc_simple(CMDU_HIGHER_LAYER_DATA, &mid);
+	if (!frm)
+		return NULL;
+
+	/* Agent send to orgin */
+	memcpy(frm->origin, addr, 6);
+
+	ret = agent_gen_tlv_higher_layer_data(a, frm, proto, data, len);
+	if (ret)
+		goto error;
+
+	cmdu_put_eom(frm);
+	return frm;
+
+error:
+	cmdu_free(frm);
 	return NULL;
 }
 
