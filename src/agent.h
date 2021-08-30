@@ -67,7 +67,7 @@ struct action_frame_container {
 	uint8_t action_code;
 	uint8_t dialog_token;
 	uint8_t tags[];
-}  __packed__;
+} __attribute__((packed));
 
 struct sta_error_response {
 	uint8_t sta_mac[6];
