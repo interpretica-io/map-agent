@@ -37,6 +37,9 @@ enum steer_action {
 #define CONTROLLER_SELECT_RETRY_INT		3	/* attempts */
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 
+/* defined in main.c */
+extern int verbose;
+
 struct iop_ext;
 
 struct steer_policy {

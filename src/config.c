@@ -68,8 +68,6 @@
 #define UCI_IEEE1905 "ieee1905"
 #define UCI_AGENT "mapagent"
 
-int verbose;
-
 char *replace_char(char *str, char find, char replace)
 {
 	char *current_pos = strchr(str, find);
