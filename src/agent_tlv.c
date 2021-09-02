@@ -3408,28 +3408,16 @@ int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 
 		data->result = result;
 	} else {
-		/* frame ctrl: 2,
-		 * duration/id: 2,
-		 * addr1: 6,
-		 * addr2: 6,
-		 * addr3: 6,
-		 * sequence control: 2
+		/* [re]assoc frame received without the header
+		 * so no need to skip bytes
 		 */
-		int offset = 2 + 2 + 6 + 6 + 6 + 2;
 		uint8_t *body;
 		int len;
 
-		/* if bit is set, HT Control section is included and
-		 * should be skipped
-		 */
-		if (!(s->assoc_frame->frame[0] & 0x80))
-			offset += 4;
+		len = s->assoc_frame->len;
+		body = s->assoc_frame->frame;
 
-		body = s->assoc_frame->frame + offset;
-		/* subtract 4 from remaining len to not include FCS section */
-		len = s->assoc_frame->len - offset - 4;
-
-		/* reseve addition few bytes (say 10 more bytes)
+		/* reserve addition few bytes (say 10 more bytes)
 		 * actual required: len + 3; (1: tlv_type, 2: tlv_len)
 		 */
 		t = cmdu_reserve_tlv(frm, len + 10);
