@@ -2,6 +2,8 @@
 #ifndef AGENT_MAP_H
 #define AGENT_MAP_H
 
+#define RCPI_THRESHOLD_TIMER	(5 * 1000)
+
 struct channel_response;
 
 uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type);

@@ -1313,7 +1313,7 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		BUF_PUT_BE32(b->time_delta, s->connected_ms);
 		BUF_PUT_BE32(b->dl_thput, s->rx_thput);
 		BUF_PUT_BE32(b->ul_thput, s->tx_thput);
-		b->ul_rcpi = s->rssi[0];
+		b->ul_rcpi = rssi_to_rcpi(s->rssi[0]);
 		offset += sizeof(*b);
 	}
 

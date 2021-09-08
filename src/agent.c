@@ -2469,6 +2469,62 @@ static void agent_schedule_cntlr_start(struct agent *a, int secs)
 	uloop_timeout_set(&a->cntlr_scheduler, secs * 1000);
 }
 
+static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent,
+			rcpi_threshold_timer);
+	struct netif_fh *fh;
+
+	dbg("%s %d\n", __func__, __LINE__);
+
+	dbg("%s %d\n", __func__, __LINE__);
+
+	dbg("%s %d\n", __func__, __LINE__);
+
+	dbg("%s %d\n", __func__, __LINE__);
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		struct sta *s;
+
+		dbg("%s %d checking clients on %s\n", __func__, __LINE__, fh->name);
+
+
+		list_for_each_entry(s, &fh->stalist, list) {
+			uint8_t rcpi;
+
+			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
+
+			rcpi = rssi_to_rcpi(s->rssi[0]);
+			if (rcpi < a->cfg.report_rcpi_threshold) {
+				struct cmdu_buff *cmdu;
+
+				cmdu = agent_gen_assoc_sta_metric_responsex(a,
+					a->cntlr_almac, s, fh);
+				if (cmdu) {
+					agent_send_cmdu(a, cmdu);
+					cmdu_free(cmdu);
+				}
+			}
+
+		}
+
+	}
+
+/*	curr_rcpi = calculate_radio_rcpi(a, p->name);
+	prev_rcpi = p->prev_rcpi;
+	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
+				(curr_rcpi > p->cfg->rcpi_threshold)) ||
+			((prev_rcpi < p->cfg->rcpi_threshold) &&
+			 (curr_rcpi < p->cfg->rcpi_threshold)))
+		goto refresh_interval;
+*/
+	//prepare_assoc_sta_metric_response(a, p->name);
+
+refresh_interval:
+//	p->prev_rcpi = curr_rcpi;
+	uloop_timeout_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
+}
+
 static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
@@ -4469,8 +4525,6 @@ void clear_fhlist(struct agent *a)
 		/* TODO/revisit */
 		if (p->util_threshold_timer.cb)
 			uloop_timeout_cancel(&p->util_threshold_timer);
-		if (p->rcpi_threshold_timer.cb)
-			uloop_timeout_cancel(&p->rcpi_threshold_timer);
 
 		list_del(&p->list);
 		free(p);
@@ -4723,13 +4777,14 @@ int start_agent(void)
 	w->heartbeat.cb = agent_periodic_run;
 	w->reload_scheduler.cb = agent_reload_wireless;
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
-
+	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
 	agent_load_plugins(w);
 
 	//run_agent(w);
 
+	uloop_timeout_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
 

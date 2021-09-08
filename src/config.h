@@ -137,6 +137,13 @@ struct policy_cfg {
 	bool report_scan;
 	bool report_sta_assocfails;
 	uint32_t report_sta_assocfails_rate;
+	uint8_t util_threshold;
+	uint8_t rcpi_threshold;
+	uint8_t report_rcpi_threshold;
+	uint8_t rcpi_hysteresis_margin;
+	uint8_t report_util_threshold;
+	bool include_sta_stats;
+	bool include_sta_metric;
 };
 
 struct ctrl_select_cfg {
@@ -191,6 +198,10 @@ struct agent_config {
 
 	/** STAs excluded from BTM req steering; list of stax structs */
 	struct list_head steer_btm_excludelist;
+
+	uint8_t rcpi_threshold;
+	uint8_t report_rcpi_threshold;
+
 };
 
 #if 0

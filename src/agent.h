@@ -204,9 +204,6 @@ struct netif_fh {
 	/* Channel utilization threshold timer */
 	struct uloop_timeout util_threshold_timer;
 
-	/* STA Metrics Reporting RCPI Threshold timer */
-	struct uloop_timeout rcpi_threshold_timer;
-
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
 	int nbr_nr;
@@ -539,6 +536,9 @@ struct agent {
 	struct ubus_event_handler evh;
 	struct ubus_event_handler ieee1905_evh;
 	struct ubus_object obj;
+
+	/* STA Metrics Reporting RCPI Threshold timer */
+	struct uloop_timeout rcpi_threshold_timer;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

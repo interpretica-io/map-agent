@@ -57,12 +57,12 @@
 #include "agent_tlv.h"
 
 #include "agent_ubus.h"
+#include "agent_map.h"
 
 #define UBUS_TIMEOUT            1000
 
 /* TODO/FIXME: hardcoded 5 sec */
 #define UTIL_THRESHOLD_TIMER	(5 * 1000)
-#define RCPI_THRESHOLD_TIMER	(5 * 1000)
 
 #define MAX_RADIO 20
 
@@ -1601,29 +1601,6 @@ refresh_interval:
 	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 }
 
-static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
-{
-	struct netif_fh *p = container_of(t, struct netif_fh,
-			rcpi_threshold_timer);
-	struct agent *a = p->agent;
-	uint8_t curr_rcpi = 0;
-	uint8_t prev_rcpi;
-
-	curr_rcpi = calculate_radio_rcpi(a, p->name);
-	prev_rcpi = p->prev_rcpi;
-	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
-				(curr_rcpi > p->cfg->rcpi_threshold)) ||
-			((prev_rcpi < p->cfg->rcpi_threshold) &&
-			 (curr_rcpi < p->cfg->rcpi_threshold)))
-		goto refresh_interval;
-
-	prepare_assoc_sta_metric_response(a, p->name);
-
-refresh_interval:
-	p->prev_rcpi = curr_rcpi;
-	uloop_timeout_set(&p->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
-}
-
 static int agent_process_policy_config(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
@@ -1658,10 +1635,10 @@ static int agent_process_policy_config(struct agent *a)
 			p->util_threshold_timer.cb = NULL;
 		}
 
-		if (p->rcpi_threshold_timer.cb) {
-			uloop_timeout_cancel(&p->rcpi_threshold_timer);
-			p->rcpi_threshold_timer.cb = NULL;
-		}
+//		if (p->rcpi_threshold_timer.cb) {
+//			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+//			p->rcpi_threshold_timer.cb = NULL;
+//		}
 
 		if (p->cfg->util_threshold > 0) {
 			p->util_threshold_timer.cb =
@@ -1670,12 +1647,12 @@ static int agent_process_policy_config(struct agent *a)
 					UTIL_THRESHOLD_TIMER);
 		}
 
-		if (p->cfg->rcpi_threshold > 0) {
-			p->rcpi_threshold_timer.cb =
-				agent_rcpi_thresold_timer_cb;
-			uloop_timeout_set(&p->rcpi_threshold_timer,
-					RCPI_THRESHOLD_TIMER);
-		}
+//		if (p->cfg->rcpi_threshold > 0) {
+//			p->rcpi_threshold_timer.cb =
+//				agent_rcpi_thresold_timer_cb;
+//			uloop_timeout_set(&p->rcpi_threshold_timer,
+//					RCPI_THRESHOLD_TIMER);
+//		}
 	}
 
 	/* TODO:

@@ -1521,6 +1521,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_EXCLUDE_BTM,
 		A_AL_BRIDGE,
 		A_NETDEV,
+		A_RCPI_THRESHOLD,
+		A_REPORT_RCPI_THRESHOLD,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1534,6 +1536,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
+		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1592,11 +1596,24 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_NETDEV]) {
 		const char *ifname;
+
 		ifname = tb[A_NETDEV]->v.string;
 		strncpy(a->netdev, ifname, sizeof(a->netdev) - 1);
 	} else { /* Default to wl/wlan if not specfied */
 		strncpy(a->netdev, (a->brcm_setup)?"wl":"wlan", sizeof(a->netdev) - 1);
 	}
+
+	if (tb[A_RCPI_THRESHOLD])
+		a->rcpi_threshold = atoi(tb[A_RCPI_THRESHOLD]->v.string);
+	else
+		a->rcpi_threshold = 225;
+
+	if (tb[A_REPORT_RCPI_THRESHOLD])
+		a->report_rcpi_threshold =
+			atoi(tb[A_REPORT_RCPI_THRESHOLD]->v.string);
+	else
+		a->report_rcpi_threshold = 220;
+
 
 	return 0;
 }
@@ -1854,8 +1871,8 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_ENCRYPTION,
 		FH_POLICY,
 		FH_UTIL_THRESHOLD,
-		FH_RCPI_THRESHOLD,
-		FH_REPORT_RCPI_THRESHOLD,
+		//FH_RCPI_THRESHOLD,
+		//FH_REPORT_RCPI_THRESHOLD,
 		FH_RCPI_HYSTERESIS_MARGIN,
 		FH_REPORT_UTIL_THRESHOLD,
 		FH_INCLUDE_STA_STATS,
@@ -1881,8 +1898,8 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "policy", .type = UCI_TYPE_STRING },
 		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
+		/*{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },*/
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
@@ -2003,14 +2020,18 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 
 	if (tb[FH_UTIL_THRESHOLD])
 		fh->util_threshold = atoi(tb[FH_UTIL_THRESHOLD]->v.string);
-
+/*
 	if (tb[FH_RCPI_THRESHOLD])
 		fh->rcpi_threshold = atoi(tb[FH_RCPI_THRESHOLD]->v.string);
+	else
+		fh->rcpi_threshold = 225;
 
 	if (tb[FH_REPORT_RCPI_THRESHOLD])
 		fh->report_rcpi_threshold =
 			atoi(tb[FH_REPORT_RCPI_THRESHOLD]->v.string);
-
+	else
+		fh->report_rcpi_threshold = 225;
+*/
 	if (tb[FH_RCPI_HYSTERESIS_MARGIN])
 		fh->rcpi_hysteresis_margin =
 			atoi(tb[FH_RCPI_HYSTERESIS_MARGIN]->v.string);

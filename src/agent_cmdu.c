@@ -392,6 +392,90 @@ error:
 	return NULL;
 }
 
+
+
+
+
+
+
+
+struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
+		uint8_t *origin, struct sta *s, struct netif_fh *fh)
+{
+	uint16_t mid = 0;
+	struct tlv_sta_mac *query;
+	struct cmdu_buff *frm;
+	int ret;
+
+	frm = cmdu_alloc_simple(CMDU_ASSOC_STA_LINK_METRICS_RESPONSE, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	if (s) {
+		/* Associated STA Link Metrics TLV */
+		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, fh->bssid);
+		if (ret)
+			goto error;
+
+// #ifdef PROFILE2
+		/* Associated STA Extended Link Metrics TLV */
+		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, fh->bssid);
+		if (ret)
+			goto error;
+// #endif
+	} else {
+		uint8_t reason_code = 0x00;
+		struct tlv *t;
+		struct tlv_assoc_sta_link_metrics *data;
+
+		/* Associated STA Link Metrics TLV */
+		t = cmdu_reserve_tlv(frm, 20);
+		if (!t)
+			goto error;
+
+		t->type = MAP_TLV_ASSOCIATED_STA_LINK_METRICS;
+		t->len = sizeof(*data);
+
+		data = (struct tlv_assoc_sta_link_metrics *) t->data;
+		memcpy(data->macaddr, query->macaddr, 6);
+		/* Reported BSS for STA */
+		data->num_bss = 0;
+		ret = cmdu_put_tlv(frm, t);
+		if (ret) {
+			dbg("%s: error: cmdu_put_tlv()\n", __func__);
+			goto error;
+		}
+
+		/* Error Code TLV */
+		reason_code = 0x02;	/* STA not associated with any BSS */
+		ret = agent_gen_tlv_error_code(a, frm,
+				query->macaddr, reason_code);
+		if (ret)
+			goto error;
+	}
+
+	cmdu_put_eom(frm);
+	memcpy(frm->origin, origin, 6);
+	return frm;
+error:
+	cmdu_free(frm);
+
+	return NULL;
+}
+
+
+
+
+
+
+
+
+
+
+
+
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_buff *rx_cmdu)
 {

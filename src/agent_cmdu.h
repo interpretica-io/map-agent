@@ -62,4 +62,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 		uint8_t proto, uint8_t *data, int len);
 
+struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
+		uint8_t *origin, struct sta *s, struct netif_fh *fh);
+
 #endif /* MAPAGENT_CMDU_H */
