@@ -411,6 +411,7 @@ int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 	set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "wds", "1", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "default_disabled", "0", UCI_TYPE_STRING);
 
 	uci_commit(ctx, &pkg, false);
 out_pkg:
