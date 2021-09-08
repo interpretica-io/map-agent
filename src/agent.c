@@ -2392,54 +2392,23 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 {
 	struct ip_address addrs[32] = {0};
 	int no_addrs = 32, i = 0;
+	bool enabled = false;
 
 	if (is_bsta_global_disable()) {
 		wifi_bsta_disconnect(a, ifname);
 		return;
 	}
 
-//	if (if_isbridge_interface(ifname) > 0)
-//		return;
+	wifi_get_4addr(ifname, &enabled);
+	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
+			ifname, (enabled ? "enabled" : "disabled"));
 
-	trace("|%s:%d| Triggering dhcp on %s\n", __func__, __LINE__,
-			ifname);
-
-	runCmd("timeout 2 udhcpc -i %s > /dev/null 2>&1", ifname);
-
-	if_getaddrs(ifname, addrs, &no_addrs);
-
-	dbg("|%s:%d| no_addrs: %d\n", __func__, __LINE__, no_addrs);
-
-	if (no_addrs > 0) {
+	if (enabled) {
 		if (!if_isbridge_interface(ifname)) {
-			bool has_ipv4 = false;
-
-			for (i = 0; i < no_addrs; i++) {
-				char buf[256] = {0};
-				size_t sz = 256;
-
-				if (addrs[i].family == AF_INET) {
-					has_ipv4 = true;
-					inet_ntop(AF_INET, &addrs[i].addr.ip4, buf, sz);
-				}
-				else
-					inet_ntop(AF_INET6, &addrs[i].addr.ip6, buf, sz);
-				dbg("|%s:%d| Address %d: %s\n", __func__, __LINE__, i, buf);
-			}
-
-			if (!has_ipv4) {
-				dbg("|%s:%d| No IPv4 Address was found, not "\
-						" adding %s to bridge\n",
-						__func__, __LINE__, ifname);
-				return;
-			}
-
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
 			wifi_mod_bridge(a, ifname, "add");
-			if_setip(ifname, 0);
-			//agent_detect_loop(a, 2);
 		}
 	} else {
 		if (if_isbridge_interface(ifname))
