@@ -4247,15 +4247,17 @@ int agent_init_interfaces(struct agent *a)
 
 
 		bn = find_bkhaul_by_ifname(a, b->name);
-		if (!bn)
+		if (!bn) {
 			bn = netif_alloc_bk(b->name);
+			if (bn)
+				list_add(&bn->list, &a->bklist);
+		}
 
 		if (bn) {
 			bn->wifi = wobj;
 			bn->radio = r_wobj;
 			bn->cfg = b;
 			bn->agent = a;
-			list_add(&bn->list, &a->bklist);
 
 			ubus_call_object(a, wobj, "status", parse_bk, bn);
 		}
