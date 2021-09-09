@@ -1606,13 +1606,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_RCPI_THRESHOLD])
 		a->rcpi_threshold = atoi(tb[A_RCPI_THRESHOLD]->v.string);
 	else
-		a->rcpi_threshold = 225;
+		a->rcpi_threshold = 130;
 
 	if (tb[A_REPORT_RCPI_THRESHOLD])
 		a->report_rcpi_threshold =
 			atoi(tb[A_REPORT_RCPI_THRESHOLD]->v.string);
 	else
-		a->report_rcpi_threshold = 220;
+		a->report_rcpi_threshold = 130;
 
 
 	return 0;
