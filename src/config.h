@@ -36,6 +36,7 @@ enum steer_action {
 #define CONTROLLER_SELECT_PROBE_INT		20	/* secs */
 #define CONTROLLER_SELECT_RETRY_INT		3	/* attempts */
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
+#define UCI_DEVICE     "wifi-device"
 
 /* defined in main.c */
 extern int verbose;
@@ -81,7 +82,6 @@ struct netif_fhcfg {
 	bool enabled;
 	bool sta_steer_enabled;
 	bool assoc_control;
-	uint8_t multi_ap; /* this is parsed from config.c with rest of fh options */
 
 	/* int steer_policy; */
 
@@ -113,6 +113,7 @@ struct netif_fhcfg {
 	bool include_sta_metric;
 
 	struct list_head list;  /* link to next netif_config */
+	uint8_t multi_ap; /* this option is 1 fh 2 bh 3 both */
 };
 
 struct netif_bkcfg {
@@ -201,7 +202,6 @@ struct agent_config {
 
 	uint8_t rcpi_threshold;
 	uint8_t report_rcpi_threshold;
-
 };
 
 #if 0
@@ -289,5 +289,7 @@ int uci_add_fw(struct agent_config *cfg, char *interface);
 void config_disable_bstas(struct agent_config *cfg);
 int config_disable_bsta(struct netif_bkcfg *bk);
 void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
+int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
+	uint32_t preference, uint32_t *channel_list, int channel_num);
 
 #endif

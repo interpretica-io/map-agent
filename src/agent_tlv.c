@@ -519,15 +519,74 @@ int agent_gen_metric_collection_interval(struct agent *a, struct cmdu_buff *cmdu
 	return 0;
 }
 
+/*Function to get the operating class from the channel*/
+int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
+{
+	if (bandwidth == 20) {
+		if (channel >= 1 && channel <= 13)
+			return 81;
+		else if (channel == 14)
+			return 82;
+		else if (channel == 36 || channel == 40 || channel == 44 || channel == 48)
+			return 115;
+		else if (channel == 52 || channel == 53 || channel == 60 || channel == 64)
+			return 118;
+		else if (channel == 100 || channel == 104 || channel == 108 || channel == 112 ||
+			channel == 116 || channel == 120 || channel == 124 || channel == 128 ||
+			channel == 132 || channel == 136 || channel == 140 || channel == 144)
+			return 121;
+		else if (channel == 149 || channel == 153 || channel == 157 || channel == 161)
+			return 124;
+		else if (channel == 149 || channel == 153 || channel == 157 || channel == 161 ||
+			channel == 165 || channel == 169)
+			return 125;
+
+	} else if (bandwidth == 40) {
+		if (channel >= 1 && channel <= 9)
+			return 83;
+		else if (channel >= 5 && channel <= 13)
+			return 84;
+		else if (channel == 36 || channel == 44)
+			return 116;
+		else if (channel == 40 || channel == 48)
+			return 117;
+		else if (channel == 52 || channel == 60)
+			return 119;
+		else if (channel == 56 || channel == 64)
+			return 120;
+		else if (channel == 100 || channel == 108 || channel == 116 || channel == 124 ||
+			channel == 128 || channel == 136 || channel == 144)
+			return 122;
+		else if (channel == 104 || channel == 112 || channel == 120 || channel == 128 ||
+			channel == 136 || channel == 144)
+			return 123;
+		else if (channel == 149 || channel == 157)
+			return 126;
+		else if (channel == 153 || channel == 161)
+			return 127;
+	} else if (bandwidth == 80) {
+		if (channel == 36 || channel == 52 || channel == 100 || channel == 116 ||
+			channel == 132 || channel == 149)
+			return 128;
+		else if (channel == 36 || channel == 52 || channel == 100 || channel == 116 ||
+			channel == 132 || channel == 149)
+			return 130;
+	} else if (bandwidth == 160) {
+		if (channel == 36 && channel == 100)
+			return 129;
+	}
+	return 0;
+}
+
 int agent_gen_oper_channel_report(struct agent *a,
-		struct cmdu_buff *frm, uint32_t radio_index)
+	struct cmdu_buff *frm, struct wifi_radio_element *radio,
+	uint32_t channel, uint32_t bw, uint32_t opclass)
 {
 	int j;
 	int ret, offset = 0;
 	int num_opclass = 1;
 	uint8_t txpower = 0;
 	struct tlv *t;
-	struct wifi_radio_element *radio = a->radios + radio_index;
 
 	t = cmdu_reserve_tlv(frm, 100);
 	if (!t)
@@ -538,8 +597,15 @@ int agent_gen_oper_channel_report(struct agent *a,
 	offset += 6;
 	t->data[offset++] = num_opclass;	/* num opclass */
 	for (j = 0; j < num_opclass; j++) {
-		t->data[offset++] = radio->current_opclass;
-		t->data[offset++] = radio->current_channel;
+		if (opclass == 0) {
+			uint32_t  op_class = get_op_class_frm_channel(channel, bw);
+			if (op_class == 0)
+				return -1;
+			t->data[offset++] = op_class;
+		} else {
+			t->data[offset++] = opclass;
+		}
+		t->data[offset++] = (uint8_t) channel;
 	}
 
 	/* current transmit power is the (operating class tx power) *
@@ -628,9 +694,6 @@ int agent_gen_channel_pref (struct agent *a,
 		for (j = 0; j < supp->num_supported_channels; j++) {
 			struct supp_channel *sch = supp->supp_chanlist + j;
 
-			/* TODO/FIXME: channel_pref value;
-			 * as of now, hardcoded value is set for channel preference
-			 */
 			if (sch->pref != 0x0f) {
 				t->data[offset++] = sch->channel;	/* channel */
 				channel_pref = sch->pref;
@@ -658,7 +721,7 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 {
 	int ret, offset = 0;
 	int i, j;
-	int num_restrict_opclass = 1;
+	int num_restrict_opclass = 0;
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 
@@ -672,7 +735,9 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 	offset += 6;
 	t->data[offset++] = num_restrict_opclass;
 
+	/*TODO API to get the restricted channels*/
 	for (i = 0; i < radio->num_supp_opclass; i++) {
+#if 0
 		uint8_t *num_channels;
 		struct wifi_opclass_supported_element *supp =
 			radio->supp_opclass + i;
@@ -694,6 +759,7 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 			t->data[offset++] = 0;	/* TODO dummy values; min_freq_sep */
 			(*num_channels)++;
 		}
+#endif
 	}
 
 	t->len = offset;

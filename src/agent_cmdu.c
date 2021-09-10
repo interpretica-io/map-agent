@@ -1269,35 +1269,45 @@ error:
 }
 
 struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
-		struct cmdu_buff *rx_cmdu)
+		struct wifi_radio_element *radio,
+		uint32_t channel, uint32_t bandwidth, bool all)
 {
 	uint32_t j;
 	uint16_t mid = 0;
 	struct cmdu_buff *cmdu;
 	int ret;
 
-	mid = cmdu_get_mid(rx_cmdu);
 	cmdu = cmdu_alloc_simple(CMDU_OPERATING_CHANNEL_REPORT, &mid);
 	if (!cmdu) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
-	memcpy(cmdu->origin, rx_cmdu->origin, 6);
-
-	/* Operating Channel Report TLV 17.2.17 */
-	for (j = 0; j < a->num_radios; j++) {
-		ret = agent_gen_oper_channel_report(a, cmdu, j);
+	if (all == 1) {
+		/* Operating Channel Report TLV 17.2.17 */
+		for (j = 0; j < a->num_radios; j++) {
+			struct wifi_radio_element *radio = a->radios + j;
+			uint32_t chan = radio->current_channel;
+			uint32_t op_class = radio->current_opclass;
+			ret = agent_gen_oper_channel_report(a, cmdu, radio, chan, 0, op_class);
+			if (ret)
+				goto error;
+		}
+	} else {
+		ret = agent_gen_oper_channel_report(a, cmdu, radio, channel, bandwidth, 0);
 		if (ret)
 			goto error;
 	}
 
-	cmdu_put_eom(cmdu);
+	/* destination controller */
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
+	cmdu_put_eom(cmdu);
 	return cmdu;
 
 error:
 	cmdu_free(cmdu);
+	return NULL;
 }
 
 struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,

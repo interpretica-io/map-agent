@@ -192,6 +192,7 @@ struct netif_fh {
 	unsigned char bssid[6];
 	char ssid[33];
 	char standard[32];
+	char radio_name[16];
 	bool enabled;
 	bool torndown;
 	int bssload;
@@ -401,6 +402,11 @@ enum acs_state {
 	ACS_ACTIVE
 };
 
+struct radio_tmp {
+	struct agent *a;
+	struct wifi_radio_element *r;
+};
+
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -602,5 +608,6 @@ void agent_free_radios(struct agent *a);
 void clear_fhlist(struct agent *a);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
+int agent_switch_according_to_pref(struct agent *a);
 
 #endif /* AGENT_H */

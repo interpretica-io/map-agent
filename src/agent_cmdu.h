@@ -51,18 +51,17 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 					    uint8_t *mac, uint8_t *bssid);
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
-                struct cmdu_buff *rx_cmdu);
+		struct cmdu_buff *rx_cmdu);
 struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data);
-struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
-		struct cmdu_buff *rx_cmdu);
 struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 		struct cmdu_buff *rx_cmdu);
 
 struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 		uint8_t proto, uint8_t *data, int len);
-
 struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 		uint8_t *origin, struct sta *s, struct netif_fh *fh);
+struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a, struct wifi_radio_element *radio,
+		uint32_t channel, uint32_t bandwidth, bool all);
 
 #endif /* MAPAGENT_CMDU_H */

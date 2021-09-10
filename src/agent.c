@@ -1636,6 +1636,83 @@ out:
 }
 #endif
 
+static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
+{
+	struct agent *a = (struct agent *)c;
+	char ifname[16] = {0}, event[16] = {0};
+	struct cmdu_buff *cmdu;
+	struct blob_attr *tb[3];
+	static const struct blobmsg_policy ev_attr[3] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+	};
+	bool chan_change = false;
+	struct wifi_radio_element *radio = NULL;
+
+	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
+	if (!tb[0] || !tb[1] || !tb[2])
+		return;
+
+	strncpy(ifname, blobmsg_data(tb[0]), sizeof(ifname) - 1);
+	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
+
+	chan_change = !strcmp(event, "ap-chan-change");
+
+	if (chan_change) {
+		struct blob_attr *data[3];
+		static const struct blobmsg_policy data_attr[3] = {
+			[0] = { .name = "target-channel", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "target-width", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "reason", .type = BLOBMSG_TYPE_STRING },
+		};
+		char chan[18] = {0};
+		char bw[18] = {0};
+		char reason[30] = {0};
+		uint32_t channel = 0;
+		uint32_t bandwidth = 0;
+		int ret = 0;
+
+		blobmsg_parse(data_attr, 3, data, blobmsg_data(tb[2]),
+			blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1] || !data[2])
+			return;
+
+		strncpy(chan, blobmsg_data(data[0]), sizeof(chan) - 1);
+		strncpy(bw, blobmsg_data(data[1]), sizeof(bw) - 1);
+		strncpy(reason, blobmsg_data(data[2]), sizeof(reason) - 1);
+
+		ret = strcmp(reason, "move-success");
+
+		if (ret != 0)
+			return;
+
+		channel = atoi(chan);
+		bandwidth = atoi(bw);
+		trace("|%s:%d| Channel has changed to channel [%d] bandwidth [%d] reason [%s]\n",
+			__func__, __LINE__, channel, bandwidth, reason);
+		trace("|%s:%d| Channel has changed ifname [%s]\n",
+			__func__, __LINE__, ifname);
+
+		/*Here we need to send the operating channel report message*
+		 *also set the current operating channel to the new channel*/
+
+		radio = wifi_ifname_to_radio_element(a, ifname);
+		radio->current_channel = channel;
+		uint32_t  op_class = get_op_class_frm_channel(channel, bw);
+		if (op_class == 0)
+			return ;
+		radio->current_opclass = (uint8_t) op_class;
+		cmdu = agent_gen_oper_channel_response(a, radio, channel, bandwidth, 0);
+		if (!cmdu)
+			return;
+
+		agent_send_cmdu(a, cmdu);
+		cmdu_free(cmdu);
+	}
+}
+
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -2839,6 +2916,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.bsta", wifi_bsta_event_handler },
 		{ "ethport", ethport_event_handler },
 		{ "ubus.object.add", uobj_add_event_handler },
+		{ "wifi.ap", wifi_chan_change_event_handler },
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -3325,7 +3403,10 @@ static void parse_almac(struct ubus_request *req, int type,
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
-	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	struct radio_tmp *re_tmp = (struct wifi_radio_element *)req->priv;
+	struct wifi_radio_element *re = re_tmp->r;
+	struct agent *a = re_tmp->a;
+	int ret = 0;
 	fprintf(stdout, "%s ---> %s\n", __func__, re->name);
 	int rem, remm, rem1, j = 0, i  = 0;
 	struct blob_attr *tb[12];
@@ -3510,6 +3591,8 @@ static void parse_radio(struct ubus_request *req, int type,
 				((blobmsg_get_u64(tb1[3]) * 255) / 100) & 0xff;
 
 	}
+	//Put the preference as per the config file
+	agent_config_opclass(re);
 }
 
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re, uint8_t ch)
@@ -3643,6 +3726,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 	struct json_object *radio_array;
 	char *json_str;
 	int i, j, k, len;
+	struct radio_tmp *radio_tmp_param;
 
 	json_str = blobmsg_format_json(msg, true);
 	if (!json_str)
@@ -3730,7 +3814,10 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		}
 		// On-boot channel scan
 		// ubus call wifi.radio.wl0 status
-		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
+		radio_tmp_param = calloc(0, sizeof(struct radio_tmp));
+		radio_tmp_param->r = &a->radios[i];
+		radio_tmp_param->a = a;
+		ubus_call_object(a, r_wobj, "status", parse_radio, radio_tmp_param);
 
 		// ubus call wifi.radio.wl0 scan
 		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
@@ -4201,6 +4288,7 @@ int agent_init_interfaces(struct agent *a)
 			fn->radio = r_wobj;
 			fn->cfg = f;
 			fn->agent = a;
+			strncpy(fn->radio_name, radio_name, IFNAMSIZ-1);
 			list_add(&fn->list, &a->fhlist);
 
 			ubus_call_object(a, wobj, "status", parse_ap, fn);
@@ -4768,6 +4856,7 @@ int start_agent(void)
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
 
 	agent_init_interfaces(w);
+	agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
 
 	ubus_register_event_handler(ctx, &w->evh, "ethport");
 	ubus_register_event_handler(ctx, &w->evh, "wifi.*");
@@ -5132,4 +5221,40 @@ int wifiagent_get_info(struct ubus_context *ctx,
 	blob_buf_free(&bb);
 
 	return UBUS_STATUS_OK;
+}
+
+int agent_switch_according_to_pref(struct agent *a)
+{
+	uint32_t channel = 0;
+	uint32_t opclass = 0;
+	int ret = 0;
+	int l = 0;
+	struct wifi_radio_element *radio;
+
+	trace("agent: %s: --->\n", __func__);
+
+	for (l = 0; l < a->num_radios; l++) {
+		radio = a->radios + l;
+		ret = agent_get_highest_preference(radio, radio->current_opclass, &channel,
+			&opclass);
+
+		/* The operating class channel preference has been set
+		 * now we want to switch the channel to the max preference */
+		trace("agent|%s: %d|: opclass is %d channel is %d--->\n",
+				__func__, __LINE__, opclass, channel);
+
+		if ((radio->current_opclass == opclass) && (radio->current_channel == channel))
+			continue;
+
+		if (channel != 0 && opclass != 0) {
+			ret = agent_channel_switch(a, radio->macaddr, channel, opclass);
+			if (ret == -1) {
+				/* Here we need to set the default preference for all the
+				 * channels in that operating class also set the response
+				 * code as rejected*/
+				agent_set_channel_preference_to_default(radio);
+			}
+		}
+	}
+	return 0;
 }

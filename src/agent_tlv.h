@@ -41,6 +41,7 @@ struct tlv_vendor_bbss {
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
+int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth);
 uint8_t rssi_to_rcpi(int rssi);
 struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 int agent_gen_ap_ht_caps(struct agent *a,
@@ -60,7 +61,8 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_radio_element *radio);
 int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu);
 int agent_gen_oper_channel_report(struct agent *a,
-		struct cmdu_buff *frm, uint32_t radio_index);
+		struct cmdu_buff *frm, struct wifi_radio_element *radio,
+		uint32_t channel, uint32_t bw, uint32_t opclass);
 int agent_gen_channel_selection_resp(struct agent *a,
 		struct cmdu_buff *cmdu, uint8_t *radio_recvd, uint8_t reason_code);
 int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu);

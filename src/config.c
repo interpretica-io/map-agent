@@ -1596,7 +1596,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_NETDEV]) {
 		const char *ifname;
-
 		ifname = tb[A_NETDEV]->v.string;
 		strncpy(a->netdev, ifname, sizeof(a->netdev) - 1);
 	} else { /* Default to wl/wlan if not specfied */
@@ -1613,7 +1612,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 			atoi(tb[A_REPORT_RCPI_THRESHOLD]->v.string);
 	else
 		a->report_rcpi_threshold = 130;
-
 
 	return 0;
 }
@@ -2032,6 +2030,8 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 	else
 		fh->report_rcpi_threshold = 225;
 */
+
+
 	if (tb[FH_RCPI_HYSTERESIS_MARGIN])
 		fh->rcpi_hysteresis_margin =
 			atoi(tb[FH_RCPI_HYSTERESIS_MARGIN]->v.string);
@@ -2842,5 +2842,210 @@ out_pkg:
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
 	return false;
+}
+
+int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
+	uint32_t preference, uint32_t *channel_list, int channel_num)
+{
+	struct uci_section *s;
+	struct uci_package *pkg;
+	int ret = 0, i = 0;
+	char pref_str[20];
+	char opclassid_str[20];
+	char channel_str[200];
+	struct uci_context *ctx;
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		goto out;
+
+	if (uci_load(ctx, UCI_AGENT, &pkg) != UCI_OK) {
+		err("config file 'mapagent' not found!\n");
+		ret = -1;
+		goto out;
+	}
+
+	snprintf(opclassid_str, 20, "%d", opclass_id);
+	trace("|%s %d| opclass [ %s] channel no. [%d]\n", __func__, __LINE__,
+		opclassid_str, channel_num);
+	s = config_add_section(ctx, pkg, UCI_AGENT, "opclass", "opclassid",
+		opclassid_str);
+	if (!s) {
+		ret = -1;
+		goto out;
+	}
+	memset(channel_str, 0, sizeof(channel_str));
+	sprintf(pref_str, "%d", preference);
+	char chan_str[8];
+	for (i = 0; i < channel_num; i++) {
+		memset(chan_str, 0, sizeof(chan_str));
+		sprintf(chan_str, "%d ", channel_list[i]);
+		strcat(channel_str, chan_str);
+	}
+	set_value(ctx, pkg, s, "preference", pref_str, UCI_TYPE_STRING);
+	set_value(ctx, pkg, s, "radio", radio_name, UCI_TYPE_STRING);
+	set_value(ctx, pkg, s, "channel", channel_str, UCI_TYPE_LIST);
+
+out:
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return ret;
+}
+
+struct uci_section *config_get_name_section(struct uci_context *ctx,
+	struct uci_package *pkg, const char *type, const char *value)
+{
+	struct uci_element *e;
+	struct uci_section *section;
+	int ret = 0;
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+
+	/* get the wet iface section */
+	uci_foreach_element(&pkg->sections, e) {
+		const char *c_value;
+
+		section = uci_to_section(e);
+		if (strcmp(section->type, type))
+			continue;
+
+		ret = strcmp(section->e.name, value);
+		dbg("Inside %s %d section name %s value %s \n", __func__, __LINE__,
+			section->e.name, value);
+		if (ret == 0)
+			return section;
+	}
+	return NULL;
+}
+
+int wifi_set_transmit_power(uint8_t *ifname, uint32_t tx_power)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	char txpower_str[18] = {0};
+	int ret = -1;
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+	if (!pkg)
+		return ret;
+
+	section = config_get_name_section(ctx, pkg, UCI_DEVICE, ifname);
+	if (!section)
+		goto out_pkg;
+
+	if (tx_power)
+		sprintf(txpower_str, "%d", tx_power);
+
+	dbg("|%s:%d| setting tx_power to %s\n",  __func__, __LINE__, txpower_str);
+
+	ret = set_value(ctx, pkg, section, "txpower", txpower_str, UCI_TYPE_STRING);
+
+	uci_commit(ctx, &pkg, false);
+
+out_pkg:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return ret;
+}
+
+static int agent_config_get_opclass(struct  wifi_radio_element *radio,
+		struct uci_section *s)
+{
+	enum {
+		OP_CLASSID,
+		OP_PREF,
+		OP_RADIO,
+		OP_CHANNEL,
+		NUM_POLICIES
+	};
+
+	const struct uci_parse_option opts[] = {
+		{ .name = "opclassid", .type = UCI_TYPE_STRING },
+		{ .name = "preference", .type = UCI_TYPE_STRING },
+		{ .name = "radio", .type = UCI_TYPE_STRING },
+		{ .name = "channel", .type = UCI_TYPE_LIST },
+	};
+
+	struct uci_option *tb[NUM_POLICIES];
+	int opclassid = 0;
+	int pref = 0;
+	int ret = 0;
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[OP_RADIO]) {
+		struct uci_element *xi;
+		const char *ifname;
+
+		ifname = tb[OP_RADIO]->v.string;
+		trace("radio name [%s] ifname [%s]\n", radio->name, ifname);
+		ret = strcmp(radio->name, ifname);
+		if (ret != 0)
+			return 0;
+	}
+
+	if (tb[OP_CLASSID])
+		opclassid = atoi(tb[OP_CLASSID]->v.string);
+
+	if (tb[OP_PREF])
+		pref = atoi(tb[OP_PREF]->v.string);
+
+	if (tb[OP_CHANNEL]) {
+		struct uci_element *xi;
+
+		dbg("Channel: param: classid %d pref %d\n", opclassid, pref);
+		uci_foreach_element(&tb[OP_CHANNEL]->v.list, xi) {
+			int l = 0;
+			uint32_t channel = 0;
+
+			channel = atoi(xi->name);
+			for (l = 0; l < radio->num_supp_opclass; l++) {
+				if (radio->supp_opclass[l].id == opclassid) {
+					int m = 0;
+					for (m = 0; m < radio->supp_opclass[l].
+						num_supported_channels ; m++) {
+						if (radio->supp_opclass[l].supp_chanlist[m].channel == channel)
+							radio->supp_opclass[l].supp_chanlist[m].pref = pref;
+					}
+				}
+			}
+		}
+	}
+	return 0;
+}
+
+int agent_config_opclass(struct  wifi_radio_element *radio)
+{
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_element *e;
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, "mapagent", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (!strcmp(s->type, "opclass"))
+			agent_config_get_opclass(radio, s);
+	}
+
+	uci_free_context(ctx);
+	return 0;
 }
 
