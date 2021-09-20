@@ -2008,8 +2008,12 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 		if (!radio_name)
 			continue;
 		trace("|%s %d|radio name %s\n", __func__, __LINE__, radio_name);
-		//radio = wifi_ifname_to_radio_element(a, p->name);
-		radio = wifi_ifname_to_radio_element(a, radio_name);
+		radio = wifi_radio_to_radio_element(a, radio_name);
+		if (!radio) {
+			dbg("|%s %d| couln'd find radio element for %s\n",
+			      __func__, __LINE__, radio_name);
+			return -1;
+		}
 		ret = memcmp(radio_id, &radio->macaddr, 6);
 		if (ret == 0) {
 			if (p->cfg->multi_ap != 2)
@@ -2113,6 +2117,11 @@ static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 		if (!radio_name)
 			continue;
 		radio = wifi_ifname_to_radio_element(a, p->name);
+		if (!radio) {
+			dbg("|%s:%d| Couldn't find radio_element for [%s]\n",
+			     __func__, __LINE__, p->name);
+			return;
+		}
 		ret = memcmp(radio_id, &radio->macaddr, 6);
 		if (ret == 0) {
 			if (p->cfg->multi_ap != 2)

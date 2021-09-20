@@ -163,16 +163,18 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 			}
 		}
 	}
+
+	trace("|%s %d| couldn't find radio for ifname %s\n",
+		   __func__, __LINE__, ifname);
+
 	return NULL;
 }
 
-struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
-		char *ifname)
+struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
+		char *radio)
 {
 	int i;
-	const char *radio;
 
-	radio = wifi_ifname_to_radio(a, ifname);
 	if (!radio)
 		return NULL;
 
@@ -186,6 +188,19 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 	}
 
 	return NULL;
+}
+
+struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
+		char *ifname)
+{
+	int i;
+	const char *radio;
+
+	radio = wifi_ifname_to_radio(a, ifname);
+	if (!radio)
+		return NULL;
+
+	return wifi_radio_to_radio_element(a, radio);
 }
 
 static void wifiagent_log_steer(struct agent *a,
@@ -1699,6 +1714,11 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 		 *also set the current operating channel to the new channel*/
 
 		radio = wifi_ifname_to_radio_element(a, ifname);
+		if (!radio) {
+			dbg("|%s:%d| Couldn't find radio_element for [%s]\n",
+			     __func__, __LINE__, ifname);
+			return;
+		}
 		radio->current_channel = channel;
 		uint32_t  op_class = get_op_class_frm_channel(channel, bw);
 		if (op_class == 0)
@@ -2330,8 +2350,13 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		scan_finished = !strcmp(action, "scan_finished");
 		if (scan_finished) {
-			struct wifi_radio_element *current_radio = wifi_ifname_to_radio_element(agent, radio);
+			struct wifi_radio_element *current_radio =
+				wifi_radio_to_radio_element(agent, radio);
 
+			if (!current_radio) {
+				dbg("Current radio_element not found.\n");
+				return;
+			}
 			current_radio->scanned = 1;
 			handle_wifi_radio_scan_finished(agent);
 		}
