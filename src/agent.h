@@ -381,7 +381,6 @@ struct wifi_unassoc_sta_element {
 struct iop_ext {
 	char bridge[16];
 	char proto[8];
-	uint8_t vid;
 	bool enabled;
 	uint32_t br_ip;
 };

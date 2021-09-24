@@ -912,7 +912,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
 	dbg("  - BRIDGE          : %s\n", bridge);
 	dbg("  - PROTO           : %s\n", exts->proto);
-	dbg("  - VID             : 0x%02x\n", exts->vid);
 	dbg("  - BR_IP           : %s\n", ipaddr_str);
 	dbg("  - BAND            : %s\n", band_str);
 	dbg("  - ENABLED        : %d\n", exts->enabled);
