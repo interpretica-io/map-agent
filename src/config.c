@@ -1870,8 +1870,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_ENCRYPTION,
 		FH_POLICY,
 		FH_UTIL_THRESHOLD,
-		//FH_RCPI_THRESHOLD,
-		//FH_REPORT_RCPI_THRESHOLD,
 		FH_RCPI_HYSTERESIS_MARGIN,
 		FH_REPORT_UTIL_THRESHOLD,
 		FH_INCLUDE_STA_STATS,
@@ -1897,8 +1895,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "policy", .type = UCI_TYPE_STRING },
 		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
-		/*{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },*/
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
@@ -2019,19 +2015,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 
 	if (tb[FH_UTIL_THRESHOLD])
 		fh->util_threshold = atoi(tb[FH_UTIL_THRESHOLD]->v.string);
-/*
-	if (tb[FH_RCPI_THRESHOLD])
-		fh->rcpi_threshold = atoi(tb[FH_RCPI_THRESHOLD]->v.string);
-	else
-		fh->rcpi_threshold = 225;
-
-	if (tb[FH_REPORT_RCPI_THRESHOLD])
-		fh->report_rcpi_threshold =
-			atoi(tb[FH_REPORT_RCPI_THRESHOLD]->v.string);
-	else
-		fh->report_rcpi_threshold = 225;
-*/
-
 
 	if (tb[FH_RCPI_HYSTERESIS_MARGIN])
 		fh->rcpi_hysteresis_margin =

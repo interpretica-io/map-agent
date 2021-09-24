@@ -1615,7 +1615,6 @@ static int agent_process_policy_config(struct agent *a)
 		cfg->metric_report_timer.cb = NULL;
 	}
 
-
 	if (c && (c->report_interval > 0)) {
 		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
 		uloop_timeout_set(&cfg->metric_report_timer,
