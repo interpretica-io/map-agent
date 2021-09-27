@@ -2949,6 +2949,27 @@ out_pkg:
 	return false;
 }
 
+int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
+		struct uci_section *s, const char *option,
+		enum uci_option_type type)
+{
+
+	struct uci_element *x, *x1, *tmp, *tmp1;
+	struct uci_option *op;
+	struct uci_ptr ptr = {0};
+	struct uci_ptr ptr1 = {0};
+
+	trace("Inside %s %d\n", __func__, __LINE__);
+
+	ptr.p = pkg;
+	ptr.s = s;
+	ptr.option = option;
+	uci_delete(ctx, &ptr);
+
+	return 0;
+}
+
+
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint32_t *channel_list, int channel_num)
 {
@@ -2984,14 +3005,15 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	memset(channel_str, 0, sizeof(channel_str));
 	sprintf(pref_str, "%d", preference);
 	char chan_str[8];
-	for (i = 0; i < channel_num; i++) {
-		memset(chan_str, 0, sizeof(chan_str));
-		sprintf(chan_str, "%d ", channel_list[i]);
-		strcat(channel_str, chan_str);
-	}
+
 	set_value(ctx, pkg, s, "preference", pref_str, UCI_TYPE_STRING);
 	set_value(ctx, pkg, s, "radio", radio_name, UCI_TYPE_STRING);
-	set_value(ctx, pkg, s, "channel", channel_str, UCI_TYPE_LIST);
+	del_value_list(ctx, pkg, s, "channel", UCI_TYPE_LIST);
+
+	for (i = 0; i < channel_num; i++) {
+		sprintf(chan_str, "%d", channel_list[i]);
+		set_value(ctx, pkg, s, "channel", chan_str, UCI_TYPE_LIST);
+	}
 
 out:
 	uci_commit(ctx, &pkg, false);
