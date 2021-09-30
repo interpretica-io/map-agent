@@ -2035,9 +2035,9 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 
 	agent_process_policy_config(a);
 
-	if (a-cfg.ts_enabled && a->ts.requested) {
+	if (a->cfg.ts_enabled && a->ts.requested) {
 		agent_apply_traffic_separation(a);
-	} else if (a-cfg.ts_enabled && a->ts.active)
+	} else if (a->cfg.ts_enabled && a->ts.active)
 		agent_disable_traffic_separation(a);
 
 	return 0;
