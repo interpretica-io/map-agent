@@ -7,7 +7,7 @@ These tests are based on a sh3 <-> disc setup with vlan_segregation enabled.
 
 When enabling vlan_segregation for the first time, bridges are not filled out properly.
 - br-map remains empty (all devices are created but end up outside of bridge) - likely netifd recreates bridge and clears out unmanaged devices (such as veth and tag devices).
- - can be fixed manually by running **wifi**
+-- can be fixed manually by running **wifi**
 - *disc* is brought up with tagging active, even when not connected to *sh3* - tagging should only be enabled once trigger is received from *controller* (see earlier sections)
 
 ### Sink setup incomplete
@@ -38,8 +38,34 @@ root@iopsys:~# dmesg | tail -n5
 [  174.363352] 
 [  174.363352] --------------------------------------------------------------------------------
 ```
+Sometimes rule comus up with incorrect VID (10 => 16)
+```
+root@iopsys:~# vlanctl --if lei --rx --tags 1 --show-table
+root@iopsys:~# dmesg | tail -n19
+[  809.214858] 
+[  809.214858] VLAN Rule Table : lei, Rx, nbrOfTags 1, default DROP  
+[  809.214862] 
+[  809.214862] --------------------------------------------------------------------------------
+[  809.214864] ===> lei (RG) : RX, 1 tag(s)
+[  809.214865] Tag Rule ID : 0
+[  809.214867] Rx VLAN Device : lei_vlan1
+[  809.214867] 
+[  809.214867] Filters
+[  809.214868]  VlanDev MacAddr : No
+[  809.214870]  VLAN Tag 0      : pbits -, cfi -, vid 16, (tci 0x0FFF/0x0010), ether -
+[  809.214877] 
+[  809.214877] Commands
+[  809.214877]  00:[NOP, 0x00000000, 0x00000000] 
+[  809.214877] 
+[  809.214882] Rule Type  : Flow
+[  809.214883] Hit Count   : 0
+[  809.214884] 
+[  809.214884] --------------------------------------------------------------------------------
+```
+
 This rule can be manually set with
 ```
+root@iopsys:~# vlanctl --if lei --rx --tags 1 --rule-remove 0
 root@iopsys:~# vlanctl --if lei --rx --tags 1 --filter-vid <VID> 0 --set-rxif lei_vlan1 --rule-append
 ```
 
@@ -60,4 +86,17 @@ When the vlan_segregation feature is active, *sh3* seems to sporadically crash a
 [  344.549770] Code: 17ffffac 121e7400 f9000a9f 39006e80 (79406720)
 [  346.644634] ---[ end trace b03917b556e6be8e ]---
 [  346.644637] Kernel panic - not syncing: Fatal exception in interrupt
+```
+This is indicative of a loop issue and *may* be related to test setup, or *may* be a result of incorrect tag device bringup.
+
+### vlan errors
+
+```
+root@iopsys:~# dmesg | grep "ERROR vlan"
+[   44.490788] [ERROR vlan] registerVlanDeviceByName,435: Failed to REGISTER VLAN Device sink3_vlan1
+[   44.490802] [ERROR vlan] vlanIoctl ,684: Failed to create VLAN device (sink2_vlan1, sink3_vlan1)
+[  293.001110] [ERROR vlan] registerVlanDeviceByName,435: Failed to REGISTER VLAN Device lei_vlan1
+[  293.001123] [ERROR vlan] vlanIoctl ,684: Failed to create VLAN device (lei, lei_vlan1)
+[  393.049025] [ERROR vlan] registerVlanDeviceByName,435: Failed to REGISTER VLAN Device lei_vlan1
+[  393.059035] [ERROR vlan] vlanIoctl ,684: Failed to create VLAN device (lei, lei_vlan1)
 ```
