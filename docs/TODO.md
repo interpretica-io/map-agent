@@ -8,7 +8,7 @@ These tests are based on a sh3 <-> disc setup with vlan_segregation enabled.
 When enabling vlan_segregation for the first time, bridges are not filled out properly.
 - br-map remains empty (all devices are created but end up outside of bridge) - likely netifd recreates bridge and clears out unmanaged devices (such as veth and tag devices).
   - can be fixed manually by running **wifi**
-- *disc* is brought up with tagging active, even when not connected to *sh3* - tagging should only be enabled once trigger is received from *controller* (see earlier sections)
+- *disc* is brought up with tagging active, even when not connected to *sh3* - tagging should only be enabled once trigger is received from *controller* (see TS readme)
 
 ### Sink setup incomplete
 
