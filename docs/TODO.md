@@ -1,19 +1,19 @@
 ## TODO
 
-This section describes remaining issues found in 6.3RC.
+This section describes remaining issues found in 6.3RC2.
 These tests are based on a sh3 <-> disc setup with vlan_segregation enabled.
 
 ### First time bringup
 
 When enabling vlan_segregation for the first time, bridges are not filled out properly.
 - br-map remains empty (all devices are created but end up outside of bridge) - likely netifd recreates bridge and clears out unmanaged devices (such as veth and tag devices).
--- can be fixed manually by running **wifi**
+  - can be fixed manually by running **wifi**
 - *disc* is brought up with tagging active, even when not connected to *sh3* - tagging should only be enabled once trigger is received from *controller* (see earlier sections)
 
 ### Sink setup incomplete
 
 - sink devices missing from lan bridge - only the sink side of the veth link is in place - similar as above
- - can be added manually with __brctl addif br-lan sink1_vlanX__
+  - can be added manually with __brctl addif br-lan sink1_vlanX__
 
 ### Incorrect VID passed to tagging rules
 
@@ -89,6 +89,23 @@ When the vlan_segregation feature is active, *sh3* seems to sporadically crash a
 ```
 This is indicative of a loop issue and *may* be related to test setup, or *may* be a result of incorrect tag device bringup.
 
+Setting the system up without tagging devices does not result in the sporadic crash, indicating it could be relating to tag device setup.
+
+A way of creating an untagged setup is to disable **ts_sub** calls in **/lib/wifi/multiap** (preferably replacing the call with a logger entry for debugging purposes):
+```
+#       ts) ts_sub $@;;
+        ts) logger -t vlan $@;;
+```
+Also, the ebtables rules need to be added manually in this case. A simple ebtables setup is:
+```
+ebtables -t broute -D BROUTING -p 0x893a -i wl+ -j ACCEPT
+ebtables -t broute -I BROUTING -p 0x893a -i wl+ -j ACCEPT
+ebtables -t broute -D BROUTING -p 0x893a -i lei -j ACCEPT
+ebtables -t broute -I BROUTING -p 0x893a -i lei -j ACCEPT
+ebtables -t broute -D BROUTING -p 0x893a -i lei_vlan -j ACCEPT
+ebtables -t broute -I BROUTING -p 0x893a -i lei_vlan -j ACCEPT
+```
+
 ### vlan errors
 
 ```
@@ -99,4 +116,62 @@ root@iopsys:~# dmesg | grep "ERROR vlan"
 [  293.001123] [ERROR vlan] vlanIoctl ,684: Failed to create VLAN device (lei, lei_vlan1)
 [  393.049025] [ERROR vlan] registerVlanDeviceByName,435: Failed to REGISTER VLAN Device lei_vlan1
 [  393.059035] [ERROR vlan] vlanIoctl ,684: Failed to create VLAN device (lei, lei_vlan1)
+```
+
+### auto setup repetition (including incorrect secondary VID setup on LEI)
+```
+root@iopsys:~# logread -e vlan
+Fri Oct  1 15:30:53 2021 user.notice : Added device handler type: macvlan
+Fri Oct  1 15:30:54 2021 user.notice vlanconf: creating eth0.1, type: untagged, parent: eth0
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast eth1
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast eth2
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast eth3
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast eth4
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast wl1
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast wl0
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast wl0.1
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast wl1.1
+Fri Oct  1 15:30:59 2021 user.notice vlan: multicast lei_lan
+Fri Oct  1 15:31:00 2021 user.notice vlan: multicast lei_lan
+Fri Oct  1 15:31:06 2021 user.notice vlan: create fh wl0 1
+Fri Oct  1 15:31:06 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:06 2021 user.notice vlan: create fh wl1 1
+Fri Oct  1 15:31:06 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:06 2021 user.notice vlan: create bh wl0.1 1 2
+Fri Oct  1 15:31:06 2021 user.notice vlan: create bh wl1.1 1 2
+Fri Oct  1 15:31:06 2021 user.notice vlan: create eth lei 1 0 br-map br-lan
+Fri Oct  1 15:31:06 2021 user.notice vlan: populate eth lei 4155247100
+Fri Oct  1 15:31:08 2021 user.notice vlan: delete wl0
+Fri Oct  1 15:31:08 2021 user.notice vlan: delete wl0.1
+Fri Oct  1 15:31:08 2021 user.notice vlan: delete wl1
+Fri Oct  1 15:31:08 2021 user.notice vlan: delete wl1.1
+Fri Oct  1 15:31:08 2021 user.notice vlan: delete lei
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth1
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth2
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth3
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth4
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast wl1.1
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast lei_lan
+Fri Oct  1 15:31:13 2021 user.notice vlan: create fh wl0 1
+Fri Oct  1 15:31:13 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:13 2021 user.notice vlan: create fh wl1 1
+Fri Oct  1 15:31:13 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:13 2021 user.notice vlan: create bh wl0.1 1 2
+Fri Oct  1 15:31:13 2021 user.notice vlan: create bh wl1.1 1 2
+Fri Oct  1 15:31:13 2021 user.notice vlan: create eth lei 1 0 br-map br-lan
+Fri Oct  1 15:31:13 2021 user.notice vlan: populate eth lei 4155247100
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth1
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth2
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth3
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast eth4
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast wl1.1
+Fri Oct  1 15:31:13 2021 user.notice vlan: multicast lei_lan
+Fri Oct  1 15:31:13 2021 user.notice vlan: create fh wl0 1
+Fri Oct  1 15:31:13 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:14 2021 user.notice vlan: create fh wl1 1
+Fri Oct  1 15:31:14 2021 user.notice vlan: create dhcp 1
+Fri Oct  1 15:31:14 2021 user.notice vlan: create bh wl0.1 1 2
+Fri Oct  1 15:31:14 2021 user.notice vlan: create bh wl1.1 1 2
+Fri Oct  1 15:31:14 2021 user.notice vlan: create eth lei 1 0 br-map br-lan
+Fri Oct  1 15:31:14 2021 user.notice vlan: populate eth lei 4155247100
 ```
