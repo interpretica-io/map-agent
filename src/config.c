@@ -976,6 +976,47 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 }
 #endif
 
+/* buf is expected to be 512byte empty buf */
+bool config_find_uuid(struct agent_config *cfg, char *buf)
+{
+	struct uci_package *pkg;
+	struct uci_context *ctx = NULL;
+	struct uci_element *e;
+	bool found = false;
+	int rv;
+
+	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+	if (!pkg)
+		return false;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+		struct uci_element *x, *tmp;
+		struct uci_option *op;
+
+		if (strcmp(s->type, "wifi-iface"))
+			continue;
+
+		uci_foreach_element_safe(&s->options, tmp, x) {
+			if (strcmp(x->name, "uuid"))
+				continue;
+
+			op = uci_to_option(x);
+			strncpy(buf, op->v.string, 511);
+			found = true;
+			break;
+		}
+
+		if (found)
+			break;
+	}
+
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+out_exit:
+	return found;
+}
+
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		struct wps_credential *out, bool onboarded, struct iop_ext *exts)
@@ -1135,26 +1176,29 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uint8_t basemac[6] = {0};
 		//uint8_t uuid[16] = {0};
 
-		chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
-		if (buf[0] != '\0' && strlen(buf) == 17)
-			strncpy(basemacstr, buf, 17);
+		if (!config_find_uuid(cfg, buf)) {
+			chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
+			if (buf[0] != '\0' && strlen(buf) == 17)
+				strncpy(basemacstr, buf, 17);
 
-		dbg("basemac: %s\n", basemacstr);
-		hwaddr_aton(buf, basemac);
+			dbg("basemac: %s\n", basemacstr);
+			hwaddr_aton(buf, basemac);
 
-		memset(buf, 0, sizeof(buf));
-		chrCmd(buf, sizeof(buf),
-		       "uuidgen -s --namespace @dns --name www.iopsys.eu");
+			memset(buf, 0, sizeof(buf));
+			chrCmd(buf, sizeof(buf), "uuidgen -s -r | cut -c 1-24");
 
-		if (buf[0] == '\0' || strlen(buf) != 36) {
-			dbg("uuidgen error!\n");
-			//TODO
+			if (buf[0] == '\0' || strlen(buf) != 36) {
+				dbg("uuidgen error!\n");
+				//TODO
+			}
+
+			snprintf(buf + 24, 13, "%02X%02X%02X%02X%02X%02X",
+				 MAC2STR(basemac));
 		}
 
-		snprintf(buf + 24, 13, "%02x%02x%02x%02x%02x%02x", MAC2STR(basemac));
 		dbg("UUID: %s\n", buf);
-		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
-			interface_name, "uuid", buf);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+				"ifname", interface_name, "uuid", buf);
 	} while(0);
 
 	if (multi_ap == 0x01) {
