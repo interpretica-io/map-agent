@@ -6,7 +6,7 @@
 ## Introduction
 
 This package provides the `mapagent` daemon, which is responsible for
-configuring wireless credentials, vlan etc.
+configuring wireless credentials, vlans etc.
 
 Today map-agent is bridge centered, and it is expected that there is a 'main'
 bridge which holds the uplink interface, as specified by `al_bridge` in the
@@ -34,30 +34,11 @@ config controller_select
 	option local '0'
 	option id 'auto'
 	option probe_int '20'
-	option retry_int '15'
+	option retry_int '9'
 	option autostart '1'
-
-config wifi-radio
-	option device 'wl0'
-	option band '5'
-
-config wifi-radio
-	option device 'wl1'
-	option band '2'
-
-
-config fh-iface
-	option ifname 'wl0.2'
-	option band '5'
-	option device 'wl0'
 
 config fh-iface
 	option ifname 'wl0.1'
-	option band '5'
-	option device 'wl0'
-
-config bk-iface
-	option ifname 'wl0'
 	option band '5'
 	option device 'wl0'
 
@@ -67,20 +48,35 @@ config fh-iface
 	option device 'wl1'
 
 config bk-iface
+	option ifname 'wl0'
+	option band '5'
+	option device 'wl0'
+	option priority '1'
+
+config bk-iface
 	option ifname 'wl1'
 	option band '2'
 	option device 'wl1'
+	option priority '2'
+
+config bk-iface
+	option ifname 'wl2'
+	option band '5'
+	option device 'wl2'
+	option priority '0'
+
+config wifi-radio
+	option device 'wl2'
+	option band '5'
+	option dedicated_backhaul '1
 ```
 
 The important part of this configuration file is to properly align the
 wireless configuration with the mapagent configuration for the default setup.
 
-Mapagent expects all interfaces that are present in its config to be up and
-running when mapagent is started as these interfaces are managed by mapagent.
-
 Interface which are not included in the config will never be torn down or
 modified by mapagent, thus if desired, interfaces may left out of multi-ap
-management
+management.
 
 The above example of a mapagent config would map properly against the
 following wireless configuration file:
@@ -88,82 +84,82 @@ following wireless configuration file:
 ```
 config wifi-device 'wl0'
 	option type 'mac80211'
-	option channel '36'
+	option channel 'auto'
 	option hwmode '11a'
 	option country 'DE'
 	option htmode 'HE80'
 	option apsta '1'
 	option phy 'phy0'
 
-config wifi-iface 'default_sta_wl0'
-        option device 'wl0'
-        option mode 'sta'
-        option ifname 'wl0'
-        option multi_ap '1'
-        option disabled '0'
-
 config wifi-iface 'default_wl0'
 	option device 'wl0'
 	option network 'lan'
 	option ifname 'wl0.1'
 	option mode 'ap'
-	option ssid 'iopsysWrt-44D4376AF7F0-5GHz'
+	option ssid 'iopsysWrt-EC6C9A52ACB7'
 	option encryption 'psk2'
-	option key '12345678'
+	option key 'wifiEC6C9A52ACB7'
 	option wps '1'
 	option wps_pushbutton '1'
 	option ieee80211k '1'
 	option ieee80211v '1'
 	option bss_transition '1'
 	option multi_ap '2'
-	option multi_ap_backhaul_ssid 'iopsysWrt-BACKHAUL-5GHz'
-	option multi_ap_backhaul_key '12345678BACKHAUL'
-
-config wifi-iface 'default_wl0'
-	option device 'wl0'
-	option network 'lan'
-	option ifname 'wl0.1'
-	option mode 'ap'
-	option ssid 'iopsysWrt-BACKHAUL-5GHz'
-	option encryption 'psk2'
-	option key '12345678BACKHAUL'
-	option wps '1'
-	option wps_pushbutton '1'
-	option ieee80211k '1'
-	option ieee80211v '1'
-	option bss_transition '1'
-	option multi_ap '1'
 
 config wifi-device 'wl1'
 	option type 'mac80211'
-	option channel '11'
+	option channel 'auto'
 	option hwmode '11g'
 	option country 'DE'
 	option htmode 'HE20'
 	option apsta '1'
 	option phy 'phy1'
 
-config wifi-iface 'default_sta_wl1'
-        option device 'wl1'
-        option mode 'sta'
-        option ifname 'wl1'
-        option multi_ap '1'
-        option disabled '0'
-
 config wifi-iface 'default_wl1'
 	option device 'wl1'
 	option network 'lan'
 	option ifname 'wl1.1'
 	option mode 'ap'
-	option ssid 'iopsysWrt-44D4376AF7F0-2.4GHz'
+	option ssid 'iopsysWrt-EC6C9A52ACB7'
 	option encryption 'psk2'
-	option key '12345678'
+	option key 'wifiEC6C9A52ACB7'
 	option wps '1'
 	option wps_pushbutton '1'
 	option ieee80211k '1'
 	option ieee80211v '1'
 	option bss_transition '1'
 	option multi_ap '2'
+
+config wifi-device 'wl2'
+	option type 'mac80211'
+	option channel 'auto'
+	option hwmode '11a'
+	option country 'DE'
+	option htmode 'HE80'
+	option apsta '1'
+	option phy 'phy2'
+
+config wifi-iface 'default_sta_wl1'
+	option device 'wl1'
+	option mode 'sta'
+	option ifname 'wl1'
+	option multi_ap '1'
+	option disabled '0'
+
+config wifi-iface 'default_sta_wl0'
+	option device 'wl0'
+	option mode 'sta'
+	option ifname 'wl0'
+	option multi_ap '1'
+	option disabled '0'
+
+config wifi-iface 'default_sta_wl2'
+	option device 'wl2'
+	option mode 'sta'
+	option ifname 'wl2'
+	option multi_ap '1'
+	option disabled '0'
+
 ```
 
 ### Radios
@@ -197,7 +193,8 @@ interfaces (`bk-iface`).
 
 Fronthaul interfaces are `fh-iface` sections with `multi_ap '2'` set. This
 section may also include the options `ssid`, `key`, `encryption`, and `vid`.
-Today these are not mandatory.
+Today these are not mandatory, but will be written automatically during
+AP-Autoconfiguration.
 
 ```
 config fh-iface
@@ -215,8 +212,9 @@ config fh-iface
 #### Backhaul Interfaces
 
 Backhaul interfaces are `fh-iface` sections with `multi_ap '1'` set. This
-section may also include the options `ssid`, `key`, `encryption`, and `vid`.
-Today these are not mandatory.
+section may also include the options `ssid`, `key`, `encryption`, `enabled`,
+`vid` and a `disallow_bsta` list. Today these are not mandatory, but will be
+written automatically during AP-Autoconfiguration.
 
 ```
 config fh-iface
@@ -229,15 +227,16 @@ config fh-iface
 	option multi_ap '1'
 	option disallow_bsta '0'
 	option vid '1'
+	option enabled '1'
 ```
-
 
 
 #### Combined Front/Back Interfaces
 
 Combined fronthaul/backhaul interfaces are `fh-iface` sections with
 `multi_ap '3'` set. This section may also include the options `ssid`, `key`,
-`encryption`, and `vid`. Today these are not mandatory.
+`encryption`, and `vid`. Today these are not mandatory, but will be
+written automatically during AP-Autoconfiguration.
 
 ```
 config fh-iface
@@ -249,6 +248,7 @@ config fh-iface
 	option encryption 'psk2+aes'
 	option multi_ap '3'
 	option vid '1'
+	option enabled '1'
 ```
 
 
@@ -270,7 +270,10 @@ config bk-iface
 	option band '5'
 	option device 'wl0'
 	option onboarded '1'
+	option priority '0'
 ```
+
+The option `priority` will default to 2.
 
 
 ## Onboarding
@@ -402,7 +405,7 @@ config agent 'agent'
 	option brcm_setup '1'
 	option al_bridge 'br-lan'
 	option netdev 'wl'
-	option controller_mac 'ee:6c:9a:52:b0:27'
+	option controller_macaddr 'ee:6c:9a:52:b0:27'
 
 config controller_select
 	option local '0'
@@ -411,10 +414,58 @@ config controller_select
 	option retry_int '9'
 	option autostart '1'
 
+config fh-iface
+	option ifname 'wl0.1'
+	option band '5'
+	option device 'wl0'
+	option ssid 'MAP-EC6C9A52B027-5GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae-mixed+aes'
+	option multi_ap '2'
+	option enabled '1'
+	option vid '1'
+
+config fh-iface
+	option ifname 'wl1.1'
+	option band '2'
+	option device 'wl1'
+	option ssid 'MAP-EC6C9A52B027-2.4GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae-mixed+aes'
+	option multi_ap '2'
+	option enabled '1'
+	option vid '1'
+
 config bk-iface
 	option ifname 'wl0'
 	option band '5'
 	option device 'wl0'
+	option priority '1'
+	option enabled '0'
+
+config bk-iface
+	option ifname 'wl1'
+	option band '2'
+	option device 'wl1'
+	option priority '2'
+	option enabled '0'
+
+config bk-iface
+	option ifname 'wl2'
+	option band '5'
+	option device 'wl2'
+	option priority '0'
+	option encryption 'sae-mixed'
+	option ssid 'MAP-EC6C9A52B027-BH-5GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option default_disabled '0'
+	option onboarded '1'
+	option enabled '1'
+
+config wifi-radio
+	option device 'wl2'
+	option band '5'
+	option dedicated_backhaul '1'
 	option onboarded '1'
 
 config wifi-radio
@@ -425,45 +476,31 @@ config wifi-radio
 	option device 'wl1'
 	option band '2'
 
-config fh-iface
-	option ifname 'wl0.1'
-	option band '5'
-	option device 'wl0'
-	option ssid 'MAP-EC6C9A52B027-5GHz'
-	option key '7NTx-APvX-pba7-tvd7'
-	option encryption 'psk2+aes'
-	option multi_ap '2'
-	option vid '1'
+config policy
+	option pvid '1'
+	option pcp_default '0'
 
 config fh-iface
 	option ifname 'wl0.2'
 	option band '5'
 	option device 'wl0'
 	option ssid 'MAP-EC6C9A52B027-BH-5GHz'
-	option key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-	option encryption 'psk2+aes'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae+aes'
 	option multi_ap '1'
+	option enabled '1'
 	option disallow_bsta '0'
 	option vid '1'
 
 config fh-iface
-	option ifname 'wl1'
-	option band '2'
-	option device 'wl1'
-	option ssid 'MAP-EC6C9A52B027-2.4GHz'
-	option key '7NTx-APvX-pba7-tvd7'
-	option encryption 'psk2+aes'
-	option multi_ap '2'
-	option vid '1'
-
-config fh-iface
-	option ifname 'wl1.1'
+	option ifname 'wl1.2'
 	option band '2'
 	option device 'wl1'
 	option ssid 'MAP-EC6C9A52B027-BH-2.4GHz'
-	option key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-	option encryption 'psk2+aes'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae+aes'
 	option multi_ap '1'
+	option enabled '1'
 	option disallow_bsta '0'
 	option vid '1'
 ```
@@ -472,97 +509,131 @@ And similarily the wireless config:
 
 
 ```
-config wifi-iface 'wl1_ap'
-	option ifname 'wl1'
+config wifi-device 'wl0'
+	option type 'mac80211'
+	option channel 'auto'
+	option hwmode '11a'
+	option country 'DE'
+	option htmode 'HE80'
+	option apsta '1'
+	option phy 'phy0'
+
+config wifi-iface 'default_wl0'
+	option device 'wl0'
 	option network 'lan'
-	option ssid 'MAP-EC6C9A52B027-2.4GHz'
-	option key '7NTx-APvX-pba7-tvd7'
-	option encryption 'psk2+aes'
+	option ifname 'wl0.1'
 	option mode 'ap'
-	option device 'wl1'
-	option multi_ap '2'
-	option ieee80211k '1'
-	option ieee80211v '1'
-	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
 	option wps '1'
 	option wps_pushbutton '1'
-	option multi_ap_backhaul_ssid 'MAP-EC6C9A52B027-BH-2.4GHz'
-	option multi_ap_backhaul_key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-
-config wifi-iface 'wl1_1_ap'
-	option ifname 'wl1.1'
-	option network 'lan'
-	option ssid 'MAP-EC6C9A52B027-BH-2.4GHz'
-	option key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-	option encryption 'psk2+aes'
-	option mode 'ap'
-	option device 'wl1'
-	option multi_ap '1'
 	option ieee80211k '1'
 	option ieee80211v '1'
+	option bss_transition '1'
+	option multi_ap '2'
+	option ssid 'MAP-EC6C9A52B027-5GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae-mixed+aes'
+	option ieee80211w '1'
+	option start_disabled '0'
 	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
-	option hidden '1'
+	option multi_ap_backhaul_ssid 'MAP-EC6C9A52B027-BH-5GHz'
+	option multi_ap_backhaul_key '7NTx-APvX-pba7-tvd7'
 
-config wifi-iface 'default_sta_wl2'
+config wifi-device 'wl1'
+	option type 'mac80211'
+	option channel 'auto'
+	option hwmode '11g'
+	option country 'DE'
+	option htmode 'HE20'
+	option apsta '1'
+	option phy 'phy1'
+
+config wifi-iface 'default_wl1'
+	option device 'wl1'
+	option network 'lan'
+	option ifname 'wl1.1'
+	option mode 'ap'
+	option wps '1'
+	option wps_pushbutton '1'
+	option ieee80211k '1'
+	option ieee80211v '1'
+	option bss_transition '1'
+	option multi_ap '2'
+	option ssid 'MAP-EC6C9A52B027-2.4GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae-mixed+aes'
+	option ieee80211w '1'
+	option start_disabled '0'
+	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
+	option multi_ap_backhaul_ssid 'MAP-EC6C9A52B027-BH-2.4GHz'
+	option multi_ap_backhaul_key '7NTx-APvX-pba7-tvd7'
+
+config wifi-device 'wl2'
+	option type 'mac80211'
+	option channel 'auto'
+	option hwmode '11a'
+	option country 'DE'
+	option htmode 'HE80'
+	option apsta '1'
+	option phy 'phy2'
+
+config wifi-iface 'default_sta_wl1'
+	option device 'wl1'
+	option mode 'sta'
+	option ifname 'wl1'
+	option multi_ap '1'
+	option disabled '0'
+
+config wifi-iface 'default_sta_wl0'
 	option device 'wl0'
 	option mode 'sta'
 	option ifname 'wl0'
 	option multi_ap '1'
-	option disabled '0'
-	option encryption 'psk2'
 	option ssid 'MAP-EC6C9A52B027-BH-5GHz'
-	option key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-	option wds '1'
-
-config wifi-iface 'wl0_ap'
-	option ifname 'wl0.1'
-	option network 'lan'
-	option ssid 'MAP-EC6C9A52B027-5GHz'
 	option key '7NTx-APvX-pba7-tvd7'
-	option encryption 'psk2+aes'
-	option mode 'ap'
-	option device 'wl0'
-	option multi_ap '2'
-	option ieee80211k '1'
-	option ieee80211v '1'
-	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
-	option wps '1'
-	option wps_pushbutton '1'
-	option multi_ap_backhaul_ssid 'MAP-EC6C9A52B027-BH-5GHz'
-	option multi_ap_backhaul_key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
+	option encryption 'sae-mixed'
+	option disabled '1'
 
-config wifi-iface 'wl0_1_ap'
+config wifi-iface 'default_sta_wl2'
+	option device 'wl2'
+	option mode 'sta'
+	option ifname 'wl2'
+	option multi_ap '1'
+	option disabled '0'
+	option ssid 'MAP-EC6C9A52B027-BH-5GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae-mixed'
+
+config wifi-iface 'wl0_2_ap'
 	option ifname 'wl0.2'
 	option network 'lan'
 	option ssid 'MAP-EC6C9A52B027-BH-5GHz'
-	option key '8e91bbf3959dfc17866aee7cd7813d30bc8bb75ac40345be6d72f896ee230d5a'
-	option encryption 'psk2+aes'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae+aes'
 	option mode 'ap'
 	option device 'wl0'
 	option multi_ap '1'
 	option ieee80211k '1'
 	option ieee80211v '1'
+	option ieee80211w '2'
+	option start_disabled '0'
 	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
-	option hidden '1'
+	option hidden '0'
 
-config wifi-device 'wl0'
-	option type 'mac80211'
-	option channel '100'
-	option hwmode '11a'
-	option country 'DE'
-	option htmode 'HE80'
-	option apsta '0'
-	option phy 'phy0'
-
-config wifi-device 'wl1'
-	option type 'mac80211'
-	option channel '11'
-	option hwmode '11g'
-	option country 'DE'
-	option htmode 'HE20'
-	option apsta '0'
-	option phy 'phy1'
-
+config wifi-iface 'wl1_2_ap'
+	option ifname 'wl1.2'
+	option network 'lan'
+	option ssid 'MAP-EC6C9A52B027-BH-2.4GHz'
+	option key '7NTx-APvX-pba7-tvd7'
+	option encryption 'sae+aes'
+	option mode 'ap'
+	option device 'wl1'
+	option multi_ap '1'
+	option ieee80211k '1'
+	option ieee80211v '1'
+	option ieee80211w '2'
+	option start_disabled '0'
+	option uuid 'cfa7df87-06a3-5daf-911f-ec6c9a52acb7'
+	option hidden '0'
 ```
 
 Do note that a backhaul station interface will never be torn down by mapagent.

@@ -2192,7 +2192,7 @@ static int agent_config_get_policy_param(struct agent_config *a,
 		{ .name = "report_interval", .type = UCI_TYPE_STRING },
 		{ .name = "pvid", .type = UCI_TYPE_STRING },
 		{ .name = "pcp_default", .type = UCI_TYPE_STRING },
-		{ .name = "repost_scan", .type = UCI_TYPE_STRING },
+		{ .name = "report_scan", .type = UCI_TYPE_STRING },
 		{ .name = "report_sta_assocfails", .type = UCI_TYPE_STRING },
 		{ .name = "report_sta_assocfails_rate", .type = UCI_TYPE_STRING },
 	};

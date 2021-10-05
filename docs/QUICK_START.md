@@ -32,8 +32,6 @@ config ieee1905 'ieee1905'
 	option extension '1'
 	list extmodule 'map'
 ```
-* **** Mapagent config should *NOT* contain interfaces that will not be started, or
-do not exist, at the time that mapagent is started. ****
 * Mapcontroller has to have `registrar` set for bands it should configure
 * Mapagent expects there to be one 'main' bridge in the network, which is
 also used as an ieee1905 interface, set by uci option `al_bridge`.
@@ -128,48 +126,48 @@ config controller 'controller'
 	option enabled '1'
 	option registrar '5 2'	    #bands on which wps registrar supported
 	option debug '0'
-	option al_bridge 'br-lan'
+	option primary_vid '1'
+	option primary_pcp '2'
 
-config vlan 'lan'
-	option network 'lan'
-	option id '1'
+config interface 'lan'
+	option proto 'dhcp'
 
-config fh-credentials
+config ap
+	option type 'fronthaul'
 	option band '5'
 	option ssid 'MAP-TEST-5GHz'
 	option encryption 'psk2'
 	option key '1234567890'
-	option vlan '1'
+	option vid '1'
+	option network 'lan'
 
-config fh-credentials
+config ap
+	option type 'fronthaul'
 	option band '2'
 	option ssid 'MAP-TEST-2.4GHz'
 	option encryption 'psk2'
 	option key '1234567890'
-	option vlan '1'
+	option vid '1'
+	option network 'lan'
 
-config bk-credentials
+config ap
+	option type 'backhaul'
 	option band '5'
 	option ssid 'MAP-TEST-BH-5GHz'
 	option encryption 'psk2'
 	option key '1234567890'
-	option multi_ap '1'
-	option vlan '1'
+	option vid '1'
+	option network 'lan'
 
-config bk-credentials
+config ap
+	option type 'backhaul'
 	option band '2'
 	option ssid 'MAP-TEST-BH-2.4GHz'
 	option encryption 'psk2'
 	option key '1234567890'
-	option multi_ap '1'
-	option vlan '1'
+	option vid '1'
+	option network 'lan'
 ```
-
-
-#### Notes
-* **** Mapcontroller config `bk-credentials` should *NOT* be confused with `bk-iface`
-of map-agent config. `bk-iface` will in the future be renamed. ****
-
 
 ### AP-Autoconfiguration
 
@@ -362,7 +360,7 @@ A `SIGUHP` can be triggered via preferred method, i.e.:
 
 Some example steps:
 ```
-root@iopsys:~# uci set mapcontroller.@bk-credentials[1].ssid="MAP-NEW-BH-2.4GHz"
+root@iopsys:~# uci set mapcontroller.@ap[3].ssid="MAP-NEW-BH-2.4GHz"
 root@iopsys:~# uci commit mapcontroller
 root@iopsys:~# ubus call uci commit '{"config":"mapcontroller"}'
 root@iopsys:~# sleep 10
@@ -386,8 +384,6 @@ config ieee1905 'ieee1905'
 	option extension '1'
 	list extmodule 'map'
 ```
-* **** Mapagent config should *NOT* contain interfaces that will not be started, or
-do not exist, at the time that mapagent is started. ****
 * Mapagent expects there to be one 'main' bridge in the network, which is
 also used as an ieee1905 interface, set by uci option `al_bridge`.
 * If wireless connection is to be used, a backhaul STA interface *MUST* be

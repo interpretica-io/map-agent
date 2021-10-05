@@ -165,7 +165,42 @@
 		"type":"boolean",
 		"required":"no",
 		"default": false,
-		"description": "Reference list of datamodel objects"
+		"description": "Whether WPS credentials have successfully been received over the interface"
+	    },
+	    {
+		"name":"priority",
+		"type":"integer",
+		"required":"no",
+		"default": "2",
+		"description": "Priority of the backhaul with respect to other backhaul STAs. The lower the better."
+	    },
+	    {
+		"name":"ssid",
+		"type":"string",
+		"required":"no",
+		"default": null,
+		"description": "SSID provided with the WPS M8 credentials, will be used for the backhaul connection"
+	    },
+	    {
+		"name":"encryption",
+		"type":"string",
+		"required":"no",
+		"default": null,
+		"description": "Encryption provided with the WPS m8 credentials, will be used for the backhaul connection"
+	    },
+	    {
+		"name":"key",
+		"type":"string",
+		"required":"no",
+		"default": null,
+		"description": "Key provided with the WPS M8 credentials, will be used for the backhaul connection"
+	    },
+	    {
+		"name":"bssid",
+		"type":"string",
+		"required":"no",
+		"default": null,
+		"description": "BSSID to which the connection occured"
 	    }
 	    ]
 	},
@@ -235,7 +270,91 @@
 		"type": "integer",
 		"required": "no",
 		"default": "",
-		"description": "Vlan ID of this interface NOT YET IMPLEMENTED"
+		"description": "Vlan ID of this interface"
+	    }
+	    ]
+	},
+	{
+	    "section": "policy",
+	    "description": "Policy configuration values as provided by mapcontroller",
+	    "multi": false,
+	    "options": [
+	    {
+		"name": "report_interval",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "STA RCPI reporting interval in case of RCPI threshold is met. Provided by mapcontroller"
+	    },
+	    {
+		"name": "pvid",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Primary VLAN ID"
+	    },
+	    {
+		"name": "pcp_default",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "PCP for primary VLAN ID"
+	    },
+	    {
+		"name": "report_scan",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Reporting of independent channel scans. NOT YET IMPLEMENTED"
+	    },
+	    {
+		"name": "report_sta_assocfails",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Whether the agent should report association fails to the mapcontroller. NOT YET IMPLEMENTED"
+	    },
+	    {
+		"name": "report_sta_assocfails_rate",
+		"type": "string",
+		"required": "no",
+		"default": "",
+		"description": "Maximum reported failed association attempts per minute. NOT YET IMPLEMENTED"
+	    }
+	    ]
+	},
+	{
+	    "section": "opclass",
+	    "description": "Channel preference for a certain operation class",
+	    "multi": true,
+	    "options": [
+	    {
+		"name": "opclassid",
+		"type": "integer",
+		"required": "yes",
+		"default": "0",
+		"description": "The operating class to which the preference applies"
+	    },
+	    {
+		"name": "preference",
+		"type": "integer",
+		"required": "yes",
+		"default": "15",
+		"description": "The preference of the provided channels, 15 is best, 0 is lowest"
+	    },
+	    {
+		"name": "radio",
+		"type": "string",
+		"required": "yes",
+		"default": "",
+		"description": "The radio on which the channels are managed"
+	    },
+	    {
+		"name": "channel",
+		"type": "list",
+		"required": "yes",
+		"default": "",
+		"description": "Channels to which the preference applies"
 	    }
 	    ]
 	}
