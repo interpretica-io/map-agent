@@ -488,6 +488,7 @@ struct agent {
 	struct uloop_timeout reload_scheduler;
 	struct uloop_timeout cntlr_scheduler;
 	struct uloop_timeout onboarding_scheduler;
+	struct uloop_timeout disable_unconnected_bstas_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -556,6 +557,8 @@ struct agent {
 	/* STA Metrics Reporting RCPI Threshold timer */
 	struct uloop_timeout rcpi_threshold_timer;
 
+	struct uloop_timeout disconnect_timer;
+
 	/* traffic separation */
 	struct {
 //		bool enabled;		// config option to enable/disable feature
@@ -563,6 +566,12 @@ struct agent {
 //		bool setup;		// TS subsystem separation prepared
 		bool active;		// current status
 	} ts;
+
+	/* dynamic backhaul */
+	struct uloop_timeout upgrade_backhaul_scheduler;
+	bool progressing;
+	int progress_attempts;
+	bool connected;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

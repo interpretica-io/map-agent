@@ -143,6 +143,7 @@ int agent_exec_platform_scripts(char *arg)
 {
 	char buf[16] = {0};
 
+	warn("/lib/wifi/multiap %s\n", arg);
 	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
 	return atoi(buf);
 }
@@ -2528,11 +2529,12 @@ static void wifi_bsta_disconnect(struct agent *a, const char *ifname)
 	ubus_invoke(a->ubus_ctx, id, "disconnect", NULL, NULL, NULL, 2000);
 }
 
-static void agent_manage_bsta(struct agent *a, char *ifname)
+static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 {
 	struct ip_address addrs[32] = {0};
 	int no_addrs = 32, i = 0;
 	bool enabled = false;
+	char *ifname = bk->name;
 
 	if (is_bsta_global_disable()) {
 		wifi_bsta_disconnect(a, ifname);
@@ -2551,8 +2553,12 @@ static void agent_manage_bsta(struct agent *a, char *ifname)
 			wifi_mod_bridge(a, ifname, "add");
 		}
 	} else {
-		if (if_isbridge_interface(ifname))
+		if (if_isbridge_interface(ifname)) {
 			wifi_mod_bridge(a, ifname, "remove");
+
+			if (bk->cfg->enabled)
+				uloop_timeout_set(&a->disconnect_timer, 90 * 1000);
+		}
 	}
 }
 
@@ -2661,11 +2667,106 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 	}
 }
 
+
+static void agent_disconnect_timer(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, disconnect_timer);
+
+	if (is_bsta_global_disable()) {
+		uloop_timeout_set(&a->disconnect_timer, 90 * 1000);
+		return;
+	}
+
+	agent_exec_platform_scripts("bsta_enable_all");
+	agent_config_reload(&a->cfg);
+}
+
+
 static void agent_trigger_bsta_sync(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, onboarding_scheduler);
 
 	agent_exec_platform_scripts("bsta_to_wireless");
+}
+
+static bool agent_is_bsta_connected(struct agent *a)
+{
+	struct netif_bk *bk;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (bk->connected)
+			return true;
+	}
+
+	return false;
+}
+
+static void agent_disable_unconnected_bsta_cb(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, disable_unconnected_bstas_scheduler);
+	struct netif_bk *bk, *best = NULL;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (!bk->cfg->enabled || !bk->connected)
+			continue;
+
+		if (!best || bk->cfg->priority > best->cfg->priority)
+			best = bk;
+	}
+
+	if (best) {
+		char fmt[64] = {0};
+
+		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
+		agent_exec_platform_scripts(fmt);
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
+	}
+
+	a->progress_attempts = 0;
+}
+
+static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, upgrade_backhaul_scheduler);
+
+	if (!a->progressing) {
+		agent_exec_platform_scripts("bsta_scan_on_enabled");
+		a->progressing = true;
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
+	} else {
+		/* TODO: add to function */
+		struct netif_bk *bk, *best = NULL;
+		int timeout = 30; /* 30s default */
+
+		list_for_each_entry(bk, &a->bklist, list) {
+			dbg("|%s:%d| bsta %s enabled  %d connected %d\n",
+					__func__, __LINE__, bk->name,
+					bk->cfg->enabled, bk->connected);
+			if (!bk->cfg->enabled || !bk->connected)
+				continue;
+
+			if (!best || bk->cfg->priority > best->cfg->priority)
+				best = bk;
+		}
+
+		if (best) {
+			char fmt[64] = {0};
+
+			snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
+			agent_exec_platform_scripts(fmt);
+		}
+
+		a->progressing = false;
+
+		a->progress_attempts++;
+
+		if (a->progress_attempts == 1)
+			timeout = 60 * 5; /* 5 minutes */
+		else if (a->progress_attempts >= 2)
+			timeout = 60 * 30; /* 30 minutes */
+
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, timeout * 1000);
+	}
 }
 
 static void ethport_event_handler(void *agent, struct blob_attr *msg)
@@ -2792,6 +2893,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	time(&now);
 
 	bk->connected = true;
+	a->connected = true;
 
 	if (!a->cntlr_select.local)
 		agent_disable_local_cntlr(a);
@@ -2822,8 +2924,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	agent_exec_platform_scripts(fmt);
 	time(&bk->connect_t);
 	a->acs_interval = 5;
-	uloop_timeout_set(&a->autocfg_dispatcher,
-			a->acs_interval * 1000);
+	uloop_timeout_set(&a->autocfg_dispatcher, a->acs_interval * 1000);
 }
 
 /*
@@ -2858,14 +2959,21 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 	onboarded = bk->cfg && bk->cfg->onboarded;
 
-	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
-			&& is_bsta_global_disable() && onboarded)
-		wifi_bsta_disconnect(a, ifname);
-
 	add = !strcmp(event, "connected");
 	del = !strcmp(event, "disconnected");
 
-	if (add && onboarded) {
+	/* if scan event and eth backhaul is used - disconnect to prevent loop */
+	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
+			&& (is_bsta_global_disable() && onboarded))
+		wifi_bsta_disconnect(a, ifname);
+
+	/** if receive scan event from non-active link, while we are not trying
+	 *  to progress */
+	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
+			&& ((!bk->connected && !a->progressing && a->connected)))
+		wifi_bsta_disconnect(a, ifname);
+
+	if (add) {
 		uint8_t bssid[6] = {0};
 		char bssid_str[18] = {0};
 		struct cmdu_buff *cmdu;
@@ -2873,9 +2981,16 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		static const struct blobmsg_policy data_attr[1] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		};
+		int remaining;
 
+		/* don't handle event if bk is not enabled */
 		if (!tb[2])
 			return;
+
+		if (!bk->cfg->enabled) {
+			wifi_bsta_disconnect(a, ifname);
+			return;
+		}
 
 		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -2888,13 +3003,31 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		hwaddr_aton(bssid_str, bssid);
 
 		wifi_bsta_connect(a, bk, bssid);
-		agent_manage_bsta(a, bk->name);
+		agent_manage_bsta(a, bk);
 		cmdu = bk->bsta_steer.cmdu;
 		if (cmdu)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
-	} else if (del && onboarded) {
+
+		uloop_timeout_cancel(&a->disconnect_timer);
+		remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
+		if (remaining == -1) {
+			char fmt[64] = {0};
+
+			snprintf(fmt, sizeof(fmt),
+				 "bsta_disable_lower_priority %s", ifname);
+			agent_exec_platform_scripts(fmt);
+			agent_config_reload(&a->cfg);
+			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler,
+					  15 * 1000);
+		}
+	} else if (del) {
 		bk->connected = false;
+		/* only trigger disconnect timer if this was supposed to be active bsta */
+		if (bk->cfg->enabled)
+			uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
 		wifi_mod_bridge(a, ifname, "remove");
+
+		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {
 		bk->wps_active = true;
 	} else if (!strcmp(event, "wps-timeout")) {
@@ -2902,6 +3035,8 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	}
 }
 
+
+#define ONBOARDING_TIMER 15
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 {
 	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
@@ -2939,15 +3074,13 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		return;
 
 	list_for_each_entry(p, &a->bklist, list) {
-		if (bk->cfg->band != p->cfg->band) {
-			if (p->wps_active) {
-				int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
+		if (p->wps_active) {
+			int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
 
-				/* allow up to 10 extra seconds for the other
-				 * band(s) to complete
-				 */
-				timeout = 10 - (remaining == -1 ? 0 : remaining);
-			}
+			/* allow up to extra time for the other
+			 * band(s) to complete
+			 */
+			timeout = ONBOARDING_TIMER - (remaining == -1 ? 0 : remaining);
 		}
 	}
 
@@ -4348,6 +4481,8 @@ int agent_init_interfaces(struct agent *a)
 		return -1;
 	}
 
+	a->connected = false;
+
 	list_for_each_entry(f, &cfg->fhlist, list) {
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		wifi_object_t wobj = WIFI_OBJECT_INVALID;
@@ -4444,7 +4579,6 @@ int agent_init_interfaces(struct agent *a)
 			continue;
 		}
 
-
 		bn = find_bkhaul_by_ifname(a, b->name);
 		if (!bn) {
 			bn = netif_alloc_bk(b->name);
@@ -4469,6 +4603,8 @@ int agent_init_interfaces(struct agent *a)
 			bn->vid = TS_VID_INVALID;
 
 			ubus_call_object(a, wobj, "status", parse_bk, bn);
+			if (bn->connected)
+				a->connected = true;
 		}
 
 		if (b->onboarded) {
@@ -4483,6 +4619,12 @@ int agent_init_interfaces(struct agent *a)
 		}
 
 	}
+
+	if (!a->connected) {
+		agent_exec_platform_scripts("bsta_enable_all");
+		agent_config_reload(&a->cfg);
+	} else
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 
 	return 0;
 }
@@ -4664,36 +4806,18 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 			a->radios[i].state = ACS_ACTIVE;
 	}
 
-#if 0
-	diff = difftime(now, a->autocfg);
-	dbg("|%s:%d| Time since AP-Auotconfig was triggered %d(s)\n", __func__, __LINE__, diff);
-	/* if more than 2 minutes has passed since triggered, stop */
-	if (diff > 2 * 60) {
-		dbg("|%s:%d| Diff exceeds 2 minutes and agent is configured, "\
-				"will not retrigger\n", __func__, __LINE__);
-		return;
-	}
-#endif
 	/* Only applicable for bSTA interfaces */
 	list_for_each_entry(bk, &a->bklist, list) {
 		if (!bk->connected)
 			continue;
 
-		agent_manage_bsta(a, bk->name);
+		agent_manage_bsta(a, bk);
 	}
 
 	for (i = 0; i < a->num_radios; i++) {
 		struct cmdu_buff *cmdu;
 		struct wifi_radio_element *radio = &a->radios[i];
 		//int mid;
-
-#if 0
-		if (/* radio->onboarded || */radio->configured) {
-			dbg("radio %s has been configured, don't trigger search\n",
-					radio->name);
-			continue;
-		}
-#endif
 
 		cmdu = agent_gen_ap_autoconfig_search(a, radio, 0x02);
 		if (!cmdu)
@@ -4996,6 +5120,10 @@ int start_agent(void)
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
+	w->disconnect_timer.cb = agent_disconnect_timer;
+	w->disable_unconnected_bstas_scheduler.cb = agent_disable_unconnected_bsta_cb;
+	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
+
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
