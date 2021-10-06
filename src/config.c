@@ -305,7 +305,7 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	if (bssid && !hwaddr_is_zero(bssid))
 		hwaddr_ntoa(bssid, bssid_str);
 
-	dbg("|%s:%d| setting bssid to %s\n", bssid_str);
+	dbg("|%s:%d| setting bssid to %s\n", __func__, __LINE__, bssid_str);
 
 	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
 
@@ -339,7 +339,7 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	if (bssid && !hwaddr_is_zero(bssid))
 		hwaddr_ntoa(bssid, bssid_str);
 
-	dbg("|%s:%d| setting bssid to %s\n", bssid_str);
+	dbg("|%s:%d| setting bssid to %s\n", __func__, __LINE__, bssid_str);
 
 	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
 

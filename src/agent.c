@@ -2319,15 +2319,14 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
 	struct agent *agent = (struct agent *) c;
-	struct blob_attr *tb[7];
-	static const struct blobmsg_policy ev_attr[7] = {
+	struct blob_attr *tb[6];
+	static const struct blobmsg_policy ev_attr[6] = {
 		[0] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "action", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
 		[3] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[5] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
-		[6] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+		[4] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[5] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	}; /* TODO: poor solution*/
 
 	int dBm;
@@ -2338,7 +2337,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	struct wifi_scanres_opclass_element *op;
 	struct wifi_scanres_channel_element *ch;
 
-	blobmsg_parse(ev_attr, 7, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ev_attr, 6, tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0] && tb[1]) {
 		char radio[18] = {0}, action[14] = {0};
@@ -2386,7 +2385,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		}
 	}
 
-	if (tb[4] && tb[5] && tb[6]) {
+	if (tb[3] && tb[4] && tb[5]) {
 		struct blob_attr *data[3];
 		static const struct blobmsg_policy supp_attrs[3] = {
 			[0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
@@ -2395,7 +2394,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		};
 
 		blobmsg_parse(supp_attrs, 3, data,
-				blobmsg_data(tb[6]), blobmsg_data_len(tb[6]));
+				blobmsg_data(tb[5]), blobmsg_data_len(tb[5]));
 		if (!data[0] || !data[1] || !data[2]) {
 			dbg("Wifi event parse error.\n");
 			return;
@@ -2403,7 +2402,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
 		for (radio_index = 0; radio_index < agent->num_radios; radio_index++) {
-			if (strcmp(agent->radios[radio_index].name, blobmsg_data(tb[4])))
+			if (strcmp(agent->radios[radio_index].name, blobmsg_data(tb[3])))
 				continue;
 			r = agent->radios + radio_index;
 			for (op_index = 0; op_index < r->scanlist->num_opclass_scanned; op_index++) {
@@ -2606,14 +2605,6 @@ static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 	struct agent *a = container_of(t, struct agent,
 			rcpi_threshold_timer);
 	struct netif_fh *fh;
-
-	dbg("%s %d\n", __func__, __LINE__);
-
-	dbg("%s %d\n", __func__, __LINE__);
-
-	dbg("%s %d\n", __func__, __LINE__);
-
-	dbg("%s %d\n", __func__, __LINE__);
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		struct sta *s;
@@ -3525,7 +3516,6 @@ static void parse_radio(struct ubus_request *req, int type,
 	struct wifi_radio_element *re = re_tmp->r;
 	struct agent *a = re_tmp->a;
 	int ret = 0;
-	fprintf(stdout, "%s ---> %s\n", __func__, re->name);
 	int rem, remm, rem1, j = 0, i  = 0;
 	struct blob_attr *tb[12];
 	static const struct blobmsg_policy radio_attr[12] = {
@@ -3542,6 +3532,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[10] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
 	};
+
+	dbg("%s ---> %s\n", __func__, re->name);
 
 	blobmsg_parse(radio_attr, 12, tb, blob_data(msg), blob_len(msg));
 
@@ -4352,7 +4344,7 @@ int agent_init_interfaces(struct agent *a)
 		a->wifi = wifi_obj;
 		enumerate_wifi_objects(a);
 	} else {
-		warn("Object '%s' not present!\n");
+		warn("Object 'wifi' not present!\n");
 		return -1;
 	}
 
