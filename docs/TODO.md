@@ -15,6 +15,13 @@ When enabling vlan_segregation for the first time, bridges are not filled out pr
 - sink devices missing from lan bridge - only the sink side of the veth link is in place - similar as above
   - can be added manually with __brctl addif br-lan sink1_vlanX__
 
+### Auto setup on repeaters
+
+- the autostart implementation does not take into account which device it is run on
+  - sets up sink devices on DISC as well - not needed
+  - sets up DHCP config for sinks on DISC - not desired
+  - sets up WAN access for sinks on DISC - not desired
+
 ### Incorrect VID passed to tagging rules
 
 It would seem there is a bug with the VID input. A VID of 0 is invalid and is never supposed to be used.
