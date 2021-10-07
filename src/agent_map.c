@@ -2596,7 +2596,7 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 			 * the wireless file
 			 */
 			radio->transmit_power_limit = p->limit;
-			wifi_set_transmit_power(radio->name, p->limit);
+			//wifi_set_transmit_power(radio->name, p->limit);
 			trace("|%s %d| radio name [%s] transmit power [%d]\n",
 				__func__, __LINE__, radio->name, p->limit);
 			break;
