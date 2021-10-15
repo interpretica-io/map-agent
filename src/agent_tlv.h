@@ -79,6 +79,11 @@ int agent_gen_steer_btm_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
 int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr);
+int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
+		struct cmdu_buff *frm, uint8_t opclass,
+		uint8_t num_metrics, struct unassoc_sta_metric *metrics);
+int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a, struct cmdu_buff *frm,
+		uint8_t opclass, struct wifi_radio_element *radio);
 int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *sta_addr,
 		uint8_t opclass, uint8_t channel,

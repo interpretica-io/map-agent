@@ -729,13 +729,17 @@ config controller_select
 
 ```
 root@iopsys:~# ubus -v list map.agent
-'map.agent' @41d34dcd
+'map.agent' @21e6fc02
 	"apconfig":{"band":"Integer"}
-	"steer_policy":{"vif":"String","rule":"String","order":"String"}
+	"steer_policy":{"vif":"String","rule":"String"}
 	"steer":{"vif":"String","type":"String","sta":"String","to_bss":"Array","optime":"Integer"}
 	"assoc_control":{"vif":"String","sta":"String","enable":"Boolean","time":"Integer"}
 	"bcn_metrics_query":{"agent":"String","sta":"String","opclass":"Integer","channel":"Integer","bssid":"String","reporting_detail":"Integer","ssid":"String","channel_report":"Array","request_element":"Array"}
+	"unassoc_sta_lm_query":{"agent":"String","opclass":"Integer","metrics":"Array"}
 	"cmd":{"id":"Integer","data":"String"}
-	"cmd_async":{"id":"Integer","data":"String"}
+	"higher_layer_data":{"agent":"String","protocol":"Integer","data":"String"}
 	"status":{}
+	"info":{}
+	"assoc_notify":{"bss_status_list":"Array"}
+
 ```

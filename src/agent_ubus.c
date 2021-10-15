@@ -81,6 +81,23 @@ static const struct blobmsg_policy assoc_control_params[_ASSOC_CONTROL_MAX] = {
 	[ASSOC_CONTROL_TIME] = { .name = "time", .type = BLOBMSG_TYPE_INT32 },
 };
 
+enum {
+	UNASSOC_STA_LM_QUERY_AGENT,
+	UNASSOC_STA_LM_QUERY_OPCLASS,
+	UNASSOC_STA_LM_QUERY_METRICS,
+	__UNASSOC_STA_LM_QUERY_MAX,
+};
+
+static const struct blobmsg_policy
+		unassoc_sta_lm_query_params[__UNASSOC_STA_LM_QUERY_MAX] = {
+	[UNASSOC_STA_LM_QUERY_AGENT] = { .name = "agent",
+		.type = BLOBMSG_TYPE_STRING },
+	[UNASSOC_STA_LM_QUERY_OPCLASS] = { .name = "opclass",
+		.type = BLOBMSG_TYPE_INT32 },
+	[UNASSOC_STA_LM_QUERY_METRICS] = { .name = "metrics",
+		.type = BLOBMSG_TYPE_ARRAY },
+};
+
 /* bcn_metrics_query */
 enum {
 	BCN_METRICS_AGENT,
@@ -425,6 +442,159 @@ out:
 		free(element);
 	if (reports)
 		free(reports);
+	return ret;
+}
+
+static int unassoc_sta_lm_query(struct ubus_context *ctx,
+		struct ubus_object *obj, struct ubus_request_data *req,
+		const char *method, struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct cmdu_buff *cmdu;
+	char mac_str[18];
+	uint8_t agent_mac[6] = { 0 };
+	struct blob_attr *tb[__UNASSOC_STA_LM_QUERY_MAX];
+	uint8_t opclass = 0;
+	int num_metrics = 0;
+	struct unassoc_sta_metric *metrics = NULL;
+	int ret = UBUS_STATUS_OK;
+
+	blobmsg_parse(unassoc_sta_lm_query_params, __UNASSOC_STA_LM_QUERY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (!tb[UNASSOC_STA_LM_QUERY_AGENT]) {
+		fprintf(stderr, "Unassociated STA link metric query: provide Agent" \
+				"address in format aa:bb:cc:dd:ee:ff\n");
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	memset(mac_str, 0, sizeof(mac_str));
+	strncpy(mac_str, blobmsg_data(tb[UNASSOC_STA_LM_QUERY_AGENT]),
+			sizeof(mac_str) - 1);
+	if (!hwaddr_aton(mac_str, agent_mac))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (tb[UNASSOC_STA_LM_QUERY_OPCLASS])
+		opclass = (int) blobmsg_get_u32(
+				tb[UNASSOC_STA_LM_QUERY_OPCLASS]);
+
+	if (!opclass) {
+		fprintf(stderr, "%s(): missing opclass\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	/* Example ubus call:
+	 * ubus call map.agent unassoc_sta_lm_query '{"agent":
+	 * "44:d4:37:42:47:b9", "opclass":81, "metrics":
+	 * [{"channel":11, "stamacs": ["44:d4:37:42:3a:c6", "44:d4:37:42:47:be"]}]}'
+	 *
+	 * ubus call map.agent unassoc_sta_lm_query '{"agent":
+	 * "44:d4:37:42:47:b9", "opclass":128,
+	 * "metrics":[{"channel":36,"stamacs: ["e0:d4:e8:79:c4:ef"]}]}'
+	 */
+
+	if (tb[UNASSOC_STA_LM_QUERY_METRICS]) {
+		struct blob_attr *cur;
+		static const struct blobmsg_policy supp_attrs[2] = {
+			[0] = { .name = "channel",
+					.type = BLOBMSG_TYPE_INT32 },
+			[1] = { .name = "stamacs",
+					.type = BLOBMSG_TYPE_ARRAY },
+		};
+		int rem, i = 0;
+
+		num_metrics = blobmsg_check_array(tb[UNASSOC_STA_LM_QUERY_METRICS],
+				BLOBMSG_TYPE_TABLE);
+
+		if (!num_metrics) {
+			fprintf(stderr, "%s(): missing metrics\n", __func__);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		metrics = calloc(num_metrics, sizeof(struct unassoc_sta_metric));
+		if (!metrics) {
+			ret = -ENOMEM;
+			goto out;
+		}
+
+		blobmsg_for_each_attr(cur, tb[UNASSOC_STA_LM_QUERY_METRICS], rem) {
+			int remm, j = 0;
+			struct blob_attr *data[2], *attr;
+			char mac[18];
+
+			blobmsg_parse(supp_attrs, 2, data, blobmsg_data(cur),
+					blobmsg_data_len(cur));
+
+			if (!data[0] || !data[1])
+				continue;
+
+			metrics[i].channel = (uint8_t) blobmsg_get_u32(data[0]);
+			metrics[i].num_sta = blobmsg_check_array(
+					data[1], BLOBMSG_TYPE_STRING);
+
+			if (!metrics[i].channel) {
+				fprintf(stderr, "unassoc_sta_lm_query: missing channel \
+						for metrics [%d]\n", i);
+				ret = UBUS_STATUS_INVALID_ARGUMENT;
+				goto out;
+			}
+
+			if (!metrics[i].num_sta) {
+				fprintf(stderr, "unassoc_sta_lm_query: no stations for \
+						channel %d\n", metrics[i].channel);
+				ret = UBUS_STATUS_INVALID_ARGUMENT;
+				goto out;
+			}
+
+			if (metrics[i].num_sta > MAX_UNASSOC_STAMACS) {
+				fprintf(stderr, "unassoc_sta_lm_query: max 10 stations \
+						allowed per channel!\n");
+				ret = UBUS_STATUS_INVALID_ARGUMENT;
+				goto out;
+			}
+
+			/* Iterate through all metrics of given channel */
+			blobmsg_for_each_attr(attr, data[1], remm) {
+				if (blobmsg_type(attr) != BLOBMSG_TYPE_STRING)
+					continue;
+
+				/* STA list */
+				strncpy(mac, blobmsg_get_string(attr), sizeof(mac) - 1);
+				hwaddr_aton(mac, metrics[i].sta[j].macaddr);
+
+				j++;
+			}
+
+			if (metrics[i].num_sta != j) {
+				dbg("%s(): invalid metric [%d]!\n", __func__, i);
+				ret = UBUS_STATUS_INVALID_ARGUMENT;
+				goto out;
+			}
+
+			i++;
+		}
+
+		if (num_metrics != i) {
+			dbg("%s(): invalid metrics!\n", __func__);
+			ret = UBUS_STATUS_INVALID_ARGUMENT;
+			goto out;
+		}
+	}
+
+
+	cmdu = agent_gen_unassoc_sta_metric_query(a, agent_mac,
+			opclass, num_metrics, metrics);
+
+	if (!cmdu)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+out:
+	if (metrics)
+		free(metrics);
+
 	return ret;
 }
 
@@ -843,6 +1013,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 				assoc_control_params),
 		UBUS_METHOD("bcn_metrics_query", bcn_metrics_query,
 				bcn_metrics_query_params),
+		UBUS_METHOD("unassoc_sta_lm_query", unassoc_sta_lm_query,
+				unassoc_sta_lm_query_params),
 		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD("higher_layer_data", higher_layer_data, higher_layer_data_params),
 		UBUS_METHOD_NOARG("status", agent_status),

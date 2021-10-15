@@ -660,6 +660,42 @@ out:
 	return frm;
 }
 
+struct cmdu_buff *agent_gen_unassoc_sta_metric_query(struct agent *a,
+		uint8_t *origin, uint8_t opclass,
+		uint8_t num_metrics, struct unassoc_sta_metric *metrics)
+{
+	int ret;
+	uint16_t mid = 0;
+	struct cmdu_buff *frm;
+
+	/* TODO: A Multi-AP Agent shall not send an Unassociated
+	 * STA Link Metrics Query message to a Multi-AP Agent that
+	 * does not indicate support for Unassociated STA Link
+	 * Metrics in the AP Capability TLV.
+	 */
+
+	frm = cmdu_alloc_simple(CMDU_UNASSOC_STA_LINK_METRIC_QUERY, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, origin, 6);
+
+	/* Unassociated STA link metrics query TLV */
+	ret = agent_gen_tlv_unassoc_sta_lm_query(a, frm,
+			opclass, num_metrics, metrics);
+
+	if (ret)
+		goto out;
+
+	cmdu_put_eom(frm);
+	return frm;
+
+out:
+	return NULL;
+}
+
 struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		uint8_t *sta, int frame_len, uint8_t *frame_body)
 {

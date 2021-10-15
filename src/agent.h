@@ -56,6 +56,15 @@ struct sta_channel_report {
 	uint8_t channel[128];
 };
 
+#define MAX_UNASSOC_STAMACS 10
+	struct unassoc_sta_metric {
+	uint8_t channel;
+	uint8_t num_sta;
+	struct {
+		uint8_t macaddr[6];
+	} sta[MAX_UNASSOC_STAMACS];
+};
+
 struct action_frame_container {
 	uint8_t frame_control[2];
 	uint8_t duration[2];
@@ -206,6 +215,8 @@ struct netif_fh {
 
 	/* Channel utilization threshold timer */
 	struct uloop_timeout util_threshold_timer;
+	/* Unassociated station measurement timer */
+	struct uloop_timeout una_sta_meas_timer;
 
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
@@ -381,9 +392,21 @@ struct wifi_backhaul_element {
 	uint8_t macaddr[6];
 };
 
+struct wifi_sta_measurement {
+		uint8_t opclass;
+		uint8_t channel;
+		int8_t rssi;
+		uint8_t rcpi;
+		/* of most recent measurement */
+		struct timespec timestamp;
+		/* num of failed measurements */
+		int num_tries;
+};
+
 struct wifi_unassoc_sta_element {
 	uint8_t macaddr[6];
-	uint8_t rssi;
+	bool monitor;
+	struct wifi_sta_measurement meas;
 };
 
 struct iop_ext {
@@ -448,6 +471,10 @@ struct wifi_radio_element {
 
 	struct wifi_bss_element *bsslist;
 	struct wifi_scanres_element *scanlist;
+
+	/* List used to keep track of unassociated STAs with
+	 * their monitor status and current RCPI measurements.
+	 */
 	struct wifi_unassoc_sta_element *unassoc_stalist;
 
 	/** AP-Autoconfig */

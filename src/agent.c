@@ -172,7 +172,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 }
 
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
-		char *radio)
+		const char *radio)
 {
 	int i;
 
@@ -194,7 +194,6 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname)
 {
-	int i;
 	const char *radio;
 
 	radio = wifi_ifname_to_radio(a, ifname);
@@ -4866,6 +4865,8 @@ void clear_fhlist(struct agent *a)
 		/* TODO/revisit */
 		if (p->util_threshold_timer.cb)
 			uloop_timeout_cancel(&p->util_threshold_timer);
+		if (p->una_sta_meas_timer.cb)
+			uloop_timeout_cancel(&p->una_sta_meas_timer);
 
 		list_del(&p->list);
 		free(p);
@@ -4970,6 +4971,7 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_BACKHAUL_STEER_REQUEST,
 			CMDU_AP_METRICS_QUERY,
 			CMDU_ASSOC_STA_LINK_METRICS_QUERY,
+			CMDU_UNASSOC_STA_LINK_METRIC_QUERY,
 			CMDU_CHANNEL_SCAN_REQUEST,
 			CMDU_CHANNEL_SCAN_REPORT,
 			CMDU_POLICY_CONFIG_REQ,
@@ -5192,6 +5194,9 @@ void agent_free_radios(struct agent *a)
 		re->bsslist = NULL;
 		free(re->supp_opclass);
 		re->supp_opclass = NULL;
+		free(re->unassoc_stalist);
+		re->unassoc_stalist = NULL;
+		re->num_unassoc_sta = 0;
 		agent_free_wsc_data(&re->autconfig);
 		re->autconfig.key = NULL;
 		re->autconfig.m1_frame = NULL;

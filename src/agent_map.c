@@ -63,6 +63,9 @@
 
 /* TODO/FIXME: hardcoded 5 sec */
 #define UTIL_THRESHOLD_TIMER	(5 * 1000)
+/* TODO: Use UCI config instead */
+#define UNA_STA_MEAS_TIMER (10 * 1000)
+#define UNA_STA_MEAS_MAXTRIES 2
 
 #define MAX_RADIO 20
 
@@ -282,8 +285,36 @@ int send_sta_link_metrics_response(void *agent, struct cmdu_buff *cmdu)
 }
 
 int send_unassoc_sta_link_metrics_response(void *agent,
-		struct cmdu_buff *cmdu)
+		struct netif_fh *fh, uint8_t opclass)
 {
+	struct agent *a = (struct agent *) agent;
+	struct wifi_radio_element *radio;
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+	int ret = -1;
+
+	dbg("agent: %s: --->\n", __func__);
+
+	cmdu = cmdu_alloc_simple(CMDU_UNASSOC_STA_LINK_METRIC_RESPONSE, &mid);
+	if (!cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return -1;
+	}
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+	radio = wifi_ifname_to_radio_element(a, fh->name);
+
+	ret = agent_gen_tlv_unassoc_sta_lm_report(a, cmdu, opclass, radio);
+
+	if (ret) {
+		cmdu_free(cmdu);
+		return -1;
+	}
+
+	cmdu_put_eom(cmdu);
+	ret = agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
 }
 
@@ -362,7 +393,7 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 	[0x0a] = send_sta_caps_report,
 	[0x0c] = send_ap_metrics_response,
 	[0x0e] = send_sta_link_metrics_response,
-	[0x10] = send_unassoc_sta_link_metrics_response,
+	//[0x10] = send_unassoc_sta_link_metrics_response,
 	//[0x12] = send_beacon_metrics_response,
 	//[0x15] = send_steer_btm_report,
 	//[0x17] = send_sta_steer_complete,
@@ -2699,9 +2730,102 @@ int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
+static struct netif_fh *get_netif_by_sta(struct agent *a,
+		uint8_t *sta)
+{
+	struct netif_fh *p;
+	struct sta *s;
+	bool found = false;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		trace("Looking for STAs in bssid = " MACFMT "\n",
+				MAC2STR(p->bssid));
+
+		list_for_each_entry(s, &p->stalist, list) {
+			trace("stalist: " MACFMT "\n",
+					MAC2STR(s->macaddr));
+			if (memcmp(s->macaddr, sta, 6) == 0) {
+				found = true;
+				break;
+			}
+		}
+
+		if (found)
+			break;
+	}
+
+	if (!found)
+		return NULL;
+
+	return p;
+}
+
+#define MAX_UNASSOC_STAMACS 10
 int handle_unassoc_sta_link_metrics_query(void *agent,
 		struct cmdu_buff *cmdu)
 {
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_UNASSOCIATED_STA_LINK_METRICS_QUERY,
+				.present = TLV_PRESENT_ONE },
+	};
+	struct tlv *tv[1][16] = {0};
+	struct tlv_unassoc_sta_link_metrics_query *query;
+	struct sta_error_response sta_resp[MAX_UNASSOC_STAMACS];
+	struct netif_fh *fh = NULL;
+	int err_tlv_cnt = 0;
+	int i, j;
+	uint8_t sta[6];
+	int ret = 0;
+
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+
+	if (ret || !tv[0][0])
+		return -1;
+
+	query = (struct tlv_unassoc_sta_link_metrics_query *) tv[0][0]->data;
+
+	for (i = 0; i < query->num_channel; i++) {
+		for (j = 0; j < query->ch[i].num_sta; j++) {
+			memcpy(sta, query->ch[i].sta[j].macaddr, 6);
+			fh = get_netif_by_sta(a, sta);
+			if (fh) {
+				sta_resp[err_tlv_cnt].response = 0x01;
+				memcpy(sta_resp[err_tlv_cnt].sta_mac, sta, 6);
+				err_tlv_cnt++;
+			}
+			if (err_tlv_cnt >= MAX_UNASSOC_STAMACS)
+				break;
+		}
+		if (err_tlv_cnt >= MAX_UNASSOC_STAMACS)
+			break;
+	}
+
+	if (err_tlv_cnt) {
+		/* If any of the STAs specified in the Unassociated STA Link Metrics
+		 * Query message is associated with any BSS operated by the Multi-AP
+		 * Agent (an error scenario), for each of those associated STAs,
+		 * the Multi-AP Agent shall include an Error Code TLV with the reason
+		 * code field set to 0x01 and the STA MAC address field included per
+		 * section 17.2.36 in the 1905 Ack message.
+		 */
+		dbg("One or more STAs is associated with a BSS operated"\
+				 " by the Multi-AP Agent!\n");
+		ret = -1;
+	}
+
+	/* If a Multi-AP Agent receives a Beacon Metrics Query message,
+	 * then it shall respond within one second with a 1905 Ack message.
+	 */
+	send_1905_acknowledge(agent, cmdu->origin,
+		 cmdu_get_mid(cmdu), sta_resp, err_tlv_cnt);
+
+	if (ret)
+		return -1;
+
+	return agent_process_unassoc_sta_lm_query_tlv(a, query, cmdu);
+
 	trace("%s: --->\n", __func__);
 	return 0;
 }
@@ -2788,6 +2912,165 @@ int validate_sta_bssid_assoc(struct netif_fh *fh,
 	}
 	*cnt += count;
 	return 0;
+}
+
+static void wifi_monitor_get_cb(struct ubus_request *req, int type,
+						struct blob_attr *msg)
+{
+	trace("agent: %s: --->\n", __func__);
+	struct wifi_monsta *monsta = (struct wifi_monsta *)req->priv;
+	struct json_object *json_msg;
+	struct json_object *sta_obj;
+	struct json_object *sta_obj_macaddr;
+	struct json_object *sta_obj_seen;
+	struct json_object *sta_obj_rssi_avg;
+	struct json_object *sta_array;
+	struct json_object *rssi_obj;
+	char *json_str;
+	const char *macstr;
+	int i = 0, len = 0;
+
+	json_str = blobmsg_format_json(msg, true);
+	if (!json_str)
+		return;
+
+	json_msg = json_tokener_parse(json_str);
+	if (!json_msg)
+		goto out_str;
+
+	if (!json_object_is_type(json_msg, json_type_object))
+		goto out_json;
+
+	json_object_object_get_ex(json_msg, "sta", &sta_obj);
+
+	json_object_object_get_ex(sta_obj, "macaddr", &sta_obj_macaddr);
+	json_object_object_get_ex(sta_obj, "seen", &sta_obj_seen);
+	json_object_object_get_ex(sta_obj, "rssi_avg", &sta_obj_rssi_avg);
+
+
+	macstr = json_object_get_string(sta_obj_macaddr);
+	hwaddr_aton(macstr, monsta->macaddr);
+	monsta->last_seen = json_object_get_int(sta_obj_seen);
+	monsta->rssi_avg = json_object_get_int(sta_obj_rssi_avg);
+
+	json_object_object_get_ex(sta_obj, "rssi", &sta_array);
+	len = json_object_array_length(sta_array);
+
+	for (i = 0; i < len; i++) {
+		rssi_obj = json_object_array_get_idx(sta_array, i);
+		monsta->rssi[i] = json_object_get_int(rssi_obj);
+	}
+
+out_json:
+	json_object_put(json_msg);
+out_str:
+	free(json_str);
+}
+
+static int agent_sent_request_monitor_adddel(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr, bool add)
+{
+	char client_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char objname[32] = {0};
+	uint32_t id;
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!sta_addr)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	snprintf(objname, 31, "wifi.ap.%s", fh->name);
+	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
+		trace("[%s:%d] id not present\n", __func__, __LINE__);
+		goto out;
+	}
+
+	hwaddr_ntoa(sta_addr, client_macstr);
+	blobmsg_add_string(&bb, "sta", client_macstr);
+
+	dbg("|%s:%d| ubus call monitor_%s " MACFMT " on %s\n",
+	    __func__, __LINE__, add ? "add" : "del",
+	    MAC2STR(sta_addr), fh->name);
+
+	if (add)
+		ret = ubus_invoke(a->ubus_ctx, id, "monitor_add", bb.head,
+			NULL, NULL, UBUS_TIMEOUT);
+	else
+		ret = ubus_invoke(a->ubus_ctx, id, "monitor_del", bb.head,
+			NULL, NULL, UBUS_TIMEOUT);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
+			__func__, __LINE__, objname, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+static int agent_sent_request_monitor_add(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr)
+{
+	trace("agent: %s: --->\n", __func__);
+	return agent_sent_request_monitor_adddel(a, fh, sta_addr, true);
+}
+
+static int agent_sent_request_monitor_del(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr)
+{
+	trace("agent: %s: --->\n", __func__);
+	return agent_sent_request_monitor_adddel(a, fh, sta_addr, false);
+}
+
+static int agent_sent_request_monitor_get(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr, int8_t *rssi)
+{
+	char client_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char objname[32] = {0};
+	struct wifi_monsta monsta;
+	uint32_t id;
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!sta_addr)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	snprintf(objname, 31, "wifi.ap.%s", fh->name);
+	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
+		trace("[%s:%d] id not present\n", __func__, __LINE__);
+		goto out;
+	}
+
+	hwaddr_ntoa(sta_addr, client_macstr);
+	blobmsg_add_string(&bb, "sta", client_macstr);
+
+	dbg("|%s:%d| ubus call monitor_get on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "monitor_get", bb.head,
+			wifi_monitor_get_cb, &monsta, UBUS_TIMEOUT);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
+			__func__, __LINE__, objname, ret);
+		goto out;
+	}
+
+	*rssi = monsta.rssi[0];
+
+out:
+	blob_buf_free(&bb);
+	return ret;
 }
 
 static int agent_sent_request_beacon_metrics(struct agent *a,
@@ -2956,7 +3239,7 @@ out:
 int agent_search_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *bssid,
 		uint8_t *src_bssid)
 {
-
+	/* TODO: the sta parameter is not used! */
 	struct netif_fh *p;
 	int ret = 0;
 
@@ -3580,6 +3863,216 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
+static void agent_una_sta_meas_timer_cb(struct uloop_timeout *t)
+{
+	struct netif_fh *fh = container_of(t, struct netif_fh,
+							una_sta_meas_timer);
+	struct agent *a = fh->agent;
+	struct wifi_radio_element *radio;
+	struct wifi_unassoc_sta_element *sta_elem;
+	int num_sta;
+	int8_t rssi = 0;
+	int i;
+	uint8_t macaddr[6];
+	int max_num_tries = 0;
+	bool retry = false;	/* retry if one or more rssi is 0 */
+	bool send = false;	/* at least one result is non-zero */
+
+	dbg("agent: %s: --->\n", __func__);
+
+	radio = wifi_ifname_to_radio_element(a, fh->name);
+	num_sta = radio->num_unassoc_sta;
+
+	for (i = 0; i < num_sta; i++) {
+		sta_elem = &radio->unassoc_stalist[i];
+
+		if (sta_elem->monitor != true)
+			continue;
+
+		memcpy(macaddr, sta_elem->macaddr, 6);
+		agent_sent_request_monitor_get(a, fh, macaddr, &rssi);
+
+		if (rssi) {
+			dbg("received unassoc STA measurement for " MACFMT
+			    " rssi = %d\n", MAC2STR(macaddr), rssi);
+			sta_elem->meas.rssi = rssi;
+			sta_elem->meas.rcpi = rssi_to_rcpi(rssi);
+			timestamp_update(&sta_elem->meas.timestamp);
+			agent_sent_request_monitor_del(a, fh, macaddr);
+			sta_elem->monitor = false;
+
+			send = true;
+		} else {
+			sta_elem->meas.num_tries++;
+			sta_elem->meas.rssi = 0;
+			sta_elem->meas.rcpi = 255; /* Meas not available */
+			sta_elem->meas.timestamp.tv_sec = 0;
+			sta_elem->meas.timestamp.tv_nsec = 0;
+
+			if (sta_elem->meas.num_tries > UNA_STA_MEAS_MAXTRIES) {
+				dbg("[%s:%d] max number of measurements reached for " \
+				    MACFMT "\n", __func__, __LINE__, MAC2STR(macaddr));
+				agent_sent_request_monitor_del(a, fh, macaddr);
+				sta_elem->monitor = false;
+			} else {
+				retry = true;
+			}
+		}
+	}
+
+	if (send || !retry)
+		/* TODO: offchannel: send report separately for each opclass */
+		send_unassoc_sta_link_metrics_response(a, fh, radio->current_opclass);
+
+	if (retry) {
+		/* at least one STA didn't return rssi & has remaining tries */
+		dbg("[%s:%d] no rssi for one or more STA - retry (%d)\n",
+		    __func__, __LINE__, max_num_tries);
+		uloop_timeout_set(&fh->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
+	}
+}
+
+static void agent_monitor_setup(struct wifi_radio_element *radio, int num_sta)
+{
+	/* TODO: OFF-channel measurement: opclass/channel via arg */
+	radio->unassoc_stalist[num_sta].meas.opclass = radio->current_opclass;
+	radio->unassoc_stalist[num_sta].meas.channel = radio->current_channel;
+	radio->unassoc_stalist[num_sta].meas.num_tries = 0;
+	radio->unassoc_stalist[num_sta].monitor = true;
+}
+
+/* Function adding station to the monitor for given netif/radio
+ *
+ * Returns:
+ * 0 on success, -1 on failure
+ */
+static int agent_monitor_checkadd_sta(struct agent *a,
+		struct netif_fh *fh, struct wifi_radio_element *radio,
+		uint8_t *macaddr)
+{
+	size_t el_size = sizeof(struct wifi_unassoc_sta_element);
+	int num_sta = radio->num_unassoc_sta;
+	int i;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (num_sta && radio->unassoc_stalist) {
+		for (i = 0; i < num_sta; i++) {
+			if (!memcmp(radio->unassoc_stalist[i].macaddr, macaddr, 6)) {
+				/* STA already on the list */
+				dbg("[%s:%d] STA " MACFMT " already added\n",
+				    __func__, __LINE__, MAC2STR(macaddr));
+				/* New request - reset some of the fields */
+				agent_monitor_setup(radio, i);
+				return 0;
+			}
+		}
+	}
+
+	agent_sent_request_monitor_add(a, fh, macaddr);
+
+	/* STA not on the list yet - add */
+	if (!num_sta)
+		radio->unassoc_stalist = calloc(1, el_size);
+	else
+		radio->unassoc_stalist = realloc(
+			radio->unassoc_stalist,
+			(num_sta + 1) * el_size);
+
+	if (!radio->unassoc_stalist) {
+		warn("[%s:%d] failed to (re)allocate unassoc_stalist\n",
+		     __func__, __LINE__);
+		return -1;
+	}
+
+	radio->num_unassoc_sta++;
+	memset(&radio->unassoc_stalist[num_sta],
+			0, sizeof(struct wifi_unassoc_sta_element));
+	memcpy(radio->unassoc_stalist[num_sta].macaddr, macaddr, 6);
+
+	agent_monitor_setup(radio, num_sta);
+
+	return 0;
+}
+
+/* A Multi-AP Agent shall attempt RCPI measurement on the current
+ * operating channel(s) of its radio(s) and, if it indicated support
+ * with the Off-Channel Unassociated STA Link Metrics bit in the AP
+ * Capability TLV, shall attempt RCPI measurement on the other channels
+ * and Operating Classes specified in the query. When a Multi-AP Agent
+ * measures RCPI values for unassociated STA link metric reporting,
+ * these values may be averaged over time using an implementation-specific
+ * smoothing function.
+ */
+int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
+		struct tlv_unassoc_sta_link_metrics_query *query,
+		struct cmdu_buff *cmdu)
+{
+	trace("agent: %s: --->\n", __func__);
+	int ri;
+
+	/* TODO: check sta is not connected (also done in controller) */
+	/* TODO: add/check UCI config for Off/On Channel support, return */
+
+	for (ri = 0; ri < a->num_radios; ri++) {
+		struct wifi_radio_element *radio = a->radios + ri;
+		struct netif_fh *fh;
+
+		/* TODO: Off Channel support -> switch opclass & channel */
+		if (query->opclass != radio->current_opclass) {
+			dbg("[%s:%d] query opclass (%d) differs from current (%d)\n",
+			     __func__, __LINE__, query->opclass, radio->current_opclass);
+			continue;
+		}
+
+		list_for_each_entry(fh, &a->fhlist, list) {
+			int i;
+			int num_sta_monitor = 0;
+
+			if (strcmp(radio->name, fh->radio_name))
+				continue;
+
+			for (i = 0; i < query->num_channel; i++) {
+				int j;
+
+				if (radio->current_channel != query->ch[i].channel) {
+					dbg("[%s:%d] query channel[%d]=%d differs " \
+					    "from current (%d)\n", __func__, __LINE__, i,
+					    query->ch[i].channel,
+					    radio->current_channel);
+					continue;
+				}
+
+				for (j = 0; j < query->ch[i].num_sta; j++) {
+					if (!agent_monitor_checkadd_sta(a, fh, radio,
+						query->ch[i].sta[j].macaddr))
+						num_sta_monitor++;
+				}
+			}
+
+			if (num_sta_monitor) {
+				/* timer already started on given fh: reset */
+				if (fh->una_sta_meas_timer.cb)
+					uloop_timeout_cancel(&fh->una_sta_meas_timer);
+
+				/* TODO: add UCI config for default timeout */
+				dbg("[%s:%d] setting up measurement timer for %d sec\n",
+				    __func__, __LINE__, (UNA_STA_MEAS_TIMER / 1000));
+				fh->una_sta_meas_timer.cb = agent_una_sta_meas_timer_cb;
+				uloop_timeout_set(&fh->una_sta_meas_timer,
+					UNA_STA_MEAS_TIMER);
+			}
+
+			/* TODO: use interface with fewer associated STAs */
+
+			/* Measure over one interface per radio only */
+			break;
+		}
+	}
+
+	return 0;
+}
+
 int agent_process_beacon_metrics_query_tlv(struct agent *a,
 		struct tlv_beacon_metrics_query *query,
 		struct cmdu_buff *cmdu, struct netif_fh *fh)
@@ -3652,36 +4145,6 @@ static bool is_wildcard_ssid(uint8_t *ssid)
 	result = memcmp(ssid, wildcard, 6);
 
 	return result ? false : true;
-}
-
-static struct netif_fh *get_netif_by_sta(struct agent *a,
-		uint8_t *sta)
-{
-	struct netif_fh *p;
-	struct sta *s;
-	bool found = false;
-
-	list_for_each_entry(p, &a->fhlist, list) {
-		trace("Looking for STAs in bssid = " MACFMT "\n",
-				MAC2STR(p->bssid));
-
-		list_for_each_entry(s, &p->stalist, list) {
-			trace("stalist: " MACFMT "\n",
-					MAC2STR(s->macaddr));
-			if (memcmp(s->macaddr, sta, 6) == 0) {
-				found = true;
-				break;
-			}
-		}
-
-		if (found)
-			break;
-	}
-
-	if (!found)
-		return NULL;
-
-	return p;
 }
 
 int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
@@ -4641,7 +5104,6 @@ bool is_cmdu_for_us(struct agent *a, uint16_t type)
 		if (agent_mapftable[type - CMDU_TYPE_MAP_START])
 			return true;
 	}
-
 	return false;
 }
 

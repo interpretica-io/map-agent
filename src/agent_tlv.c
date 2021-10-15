@@ -141,6 +141,11 @@ int agent_gen_ap_caps(struct agent *a,
 	data = (struct tlv_ap_cap *)t->data;
 	/* Support Agent-initiated RCPI-based Steering */
 	data->cap |= AGENT_SUPPORTS_RCPI_STEER;
+	/* Support Unassociated STA Link Metrics reporting on
+	 * the channels its BSSs are currently operating on.
+	 */
+	/* TODO: use UCI config */
+	data->cap |= UNASSOC_STA_REPORTING_ONCHAN;
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
@@ -1077,6 +1082,113 @@ int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 			}
 		}
 	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
+		struct cmdu_buff *frm, uint8_t opclass,
+		uint8_t num_metrics, struct unassoc_sta_metric *metrics)
+{
+	int ret, i, j, num_sta;
+	struct tlv *t;
+	struct tlv_unassoc_sta_link_metrics_query *data;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_UNASSOCIATED_STA_LINK_METRICS_QUERY;
+	t->len = sizeof(struct tlv_unassoc_sta_link_metrics_query);
+
+	data = (struct tlv_unassoc_sta_link_metrics_query *) t->data;
+	data->opclass = opclass;
+	data->num_channel = num_metrics;
+
+	for (i = 0; i < num_metrics; i++) {
+		t->len += 2; /* two bytes: channel & num_sta */
+
+		data->ch[i].channel = metrics[i].channel;
+		num_sta = metrics[i].num_sta;
+
+		if (num_sta > MAX_UNASSOC_STAMACS) {
+			dbg("%s: error: num_sta (%d) greater than %d\n",
+				__func__, num_sta, MAX_UNASSOC_STAMACS);
+			num_sta = MAX_UNASSOC_STAMACS;
+		}
+
+		t->len += (num_sta * 6); /* six bytes: macaddr */
+
+		data->ch[i].num_sta = num_sta;
+		for (j = 0; j < num_sta; j++)
+			memcpy(data->ch[i].sta[j].macaddr,
+			       metrics[i].sta[j].macaddr, 6);
+	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
+	struct cmdu_buff *frm, uint8_t opclass,
+	struct wifi_radio_element *radio)
+{
+	int ret;
+	int offset = 0;
+	struct tlv *t;
+	struct tlv_unassoc_sta_link_metrics_resp *data;
+	int i;
+	struct timespec now;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_UNASSOCIATED_STA_LINK_METRICS_RESPONSE;
+	data = (struct tlv_unassoc_sta_link_metrics_resp *)t->data;
+	data->opclass = opclass;
+	data->num_sta = 0; //radio->num_unassoc_sta;
+
+	offset = sizeof(*data);
+
+	timestamp_update(&now);
+
+	for (i = 0; i < radio->num_unassoc_sta; i++) {
+		struct wifi_unassoc_sta_element *sta_elem =
+				&radio->unassoc_stalist[i];
+		struct unassoc_sta_link_metrics_sta *s =
+				(struct unassoc_sta_link_metrics_sta *)&t->data[offset];
+
+		if (sta_elem->meas.opclass == opclass &&
+				sta_elem->meas.rssi &&
+				sta_elem->meas.rcpi != 255) {
+
+			memcpy(s->macaddr, sta_elem->macaddr, 6);
+			s->channel = sta_elem->meas.channel;
+			BUF_PUT_BE32(s->time_delta, timestamp_diff_ms(now,
+					sta_elem->meas.timestamp));
+			s->ul_rcpi = sta_elem->meas.rcpi;
+
+			offset += sizeof(*s);
+			data->num_sta++;
+
+			/* Get rid of the measurement data after sending resp */
+			memset(&sta_elem->meas, 0, sizeof(struct wifi_sta_measurement));
+		}
+	}
+
+	t->len = offset;
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {

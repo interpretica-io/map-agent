@@ -24,6 +24,9 @@ int agent_fill_radio_max_preference(void *agent,
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_response_nr);
+int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
+		struct tlv_unassoc_sta_link_metrics_query *query,
+		struct cmdu_buff *cmdu);
 int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
@@ -32,6 +35,9 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint16_t elem_len);
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
 uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
+int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
+		struct sta_error_response *sta_resp, uint32_t sta_count);
+
 
 //int agent_prepare_traffic_separation(struct agent *a);
 int agent_apply_traffic_separation(struct agent *a);

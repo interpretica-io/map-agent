@@ -14,6 +14,7 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <ctype.h>
+#include <math.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
@@ -164,6 +165,23 @@ int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw)
 	memcpy(hw, r.arp_ha.sa_data, 6);
 	close(s);
 	return 0;
+}
+
+/* returns difference in ms */
+uint32_t timestamp_diff_ms(struct timespec ts_1,
+		struct timespec ts_2)
+{
+	uint32_t ms_1, ms_2;
+
+	ms_1 = ts_1.tv_sec * 1000;
+	ms_1 += floor(ts_1.tv_nsec / 1.0e6);
+	ms_2 = ts_2.tv_sec * 1000;
+	ms_2 += floor(ts_2.tv_nsec / 1.0e6);
+
+	if (ms_2 > ms_1)
+		return (ms_2 - ms_1);
+	else
+		return (ms_1 - ms_2);
 }
 
 /* check if timestamp expired */

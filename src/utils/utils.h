@@ -41,6 +41,9 @@ static inline int timestamp_invalid(struct timespec *ts)
 	return ts->tv_sec == 0 && ts->tv_nsec == 0;
 }
 
+uint32_t timestamp_diff_ms(struct timespec ts_1,
+		struct timespec ts_2);
+
 int timestamp_expired(struct timespec *a, unsigned int tmo_ms);
 
 /* bytes from-to hexstring helper functions */
