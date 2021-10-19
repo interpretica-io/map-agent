@@ -2724,9 +2724,42 @@ static void agent_disable_unconnected_bsta_cb(struct uloop_timeout *t)
 	a->progress_attempts = 0;
 }
 
+bool agent_has_downstream(struct agent *a)
+{
+	struct netif_fh *fh;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		struct sta *s;
+
+		/* only bbss and combined type interfaces may have downstream APs */
+		if (fh->cfg->multi_ap != 1 || fh->cfg->multi_ap != 3)
+			continue;
+
+
+		list_for_each_entry(s, &fh->stalist, list)
+			return true;
+	}
+
+	return false;
+}
+
 static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, upgrade_backhaul_scheduler);
+	int timeout = 30; /* 30s default */
+
+	a->progress_attempts++;
+
+	if (a->progress_attempts == 1)
+		timeout = 60 * 5; /* 5 minutes */
+	else if (a->progress_attempts >= 2)
+		timeout = 60 * 30; /* 30 minutes */
+
+	if (agent_has_downstream(a) && !a->progressing) {
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler,
+				  timeout * 1000);
+		return;
+	}
 
 	if (!a->progressing) {
 		agent_exec_platform_scripts("bsta_scan_on_enabled");
@@ -2735,7 +2768,6 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 	} else {
 		/* TODO: add to function */
 		struct netif_bk *bk, *best = NULL;
-		int timeout = 30; /* 30s default */
 
 		list_for_each_entry(bk, &a->bklist, list) {
 			dbg("|%s:%d| bsta %s enabled  %d connected %d\n",
@@ -2756,13 +2788,6 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		}
 
 		a->progressing = false;
-
-		a->progress_attempts++;
-
-		if (a->progress_attempts == 1)
-			timeout = 60 * 5; /* 5 minutes */
-		else if (a->progress_attempts >= 2)
-			timeout = 60 * 30; /* 30 minutes */
 
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, timeout * 1000);
 	}
