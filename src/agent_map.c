@@ -727,7 +727,15 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	bool cntlr = false;
 	uint8_t band;
 	int i;
+	struct cmdu_buff *resp;
 
+#ifdef EASYMESH_R2_CERT
+	resp = agent_gen_topology_discovery(a);
+	if (resp) {
+		agent_send_cmdu(a, resp);
+		cmdu_free(resp);
+	}
+#endif
 
 	if (hwaddr_is_zero(rx_cmdu->origin)) {
 		dbg("|%s:%d| origin is zeroed out, drop response\n", __func__,
@@ -782,7 +790,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	if (radio->state == ACS_ACTIVE) {
-		struct cmdu_buff *resp;
 		struct tlv_supported_band *data;
 		uint16_t mid;
 

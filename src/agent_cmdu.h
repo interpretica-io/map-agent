@@ -64,7 +64,10 @@ struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 		uint8_t proto, uint8_t *data, int len);
 struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 		uint8_t *origin, struct sta *s, struct netif_fh *fh);
-struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a, struct wifi_radio_element *radio,
-		uint32_t channel, uint32_t bandwidth, bool all);
+struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
+		struct wifi_radio_element *radio, uint32_t channel,
+		uint32_t bandwidth, bool all);
+struct cmdu_buff *agent_gen_topology_discovery(struct agent *a);
+
 
 #endif /* MAPAGENT_CMDU_H */

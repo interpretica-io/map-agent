@@ -900,6 +900,29 @@ int agent_gen_tlv_error_code(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
+int agent_gen_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
+{
+	struct tlv *t;
+	struct tlv_macaddr *data;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = TLV_TYPE_MAC_ADDRESS_TYPE;
+	t->len = 6;
+
+	data = (struct tlv_macaddr *) t->data;
+	memcpy(data->macaddr, macaddr, 6);
+
+	if (cmdu_put_tlv(frm, t)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
 {
 	struct tlv *t;
