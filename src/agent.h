@@ -295,6 +295,7 @@ struct supp_channel {
 struct wifi_opclass_supported_element {
 	uint8_t id;                     /* class number */
 	int8_t max_txpower;
+	uint32_t bandwidth;
 	uint32_t num_exclude_channels;
 	uint8_t *exclude_chanlist;      /* list of non-operable channels */
 	uint32_t num_supported_channels;
@@ -642,6 +643,7 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 extern int plugins_unload(struct list_head *plugins);
 struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
+struct netif_bk *get_netif_bk_by_name(struct agent *a, const char *name);
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);

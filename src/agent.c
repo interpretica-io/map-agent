@@ -370,12 +370,40 @@ struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
 }
 
 /* lookup netif struct by name */
+struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name)
+{
+	struct netif_bk *p;
+
+	list_for_each_entry(p, &a->bklist, list) {
+		if (!strncmp(name, p->name, 16))
+			return p;
+	}
+
+	return NULL;
+}
+
+/* lookup netif_bk struct by device */
+struct netif_bk *agent_get_netif_bk_by_device(struct agent *a,
+		const char *device)
+{
+	struct netif_bk *p;
+
+	list_for_each_entry(p, &a->bklist, list) {
+		if (!strncmp(device, p->cfg->device, 16))
+			return p;
+	}
+
+	return NULL;
+}
+
+
+/* lookup netif struct by name */
 struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
 {
 	struct netif_fh *p;
 
 	list_for_each_entry(p, &a->fhlist, list) {
-		if (!strcmp(name, p->name))
+		if (!strncmp(name, p->name, 16))
 			return p;
 	}
 
@@ -1733,6 +1761,78 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	}
 }
 
+bool is_channel_supported_by_radio(struct wifi_radio_element *r,
+		uint8_t opclass, uint8_t bandwidth, uint8_t channel)
+{
+	uint32_t num_supp_opclass = r->num_supp_opclass;
+	int i;
+
+	num_supp_opclass = r->num_supp_opclass;
+	if (!num_supp_opclass)
+		return false;
+
+	for (i = 0; i < num_supp_opclass; i++) {
+		struct wifi_opclass_supported_element *opclass_el;
+		uint32_t num_supp_chans;
+		int j;
+
+		opclass_el = &r->supp_opclass[i];
+
+		if (opclass && opclass_el->id != opclass)
+			continue;
+
+		if (bandwidth && opclass_el->bandwidth != bandwidth)
+			continue;
+
+		num_supp_chans = opclass_el->num_supported_channels;
+		if (!num_supp_chans)
+			continue;
+
+		for (j = 0; j < num_supp_chans; j++) {
+			struct supp_channel *ch = &opclass_el->supp_chanlist[j];
+			uint8_t offset = 0;
+
+			offset = 4 * (opclass_el->bandwidth/20);
+			if (ch->channel >= channel && ch->channel <= channel + offset) {
+				dbg("|%s:%d| radio %s has opclass %u and "\
+				    "supports channel %u\n", __func__, __LINE__,
+				    r->name, opclass_el->id, channel);
+				return true;
+			}
+		}
+	}
+
+	return false;
+}
+
+struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
+		uint8_t opclass, uint8_t bandwidth, uint8_t channel)
+{
+	int i;
+	uint8_t priority = -1;
+	struct netif_bk *best = NULL;
+
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *r = &a->radios[i];
+		struct netif_bk *bk;
+
+		if (!is_channel_supported_by_radio(r, opclass, bandwidth, channel))
+			continue;
+
+		bk = agent_get_netif_bk_by_device(a, r->name);
+		if (!bk)
+			continue;
+
+		if (bk->cfg->priority > priority)
+			continue;
+
+		best = bk;
+		priority = bk->cfg->priority;
+	}
+
+	return best;
+}
+
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -1863,6 +1963,100 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			s->supports_bcnreport = true;
 	} else if (!strcmp(event, "wds-station-add")) {
 		/* TODO: wds handling */
+	} else if (!strcmp(event, "action")) { /* TODO: this event belongs under wifi.iface handler */
+		struct blob_attr *data[2];
+		static const struct blobmsg_policy data_attr[2] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "raw", .type = BLOBMSG_TYPE_STRING },
+		};
+		char mac_str[18] = {0};
+		uint8_t bbss_addr[6] = {0};
+		struct netif_bk *bk;
+		char *framestr;
+		uint8_t *frame;
+		int len = 0;
+
+		blobmsg_parse(data_attr, 2, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1])
+			return;
+
+		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str) - 1);
+
+		if (!hwaddr_aton(mac_str, bbss_addr))
+			return;
+
+		bk = agent_get_netif_bk_by_name(a, ifname);
+		if (!bk)
+			return;
+
+		framestr = (char *)blobmsg_data(data[1]);
+
+		len = strlen(framestr);
+		len = (len - 1) / 2;
+		frame = calloc(len, sizeof(uint8_t));
+		if (!frame)
+			return;
+
+		if (!strtob(framestr, len, frame)) {
+			free(framestr);
+			return;
+		}
+
+		if (*frame == 0x09 || *frame == 0x04) {
+			struct wifi_radio_element *r;
+			uint8_t channel = 0;
+			uint8_t opclass = 0;
+			uint8_t count = 0;
+			uint8_t *ptr = frame;
+			uint32_t num_supp_opclass;
+
+			ptr++;
+
+			if (*ptr == 0x04) {
+				ptr += 2;
+				opclass = *ptr;
+
+				ptr++;
+				channel = *ptr;
+
+				ptr++;
+				count = *ptr;
+
+				r = wifi_ifname_to_radio_element(a, ifname);
+				if (!r) {
+					free(frame);
+					return;
+				}
+
+				if (is_channel_supported_by_radio(r, opclass, 0,
+						channel)) {
+					dbg("|%s:%d| bsta %s supports new "\
+					     "channel, no action required\n",
+					     __func__, __LINE__, bk->name);
+					free(frame);
+					return;
+				}
+
+				bk = agent_get_netif_bk_with_channel(a, opclass, 0,
+						channel);
+				if (bk) {
+					char fmt[64] = {0};
+
+					dbg("|%s:%d| swapping link to bsta %s\n",
+					    __func__, __LINE__, bk->name);
+
+					snprintf(fmt, sizeof(fmt),
+						"bsta_swap_to_link %s",
+						bk->name);
+					agent_exec_platform_scripts(fmt);
+				} else
+					agent_exec_platform_scripts("bsta_enable_all");
+			}
+
+			free(frame);
+		}
 	}
 }
 
@@ -2734,7 +2928,6 @@ bool agent_has_downstream(struct agent *a)
 		/* only bbss and combined type interfaces may have downstream APs */
 		if (fh->cfg->multi_ap != 1 || fh->cfg->multi_ap != 3)
 			continue;
-
 
 		list_for_each_entry(s, &fh->stalist, list)
 			return true;
@@ -3804,8 +3997,11 @@ static void parse_radio(struct ubus_request *req, int type,
 							re->supp_opclass[i].num_exclude_channels * sizeof(uint8_t));
 				}
 			}
-			if (data[3])
+			if (data[3]) {
 				re->scanlist->opclass_scanlist[i].bandwidth = blobmsg_get_u32(data[3]);
+				re->supp_opclass[i].bandwidth = blobmsg_get_u32(data[3]);
+			}
+
 			i++;
 		}
 	}
