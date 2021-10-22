@@ -2051,6 +2051,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 						"bsta_swap_to_link %s",
 						bk->name);
 					agent_exec_platform_scripts(fmt);
+					agent_config_reload(&a->cfg);
 				} else
 					agent_exec_platform_scripts("bsta_enable_all");
 			}
