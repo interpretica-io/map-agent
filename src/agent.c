@@ -3182,7 +3182,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 	/* if scan event and eth backhaul is used - disconnect to prevent loop */
 	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
-			&& (is_bsta_global_disable() && onboarded))
+			&& is_bsta_global_disable())
 		wifi_bsta_disconnect(a, ifname);
 
 	/** if receive scan event from non-active link, while we are not trying
