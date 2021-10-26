@@ -1849,13 +1849,18 @@ static void agent_util_threshold_timer_cb(struct uloop_timeout *t)
 	struct cmdu_buff *cmdu;
 	uint8_t curr_util = 0;
 	uint8_t prev_util;
+	struct agent_config_radio *rcfg;
+
+	rcfg = get_agent_config_radio(&a->cfg, p->cfg->device);
+	if (!rcfg)
+		return;
 
 	curr_util = calculate_radio_util(a, p->name);
 	prev_util = p->prev_util;
-	if (((prev_util > p->cfg->util_threshold) &&
-				(curr_util > p->cfg->util_threshold)) ||
-			((prev_util < p->cfg->util_threshold) &&
-			 (curr_util < p->cfg->util_threshold)))
+	if (((prev_util > rcfg->util_threshold) &&
+				(curr_util > rcfg->util_threshold)) ||
+			((prev_util < rcfg->util_threshold) &&
+			 (curr_util < rcfg->util_threshold)))
 		goto refresh_interval;
 
 	cmdu = prepare_ap_metrics_query((void *)a, p->name);
@@ -1892,10 +1897,15 @@ static int agent_process_policy_config(struct agent *a)
 
 	for (i = 0; i < a->num_radios; i++) {
 		struct netif_fh *p;
+		struct agent_config_radio *rcfg;
 
 		p = wifi_radio_to_ap(a, a->radios[i].name);
 		if (!p)
 			continue;
+
+		rcfg = get_agent_config_radio(&a->cfg, p->cfg->device);
+		if (!rcfg)
+			return;
 
 		/* timers cleanup fh specific */
 		if (p->util_threshold_timer.cb) {
@@ -1908,7 +1918,7 @@ static int agent_process_policy_config(struct agent *a)
 //			p->rcpi_threshold_timer.cb = NULL;
 //		}
 
-		if (p->cfg->util_threshold > 0) {
+		if (rcfg->util_threshold > 0) {
 			p->util_threshold_timer.cb =
 				agent_util_threshold_timer_cb;
 			uloop_timeout_set(&p->util_threshold_timer,

@@ -1266,7 +1266,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	/* TODO: don't check here ..
 	 * flag exclude whenever cfg is updated to exclude a STA.
 	 */
-	list_for_each_entry(x, &a->cfg.steer_excludelist, list) {
+	list_for_each_entry(x, &a->cfg.pcfg->steer_excludelist, list) {
 		unsigned char xmac[6] = {0};
 		int m_len;
 
@@ -2828,9 +2828,14 @@ static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		struct sta *s;
+		struct agent_config_radio *rcfg;
+
 
 		dbg("%s %d checking clients on %s\n", __func__, __LINE__, fh->name);
 
+		rcfg = get_agent_config_radio(&a->cfg, fh->cfg->device);
+		if (!rcfg)
+			continue;
 
 		list_for_each_entry(s, &fh->stalist, list) {
 			uint8_t rcpi;
@@ -2838,7 +2843,7 @@ static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
 
 			rcpi = rssi_to_rcpi(s->rssi[0]);
-			if (rcpi < a->cfg.report_rcpi_threshold) {
+			if (rcpi < rcfg->rcpi_threshold) {
 				struct cmdu_buff *cmdu;
 
 				cmdu = agent_gen_assoc_sta_metric_responsex(a,

@@ -104,13 +104,6 @@ struct netif_fhcfg {
 	struct list_head assoc_ctrllist;
 
 	enum agent_steer_policy policy;
-	uint8_t util_threshold;
-	uint8_t rcpi_threshold;
-	uint8_t report_rcpi_threshold;
-	uint8_t rcpi_hysteresis_margin;
-	uint8_t report_util_threshold;
-	bool include_sta_stats;
-	bool include_sta_metric;
 
 	struct list_head list;  /* link to next netif_config */
 	uint8_t multi_ap;	/* this option is 1 fh 2 bh 3 both */
@@ -140,13 +133,11 @@ struct policy_cfg {
 	bool report_scan;
 	bool report_sta_assocfails;
 	uint32_t report_sta_assocfails_rate;
-	uint8_t util_threshold;
-	uint8_t rcpi_threshold;
-	uint8_t report_rcpi_threshold;
-	uint8_t rcpi_hysteresis_margin;
-	uint8_t report_util_threshold;
-	bool include_sta_stats;
-	bool include_sta_metric;
+
+	/** STAs excluded from steering; list of stax structs */
+	struct list_head steer_excludelist;
+	/** STAs excluded from BTM req steering; list of stax structs */
+	struct list_head steer_btm_excludelist;
 };
 
 struct ctrl_select_cfg {
@@ -172,6 +163,14 @@ struct agent_config_radio {
 	bool configured;
 	bool onboarded;
 	bool dedicated_backhaul;
+	uint8_t steer_policy;
+	uint8_t util_threshold;
+	uint8_t rcpi_threshold;
+	uint8_t report_rcpi_threshold;
+	uint8_t rcpi_hysteresis_margin;
+	uint8_t report_util_threshold;
+	bool include_sta_stats;
+	bool include_sta_metric;
 	struct list_head list;
 };
 
@@ -195,17 +194,8 @@ struct agent_config {
 	char netdev[16];
 
 	struct policy_cfg *pcfg;  /* policy section */
-	struct ctrl_select_cfg  *cscfg;  /* controller select section */
+	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct uloop_timeout metric_report_timer;
-
-	/** STAs excluded from steering; list of stax structs */
-	struct list_head steer_excludelist;
-
-	/** STAs excluded from BTM req steering; list of stax structs */
-	struct list_head steer_btm_excludelist;
-
-	uint8_t rcpi_threshold;
-	uint8_t report_rcpi_threshold;
 };
 
 #if 0
@@ -239,6 +229,8 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 char *uci_get_bridge(char *ifname, char *bridge);
 
 /* END TODO */
+struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
+		const char *ifname);
 char *agent_config_get_ethwan(char *ifname);
 
 int agent_config_init(struct agent *a, struct agent_config *cfg);

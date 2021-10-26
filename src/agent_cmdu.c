@@ -274,6 +274,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			int bss_index;
 			struct sta *s;
 			struct netif_fh *fh;
+			struct agent_config_radio *rcfg;
 
 			bss_index = get_radio_and_bss_index(a,
 					tmp->bss[j].bssid,
@@ -303,15 +304,19 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			if (fh == NULL)
 				continue;
 
+			rcfg = get_agent_config_radio(&a->cfg, fh->cfg->device);
+			if (!rcfg)
+				return;
+
 			list_for_each_entry(s, &fh->stalist, list) {
-				if (fh->cfg->include_sta_stats) {
+				if (rcfg->include_sta_stats) {
 					/* Associated STA Traffic Stats TLV */
 					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s);
 					if (ret)
 						goto out;
 				}
 
-				if (fh->cfg->include_sta_metric) {
+				if (rcfg->include_sta_metric) {
 					/* Associated STA Link Metrics TLV */
 					ret = agent_gen_assoc_sta_link_metrics(a, frm, s, bss->bssid);
 					if (ret)

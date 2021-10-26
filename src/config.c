@@ -1258,7 +1258,7 @@ static struct steer_policy *get_steer_policy_by_name(struct netif_fhcfg *c,
 	return NULL;
 }
 
-static struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
+struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 							const char *ifname)
 {
 	struct agent_config_radio *p;
@@ -1295,7 +1295,7 @@ void stax_del_entry(struct list_head *h, char *sta_macstr)
 	}
 }
 
-static int clean_steer_btm_excl(struct agent_config *p)
+static int clean_steer_btm_excl(struct policy_cfg *p)
 {
 	struct stax *n, *tmp;
 
@@ -1306,7 +1306,7 @@ static int clean_steer_btm_excl(struct agent_config *p)
 
 	return 0;
 }
-static int clean_steer_excl(struct agent_config *p)
+static int clean_steer_excl(struct policy_cfg *p)
 {
 	struct stax *n, *tmp;
 
@@ -1327,15 +1327,15 @@ void agent_config_dump(struct agent_config *cfg)
 	if (!cfg)
 		return;
 
-	dbg("  Steer Exclude Lists -------\n");
-	list_for_each_entry(x, &cfg->steer_excludelist, list) {
-		dbg("    mac: %s\n", x->macstring);
-	}
-
-	dbg("  Steer BTM Exclude Lists -------\n");
-	list_for_each_entry(x, &cfg->steer_btm_excludelist, list) {
-		dbg("    mac: %s\n", x->macstring);
-	}
+//	dbg("  Steer Exclude Lists -------\n");
+//	list_for_each_entry(x, &cfg->steer_excludelist, list) {
+//		dbg("    mac: %s\n", x->macstring);
+//	}
+//
+//	dbg("  Steer BTM Exclude Lists -------\n");
+//	list_for_each_entry(x, &cfg->steer_btm_excludelist, list) {
+//		dbg("    mac: %s\n", x->macstring);
+//	}
 
 	list_for_each_entry(n, &cfg->fhlist, list) {
 		dbg("name: %s\n", n->name);
@@ -1667,12 +1667,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_BRCM_SETUP,
 		/*A_CONFIGURED,*/
 		A_CNTLR_MAC,
-		A_EXCLUDE,
-		A_EXCLUDE_BTM,
 		A_AL_BRIDGE,
 		A_NETDEV,
-		A_RCPI_THRESHOLD,
-		A_REPORT_RCPI_THRESHOLD,
 		A_TS,
 		A_RESEND_NUM,
 		NUM_POLICIES
@@ -1684,12 +1680,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
 		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
 		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
-		{ .name = "exclude", .type = UCI_TYPE_LIST },
-		{ .name = "exclude_btm", .type = UCI_TYPE_LIST },
+
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
-		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 	};
@@ -1718,28 +1711,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_CNTLR_MAC])
 		hwaddr_aton(tb[A_CNTLR_MAC]->v.string, a->cntlr_almac);
 
-	if (tb[A_EXCLUDE]) {
-		struct uci_element *xi;
-
-		dbg("Steer: exclude: ");
-		uci_foreach_element(&tb[A_EXCLUDE]->v.list, xi) {
-			dbg("%s ", xi->name);
-			stax_add_entry(&a->steer_excludelist, xi->name);
-		}
-		dbg("\n");
-	}
-
-	if (tb[A_EXCLUDE_BTM]) {
-		struct uci_element *xi;
-
-		dbg("Steer: exclude_btm: ");
-		uci_foreach_element(&tb[A_EXCLUDE_BTM]->v.list, xi) {
-			dbg("%s ", xi->name);
-			stax_add_entry(&a->steer_btm_excludelist, xi->name);
-		}
-		dbg("\n");
-	}
-
 	if (tb[A_AL_BRIDGE]) {
 		const char *iface;
 
@@ -1755,17 +1726,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	} else { /* Default to wl/wlan if not specfied */
 		strncpy(a->netdev, (a->brcm_setup)?"wl":"wlan", sizeof(a->netdev) - 1);
 	}
-
-	if (tb[A_RCPI_THRESHOLD])
-		a->rcpi_threshold = atoi(tb[A_RCPI_THRESHOLD]->v.string);
-	else
-		a->rcpi_threshold = 130;
-
-	if (tb[A_REPORT_RCPI_THRESHOLD])
-		a->report_rcpi_threshold =
-			atoi(tb[A_REPORT_RCPI_THRESHOLD]->v.string);
-	else
-		a->report_rcpi_threshold = 130;
 
 	if (tb[A_TS])
 		a->ts_enabled = atoi(tb[A_TS]->v.string);
@@ -1844,6 +1804,14 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_CONFIGURED,
 		WIFI_RADIO_ONBOARDED,
 		WIFI_RADIO_DEDICATED,
+		WIFI_RADIO_STEER_POLICY,
+		WIFI_RADIO_UTIL_THRESHOLD,
+		WIFI_RADIO_RCPI_THRESHOLD,
+		WIFI_RADIO_REPORT_RCPI_THRESHOLD,
+		WIFI_RADIO_INCLUDE_STA_STATS,
+		WIFI_RADIO_INCLUDE_STA_METRIC,
+		WIFI_RADIO_RCPI_HYSTERESIS_MARGIN,
+		WIFI_RADIO_REPORT_UTIL_THRESHOLD,
 		NUM_WIFI_RADIO_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -1852,6 +1820,14 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "configured", .type = UCI_TYPE_STRING },
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
+		{ .name = "steer_policy", .type = UCI_TYPE_STRING },
+		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
+		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
+		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
+		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
 	const char *ifname = NULL;
@@ -1901,6 +1877,40 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->dedicated_backhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
 									true : false;
 		}
+
+		if (tb[WIFI_RADIO_RCPI_THRESHOLD])
+			n->rcpi_threshold = atoi(tb[WIFI_RADIO_RCPI_THRESHOLD]->v.string);
+		else
+			n->rcpi_threshold = 130;
+
+		if (tb[WIFI_RADIO_REPORT_RCPI_THRESHOLD])
+			n->report_rcpi_threshold =
+				atoi(tb[WIFI_RADIO_REPORT_RCPI_THRESHOLD]->v.string);
+		else
+			n->report_rcpi_threshold = 130;
+
+		if (tb[WIFI_RADIO_STEER_POLICY])
+			n->steer_policy = atoi(tb[WIFI_RADIO_STEER_POLICY]->v.string);
+
+		if (tb[WIFI_RADIO_UTIL_THRESHOLD])
+			n->util_threshold = atoi(tb[WIFI_RADIO_UTIL_THRESHOLD]->v.string);
+
+		if (tb[WIFI_RADIO_RCPI_HYSTERESIS_MARGIN])
+			n->rcpi_hysteresis_margin =
+				atoi(tb[WIFI_RADIO_RCPI_HYSTERESIS_MARGIN]->v.string);
+
+		if (tb[WIFI_RADIO_REPORT_UTIL_THRESHOLD])
+			n->report_util_threshold =
+				atoi(tb[WIFI_RADIO_REPORT_UTIL_THRESHOLD]->v.string);
+
+		if (tb[WIFI_RADIO_INCLUDE_STA_STATS])
+			n->include_sta_stats =
+				atoi(tb[WIFI_RADIO_INCLUDE_STA_STATS]->v.string);
+
+		if (tb[WIFI_RADIO_INCLUDE_STA_METRIC])
+			n->include_sta_metric =
+				atoi(tb[WIFI_RADIO_INCLUDE_STA_METRIC]->v.string);
+
 	}
 
 	return 0;
@@ -2030,12 +2040,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_SSID,
 		FH_KEY,
 		FH_ENCRYPTION,
-		FH_POLICY,
-		FH_UTIL_THRESHOLD,
-		FH_RCPI_HYSTERESIS_MARGIN,
-		FH_REPORT_UTIL_THRESHOLD,
-		FH_INCLUDE_STA_STATS,
-		FH_INCLUDE_STA_METRIC,
 		FH_ENABLED,
 		FH_VID,
 		FH_MULTI_AP,
@@ -2056,12 +2060,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
-		{ .name = "policy", .type = UCI_TYPE_STRING },
-		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
-		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
-		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "vid", .type = UCI_TYPE_STRING },
 		{ .name = "multi_ap", .type = UCI_TYPE_STRING }
@@ -2174,28 +2172,6 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		strncpy(fh->encryption, encryption, sizeof(fh->encryption) - 1);
 	}
 
-	if (tb[FH_POLICY])
-		fh->policy = atoi(tb[FH_POLICY]->v.string);
-
-	if (tb[FH_UTIL_THRESHOLD])
-		fh->util_threshold = atoi(tb[FH_UTIL_THRESHOLD]->v.string);
-
-	if (tb[FH_RCPI_HYSTERESIS_MARGIN])
-		fh->rcpi_hysteresis_margin =
-			atoi(tb[FH_RCPI_HYSTERESIS_MARGIN]->v.string);
-
-	if (tb[FH_REPORT_UTIL_THRESHOLD])
-		fh->report_util_threshold =
-			atoi(tb[FH_REPORT_UTIL_THRESHOLD]->v.string);
-
-	if (tb[FH_INCLUDE_STA_STATS])
-		fh->include_sta_stats =
-			atoi(tb[FH_INCLUDE_STA_STATS]->v.string);
-
-	if (tb[FH_INCLUDE_STA_METRIC])
-		fh->include_sta_metric =
-			atoi(tb[FH_INCLUDE_STA_METRIC]->v.string);
-
 	if (tb[FH_ENABLED])
 		fh->enabled = atoi(tb[FH_ENABLED]->v.string);
 
@@ -2234,6 +2210,8 @@ static int agent_config_get_policy_param(struct agent_config *a,
 		POL_REPORT_SCAN,
 		POL_REPORT_STA_ASSOCFAILS,
 		POL_REPORT_STA_ASSOCFAILS_RATE,
+		POL_EXCLUDE,
+		POL_EXCLUDE_BTM,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2243,6 +2221,8 @@ static int agent_config_get_policy_param(struct agent_config *a,
 		{ .name = "report_scan", .type = UCI_TYPE_STRING },
 		{ .name = "report_sta_assocfails", .type = UCI_TYPE_STRING },
 		{ .name = "report_sta_assocfails_rate", .type = UCI_TYPE_STRING },
+		{ .name = "steer_exclude", .type = UCI_TYPE_LIST },
+		{ .name = "steer_exclude_btm", .type = UCI_TYPE_LIST },
 	};
 
 	struct uci_option *tb[NUM_POLICIES];
@@ -2253,6 +2233,9 @@ static int agent_config_get_policy_param(struct agent_config *a,
 	cfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
 	if (!cfg)
 		return -1;
+
+	INIT_LIST_HEAD(&cfg->steer_excludelist);
+	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
 
 	if (tb[POL_REPORT_INTERVAL])
 		cfg->report_interval = atoi(tb[POL_REPORT_INTERVAL]->v.string);
@@ -2273,6 +2256,28 @@ static int agent_config_get_policy_param(struct agent_config *a,
 	if (tb[POL_REPORT_STA_ASSOCFAILS_RATE])
 		cfg->report_sta_assocfails_rate =
 			atoi(tb[POL_REPORT_STA_ASSOCFAILS_RATE]->v.string);
+
+	if (tb[POL_EXCLUDE]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude: ");
+		uci_foreach_element(&tb[POL_EXCLUDE]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&cfg->steer_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
+
+	if (tb[POL_EXCLUDE_BTM]) {
+		struct uci_element *xi;
+
+		dbg("Steer: exclude_btm: ");
+		uci_foreach_element(&tb[POL_EXCLUDE_BTM]->v.list, xi) {
+			dbg("%s ", xi->name);
+			stax_add_entry(&cfg->steer_btm_excludelist, xi->name);
+		}
+		dbg("\n");
+	}
 
 	if (a->pcfg)
 		free(a->pcfg);
@@ -2653,8 +2658,8 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
 	INIT_LIST_HEAD(&cfg->radiolist);
-	INIT_LIST_HEAD(&cfg->steer_excludelist);
-	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
+//	INIT_LIST_HEAD(&cfg->steer_excludelist);
+//	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
 
 	cfg->ts_enabled = 0;
 
@@ -2729,11 +2734,12 @@ int agent_config_clean(struct agent_config *cfg)
 {
 	clean_all_fh(cfg);
 	clean_all_bk(cfg);
-	clean_steer_btm_excl(cfg);
-	clean_steer_excl(cfg);
 	clean_all_radios(cfg);
-	if (cfg->pcfg)
+	if (cfg->pcfg) {
+		clean_steer_btm_excl(cfg->pcfg);
+		clean_steer_excl(cfg->pcfg);
 		free(cfg->pcfg);
+	}
 	if (cfg->cscfg)
 		free(cfg->cscfg);
 	return 0;

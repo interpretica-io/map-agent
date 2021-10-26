@@ -1747,28 +1747,18 @@ int fill_steering_policy_from_tlv(struct agent *a,
 			continue;
 
 		radio = a->radios + radio_index;
-		for (j = 0; j < WIFI_DEVICE_MAX_NUM; j++) {
-			if (!strcmp(a->ifs[j].radio, radio->name)) {
-				ifs_index = j;
-				break;
-			}
-		}
 
-		if (ifs_index == -1)
-			continue;
-
-		/* add the configuration in each iface section for specific radio */
+		/* add the configuration in each wifi-radio section for specific radio */
 		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
 			uci_foreach_element(&pkg->sections, e) {
 				char iface_name[16] = {0};
 				struct uci_section *s = uci_to_section(e);
 				struct uci_element *e1;
 
-				if (strcmp(s->type, "fh-iface"))
+				if (strcmp(s->type, "wifi-radio"))
 					continue;
 
-				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+				snprintf(buf, sizeof(buf) - 1, "%s.%s.device",
 						pkg->e.name, s->e.name);
 				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 				if (ptr.value && (ret != UCI_OK)) {
@@ -1776,17 +1766,12 @@ int fill_steering_policy_from_tlv(struct agent *a,
 					continue;
 				}
 
-				e1 = ptr.last;
-				if (e1->type == UCI_TYPE_OPTION)
-					strncpy(iface_name, ptr.o->v.string, 15);
-
-				if (strcmp(iface_name, a->ifs[ifs_index].iface[k].name))
+				if (strncmp(ptr.o->v.string, radio->name, 16))
 					continue;
 
 				/* Add the policy config params */
-				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.policy=%d",
+						"%s.%s.steer_policy=%d",
 						pkg->e.name, s->e.name,
 						steer_policy);
 				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
@@ -1796,7 +1781,6 @@ int fill_steering_policy_from_tlv(struct agent *a,
 				uci_set(ctx, &ptr);
 				uci_save(ctx, ptr.p);
 
-				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf) - 1,
 						"%s.%s.util_threshold=%d",
 						pkg->e.name, s->e.name,
@@ -1808,7 +1792,6 @@ int fill_steering_policy_from_tlv(struct agent *a,
 				uci_set(ctx, &ptr);
 				uci_save(ctx, ptr.p);
 
-				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf) - 1,
 						"%s.%s.rcpi_threshold=%d",
 						pkg->e.name, s->e.name,
@@ -1839,7 +1822,7 @@ int fill_steering_policy_all(struct agent *a,
 {
 	int ret, offset = 0;
 	struct uci_element *e;
-	struct uci_ptr ptr;
+	struct uci_ptr ptr = {0};
 	char buf[64] = {0};
 	uint8_t *data = (uint8_t *)p;
 	uint8_t steer_policy;
@@ -1855,13 +1838,13 @@ int fill_steering_policy_all(struct agent *a,
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strcmp(s->type, "fh-iface"))
+		if (strcmp(s->type, "wifi-radio"))
 			continue;
 
 		/* Add the policy config params */
 		memset(buf, 0, sizeof(buf));
 		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.policy=%d",
+				"%s.%s.steer_policy=%d",
 				pkg->e.name, s->e.name,
 				steer_policy);
 		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
@@ -1916,11 +1899,11 @@ int agent_fill_steering_policy(struct agent *a,
 	uint8_t *data = (uint8_t *)p;
 	uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
-	/* Add exclude list & btm exclude list in 'agent' section */
+	/* Add exclude list & btm exclude list in 'policy' section */
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strcmp(s->type, "agent"))
+		if (strcmp(s->type, "policy"))
 			continue;
 
 		local_disallowed_sta_nr = data[offset++];
@@ -2070,15 +2053,6 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 			continue;
 
 		radio = a->radios + radio_index;
-		for (j = 0; j < WIFI_DEVICE_MAX_NUM; j++) {
-			if (!strcmp(a->ifs[j].radio, radio->name)) {
-				ifs_index = j;
-				break;
-			}
-		}
-
-		if (ifs_index == -1)
-			continue;
 
 		/* add configuration in each iface section for specific radio */
 		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
@@ -2087,11 +2061,11 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 				struct uci_section *s = uci_to_section(e);
 				struct uci_element *e1;
 
-				if (strcmp(s->type, "fh-iface"))
+				if (strcmp(s->type, "wifi-radio"))
 					continue;
 
 				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+				snprintf(buf, sizeof(buf) - 1, "%s.%s.device",
 						pkg->e.name, s->e.name);
 				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 				if (ptr.value && (ret != UCI_OK)) {
@@ -2099,15 +2073,10 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 					continue;
 				}
 
-				e1 = ptr.last;
-				if (e1->type == UCI_TYPE_OPTION)
-					strncpy(iface_name, ptr.o->v.string, 15);
-
-				if (strcmp(iface_name, a->ifs[ifs_index].iface[k].name))
+				if (strncmp(ptr.o->v.string, radio->name, 16))
 					continue;
 
 				/* Add the policy config params */
-				memset(buf, 0, sizeof(buf));
 				snprintf(buf, sizeof(buf) - 1,
 						"%s.%s.report_rcpi_threshold=%d",
 						pkg->e.name, s->e.name,
@@ -2205,7 +2174,7 @@ int fill_metric_report_policy_all(struct agent *a,
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strcmp(s->type, "fh-iface"))
+		if (strcmp(s->type, "wifi-radio"))
 			continue;
 
 		/* Add the policy config params */
@@ -2221,7 +2190,6 @@ int fill_metric_report_policy_all(struct agent *a,
 		uci_set(ctx, &ptr);
 		uci_save(ctx, ptr.p);
 
-		memset(buf, 0, sizeof(buf));
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.rcpi_hysteresis_margin=%d",
 				pkg->e.name, s->e.name,
@@ -2233,7 +2201,6 @@ int fill_metric_report_policy_all(struct agent *a,
 		uci_set(ctx, &ptr);
 		uci_save(ctx, ptr.p);
 
-		memset(buf, 0, sizeof(buf));
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.report_util_threshold=%d",
 				pkg->e.name, s->e.name,
@@ -2245,7 +2212,6 @@ int fill_metric_report_policy_all(struct agent *a,
 		uci_set(ctx, &ptr);
 		uci_save(ctx, ptr.p);
 
-		memset(buf, 0, sizeof(buf));
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.include_sta_stats=%d",
 				pkg->e.name, s->e.name,
@@ -2257,7 +2223,6 @@ int fill_metric_report_policy_all(struct agent *a,
 		uci_set(ctx, &ptr);
 		uci_save(ctx, ptr.p);
 
-		memset(buf, 0, sizeof(buf));
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.include_sta_metric=%d",
 				pkg->e.name, s->e.name,
