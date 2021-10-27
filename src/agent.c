@@ -1329,8 +1329,10 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 
 	s->sta_nbr_invalid++;
 #endif
+#if 0
 	if (s->supports_bcnreport && s->sta_nbr_nr == 0)
 		refresh_sta_neighbor_list(vif, s);
+#endif
 
 	if (!(s->inform_leaving++ % 5)) {
 		/* tell cntlr about this bad rssi */
@@ -1515,7 +1517,9 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	INIT_LIST_HEAD(&new->sta_nbrlist);
 	INIT_LIST_HEAD(&new->pref_nbrlist);
 	recalc_desired_neighbors(new);
+#if 0
 	refresh_sta_neighbor_list(ifptr, new);
+#endif
 	new->steer_policy |= STA_STEER_ALLOWED;
 	dbg("STA steer policy = 0x%x\n", new->steer_policy);
 	af = wifi_get_frame(a, new->macaddr);
