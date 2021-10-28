@@ -318,7 +318,7 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	int ret;
 
 	wps.band = radio->band;
-	memcpy(wps.macaddr, radio->macaddr, 6);
+	memcpy(wps.macaddr, a->almac, 6);
 
 	ret = wsc_build_m1(&wps, &m1, &m1_size, (void *)&key);
 	if (ret)
