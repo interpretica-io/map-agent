@@ -87,21 +87,6 @@ uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type)
 
 }
 
-/* lookup netif struct by bssid */
-static struct netif_fh *get_netif_by_bssid(struct agent *a, uint8_t *bssid)
-{
-	struct netif_fh *p;
-
-	list_for_each_entry(p, &a->fhlist, list) {
-		trace("bssid = " MACFMT " pbssid = " MACFMT "\n",
-				MAC2STR(bssid), MAC2STR(p->bssid));
-		if (!memcmp(bssid, p->bssid, 6))
-			return p;
-	}
-
-	return NULL;
-}
-
 int send_topology_notification(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
@@ -854,19 +839,6 @@ static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 			continue;
 
 		return radio;
-	}
-
-	return NULL;
-}
-
-/* get netif_fh based on bssid */
-struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
-{
-	struct netif_fh *fh;
-
-	list_for_each_entry(fh, &a->fhlist, list) {
-		if (hwaddr_equal(fh->bssid, bssid))
-			return fh;
 	}
 
 	return NULL;
@@ -3431,7 +3403,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		offset += 6;
 	}
 
-	fh = get_netif_by_bssid(a, data->bssid);
+	fh = wifi_get_netif_by_bssid(a, data->bssid);
 	if (!fh) {
 		err("[%s:%d] BSSID not present", __func__, __LINE__);
 		ret = -1;
@@ -3664,7 +3636,7 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 	/* Here we validate if the sta is associated with the src bssid */
-	fh = get_netif_by_bssid(a, bssid);
+	fh = wifi_get_netif_by_bssid(a, bssid);
 	if (!fh) {
 		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
 		for (l = 0; l < num_sta; l++) {
@@ -4181,7 +4153,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 	if (query->bssid && !is_wildcard_ssid(query->bssid)) {
 		trace("[%s:%d] checking bssid specified in query\n",
 				__func__, __LINE__);
-		fh = get_netif_by_bssid(a, query->bssid);
+		fh = wifi_get_netif_by_bssid(a, query->bssid);
 	} else {
 		trace("[%s:%d] using wildcard bssid\n",
 				__func__, __LINE__);

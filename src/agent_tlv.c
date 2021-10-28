@@ -1389,7 +1389,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	memcpy(data->bssid, bss->bssid, 6);
 	// TODO:FIXME, channel_utilization
 	data->channel_utilization = 0;
-	fh = get_netif_by_mac(a, bss->bssid);
+	fh = wifi_get_netif_by_bssid(a, bss->bssid);
 	if (!fh)
 		return -1;
 

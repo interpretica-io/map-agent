@@ -410,19 +410,18 @@ struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
 	return NULL;
 }
 
-/* lookup netif struct by mac */
-struct netif_fh *get_netif_by_mac(struct agent *a, uint8_t *name)
+/* get netif_fh based on bssid */
+struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 {
-	struct netif_fh *p;
+	struct netif_fh *fh;
 
-	list_for_each_entry(p, &a->fhlist, list) {
-		if (!memcmp(p->bssid, name, 6))
-			return p;
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (hwaddr_equal(fh->bssid, bssid))
+			return fh;
 	}
 
 	return NULL;
 }
-
 
 /* find sta by macaddress */
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)

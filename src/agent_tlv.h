@@ -43,7 +43,6 @@ int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
 int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth);
 uint8_t rssi_to_rcpi(int rssi);
-struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 int agent_gen_ap_ht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
 int agent_gen_ap_he_caps(struct agent *a,
