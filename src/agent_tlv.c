@@ -1376,6 +1376,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	struct tlv_ap_metrics *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct wifi_bss_element *bss = radio->bsslist + bss_index;
+	struct netif_fh *fh;
 
 	t = cmdu_reserve_tlv(frm, 64);
 	if (!t)
@@ -1388,7 +1389,11 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	memcpy(data->bssid, bss->bssid, 6);
 	// TODO:FIXME, channel_utilization
 	data->channel_utilization = 0;
-	BUF_PUT_BE16(data->num_station, bss->num_stations);
+	fh = get_netif_by_mac(a, bss->bssid);
+	if (!fh)
+		return -1;
+
+	BUF_PUT_BE16(data->num_station, fh->nbr_sta);
 	data->esp_ac = ESP_AC_BE;
 	memcpy(data->esp_be, bss->est_wmm_be, 3);
 

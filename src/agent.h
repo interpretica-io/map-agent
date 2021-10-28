@@ -222,6 +222,7 @@ struct netif_fh {
 	struct list_head nbrlist;
 	int nbr_nr;
 	struct list_head list;
+	uint16_t nbr_sta;
 	struct list_head stalist;
 	wifi_object_t wifi;
 	wifi_object_t radio;
@@ -644,6 +645,7 @@ extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 extern int plugins_unload(struct list_head *plugins);
 struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
 struct netif_bk *get_netif_bk_by_name(struct agent *a, const char *name);
+struct netif_fh *get_netif_by_mac(struct agent *a, uint8_t *name);
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);

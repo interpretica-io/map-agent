@@ -1837,6 +1837,7 @@ static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 
 	for (j = 0; j < radio->num_bss; j++) {
 		bss = radio->bsslist + j;
+		/*TODO/Warning: bss->num_stations is not implemented */
 		for (k = 0; k < bss->num_stations; k++) {
 			sta = bss->stalist + k;
 			rssi += sta->rssi;

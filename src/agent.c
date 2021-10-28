@@ -410,6 +410,20 @@ struct netif_fh *get_netif_by_name(struct agent *a, const char *name)
 	return NULL;
 }
 
+/* lookup netif struct by mac */
+struct netif_fh *get_netif_by_mac(struct agent *a, uint8_t *name)
+{
+	struct netif_fh *p;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		if (!memcmp(p->bssid, name, 6))
+			return p;
+	}
+
+	return NULL;
+}
+
+
 /* find sta by macaddress */
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)
 {
@@ -1511,6 +1525,8 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 		list_del(&af->list);
 	}
 
+	ifptr->nbr_sta++;
+
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
 	list_add(&new->list, &ifptr->stalist);
 
@@ -1554,6 +1570,7 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 			return 0;
 		}
 	}
+	ifptr->nbr_sta--;
 
 	return -2;
 }
@@ -4619,8 +4636,8 @@ static void parse_ap(struct ubus_request *req, int type,
 {
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	char bssid[18] = { 0 }, ifname[16] = { 0 };
-	struct blob_attr *tb[8];
-	static const struct blobmsg_policy ap_attr[8] = {
+	struct blob_attr *tb[9];
+	static const struct blobmsg_policy ap_attr[9] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
@@ -4629,9 +4646,10 @@ static void parse_ap(struct ubus_request *req, int type,
 		[5] = { .name = "standard", .type = BLOBMSG_TYPE_STRING },
 		[6] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
 		[7] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
+		[8] = { .name = "num_stations", .type = BLOBMSG_TYPE_INT32 },
 	};
 
-	blobmsg_parse(ap_attr, 8, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, 9, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1])
 		return;
@@ -4674,6 +4692,9 @@ static void parse_ap(struct ubus_request *req, int type,
 	if (tb[7])
 		fh->enabled = strcmp("down", blobmsg_data(tb[7])) == 0 ? false : true;
 		dbg("%s %d\n", __func__, __LINE__);
+
+	if (tb[8])
+		fh->nbr_sta = blobmsg_get_u32(tb[8]);
 
 }
 
