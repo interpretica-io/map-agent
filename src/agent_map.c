@@ -40,6 +40,7 @@
 #include <i1905_wsc.h>
 #include <timer_impl.h>
 #include <cmdu.h>
+#include <cmdu_ackq.h>
 #include <1905_tlvs.h>
 #include <map2.h>
 #include <easy/easy.h>
@@ -77,7 +78,6 @@ struct channel_response {
 typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_buff *cmdu);
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_buff *cmdu);
 
-uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
 int agent_transition_sta(struct agent *a, struct netif_fh *fh,
 		uint8_t *bssid, uint8_t *sta, uint8_t *target_bssid);
 
@@ -5087,6 +5087,78 @@ bool is_cmdu_for_us(struct agent *a, uint16_t type)
 	return false;
 }
 
+static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
+{
+	switch (req_type) {
+		case CMDU_AP_CAPABILITY_QUERY:
+			return CMDU_AP_CAPABILITY_REPORT;
+		case CMDU_POLICY_CONFIG_REQ:
+			return CMDU_1905_ACK;
+		case CMDU_CHANNEL_PREFERENCE_QUERY:
+			return CMDU_CHANNEL_PREFERENCE_REPORT;
+		case CMDU_CHANNEL_SELECTION_REQ:
+			return CMDU_CHANNEL_SELECTION_RESPONSE;
+		case CMDU_OPERATING_CHANNEL_REPORT:
+			return CMDU_1905_ACK;
+		case CMDU_CLIENT_CAPABILITY_QUERY:
+			return CMDU_CLIENT_CAPABILITY_REPORT;
+		case CMDU_AP_METRICS_QUERY:
+			return CMDU_AP_METRICS_RESPONSE;
+		case CMDU_ASSOC_STA_LINK_METRICS_QUERY:
+			return CMDU_ASSOC_STA_LINK_METRICS_RESPONSE;
+		case CMDU_UNASSOC_STA_LINK_METRIC_QUERY:
+			return CMDU_UNASSOC_STA_LINK_METRIC_RESPONSE;
+		case CMDU_BEACON_METRICS_QUERY:
+			return CMDU_BEACON_METRICS_RESPONSE;
+		case CMDU_COMBINED_INFRA_METRICS:
+			return CMDU_1905_ACK;
+		case CMDU_CLIENT_STEERING_REQUEST:
+		//	 FIX THIS: we need ACK ?
+			return CMDU_CLIENT_STEERING_BTM_REPORT;
+		case CMDU_CLIENT_ASSOC_CONTROL_REQUEST:
+			return CMDU_1905_ACK;
+		case CMDU_STEERING_COMPLETED:
+			return CMDU_1905_ACK;
+		case CMDU_HIGHER_LAYER_DATA:
+			return CMDU_1905_ACK;
+		case CMDU_BACKHAUL_STEER_REQUEST:
+			return CMDU_BACKHAUL_STEER_RESPONSE;
+		case CMDU_CHANNEL_SCAN_REQUEST:
+			return CMDU_CHANNEL_SCAN_REPORT;
+		case CMDU_CAC_REQUEST:
+			return CMDU_TYPE_NONE;
+		case CMDU_CAC_TERMINATION:
+			return CMDU_TYPE_NONE;
+		case CMDU_CLIENT_DISASSOCIATION_STATS:
+			return CMDU_TYPE_NONE;
+		case CMDU_ERROR_RESPONSE:
+			return CMDU_TYPE_NONE;
+		case CMDU_ASSOCIATION_STATUS_NOTIFICATION:
+			return CMDU_TYPE_NONE;
+		case CMDU_BACKHAUL_STA_CAPABILITY_QUERY:
+			return CMDU_BACKHAUL_STA_CAPABILITY_REPORT;
+		case CMDU_FAILED_CONNECTION:
+			return CMDU_TYPE_NONE;
+		default:
+			break;
+	}
+
+	return CMDU_TYPE_NONE;
+}
+
+static uint16_t agent_cmdu_expect_response(struct agent *a, uint16_t req_type)
+{
+	uint16_t resp_type = a_cmdu_expect_response(req_type);
+
+	if (resp_type == CMDU_TYPE_NONE)
+		return CMDU_TYPE_NONE;
+
+	if (map_cmdu_mask_isset(a->cmdu_mask, resp_type))
+		return resp_type;
+	else
+		return CMDU_TYPE_NONE;
+}
+
 int agent_handle_map_cmd(struct agent *a, char *data, int len)
 {
 	uint8_t tlvbuf[len];
@@ -5143,8 +5215,29 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	struct cmdu_buff *cmdu = NULL;
 	int ret = -1;
 	int idx;
+	uint16_t resp_type;
+	struct cmdu_ackq_entry *entry;
+	void *cookie;
 
-	trace("%s: ---> cmdu = %d\n", __func__, cmdutype);
+	trace("%s: ---> cmdu = %04x from "MACFMT" \n", __func__,
+		cmdutype, MAC2STR(origin));
+
+	/* If request CMDU is from us, do not process is. This is for
+	 * situation where controller and agent are on the same device,
+	 * share the same MAC address and send CMDU's to each other.*/
+	if (hwaddr_equal(a->almac, origin)) {
+		resp_type = agent_cmdu_expect_response(a, cmdutype);
+		entry = cmdu_ackq_lookup(&a->cmdu_ack_q, resp_type, mid, origin);
+		if (entry) {
+			dbg("%s: do not response for own cmdu %04x mid %u\n",
+				__func__, cmdutype, mid);
+			return 0;
+		}
+	}
+
+	ret = cmdu_ackq_dequeue(&a->cmdu_ack_q, cmdutype, mid, origin, &cookie);
+	if (ret == 0)
+		cmdu_free((struct cmdu_buff *) cookie);
 
 	if (cmdutype >= CMDU_TYPE_MAP_START) {
 		idx = cmdutype - CMDU_TYPE_MAP_START;
@@ -5174,12 +5267,12 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	return ret;
 }
 
-uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
+int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu)
 {
 	struct blob_buf b = { 0 };
 	char dst_addr[18] = { 0 };
 	uint16_t msgid = 0;
-	int ret = 0;
+	int ret;
 	uint32_t id;
 
 
@@ -5234,9 +5327,52 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 	}
 
 	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
-	ret = msgid;
+	blob_buf_free(&b);
+	return msgid;
 
 out:
 	blob_buf_free(&b);
-	return ret;
+	return -1;
+}
+
+uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
+{
+	uint16_t resp_type;
+	int ret;
+	void *cookie = NULL;
+	const int resend_num = a->cfg.resend_num;
+	uint16_t msgid;
+
+	trace("%s: ---> cmdu = %04x to "MACFMT" \n", __func__,
+		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
+
+	if (hwaddr_is_ucast(cmdu->origin)) {
+		resp_type = agent_cmdu_expect_response(a, cmdu_get_type(cmdu));
+		trace("%s: ---> resp_type %d\n", __func__, resp_type);
+		if (resp_type != CMDU_TYPE_NONE)
+			cookie = (void *) cmdu_clone(cmdu);
+	}
+
+	trace("%s: ---> cookie %p\n", __func__, cookie);
+
+	ret = agent_send_cmdu_ubus(a, cmdu);
+	if (ret < 0)
+		goto error;
+
+	msgid = ret;
+
+	if (cookie) {
+		ret = cmdu_ackq_enqueue(&a->cmdu_ack_q, resp_type,
+					cmdu_get_mid(cmdu), cmdu->origin,
+					CMDU_DEFAULT_TIMEOUT, resend_num,
+					cookie);
+		if (ret < 0)
+			goto error;
+	}
+
+	return msgid;
+
+error:
+	cmdu_free((struct cmdu_buff *) cookie);
+	return 0xffff;
 }

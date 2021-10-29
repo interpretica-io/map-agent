@@ -5232,6 +5232,7 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_HIGHER_LAYER_DATA,
 			CMDU_CLIENT_CAPABILITY_QUERY,
 			-1);
+	memcpy(a->cmdu_mask, m.cmdu_mask, sizeof(a->cmdu_mask));
 
 	trace("<----------------------------------- %s\n", __func__);
 
@@ -5295,6 +5296,35 @@ int agent_init_defaults(struct agent *a)
 	return 0;
 }
 
+static int agent_ackq_timeout_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
+{
+	struct agent *a = container_of(q, struct agent, cmdu_ack_q);
+	struct cmdu_buff *cmdu = (struct cmdu_buff *) e->cookie;
+	int ret;
+
+	trace("%s: ---> cmdu = %04x to "MACFMT" \n", __func__,
+		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
+
+	if (e->resend_cnt-- > 0) {
+		ret = agent_send_cmdu_ubus(a, cmdu);
+		if (ret < 0)
+			err("%s fail to send cmdu\n", __func__);
+		return CMDU_ACKQ_TMO_REARM;
+	}
+
+	return CMDU_ACKQ_TMO_DELETE;
+}
+
+static void agent_ackq_delete_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
+{
+	struct cmdu_buff *cmdu = (struct cmdu_buff *) e->cookie;
+
+	trace("%s: ---> cmdu = %04x to "MACFMT" \n", __func__,
+		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
+
+	cmdu_free(cmdu);
+}
+
 int start_agent(void)
 {
 	struct agent *w;
@@ -5316,6 +5346,10 @@ int start_agent(void)
 	dbg("Starting wifi_agent... (&agent = %p)\n", w);
 
 	agent_init_defaults(w);
+
+	cmdu_ackq_init(&w->cmdu_ack_q);
+	w->cmdu_ack_q.timeout_cb = agent_ackq_timeout_cb;
+	w->cmdu_ack_q.delete_cb = agent_ackq_delete_cb;
 
 	uloop_init();
 	ctx = ubus_connect(NULL);
@@ -5397,6 +5431,7 @@ int start_agent(void)
 	agent_remove_object(w);
 	ubus_free(ctx);
 	uloop_done();
+	cmdu_ackq_free(&w->cmdu_ack_q);
 	/* TODO: cleanups */
 	clear_fhlist(w);
 	free(w);

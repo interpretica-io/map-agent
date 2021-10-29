@@ -189,6 +189,7 @@ struct agent_config {
 	bool brcm_setup;
 	bool configured;
 	bool ts_enabled;
+	int resend_num;
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
 	char netdev[16];

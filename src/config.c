@@ -1674,6 +1674,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_RCPI_THRESHOLD,
 		A_REPORT_RCPI_THRESHOLD,
 		A_TS,
+		A_RESEND_NUM,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1690,6 +1691,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
+		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1767,6 +1769,12 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_TS])
 		a->ts_enabled = atoi(tb[A_TS]->v.string);
+
+	if (tb[A_RESEND_NUM]) {
+		const char *val = tb[A_RESEND_NUM]->v.string;
+
+		a->resend_num = atoi(val);
+	}
 
 	return 0;
 }

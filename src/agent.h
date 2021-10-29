@@ -13,6 +13,10 @@
 #include <easy/easy.h>
 #include <wifi.h>
 
+#include <timer_impl.h>
+#include <cmdu_ackq.h>
+#include <map_module.h>
+
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
 
@@ -526,6 +530,7 @@ struct agent {
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;
+	struct cmdu_ackq cmdu_ack_q;
 
 	/* controller selection configuration */
 	struct {
@@ -574,6 +579,7 @@ struct agent {
 
 	/* i1905 stack subscription */
 	uint32_t map_oid;
+	mapmodule_cmdu_mask_t cmdu_mask;
 	struct ubus_subscriber sub;
 	bool subscribed;
 
