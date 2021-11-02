@@ -77,7 +77,7 @@ static void buildcmdu_cb(struct ubus_request *req,
 	dbg("|%s:%d| type = %u data = %s \n", __func__, __LINE__,
 			cmdu_type, data);
 
-	b_len = (strlen(data)/2);
+	b_len = (strlen(data)/2) - 3;
 
 	tlv = (uint8_t *) calloc(1, b_len);
 	if (!tlv)
