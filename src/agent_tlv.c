@@ -3173,7 +3173,7 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 	int ret, i = 0;
 	uint8_t *ptr;
 
-	t = cmdu_reserve_tlv(frm, 256);
+	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;
 
@@ -3218,8 +3218,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 
 				/* ssid */
 				memcpy(ptr, a->radios[i].bsslist[j].ssid, len);
-				ptr += 32;
-				t->len += 32;
+				ptr += len;
+				t->len += len;
 			}
 		}
 	}
