@@ -1018,7 +1018,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
 				radio->name);
 
-		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio);
 		if (!resp)
 			return -1;
 
@@ -1832,7 +1832,8 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 			continue;
 		}
 #endif
-		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
+
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio);
 		if (!resp)
 			continue;
 

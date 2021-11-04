@@ -41,8 +41,8 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_buff *cmdu);
 struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
-struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rec_cmdu,
-		struct wifi_radio_element *radio, uint16_t mid);
+struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rx_cmdu,
+		struct wifi_radio_element *radio);
 struct cmdu_buff *agent_gen_cmdu_1905_ack(
 		struct agent *a, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count);

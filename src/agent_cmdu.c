@@ -179,10 +179,11 @@ out:
 }
 
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rx_cmdu,
-		struct wifi_radio_element *radio, uint16_t mid)
+		struct wifi_radio_element *radio)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
+	uint16_t mid = 0;
 	int ret = 0;
 
 
@@ -194,11 +195,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff 
 
 	memcpy(frm->origin, rx_cmdu->origin, 6);
 
-	ret = agent_gen_ap_radio_basic_cap(a, frm, radio);
-	if (ret)
-		goto out;
-
-	ret = agent_gen_profile2_ap_cap(a, frm);
+	ret = agent_gen_wsc(a, frm, radio);
 	if (ret)
 		goto out;
 
@@ -206,7 +203,11 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff 
 	if (ret)
 		goto out;
 
-	ret = agent_gen_wsc(a, frm, radio);
+	ret = agent_gen_ap_radio_basic_cap(a, frm, radio);
+	if (ret)
+		goto out;
+
+	ret = agent_gen_profile2_ap_cap(a, frm);
 	if (ret)
 		goto out;
 
