@@ -4086,8 +4086,10 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 
 	/* Still possible to use struct ssid_query here */
 	ssidq = (struct ssid_query *) &(query->ssid);
-	if (ssidq->ssidlen)
+	if (ssidq->ssidlen) {
 		memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
+		ssid[ssidq->ssidlen] = '\0';
+	}
 
 	/* Must use data pointer to get rest of the tlv */
 
