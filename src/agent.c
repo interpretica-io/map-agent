@@ -4604,7 +4604,8 @@ static void parse_radio(struct ubus_request *req, int type,
 			}
 			re->supp_opclass[i].num_supported_channels = k;
 
-			re->supp_opclass[i].num_exclude_channels = 1;
+			re->supp_opclass[i].num_exclude_channels = 0;
+			/* TODO: properly implement exclude channels */
 			if (re->supp_opclass[i].num_exclude_channels > 0) {
 				re->supp_opclass[i].exclude_chanlist =
 						(uint8_t *)calloc(re->supp_opclass[i].num_exclude_channels,
