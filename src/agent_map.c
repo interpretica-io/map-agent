@@ -1639,10 +1639,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	if (!radio)
 		return -1;
 
-	trace("radio %s has wsc_mid %d\n", radio->name, radio->wsc_mid);
-	if (cmdu_get_mid(rx_cmdu) != radio->wsc_mid)
-		return -1;
-
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
 
 	if (radio->dedicated_backhaul) {
