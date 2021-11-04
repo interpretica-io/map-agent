@@ -1691,7 +1691,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"M2 process failure");
 			return -1;
 		}
-
+#ifndef EASYMESH_R2_CERT
 		ret = wsc_get_iop_ext(ext, extlen, &exts);
 		if (ret) {
 			err("Failed to process IOPSYS vendor ext for interface "\
@@ -1707,6 +1707,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 				free(ext);
 			return -1;
 		}
+#endif
 
 		if (BIT(4, out.mapie)) {
 			err("MAP Extension had teardown bit set, tearing down "\
