@@ -653,8 +653,8 @@ int agent_gen_channel_selection_resp(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
-int agent_gen_channel_pref (struct agent *a,
-		struct cmdu_buff *frm, int radio_index)
+int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
+		int radio_index)
 {
 	int ret, offset = 0;
 	int i, j;

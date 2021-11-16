@@ -2244,10 +2244,9 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 	for (l = 0; l < radio->num_supp_opclass; l++) {
 		if (radio->supp_opclass[l].id == op_class_id) {
 			int m;
-			for (m = 0; m < radio->supp_opclass[l].
-				num_supported_channels ; m++) {
-				trace("|%s %d| channel  %d\n", __func__, __LINE__,
-					radio->supp_opclass[l].supp_chanlist[m].channel);
+			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
+				trace("|%s %d| opclass %d channel  %d\n", __func__, __LINE__,
+					radio->supp_opclass[l].id, radio->supp_opclass[l].supp_chanlist[m].channel);
 				trace("|%s %d| channel preference  %d\n", __func__, __LINE__,
 						radio->supp_opclass[l].supp_chanlist[m].pref);
 				if (pref < radio->supp_opclass[l].supp_chanlist[m].pref) {
@@ -2361,8 +2360,7 @@ int agent_config_channel_preference(struct agent *a,
 
 	for (l = 0; l < a->num_radios; l++) {
 		radio = a->radios + l;
-		ret = memcmp(radio->macaddr, radio_id, 6);
-		if (ret == 0) {
+		if (!memcmp(radio->macaddr, radio_id, 6)) {
 			found = 1;
 			break;
 		}
@@ -2376,12 +2374,11 @@ int agent_config_channel_preference(struct agent *a,
 			int m = 0, j = 0;
 			uint8_t channel_list[20] = {0};
 			int pref = 0x0f;
-			for (m = 0; m < radio->supp_opclass[l].
-				num_supported_channels ; m++) {
+
+			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
 				if (radio->supp_opclass[l].supp_chanlist[m].pref != 0x0f) {
 					pref = radio->supp_opclass[l].supp_chanlist[m].pref;
-					channel_list[j++] =
-						radio->supp_opclass[l].supp_chanlist[m].channel;
+					channel_list[j++] = radio->supp_opclass[l].supp_chanlist[m].channel;
 				}
 			}
 			if (pref != 0x0f) {
@@ -2435,7 +2432,6 @@ static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 	return ret;
 }
 
-//FIXME-CR
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_resp_nr)
@@ -2443,7 +2439,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
 	uint32_t  match = 0, found = 0;
-	int j, l;
+	int i;
 	struct wifi_radio_element *radio;
 	uint8_t radio_id[6] = {0};
 	typedef struct {
@@ -2460,9 +2456,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 	memcpy(radio_id, &data[offset], 6);
 	offset += 6;
-	trace("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
-	for (l = 0; l < a->num_radios; l++) {
-		radio = a->radios + l;
+	dbg("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
 		match = memcmp(radio->macaddr, radio_id, 6);
 		if (match == 0) {
 			ret = agent_is_radio_backhaul(a, radio_id);
@@ -2494,13 +2490,24 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	}
 
 	opclass_nr = data[offset++];
-	trace("ch_preference_op_class_nr: %d\n", opclass_nr);
+	dbg("ch_preference_op_class_nr: %d\n", opclass_nr);
+	int process = 0;
 
-	for (j = 0; j < opclass_nr; j++) {
-		opclass op;
+	/* Here we need to search the operating class in the radio */
+	for (i = 0; i < radio->num_supp_opclass; i++) {
+		uint8_t pref = 0x0f;
+		int j;
+
+		for (j = 0; j <	radio->supp_opclass[i].num_supported_channels; j++)
+			radio->supp_opclass[i].supp_chanlist[j].pref = pref;
+	}
+
+
+	for (i = 0; i < opclass_nr; i++) {
+		opclass op = {0};
+		int j;
 
 		/* fill the tlv opclass data */
-		memset(&op, 0, sizeof(opclass));
 		op.class_id = data[offset++];
 		op.num_ch = data[offset++];
 		if (op.num_ch > 0) {
@@ -2512,86 +2519,79 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		}
 		op.pref = data[offset++];
 
+		dbg("|%s:%d| opclass = %d\n", __func__, __LINE__, op.class_id);
+
 		/* Here we need to search the operating class in the radio */
-		for (l = 0; l < radio->num_supp_opclass; l++) {
-			int process = 0;
-			if (radio->supp_opclass[l].id == op.class_id) {
+		for (j = 0; j < radio->num_supp_opclass; j++) {
+			if (radio->supp_opclass[j].id == op.class_id) {
 				int k;
 
-				/* Here we reset all the channels preferences
-				 * in the operating class as 15 highest
-				 * preference as per the specs
-				 */
-				trace("op_class : %d channel_nr %d\n",
+				dbg("op_class : %d channel_nr %d\n",
 					op.class_id, op.num_ch);
-
-				for (k = 0; k <
-					radio->supp_opclass[l].num_supported_channels;
-					k++)
-					radio->supp_opclass[l].
-						supp_chanlist[k].pref = 0x0f;
 
 				for (k = 0; k < op.num_ch; k++) {
 					int m;
+					uint8_t pref = ((op.pref & CHANNEL_PREF_MASK) >> 4);
 
-					for (m = 0; m <
-						radio->supp_opclass[l].
-						num_supported_channels ; m++) {
-						trace("channel  %d\n", op.chanlist[k]);
+					for (m = 0; m <	radio->supp_opclass[j].num_supported_channels; m++) {
+						uint8_t channel = op.chanlist[k];
 
-						if (op.chanlist[k] ==
-							radio->supp_opclass[l].
-							supp_chanlist[m].channel) {
-							radio->supp_opclass[l].
-							supp_chanlist[m].pref =
-								(op.pref & CHANNEL_PREF_MASK) >> 4;
+						if (op.class_id == 128)
+							channel -= 6;
+
+						dbg("|%s:%d|channel %d\n", __func__, __LINE__, channel);
+
+						if (channel == radio->supp_opclass[j].supp_chanlist[m].channel) {
+							radio->supp_opclass[j].supp_chanlist[m].pref =
+									pref;
 							/*Here we should store the highest
 							 *preference in the local variable and then switch
 							 */
-							trace("|%s %d|channel pref %d\n", __func__, __LINE__,
-							(op.pref & CHANNEL_PREF_MASK) >> 4);
+							dbg("|%s %d|channel pref %d\n", __func__, __LINE__, pref);
 							process = 1;
 						}
 					}
 				}
+				/* Here we need to write the corresponding preference in the
+				* config file to make preference reboot persistent */
+				ret = agent_config_channel_preference(a, radio_id, op.class_id);
 			}
-			//Here the global operating class channels have been assigned prefernces
-			if (process == 1) {
-				/* Here we need to see that what is the current operating channel
-				 * and that we want to switch to*/
-				uint32_t channel = 0;
-				uint32_t opclass = 0;
-				ret = agent_get_highest_preference(radio, radio->current_opclass, &channel,
-					&opclass);
-				/* The operating class channel preference has been set
-				 * now we want to switch the channel to the max preference */
-				if (channel != 0 && opclass != 0) {
-					ret = agent_channel_switch(a, radio_id, channel, opclass);
-					if (ret == -1) {
-						/*Here we need to set the default preference for all the
-						 * channels in that operating class also set the response code as rejected*/
-						agent_set_channel_preference_to_default(radio);
-						memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
-						/* Here response code is a Reserved code
-						 * to decline the request
-						 */
-						channel_resp[*channel_resp_nr].response = 0x04;
-						*channel_resp_nr = *channel_resp_nr + 1;
-
-						return ret;
-					}
-
-					/* Here we need to write the corresponding preference in the
-					 * config file to make preference reboot persistent */
-					ret = agent_config_channel_preference(a, radio_id, op.class_id);
-				}
-				process = 0;
-			}
-
 		}
 
 		if ((op.num_ch > 0) && op.chanlist)
 			free(op.chanlist);
+	}
+
+	//Here the global operating class channels have been assigned prefernces
+	if (process) {
+		/* Here we need to see that what is the current operating channel
+			* and that we want to switch to*/
+		uint32_t channel = 0;
+		uint32_t opclass = 0;
+
+		ret = agent_get_highest_preference(radio, radio->current_opclass, &channel,
+			&opclass);
+
+		/* The operating class channel preference has been set
+			* now we want to switch the channel to the max preference */
+		if (channel != 0 && opclass != 0) {
+			ret = agent_channel_switch(a, radio_id, channel, opclass);
+			if (ret == -1) {
+				/*Here we need to set the default preference for all the
+					* channels in that operating class also set the response code as rejected*/
+				agent_set_channel_preference_to_default(radio);
+				memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
+				/* Here response code is a Reserved code
+					* to decline the request
+					*/
+				channel_resp[*channel_resp_nr].response = 0x04;
+				*channel_resp_nr = *channel_resp_nr + 1;
+
+
+				return ret;
+			}
+		}
+		process = 0;
 	}
 
 	*channel_resp_nr = *channel_resp_nr + 1;
