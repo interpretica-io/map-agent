@@ -440,10 +440,6 @@ enum acs_state {
 	ACS_ACTIVE
 };
 
-struct radio_tmp {
-	struct agent *a;
-	struct wifi_radio_element *r;
-};
 
 struct wifi_radio_element {
 	char name[16];

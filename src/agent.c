@@ -3888,10 +3888,7 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
-	struct radio_tmp *re_tmp = (struct wifi_radio_element *)req->priv;
-	struct wifi_radio_element *re = re_tmp->r;
-	struct agent *a = re_tmp->a;
-	int ret = 0;
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 	int rem, remm, rem1, j = 0, i  = 0;
 	struct blob_attr *tb[12];
 	static const struct blobmsg_policy radio_attr[12] = {
@@ -4215,7 +4212,6 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 	struct json_object *radio_array;
 	char *json_str;
 	int i, j, k, len;
-	struct radio_tmp *radio_tmp_param;
 
 	json_str = blobmsg_format_json(msg, true);
 	if (!json_str)
@@ -4303,11 +4299,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		}
 		// On-boot channel scan
 		// ubus call wifi.radio.wl0 status
-		radio_tmp_param = calloc(0, sizeof(struct radio_tmp));
-		radio_tmp_param->r = &a->radios[i];
-		radio_tmp_param->a = a;
-		ubus_call_object(a, r_wobj, "status", parse_radio, radio_tmp_param);
-
+		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 		// ubus call wifi.radio.wl0 scan
 		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
 		//fprintf(stderr, "Scaning neighbors.....");
