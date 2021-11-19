@@ -306,7 +306,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 
 			rcfg = get_agent_config_radio(&a->cfg, fh->cfg->device);
 			if (!rcfg)
-				return;
+				return NULL;
 
 			list_for_each_entry(s, &fh->stalist, list) {
 				if (rcfg->include_sta_stats) {
@@ -397,18 +397,10 @@ error:
 	return NULL;
 }
 
-
-
-
-
-
-
-
 struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 		uint8_t *origin, struct sta *s, struct netif_fh *fh)
 {
 	uint16_t mid = 0;
-	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
 	int ret;
 
@@ -444,7 +436,6 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 		t->len = sizeof(*data);
 
 		data = (struct tlv_assoc_sta_link_metrics *) t->data;
-		memcpy(data->macaddr, query->macaddr, 6);
 		/* Reported BSS for STA */
 		data->num_bss = 0;
 		ret = cmdu_put_tlv(frm, t);
@@ -455,8 +446,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 
 		/* Error Code TLV */
 		reason_code = 0x02;	/* STA not associated with any BSS */
-		ret = agent_gen_tlv_error_code(a, frm,
-				query->macaddr, reason_code);
+		ret = agent_gen_tlv_error_code(a, frm, data->macaddr,
+				reason_code);
 		if (ret)
 			goto error;
 	}
@@ -466,20 +457,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 	return frm;
 error:
 	cmdu_free(frm);
-
 	return NULL;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_buff *rx_cmdu)
@@ -1006,7 +985,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		fprintf(stderr, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
-	strcpy(cmdu_data->dev_ifname, cmdu->dev_ifname);
+	strncpy(cmdu_data->dev_ifname, cmdu->dev_ifname, 16);
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
 
 	/* Define the TLVs */
@@ -1327,10 +1306,10 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 	if (all == 1) {
 		/* Operating Channel Report TLV 17.2.17 */
 		for (j = 0; j < a->num_radios; j++) {
-			struct wifi_radio_element *radio = a->radios + j;
-			uint32_t chan = radio->current_channel;
-			uint32_t op_class = radio->current_opclass;
-			ret = agent_gen_oper_channel_report(a, cmdu, radio, chan, 0, op_class);
+			struct wifi_radio_element *r = a->radios + j;
+			uint32_t chan = r->current_channel;
+			uint32_t op_class = r->current_opclass;
+			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, 0, op_class);
 			if (ret)
 				goto error;
 		}

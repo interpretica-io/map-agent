@@ -42,6 +42,7 @@ enum steer_action {
 extern int verbose;
 
 struct iop_ext;
+struct wifi_radio_element;
 
 struct steer_policy {
 	char name[16];	/* XXX: maps to struct steer_rule.name in (all)?
@@ -288,6 +289,7 @@ int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv);
 int uci_clear_traffic_sep(struct agent_config *cfg);
 void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
-	uint32_t preference, uint32_t *channel_list, int channel_num);
+	uint32_t preference, uint8_t *channel_list, int channel_num);
+int agent_config_opclass(struct  wifi_radio_element *radio);
 
 #endif

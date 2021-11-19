@@ -982,7 +982,6 @@ bool config_find_uuid(struct agent_config *cfg, char *buf)
 	struct uci_context *ctx = NULL;
 	struct uci_element *e;
 	bool found = false;
-	int rv;
 
 	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
 	if (!pkg)
@@ -1012,7 +1011,7 @@ bool config_find_uuid(struct agent_config *cfg, char *buf)
 
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
-out_exit:
+
 	return found;
 }
 
@@ -1026,14 +1025,12 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uint8_t multi_ap = 0;
 	char band_str[2] = {0};
 	char ipaddr_str[INET_ADDRSTRLEN] = {0};
-	char ssid[33] = {0}, network_key[65] = {0}, bridge_buf[16] = {0}, *bridge;
+	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
 	int mfp = 0;
 	/* step past br- prefix if present*/
 
 	bridge = cfg->al_bridge;
-#if 0
-	bridge = bridge_buf;
-#endif
+
 	if (!strncmp("br-", bridge, 3))
 		bridge += 3;
 
@@ -1649,10 +1646,10 @@ void register_config(struct config *c)
 			continue;
 
 		option_val = uci_lookup_option_string(ctx, s, name);
-		if (option_val)
-			sprintf(val, "%s", option_val);
-		else
-			ret = -1;
+		//if (option_val)
+		//	sprintf(val, "%s", option_val);
+		//else
+		//	ret = -1;
 	}
 	uci_free_context(ctx);
 	return ret;
@@ -3011,10 +3008,9 @@ int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
 		enum uci_option_type type)
 {
 
-	struct uci_element *x, *x1, *tmp, *tmp1;
-	struct uci_option *op;
+	//struct uci_element *x, *x1, *tmp, *tmp1;
+	//struct uci_option *op;
 	struct uci_ptr ptr = {0};
-	struct uci_ptr ptr1 = {0};
 
 	trace("Inside %s %d\n", __func__, __LINE__);
 
@@ -3026,9 +3022,8 @@ int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
 	return 0;
 }
 
-
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
-	uint32_t preference, uint32_t *channel_list, int channel_num)
+	uint32_t preference, uint8_t *channel_list, int channel_num)
 {
 	struct uci_section *s;
 	struct uci_package *pkg;
@@ -3050,7 +3045,7 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 		goto out;
 	}
 
-	snprintf(opclassid_str, 20, "%d", opclass_id);
+	snprintf(opclassid_str, 20, "%u", opclass_id);
 	trace("|%s %d| opclass [ %s] channel no. [%d]\n", __func__, __LINE__,
 		opclassid_str, channel_num);
 	s = config_add_section(ctx, pkg, UCI_AGENT, "opclass", "opclassid",
@@ -3060,15 +3055,16 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 		goto out;
 	}
 	memset(channel_str, 0, sizeof(channel_str));
-	sprintf(pref_str, "%d", preference);
-	char chan_str[8];
+	snprintf(pref_str, 20, "%u", preference);
 
 	set_value(ctx, pkg, s, "preference", pref_str, UCI_TYPE_STRING);
 	set_value(ctx, pkg, s, "radio", radio_name, UCI_TYPE_STRING);
 	del_value_list(ctx, pkg, s, "channel", UCI_TYPE_LIST);
 
 	for (i = 0; i < channel_num; i++) {
-		sprintf(chan_str, "%d", channel_list[i]);
+		char chan_str[8] = {0};
+
+		snprintf(chan_str, 8, "%u", channel_list[i]);
 		set_value(ctx, pkg, s, "channel", chan_str, UCI_TYPE_LIST);
 	}
 
@@ -3090,8 +3086,6 @@ struct uci_section *config_get_name_section(struct uci_context *ctx,
 
 	/* get the wet iface section */
 	uci_foreach_element(&pkg->sections, e) {
-		const char *c_value;
-
 		section = uci_to_section(e);
 		if (strcmp(section->type, type))
 			continue;
@@ -3105,7 +3099,7 @@ struct uci_section *config_get_name_section(struct uci_context *ctx,
 	return NULL;
 }
 
-int wifi_set_transmit_power(uint8_t *ifname, uint32_t tx_power)
+int wifi_set_transmit_power(char *ifname, uint32_t tx_power)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
@@ -3123,7 +3117,7 @@ int wifi_set_transmit_power(uint8_t *ifname, uint32_t tx_power)
 		goto out_pkg;
 
 	if (tx_power)
-		sprintf(txpower_str, "%d", tx_power);
+		snprintf(txpower_str, 18, "%u", tx_power);
 
 	dbg("|%s:%d| setting tx_power to %s\n",  __func__, __LINE__, txpower_str);
 
@@ -3165,7 +3159,6 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
 	if (tb[OP_RADIO]) {
-		struct uci_element *xi;
 		const char *ifname;
 
 		ifname = tb[OP_RADIO]->v.string;

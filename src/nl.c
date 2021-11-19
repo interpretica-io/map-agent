@@ -22,6 +22,8 @@
 
 #include <easy/easy.h>
 
+#include <map2.h>
+#include <i1905_wsc.h>
 #include "config.h"
 #include "agent.h"
 

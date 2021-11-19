@@ -147,13 +147,7 @@ int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *sta, uint8_t *bssid);
 int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t result, struct sta *s);
-
-/* 1905 Topology Response TLVs */
-struct tlv_device_info *agent_gen_device_info(struct agent *a);
-struct tlv_device_bridge_cap *agent_gen_device_bridge_cap(struct agent *a);
-struct tlv_non1905_neighbor *agent_gen_non1905_neighbor(struct agent *a);
-struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a);
-struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm);
 
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,

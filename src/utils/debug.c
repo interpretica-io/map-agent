@@ -104,16 +104,31 @@ void log_message(int level, const char *fmt, ...)
 		return;
 	}
 
+	int len = 0;
+	char *fmtptr = NULL;
+
 	va_start(args, fmt);
+	len = vsnprintf(fmtptr, 0, fmt, args);	/* Flawfinder: ignore */
+	va_end(args);
+	if (len < 0 || len > 1023)
+		return;
+
+	char fmtstr[len + 1];
+
+	va_start(args, fmt);
+	len = vsnprintf(fmtstr, len + 1, fmt, args);	/* Flawfinder: ignore */
+	if (len < 0 || len > 1023)
+		goto out;
+
 	if (syslogging && level >= 0)
-		vsyslog(syslog_level[level], fmt, args);
+		vsyslog(syslog_level[level], fmtstr, args);
 
 	if (outfile)
-		vfprintf(outfile, fmt, args);
+		vfprintf(outfile, fmtstr, args);	/* Flawfinder: ignore */
 
 	if (usefifo && ffd)
-		vdprintf(ffd, fmt, args);
-
+		vdprintf(ffd, fmtstr, args);
+out:
 	va_end(args);
 }
 

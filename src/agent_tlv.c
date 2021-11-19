@@ -387,18 +387,12 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		t->data[offset++] = 1;	/* minimum scan interval */
 		t->data[offset++] = radio->num_supp_opclass;	/* number of op classes*/
 
-		if (radio->num_supp_opclass <= 0)
-			continue;
-
 		for (j = 0; j < radio->num_supp_opclass; j++) {
 			int k;
 
 			opclass = radio->supp_opclass + j;
 			t->data[offset++] = opclass->id;	/* classid */
 			t->data[offset++] = opclass->num_supported_channels; // Scan on all channels
-
-			if (opclass->num_supported_channels <= 0)
-				continue;
 
 			for (k = 0; k < opclass->num_supported_channels; k++)
 				t->data[offset++] = opclass->supp_chanlist[k].channel;
@@ -545,7 +539,6 @@ int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
 		else if (channel == 149 || channel == 153 || channel == 157 || channel == 161 ||
 			channel == 165 || channel == 169)
 			return 125;
-
 	} else if (bandwidth == 40) {
 		if (channel >= 1 && channel <= 9)
 			return 83;
@@ -573,11 +566,8 @@ int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
 		if (channel == 36 || channel == 52 || channel == 100 || channel == 116 ||
 			channel == 132 || channel == 149)
 			return 128;
-		else if (channel == 36 || channel == 52 || channel == 100 || channel == 116 ||
-			channel == 132 || channel == 149)
-			return 130;
 	} else if (bandwidth == 160) {
-		if (channel == 36 && channel == 100)
+		if (channel == 36 || channel == 100)
 			return 129;
 	}
 	return 0;
@@ -725,7 +715,7 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 		struct cmdu_buff *frm, int radio_index)
 {
 	int ret, offset = 0;
-	int i, j;
+	int i;
 	int num_restrict_opclass = 0;
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
@@ -1727,13 +1717,12 @@ int fill_steering_policy_from_tlv(struct agent *a,
 	offset = skip_offset;
 	num_radio = data[offset++];
 	for (i = 0; i < num_radio; i++) {
-		int j, k;
+		int k;
 		int radio_index;
 		uint8_t steer_policy;
 		uint8_t util_threshold;
 		uint8_t rcpi_threshold;
 		struct wifi_radio_element *radio;
-		int ifs_index = -1;
 		uint8_t radio_id[6] = {0};
 
 		memcpy(radio_id, data + offset, 6);
@@ -1751,9 +1740,7 @@ int fill_steering_policy_from_tlv(struct agent *a,
 		/* add the configuration in each wifi-radio section for specific radio */
 		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
 			uci_foreach_element(&pkg->sections, e) {
-				char iface_name[16] = {0};
 				struct uci_section *s = uci_to_section(e);
-				struct uci_element *e1;
 
 				if (strcmp(s->type, "wifi-radio"))
 					continue;
@@ -2031,8 +2018,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 	num_radio = data[offset++];
 	/* Add radio specific params in fh-iface section */
 	for (i = 0; i < num_radio; i++) {
-		int j, k;
-		int ifs_index = -1;
+		int k;
 		int radio_index;
 		uint8_t rcpi_threshold;
 		uint8_t rcpi_hysteresis;
@@ -2057,9 +2043,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 		/* add configuration in each iface section for specific radio */
 		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
 			uci_foreach_element(&pkg->sections, e) {
-				char iface_name[16] = {0};
 				struct uci_section *s = uci_to_section(e);
-				struct uci_element *e1;
 
 				if (strcmp(s->type, "wifi-radio"))
 					continue;
@@ -2116,7 +2100,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 				snprintf(buf, sizeof(buf) - 1,
 						"%s.%s.include_sta_stats=%d",
 						pkg->e.name, s->e.name,
-						(include & INCLUDE_STA_STATS ? 1 : 0));
+						(!!(include & INCLUDE_STA_STATS) ? 1 : 0));
 				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 				if (ret != UCI_OK)
 					return -1;
@@ -2128,7 +2112,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 				snprintf(buf, sizeof(buf) - 1,
 						"%s.%s.include_sta_metric=%d",
 						pkg->e.name, s->e.name,
-						(include & INCLUDE_STA_LINK_METRICS ? 1 : 0));
+						(!!(include & INCLUDE_STA_LINK_METRICS) ? 1 : 0));
 				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 				if (ret != UCI_OK)
 					return -1;
@@ -2215,7 +2199,7 @@ int fill_metric_report_policy_all(struct agent *a,
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.include_sta_stats=%d",
 				pkg->e.name, s->e.name,
-				(include & INCLUDE_STA_STATS ? 1: 0));
+				(!!(include & INCLUDE_STA_STATS) ? 1: 0));
 		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 		if (ret != UCI_OK)
 			return -1;
@@ -2226,7 +2210,7 @@ int fill_metric_report_policy_all(struct agent *a,
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.include_sta_metric=%d",
 				pkg->e.name, s->e.name,
-				(include & INCLUDE_STA_LINK_METRICS ? 1 : 0));
+				(!!(include & INCLUDE_STA_LINK_METRICS) ? 1 : 0));
 		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 		if (ret != UCI_OK)
 			return -1;
@@ -2469,7 +2453,7 @@ int agent_fill_ch_scan_rep_policy(struct agent *a,
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.report_scan=%d",
 			pkg->e.name, s->e.name,
-			p->report & REPORT_CHANNEL_SCANS ? 1 : 0);
+			!!(p->report & REPORT_CHANNEL_SCANS) ? 1 : 0);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2513,7 +2497,7 @@ int agent_fill_unsuccess_assoc_policy(struct agent *a,
 	snprintf(buf, sizeof(buf) - 1,
 			"%s.%s.report_sta_assocfails=%d",
 			pkg->e.name, s->e.name,
-			p->report & UNSUCCESSFUL_ASSOC_REPORT ? 1 : 0);
+			!!(p->report & UNSUCCESSFUL_ASSOC_REPORT) ? 1 : 0);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2600,7 +2584,7 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 	snprintf(buf, sizeof(buf) - 1,
 			"%s.%s.disallow_bsta_p1=%d",
 			pkg->e.name, s->e.name,
-			p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED ? 1 : 0);
+			!!(p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED) ? 1 : 0);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2612,7 +2596,7 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 	snprintf(buf, sizeof(buf) - 1,
 			"%s.%s.disallow_bsta_p2=%d",
 			pkg->e.name, s->e.name,
-			p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED ? 1 : 0);
+			!!(p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED) ? 1 : 0);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2652,7 +2636,7 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.disallow_bsta_p1=%d",
 				pkg->e.name, s->e.name,
-				p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED ? 1 : 0);
+				!!(p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED) ? 1 : 0);
 		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 		if (ret != UCI_OK)
 			return -1;
@@ -2664,7 +2648,7 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 		snprintf(buf, sizeof(buf) - 1,
 				"%s.%s.disallow_bsta_p2=%d",
 				pkg->e.name, s->e.name,
-				p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED ? 1 : 0);
+				!!(p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED) ? 1 : 0);
 		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 		if (ret != UCI_OK)
 			return -1;
@@ -2707,7 +2691,7 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 //	return NULL;
 }
 
-struct tlv_vendor_metric_specific *agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm)
+int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *t;
 	struct tlv_vendor_metric_specific *data;
@@ -2778,7 +2762,6 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	struct tlv_vendor_bbss *data;
 	int i, ret;
 	int offset = 0;
-	int num_sta = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -2860,14 +2843,17 @@ char *get_timestamp_old(time_t *t, char **tbuf)
 	toff_min = (toff % 3600) / 60;
 
 	snprintf(tmpbuf, 63, "%04d-%02d-%02dT%02d:%02d:%02d%c%02ld:%02ld",
-			res.tm_year + 1900, res.tm_mon, res.tm_mday, res.tm_hour, res.tm_min, res.tm_sec, sign, toff_hour, toff_min);
+		 res.tm_year + 1900, res.tm_mon + 1, res.tm_mday,
+		 res.tm_hour, res.tm_min, res.tm_sec,
+		 sign, toff_hour, toff_min);
+
 	if (!*tbuf) {
 		*tbuf = calloc(1, strlen(tmpbuf) + 1);
 		if (!*tbuf)
 			return NULL;
 	}
 
-	sprintf(*tbuf, "%s", tmpbuf);
+	snprintf(*tbuf, strlen(tmpbuf) + 1, "%s", tmpbuf);
 	return *tbuf;
 }
 
@@ -2894,18 +2880,11 @@ char *get_timestamp(time_t *t, char *tbuf)
 	toff_min = (toff % 3600) / 60;
 
 	snprintf(tmpbuf, 63, "%04d-%02d-%02dT%02d:%02d:%02d%c%02ld:%02ld",
-									res.tm_year + 1900,
-									res.tm_mon,
-									res.tm_mday,
-									res.tm_hour,
-									res.tm_min,
-									res.tm_sec,
-									sign,
-									toff_hour,
-									toff_min);
+		 res.tm_year + 1900, res.tm_mon + 1, res.tm_mday,
+		 res.tm_hour, res.tm_min, res.tm_sec,
+		 sign, toff_hour, toff_min);
 
-	sprintf(tbuf, "%s", tmpbuf);
-
+	snprintf(tbuf, 64, "%s", tmpbuf);
 	return tbuf;
 }
 
@@ -2936,7 +2915,9 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 	return 0;
 }
 
-int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index)
+int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
+				  uint32_t radio_index, uint32_t opclass_index,
+				  uint32_t channel_index)
 {
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
@@ -2982,7 +2963,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint3
 		memcpy(&t->data[offset], nbr->ssid, strlen(nbr->ssid));
 		offset += strlen(nbr->ssid);
 		t->data[offset++] = nbr->rssi;			/* rcpi */
-		snprintf(bw_str, 15, "%d", nbr->bw);
+		snprintf(bw_str, 15, "%u", nbr->bw);
 		t->data[offset++] = strlen(bw_str); //+ 1;		/* BW length */
 		memcpy(&t->data[offset], bw_str, strlen(bw_str));
 		/* NOTE: It is not a real string terminated with EOS null */
@@ -3168,230 +3149,6 @@ int agent_gen_reason_code(struct agent *agent,
 	}
 
 	return 0;
-}
-
-/********************************************************
- * 1905 Topology Response TLVs (to be removed)
- ********************************************************/
-
-static void parse_eth_devices(struct ubus_request *req, int type,
-		struct blob_attr *msg)
-{
-	return;
-//	struct tlv_device_info *p = (struct tlv_device_info *)req->priv;
-//	struct blob_attr *cur;
-//	void *tmp;
-//	int rem;
-//
-//	blobmsg_for_each_attr(cur, msg, rem) {
-//		struct blob_attr *tb[2];
-//		static const struct blobmsg_policy attr[2] = {
-//			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-//			[1] = { .name = "link-supported", .type = BLOBMSG_TYPE_STRING },
-//		};
-//		int idx = p->local_interfaces_nr;
-//
-//		blobmsg_parse(attr, 2, tb, blob_data(cur), blob_len(cur));
-//
-//		if (!tb[0] || !tb[1])
-//			continue;
-//
-//		tmp = realloc(p->local_interfaces,
-//			      (idx + 1) * sizeof(*p->local_interfaces));
-//		if (!tmp)
-//			break;
-//
-//		p->local_interfaces = tmp;
-//		p->local_interfaces_nr++;
-//
-//		memcpy(p->local_interfaces[idx].mac_address,
-//		       blobmsg_data(tb[0]),
-//		       sizeof(p->local_interfaces[idx].mac_address));
-//
-//		p->local_interfaces[idx].media_type =
-//			strstr(blobmsg_data(tb[1]), "1000baseT") ? 0x0001 : 0x0000;
-//	}
-}
-
-static uint16_t get_wifi_media_type(struct agent *a, int radio_idx, int bss_idx)
-{
-	return 0;
-//	struct netif_fh *fh;
-//	char *standard = NULL, *p1, *p2;
-//	uint16_t ret = 0xFFFF;
-//
-//	// get standard from fhlist
-//	list_for_each_entry(fh, &a->fhlist, list) {
-//		if (hwaddr_equal(fh->bssid,
-//				 a->radios[radio_idx].bsslist[bss_idx].bssid))
-//			standard = strdup(fh->standard);
-//	}
-//
-//	if (!standard || !strncmp(standard, "802.11", strlen("802.11")))
-//		goto end;
-//
-//	// parse standard to 1905 media type
-//	p1 = standard + strlen("802.11");
-//again:
-//	p2 = strrchr(p1, '/');
-//	if (!p2)
-//		p2 = p1;
-//
-//	// TODO: add sanity checks for band?
-//	if (!strcasecmp(p2, "b"))
-//		ret = 0x0100;
-//	else if (!strcasecmp(p2, "g"))
-//		ret = 0x0101;
-//	else if (!strcasecmp(p2, "a"))
-//		ret = 0x0102;
-//	else if (!strcasecmp(p2, "n"))
-//		if (a->radios[radio_idx].band == BAND_2)
-//			ret = 0x0103;
-//		else
-//			ret = 0x0104;
-//	else if (!strcasecmp(p2, "ac"))
-//		ret = 0x0105;
-//	else if (!strcasecmp(p2, "ad"))
-//		ret = 0x0106;
-//	else if (!strcasecmp(p2, "af"))
-//		ret = 0x0107;
-//	else
-//		// if we don't know this one, check the next one if there is one
-//		if (p2 != p1)
-//			goto again;
-//end:
-//	free(standard);
-//	return ret;
-}
-
-static void add_wifi_media_specific_data(struct tlv_device_info *p, int int_idx,
-					 struct agent *a, int radio_idx,
-					 int bss_idx)
-{
-	return;
-//	struct netif_fh *fh;
-//
-//	p->local_interfaces[int_idx].media_specific_data_size = 10;
-//
-//	memcpy(p->local_interfaces[int_idx].media_specific_data.ieee80211.network_membership,
-//	       a->radios[radio_idx].bsslist[bss_idx].bssid,
-//	       sizeof(p->local_interfaces[int_idx].media_specific_data.ieee80211.network_membership));
-//
-//	// TODO: separate backhaul STA as well
-//	p->local_interfaces[int_idx].media_specific_data.ieee80211.role =
-//		IEEE80211_SPECIFIC_INFO_ROLE_AP;
-//
-//	// get media specific data from fhlist
-//	list_for_each_entry(fh, &a->fhlist, list) {
-//		if (hwaddr_equal(fh->bssid,
-//				 a->radios[radio_idx].bsslist[bss_idx].bssid))
-//			break;
-//	}
-//
-//	p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_channel_band =
-//		fh->bandwidth;
-//	p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_ch_freq_1 =
-//		fh->channel;
-//	/* TODO: this is only needed for 80+80
-//	   p->local_interfaces[int_idx].media_specific_data.ieee80211.ap_ch_freq_2 =
-//	   */
-}
-
-struct tlv_device_info *agent_gen_device_info(struct agent *a)
-{
-	return NULL;
-//	struct tlv_device_info *p;
-//	uint32_t ubus_obj;
-//	void *tmp;
-//	int i, j;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_DEVICE_INFORMATION_TYPE;
-//
-//	memcpy(p->al_mac_address, a->almac, sizeof(p->al_mac_address));
-//
-//#if 0
-//	/* local interfaces */
-//	// get eth devices from ubus network.device if available
-//	ubus_obj = ubus_get_object(a->ubus_ctx, "network.device");
-//	if (ubus_obj != WIFI_OBJECT_INVALID) {
-//		ubus_call_object(a, ubus_obj, "status", parse_eth_devices, p);
-//	}
-//	// get bss info same as AP Operational BSS
-//	for (i = 0; i < a->num_radios; i++) {
-//		for (j = 0; j < a->radios[i].num_bss; j++) {
-//			/* only report BSS in PWR_ON or PWR_SAVE mode */
-//			if (a->radios[i].bsslist[j].enabled) {
-//				int idx = p->local_interfaces_nr;
-//				tmp = realloc(p->local_interfaces,
-//					      (idx + 1) * sizeof(*p->local_interfaces));
-//				if (!tmp)
-//					return NULL;
-//
-//				p->local_interfaces = tmp;
-//				p->local_interfaces_nr++;
-//
-//				memcpy(p->local_interfaces[idx].mac_address,
-//				       a->radios[i].bsslist[j].bssid,
-//				       sizeof(p->local_interfaces[idx].mac_address));
-//
-//				p->local_interfaces[idx].media_type =
-//					get_wifi_media_type(a, i, j);
-//
-//				if (p->local_interfaces[idx].media_type == 0xFFFF)
-//					continue;
-//
-//				add_wifi_media_specific_data(p, idx, a, i, j);
-//			}
-//		}
-//	}
-//#endif
-//	return p;
-}
-
-struct tlv_device_bridge_cap *agent_gen_device_bridge_cap(struct agent *a)
-{
-	return NULL;
-//	struct tlv_device_bridge_cap *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES;
-//
-//	return p;
-}
-
-struct tlv_non1905_neighbor *agent_gen_non1905_neighbor(struct agent *a)
-{
-	return NULL;
-//	struct tlv_non1905_neighbor *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST;
-//
-//	return p;
-}
-
-struct tlv_neighbor_device *agent_gen_neighbor_device(struct agent *a)
-{
-	return NULL;
-//	struct tlv_neighbor_device *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_NEIGHBOR_DEVICE_LIST;
-//
-//	return p;
 }
 
 int agent_gen_ap_oper_bss_tlv(struct agent *a,

@@ -52,7 +52,7 @@ unsigned char *strtob(char *str, int len, unsigned char *bytes);
 char *btostr(unsigned char *bytes, int len, char *str);
 
 /* utility wrappers over json-c functions */
-bool json_get_bool(struct json_object *object, const char *key);
+int json_get_bool(struct json_object *object, const char *key);
 int json_get_int(struct json_object *object, const char *key);
 const char *json_get_string(struct json_object *object, const char *key);
 
@@ -64,12 +64,13 @@ do {								\
 	type *e;						\
 	char _bl[256] = {0};					\
 								\
-	sprintf(_bl + strlen(_bl), "%s = [", label);		\
+	snprintf(_bl + strlen(_bl), 256, "%s = [", label);	\
 	list_for_each_entry(e, h, l) {				\
-		snprintf(_bl + strlen(_bl), 20,			\
-			" " MACFMT " ", MAC2STR(e->member));	\
+		char _mstr[18] = {0};                           \
+		hwaddr_ntoa(e->member, _mstr);                  \
+		strncat(_bl, _mstr, 18);			\
 	}							\
-	sprintf(_bl + strlen(_bl), "%s\n", "]");		\
+	snprintf(_bl + strlen(_bl), 256, "%s\n", "]");		\
 	fprintf(stderr, "%s", _bl);				\
 } while (0)
 

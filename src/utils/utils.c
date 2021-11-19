@@ -15,6 +15,8 @@
 #include <fcntl.h>
 #include <ctype.h>
 #include <math.h>
+#include <sys/types.h>
+#include <sys/stat.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
@@ -153,7 +155,7 @@ int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw)
 
 	inet_aton(ipstr, &ip);
 	memset(&r, 0, sizeof(struct arpreq));
-	sprintf(r.arp_dev, "%s", ifname);
+	snprintf(r.arp_dev, sizeof(r.arp_dev), "%s", ifname);
 	sin = (struct sockaddr_in *)&r.arp_pa;
 	sin->sin_family = AF_INET;
 	memcpy(&sin->sin_addr, &ip, sizeof(struct in_addr));
@@ -451,7 +453,7 @@ int json_get_int(struct json_object *object, const char *key)
 
 }
 
-bool json_get_bool(struct json_object *object, const char *key)
+int json_get_bool(struct json_object *object, const char *key)
 {
 	json_bool ret;
 	struct json_object *value;
@@ -500,9 +502,16 @@ uint8_t get_device_num_from_name(char *device)
 
 bool is_local_cntlr_available(void)
 {
-	if (!access("/usr/sbin/mapcontroller", F_OK|X_OK)
-			&& !access("/etc/init.d/mapcontroller", F_OK|X_OK)
-			&& !access("/etc/config/mapcontroller", F_OK|R_OK))
+	struct stat sb1, sb2, sb3;
+	int ret;
+
+	ret = stat("/usr/sbin/mapcontroller", &sb1) ||
+		stat("/etc/init.d/mapcontroller", &sb2) ||
+		stat("/etc/config/mapcontroller", &sb3);
+	if (ret)
+		return false;
+
+	if (S_ISREG(sb1.st_mode) && S_ISREG(sb2.st_mode) && S_ISREG(sb3.st_mode))
 		return true;
 
 	return false;

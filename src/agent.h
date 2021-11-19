@@ -669,5 +669,6 @@ void clear_fhlist(struct agent *a);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
 int agent_switch_according_to_pref(struct agent *a);
-
+struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
+		const char *radio);
 #endif /* AGENT_H */
