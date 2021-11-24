@@ -1200,7 +1200,10 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				"ifname", interface_name, "uuid", buf);
 	} while(0);
 
-	if (multi_ap != 0x01) {
+	if (multi_ap == 0x01) {
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+			"ifname", interface_name, "hidden", "1");
+	} else {
 		uci_set_wireless_interface_option(UCI_WIRELESS,
 			UCI_WLAN_IFACE,	"ifname", interface_name, "wps", "1");
 		uci_set_wireless_interface_option(UCI_WIRELESS,
