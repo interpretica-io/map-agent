@@ -555,16 +555,14 @@ static int cmp_nbr_rssi(void *priv, struct list_head *a, struct list_head *b)
 		free(container_of(ptr, type, list));		\
 })
 
-#define copy_entry(from, to, type)		\
-({						\
-	__label__ err_copy_entry;		\
-	type *__s, *__d;			\
-	if (!from || !to)			\
-		goto err_copy_entry;		\
-	__s = container_of(from, type, list);	\
-	__d = container_of(to, type, list);	\
-	memcpy(__d, __s, sizeof(type));		\
-err_copy_entry:;				\
+#define copy_entry(from, to, type)			\
+({							\
+	type *__s, *__d;				\
+	if (from && to)	{				\
+		__s = container_of(from, type, list);	\
+		__d = container_of(to, type, list);	\
+		memcpy(__d, __s, sizeof(type));		\
+	}						\
 })
 
 static void *alloc_neighbor_entry(void)
