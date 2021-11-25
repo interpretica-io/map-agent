@@ -295,6 +295,10 @@ enum {
 struct supp_channel {
 	uint8_t channel;
 	uint8_t pref;
+	uint8_t dfs;
+	char dfs_state[32];
+	uint32_t cac_time;
+	uint32_t nop_time;
 };
 
 struct wifi_opclass_supported_element {
@@ -304,7 +308,7 @@ struct wifi_opclass_supported_element {
 	uint32_t num_exclude_channels;
 	uint8_t *exclude_chanlist;      /* list of non-operable channels */
 	uint32_t num_supported_channels;
-	struct supp_channel *supp_chanlist;         /*list of supporting channels for each class*/
+	struct supp_channel supp_chanlist[64];         /*list of supporting channels for each class*/
 };
 
 struct wifi_opclass_current_element {
@@ -469,6 +473,7 @@ struct wifi_radio_element {
 
 	//struct wifi_caps_element caps;
 	struct wifi_opclass_supported_element *supp_opclass;
+	time_t supp_opclass_time;
 	//struct wifi_opclass_current_element *curr_opclass;
 
 	struct wifi_bss_element *bsslist;
@@ -572,6 +577,10 @@ struct agent {
 	int ignore_scan_finished_event;
 	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
+
+	struct {
+		bool opclass_preferences;
+	} post_scan_action;
 
 	/* i1905 stack subscription */
 	uint32_t map_oid;

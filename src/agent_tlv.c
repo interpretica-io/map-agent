@@ -671,6 +671,17 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	offset += 6;
 	t->data[offset++] = radio->num_supp_opclass;	/* num opclass */
 
+	/*
+	 * TODO fix it, we could have channels with different score
+	 * in one opclass eg. opclass 128 and channel/score 36/14, 52/12
+	 * In such case we should send:
+	 * opclass 128
+	 * channel 36
+	 * score 14
+	 * opclass 128
+	 * channel 52
+	 * score 12
+	 */
 	for (i = 0; i < radio->num_supp_opclass; i++) {
 		uint8_t *num_channels;
 		uint8_t pref_reason = 0x00;

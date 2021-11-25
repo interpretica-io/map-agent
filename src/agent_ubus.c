@@ -1002,6 +1002,65 @@ error:
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
+enum {
+	PREF_CHANNELS_RADIO,
+	PREF_CHANNELS_MODE,
+	_PREF_CHANNELS_MAX
+};
+
+static const struct blobmsg_policy pref_channels_params[_PREF_CHANNELS_MAX] = {
+	[PREF_CHANNELS_RADIO] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
+	[PREF_CHANNELS_MODE] = { .name = "mode", .type = BLOBMSG_TYPE_INT32 },
+};
+
+/* i.e.
+ * ubus call map.agent pref_channels '{"radio":"wl0"}'
+ * ubus call map.agent pref_channels '{"radio":"wl0", "mode":1}'
+ * TODO remove this code - today for testing only
+ */
+static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
+			 struct ubus_request_data *req, const char *method,
+			 struct blob_attr *msg)
+{
+	struct blob_attr *tb[_PREF_CHANNELS_MAX];
+	struct agent *a = container_of(obj, struct agent, obj);
+	const char *radio;
+	int mode = 0;
+	int ret;
+
+	blobmsg_parse(pref_channels_params, _PREF_CHANNELS_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (!tb[PREF_CHANNELS_RADIO])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (tb[PREF_CHANNELS_MODE])
+		mode = blobmsg_get_u32(tb[PREF_CHANNELS_MODE]);
+
+	radio = blobmsg_data(tb[PREF_CHANNELS_RADIO]);
+
+	switch (mode) {
+	/* Play with scan and get fresh results after scan */
+	case 0:
+		a->post_scan_action.opclass_preferences = true;
+		ret = wifi_ubus_scan_req(a, radio, NULL);
+		if (ret)
+			ret = UBUS_STATUS_UNKNOWN_ERROR;
+		break;
+
+	/* Run direct call - could be old score */
+	case 1:
+		a->post_scan_action.opclass_preferences = true;
+		handle_wifi_radio_scan_post_action_opclass(a, radio);
+		break;
+	default:
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1021,6 +1080,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("info", agent_info),
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),
+		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;
@@ -1086,4 +1146,216 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 
 	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
 	blob_buf_free(&b);
+}
+
+
+/* Lower layer UBUS calls - wifimngr interface */
+int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	dbg("[%s] scan request\n", radio);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Add ssid if requested */
+	if (ssid)
+		blobmsg_add_string(&bb, "ssid", ssid);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "scan", bb.head, NULL, NULL, 3 * 1000);
+	if (ret)
+		dbg("scan (radio %s ssid %s) failed (ret = %d)\n", radio, ssid?: "any", ret);
+
+	blob_buf_free(&bb);
+	return ret;
+}
+
+/* opclass preferences context */
+struct opclass_preferences_ctx
+{
+	const char *radio;
+	struct wifi_opclass_supported_element *opclass;
+	int *num;
+	int max;
+};
+
+static uint8_t opclass_preferences_recalc_score(uint32_t score)
+{
+	uint8_t pref;
+
+	/* Unknown/not supported */
+	if (score == 255)
+		pref = 15;
+	else if (score > 100)
+		pref = 15;
+	else
+		pref = (score * 15) / 100;
+
+	return pref;
+}
+
+static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
+					     int type,
+					     struct blob_attr *msg)
+{
+	struct opclass_preferences_ctx *ctx = req->priv;
+        static const struct blobmsg_policy pref_opclass_policy[] = {
+                [0] = { .name = "pref_opclass", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(pref_opclass_policy)];
+	struct blob_attr *pref_opclass;
+	struct blob_attr *cur;
+	int len;
+	int rem;
+	int i, j;
+
+	dbg("[%s] opclass preferences cb (max %d)\n", ctx->radio, ctx->max);
+
+	/* Prepare result buffer */
+	memset(ctx->opclass, 0, sizeof(*ctx->opclass) * ctx->max);
+	*(ctx->num) = 0;
+
+	blobmsg_parse(pref_opclass_policy, ARRAY_SIZE(pref_opclass_policy), tb, blob_data(msg), blob_len(msg));
+	pref_opclass = tb[0];
+	if (!pref_opclass)
+		return;
+
+	len = blobmsg_check_array(pref_opclass, BLOBMSG_TYPE_TABLE);
+	if (len > ctx->max)
+		return;
+
+	i = 0;
+	j = 0;
+
+	blobmsg_for_each_attr(cur, pref_opclass, rem) {
+		static const struct blobmsg_policy attr_policy[] = {
+			[0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
+			[1] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+			[2] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
+			[3] = { .name = "channels", .type = BLOBMSG_TYPE_ARRAY },
+		};
+		struct blob_attr *attr_data[ARRAY_SIZE(attr_policy)];
+		struct blob_attr *cur_chan;
+		int rem_chan;
+
+		if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
+			continue;
+
+		blobmsg_parse(attr_policy, ARRAY_SIZE(attr_policy),
+			      attr_data, blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!attr_data[0] || !attr_data[1] || !attr_data[2] || !attr_data[3])
+			continue;
+
+		if (WARN_ON(i >= len))
+			break;
+
+		dbg("[%s] opclass %u txpower %u bandwidth %u\n", ctx->radio, blobmsg_get_u32(attr_data[0]),
+		    blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
+
+		ctx->opclass[i].id = (uint8_t) blobmsg_get_u32(attr_data[0]);
+		ctx->opclass[i].bandwidth = blobmsg_get_u32(attr_data[1]);;
+		ctx->opclass[i].max_txpower = (uint8_t) blobmsg_get_u32(attr_data[2]);
+
+		j = 0;
+
+		blobmsg_for_each_attr(cur_chan, attr_data[3], rem_chan) {
+			static const struct blobmsg_policy chan_policy[] = {
+				[0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+				[1] = { .name = "score", .type = BLOBMSG_TYPE_INT32 },
+				[2] = { .name = "dfs", .type = BLOBMSG_TYPE_INT32 },
+				[3] = { .name = "dfs_state", .type = BLOBMSG_TYPE_STRING },
+				[4] = { .name = "cac_time", .type = BLOBMSG_TYPE_INT32 },
+				[5] = { .name = "nop_time", .type = BLOBMSG_TYPE_INT32 },
+			};
+			struct blob_attr *chan_data[ARRAY_SIZE(chan_policy)];
+			uint8_t score;
+
+			if (blobmsg_type(cur_chan) != BLOBMSG_TYPE_TABLE)
+				continue;
+
+			if (WARN_ON(j >= ARRAY_SIZE(ctx->opclass[i].supp_chanlist)))
+				break;
+
+			blobmsg_parse(chan_policy, ARRAY_SIZE(chan_policy),
+				      chan_data, blobmsg_data(cur_chan), blobmsg_data_len(cur_chan));
+
+			if (!chan_data[0] ||  !chan_data[1] || ! chan_data[2])
+				continue;
+
+			score = opclass_preferences_recalc_score(blobmsg_get_u32(chan_data[1]));
+			dbg("[%s] opclass chan %u score %u (%u) dfs %u dfs_state %s\n",
+			    ctx->radio,
+			    chan_data[0] ? blobmsg_get_u32(chan_data[0]) : 0,
+			    chan_data[1] ? blobmsg_get_u32(chan_data[1]) : 0,
+			    score,
+			    chan_data[2] ? blobmsg_get_u32(chan_data[2]) : 0,
+			    chan_data[3] ? blobmsg_get_string(chan_data[3]) : "none");
+
+			ctx->opclass[i].supp_chanlist[j].channel = (uint8_t) blobmsg_get_u32(chan_data[0]);
+			ctx->opclass[i].supp_chanlist[j].pref = score;
+			ctx->opclass[i].supp_chanlist[j].dfs = (uint8_t) blobmsg_get_u32(chan_data[2]);
+
+			if (chan_data[3])
+				strncpy(ctx->opclass[i].supp_chanlist[j].dfs_state,
+					blobmsg_get_string(chan_data[3]),
+					sizeof(ctx->opclass[i].supp_chanlist[j].dfs_state));
+			if (chan_data[4])
+				ctx->opclass[i].supp_chanlist[j].cac_time = blobmsg_get_u32(chan_data[4]);
+			if (chan_data[5])
+				ctx->opclass[i].supp_chanlist[j].nop_time = blobmsg_get_u32(chan_data[5]);
+
+			j++;
+		}
+
+		ctx->opclass[i].num_supported_channels = j;
+		i++;
+	}
+
+	*(ctx->num) = i;
+}
+
+int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
+				  struct wifi_opclass_supported_element *opclass,
+				  int *num)
+{
+	struct opclass_preferences_ctx ctx = {
+			.radio = radio,
+			.opclass = opclass,
+			.max = *num,
+			.num = num,
+	};
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	dbg("[%s] opclass preferences, max %d\n", radio, *num);
+	*num = 0;
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	ret = ubus_invoke(a->ubus_ctx, id, "opclass_preferences", bb.head,
+			  wifi_ubus_opclass_preferences_cb, &ctx,
+			  5 * 1000);
+
+	blob_buf_free(&bb);
+
+	dbg("[%s] opclass preferences ret %d num %d\n", radio, ret, *num);
+	return ret;
 }

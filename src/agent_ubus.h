@@ -17,4 +17,10 @@ int agent_publish_object(struct agent *a, const char *objname);
 void agent_remove_object(struct agent *a);
 void agent_notify_event(struct agent *a, void *ev_type, void *ev_data);
 
+/* Lower layer iface */
+int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid);
+int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
+				  struct wifi_opclass_supported_element *opclass,
+				  int *num);
+
 #endif /* AGENT_UBUS_H */

@@ -59,6 +59,17 @@ void log_cmdu(int level, void *var);
 #define test_cmdu(var)   log_cmdu(6, var)
 #endif /* DEBUG_COLOR */
 
+#ifdef WARN_ON
+#undef WARN_ON
+#endif
+
+#define WARN_ON(cond) \
+({ \
+	typeof(cond) __c = (cond); \
+	if (__c) \
+		err("%sL%d@%s: [%s] failed\n", __FILE__, __LINE__, __func__, #cond); \
+	__c; \
+})
 
 void dump(unsigned char *buf, int len, char *label);
 

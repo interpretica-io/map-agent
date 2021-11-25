@@ -14,13 +14,14 @@ extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len);
-extern int handle_wifi_radio_scan_finished(void *agent);
+extern int handle_wifi_radio_scan_finished(void *agent, const char *radio);
 int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel,
 		uint32_t *opclass_to_move);
 int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel,
 		int opclass);
 int agent_set_channel_preference_to_default(struct wifi_radio_element *radio);
+
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
 int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu);
 int send_channel_sel_response(void *agent, struct cmdu_buff *cmdu,
@@ -48,5 +49,7 @@ int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 //int agent_prepare_traffic_separation(struct agent *a);
 int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);
+
+void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio);
 
 #endif /* AGENT_MAP_H */

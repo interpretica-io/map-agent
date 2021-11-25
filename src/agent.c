@@ -2597,7 +2597,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				return;
 			}
 			current_radio->scanned = 1;
-			handle_wifi_radio_scan_finished(agent);
+			handle_wifi_radio_scan_finished(agent, radio);
 		}
 	}
 
@@ -3982,7 +3982,6 @@ static void parse_radio(struct ubus_request *req, int type,
 				struct blob_attr *attr;
 
 				j = 0; // reset iterator through channels for current opclass
-				re->supp_opclass[i].num_supported_channels = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
 				re->scanlist->opclass_scanlist[i].num_channels_scanned = blobmsg_check_array(data[2], BLOBMSG_TYPE_INT32);
 				//fprintf(stdout,"\t debug num_of_ch: %d\n", re->scanlist->opclass_scanlist[i].num_channels_scanned);
 				re->scanlist->opclass_scanlist[i].channel_scanlist = calloc(re->scanlist->opclass_scanlist[i].num_channels_scanned,
@@ -4000,16 +3999,17 @@ static void parse_radio(struct ubus_request *req, int type,
 					j++;
 				}
 			}
-			re->supp_opclass[i].supp_chanlist = calloc(re->supp_opclass[i].num_supported_channels, sizeof(struct supp_channel));
-			if (!re->supp_opclass[i].supp_chanlist) {
-				dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-				return;
-			}
+
 			blobmsg_for_each_attr(cur1, data[2], rem1) {
+				if (WARN_ON(k >= ARRAY_SIZE(re->supp_opclass[i].supp_chanlist)))
+					break;
+
 				re->supp_opclass[i].supp_chanlist[k].channel = blobmsg_get_u32(cur1);
 				re->supp_opclass[i].supp_chanlist[k].pref = 0x0f;
 				k++;
 			}
+			re->supp_opclass[i].num_supported_channels = k;
+
 			re->supp_opclass[i].num_exclude_channels = 1;
 			if (re->supp_opclass[i].num_exclude_channels > 0) {
 				re->supp_opclass[i].exclude_chanlist =
@@ -5459,7 +5459,6 @@ void agent_free_radios(struct agent *a)
 		free_scanresults(re);
 
 		for (j = 0; j < re->num_supp_opclass; j++) {
-			free(re->supp_opclass[j].supp_chanlist);
 			free(re->supp_opclass[j].exclude_chanlist);
 		}
 
