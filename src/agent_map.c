@@ -2152,20 +2152,6 @@ int agent_fill_radio_max_preference(void *agent,
 	return 0;
 }
 
-static int f2c(int freq)
-{
-	int chan;
-
-	if (freq > 5000)
-		chan = (freq - 5000) / 5;
-	else if (freq == 2484)
-		chan = 14;
-	else
-		chan = (freq - 2407) / 5;
-
-	return chan;
-}
-
 static int c2f(int chan)
 {
 	int freq = 0;
