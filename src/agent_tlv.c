@@ -656,12 +656,13 @@ int agent_gen_channel_selection_resp(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		int radio_index)
 {
-	int ret, offset = 0;
+	int ret, offset = 0, opclass_num_offset;
 	int i, j;
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
+	int opclass_num = 0;
 
-	t = cmdu_reserve_tlv(frm, 256);
+	t = cmdu_reserve_tlv(frm, 1024);
 	if (!t)
 		return -1;
 
@@ -669,49 +670,47 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 
 	memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
 	offset += 6;
-	t->data[offset++] = radio->num_supp_opclass;	/* num opclass */
+	opclass_num_offset = offset;
+	t->data[offset++] = 0;	/* num opclass */
 
-	/*
-	 * TODO fix it, we could have channels with different score
-	 * in one opclass eg. opclass 128 and channel/score 36/14, 52/12
-	 * In such case we should send:
-	 * opclass 128
-	 * channel 36
-	 * score 14
-	 * opclass 128
-	 * channel 52
-	 * score 12
-	 */
+	/* In case of controller request we should add all channels */
 	for (i = 0; i < radio->num_supp_opclass; i++) {
-		uint8_t *num_channels;
 		uint8_t pref_reason = 0x00;
 		uint8_t preference = 0x00;
 		uint8_t channel_pref = 0x0f;
 		struct wifi_opclass_supported_element *supp =
 			radio->supp_opclass + i;
 
-		t->data[offset++] = supp->id;	/* class id */
-		num_channels = &t->data[offset];
-		*num_channels = 0;
-		offset += 1;
-		/* Here we fill all the channels that are not
-		 * having max preference 15
-		 */
 		for (j = 0; j < supp->num_supported_channels; j++) {
 			struct supp_channel *sch = supp->supp_chanlist + j;
 
-			if (sch->pref != 0x0f) {
-				t->data[offset++] = sch->channel;	/* channel */
-				channel_pref = sch->pref;
-				(*num_channels)++;
-			}
-		}
+			t->data[offset++] = supp->id;				/* class id */
+			t->data[offset++] = 1;					/* num of channels */
+			t->data[offset++] = sch->channel;			/* channel */
 
-		preference |= (channel_pref << 4) & CHANNEL_PREF_MASK;
-		preference |= pref_reason & CHANNEL_PREF_REASON;
-		t->data[offset++] = preference;
+			channel_pref = sch->pref;
+			if (channel_pref != 15)
+				pref_reason = CHANNEL_PREF_REASON_UNSPEC;
+			preference = (channel_pref << 4) & CHANNEL_PREF_MASK;
+
+			if (sch->dfs) {
+				if (!strcmp(sch->dfs_state, "unavailable"))
+					pref_reason = CHANNEL_PREF_REASON_DFS_NOP;
+				else if (!strcmp(sch->dfs_state, "usable"))
+					pref_reason = CHANNEL_PREF_REASON_DFS_USABLE;
+				else if (!strcmp(sch->dfs_state, "available"))
+					pref_reason = CHANNEL_PREF_REASON_DFS_AVAILABLE;
+				else
+					pref_reason = CHANNEL_PREF_REASON_DFS_USABLE;
+			}
+
+			preference |= pref_reason & CHANNEL_PREF_REASON;
+			t->data[offset++] = preference;				/* preference */
+			opclass_num++;
+		}
 	}
 
+	t->data[opclass_num_offset] = opclass_num;
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
