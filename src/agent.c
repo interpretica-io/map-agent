@@ -1941,22 +1941,28 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		uint8_t mac[6] = {0}, bssid[6] = {0};
 		int status;
 
+
 		blobmsg_parse(data_attr, 3, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
-		if (!data[0] || !data[1] || !data[2])
+		if (!data[0] || !data[2])
 			return;
 
+		/* macaddr */
 		strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str) - 1);
-		strncpy(bssid_str, blobmsg_data(data[1]),
-				sizeof(bssid_str) - 1);
-
-		status = atoi(blobmsg_data(data[2]));
-
 		if (!hwaddr_aton(mac_str, mac))
 			return;
-		if (!hwaddr_aton(bssid_str, bssid))
-			return;
+
+		/* target bssid - may be empty in case of failure */
+		if (data[1]) {
+			strncpy(bssid_str, blobmsg_data(data[1]),
+					sizeof(bssid_str) - 1);
+			if (!hwaddr_aton(bssid_str, bssid))
+				return;
+		}
+
+		/* status */
+		status = atoi(blobmsg_data(data[2]));
 
 		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
