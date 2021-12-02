@@ -1,6 +1,6 @@
-EXECS = mapagent
-CFLAGS+=-I. -Iutils -D_GNU_SOURCE
-CFLAGS+= -g -Wall
+EXECS = mapagent linkwatcher/linkwatchd
+CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
+CFLAGS+= -ggdb3 -Wall
 
 OBJS = \
 	utils/debug.o \
@@ -39,6 +39,8 @@ all: $(EXECS) plugins
 mapagent: $(OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
+linkwatcher/linkwatchd: linkwatcher/linkwatch.o linkwatcher/lw_nl.o
+	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 plugins:
 	@echo "$(plugin_subdirs)"

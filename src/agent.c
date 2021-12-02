@@ -5060,7 +5060,6 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		radio->mid = agent_send_cmdu(a, cmdu);
 
 		cmdu_free(cmdu);
-
 	}
 
 	a->acs_interval = a->cntlr_select.probe_int;
