@@ -4733,11 +4733,40 @@ bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query
 	return 1;
 }
 
-void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio)
+int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 {
 	struct wifi_opclass_supported_element *opclass;
 	struct wifi_radio_element *radio_element;
 	int opclass_num = 64;
+
+	radio_element = wifi_radio_to_radio_element(a, radio);
+	if (WARN_ON(!radio_element))
+		return -1;
+
+	opclass = calloc(opclass_num, sizeof(*opclass));
+	if (!opclass) {
+		WARN_ON(1);
+		return -1;
+	}
+
+	if (WARN_ON(wifi_ubus_opclass_preferences(a, radio, opclass, &opclass_num))) {
+		free(opclass);
+		return -1;
+	}
+
+	/* Setup new results */
+	dbg("[%s] update opclass preferences %d\n", radio_element->name, opclass_num);
+	free(radio_element->supp_opclass);
+	radio_element->supp_opclass = opclass;
+	radio_element->num_supp_opclass = opclass_num;
+	radio_element->supp_opclass_time = time(NULL);
+
+	return 0;
+}
+
+void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio)
+{
+	struct wifi_radio_element *radio_element;
 	bool action_required = false;
 	time_t now, diff;
 
@@ -4768,23 +4797,9 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	if (!action_required)
 		return;
 
-	opclass = calloc(64, sizeof(*opclass));
-	if (!opclass) {
-		WARN_ON(1);
+	if (wifi_radio_update_opclass_preferences(a, radio))
 		return;
-	}
 
-	if (WARN_ON(wifi_ubus_opclass_preferences(a, radio, opclass, &opclass_num))) {
-		free(opclass);
-		return;
-	}
-
-	/* Setup new results */
-	dbg("[%s] scan request finished - opclass action num %d\n", radio, opclass_num);
-	free(radio_element->supp_opclass);
-	radio_element->supp_opclass = opclass;
-	radio_element->num_supp_opclass = opclass_num;
-	radio_element->supp_opclass_time = now;
 	a->post_scan_action.opclass_preferences = false;
 }
 

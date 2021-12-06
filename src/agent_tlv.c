@@ -45,6 +45,7 @@
 #include "agent.h"
 //#include "platform_interfaces.h"
 #include "agent_tlv.h"
+#include "agent_map.h"
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 
@@ -661,6 +662,9 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	int opclass_num = 0;
+
+	/* Get opclass preferences from lower layer */
+	WARN_ON(wifi_radio_update_opclass_preferences(a, radio->name));
 
 	t = cmdu_reserve_tlv(frm, 1024);
 	if (!t)

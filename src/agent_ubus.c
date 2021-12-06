@@ -1026,7 +1026,6 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 	struct agent *a = container_of(obj, struct agent, obj);
 	const char *radio;
 	int mode = 0;
-	int ret;
 
 	blobmsg_parse(pref_channels_params, _PREF_CHANNELS_MAX, tb,
 			blob_data(msg), blob_len(msg));
@@ -1043,15 +1042,14 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 	/* Play with scan and get fresh results after scan */
 	case 0:
 		a->post_scan_action.opclass_preferences = true;
-		ret = wifi_ubus_scan_req(a, radio, NULL);
-		if (ret)
-			ret = UBUS_STATUS_UNKNOWN_ERROR;
+		if (wifi_ubus_scan_req(a, radio, NULL))
+			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;
 
 	/* Run direct call - could be old score */
 	case 1:
-		a->post_scan_action.opclass_preferences = true;
-		handle_wifi_radio_scan_post_action_opclass(a, radio);
+		if (wifi_radio_update_opclass_preferences(a, radio))
+			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;
 	default:
 		return UBUS_STATUS_UNKNOWN_ERROR;
