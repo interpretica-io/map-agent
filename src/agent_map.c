@@ -2225,50 +2225,72 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel,
 		uint32_t *opclass_to_move)
 {
+	struct supp_channel *chan;
+	int bw[] = {80, 40, 20};
 	int pref = 0;
 	int l = 0;
+	int m, i;
 
 	trace("%s: --->\n", __func__);
 
+	/* First check available channels for current opclass */
 	for (l = 0; l < radio->num_supp_opclass; l++) {
 		if (radio->supp_opclass[l].id == op_class_id) {
-			int m;
 			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
+				chan = &radio->supp_opclass[l].supp_chanlist[m];
+
+				/* Skip DFS channels without CAC ready */
+				if (chan->dfs && strcmp(chan->dfs_state, "available"))
+					continue;
+
 				trace("|%s %d| opclass %d channel  %d\n", __func__, __LINE__,
-					radio->supp_opclass[l].id, radio->supp_opclass[l].supp_chanlist[m].channel);
+					radio->supp_opclass[l].id, chan->channel);
 				trace("|%s %d| channel preference  %d\n", __func__, __LINE__,
-						radio->supp_opclass[l].supp_chanlist[m].pref);
-				if (pref < radio->supp_opclass[l].supp_chanlist[m].pref) {
-					pref = radio->supp_opclass[l].supp_chanlist[m].pref;
-					*channel = radio->supp_opclass[l].supp_chanlist[m].channel;
+						chan->pref);
+				if (pref < chan->pref) {
+					pref = chan->pref;
+					*channel = chan->channel;
 					*opclass_to_move = op_class_id;
+					if (pref == 15)
+						break;
 				}
 			}
 		}
 	}
 
-	if (pref == 0x0f)
+	/* We found best channel for current opclass/bw */
+	if (pref != 0)
 		return 0;
-	else {
+
+	/* If for some reason requested opclass not supported check 80/40/20 MHz */
+	for (i = 0; i < ARRAY_SIZE(bw); i++) {
 		for (l = 0; l < radio->num_supp_opclass; l++) {
-			int m;
-			for (m = 0; m < radio->supp_opclass[l].
-				num_supported_channels ; m++) {
-				trace("|%s %d| channel  %d\n", __func__, __LINE__,
-				radio->supp_opclass[l].supp_chanlist[m].channel);
+			/* Check bandwidth */
+			if (bw[i] != radio->supp_opclass[l].bandwidth)
+				continue;
+
+			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
+				chan = &radio->supp_opclass[l].supp_chanlist[m];
+				trace("|%s %d| opclass %d channel  %d\n", __func__, __LINE__,
+					radio->supp_opclass[l].id, chan->channel);
 				trace("|%s %d| channel preference  %d\n", __func__, __LINE__,
-				radio->supp_opclass[l].supp_chanlist[m].pref);
-				if (pref <  radio->supp_opclass[l].supp_chanlist[m].pref) {
-					pref = radio->supp_opclass[l].supp_chanlist[m].pref;
-					*channel = radio->supp_opclass[l].supp_chanlist[m].channel;
+						chan->pref);
+
+				if (pref <  chan->pref) {
+					pref = chan->pref;
+					*channel = chan->channel;
 					*opclass_to_move = radio->supp_opclass[l].id;
-					if (pref == 0x0f)
-						return 0;
+					if (pref == 15)
+						break;
 				}
 			}
 		}
+
+		if (pref != 0)
+			break;
 	}
-	trace("|%s %d| channel switch to channel %d\n", __func__, __LINE__, *channel);
+
+	trace("|%s %d| channel switch to channel %d opclass %d\n", __func__, __LINE__, *channel, *opclass_to_move);
 	return 0;
 }
 
