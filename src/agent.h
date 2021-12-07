@@ -458,9 +458,12 @@ struct wifi_radio_element {
 	uint8_t other_utilization;
 	uint8_t rx_streams;
 	uint8_t tx_streams;
+
 	uint8_t current_opclass;
 	uint8_t current_channel;
 	uint8_t current_txpower_percent;
+	uint32_t current_bandwidth;
+
 	uint8_t transmit_power_limit; /* set in the channel selection message */
 	uint8_t max_bss;
 

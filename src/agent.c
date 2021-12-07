@@ -1724,80 +1724,61 @@ out:
 
 static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 {
-	struct agent *a = (struct agent *)c;
-	char ifname[16] = {0}, event[16] = {0};
+	struct agent *a = c;
 	struct cmdu_buff *cmdu;
-	struct blob_attr *tb[3];
-	static const struct blobmsg_policy ev_attr[3] = {
+	static const struct blobmsg_policy ev_attr[] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
-	bool chan_change = false;
-	struct wifi_radio_element *radio = NULL;
+	struct blob_attr *tb[ARRAY_SIZE(ev_attr)];
+	struct wifi_radio_element *radio;
+	char *ifname, *event;
 
-	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1] || !tb[2])
 		return;
 
-	strncpy(ifname, blobmsg_data(tb[0]), sizeof(ifname) - 1);
-	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
+	ifname = blobmsg_data(tb[0]);
+	event = blobmsg_data(tb[1]);
 
-	chan_change = !strcmp(event, "ap-chan-change");
+	radio = wifi_radio_to_radio_element(a, ifname);
+	if (!radio)
+		return;
 
-	if (chan_change) {
-		struct blob_attr *data[3];
-		static const struct blobmsg_policy data_attr[3] = {
+	if (!strcmp(event, "ap-chan-change")) {
+		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "target-channel", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "target-width", .type = BLOBMSG_TYPE_STRING },
 			[2] = { .name = "reason", .type = BLOBMSG_TYPE_STRING },
 		};
-		char chan[18] = {0};
-		char bw[18] = {0};
-		char reason[30] = {0};
-		uint32_t channel = 0;
-		uint32_t bandwidth = 0;
-		uint32_t op_class;
-		int ret = 0;
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+		char *chan, *bw;
 
-		blobmsg_parse(data_attr, 3, data, blobmsg_data(tb[2]),
-			blobmsg_data_len(tb[2]));
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
+			      blobmsg_data_len(tb[2]));
 
-		if (!data[0] || !data[1] || !data[2])
-			return;
-
-		strncpy(chan, blobmsg_data(data[0]), sizeof(chan) - 1);
-		strncpy(bw, blobmsg_data(data[1]), sizeof(bw) - 1);
-		strncpy(reason, blobmsg_data(data[2]), sizeof(reason) - 1);
-
-		ret = strcmp(reason, "move-success");
-
-		if (ret != 0)
-			return;
-
-		channel = atoi(chan);
-		bandwidth = atoi(bw);
-		trace("|%s:%d| Channel has changed to channel [%d] bandwidth [%d] reason [%s]\n",
-			__func__, __LINE__, channel, bandwidth, reason);
-		trace("|%s:%d| Channel has changed ifname [%s]\n",
-			__func__, __LINE__, ifname);
-
-		/*Here we need to send the operating channel report message*
-		 *also set the current operating channel to the new channel*/
-
-		radio = wifi_ifname_to_radio_element(a, ifname);
-		if (!radio) {
-			dbg("|%s:%d| Couldn't find radio_element for [%s]\n",
-			     __func__, __LINE__, ifname);
+		if (!data[0] || !data[1] || !data[2]) {
+			WARN_ON(1);
 			return;
 		}
-		radio->current_channel = channel;
-		op_class = get_op_class_frm_channel(channel, bandwidth);
-		if (op_class == 0)
-			return ;
-		radio->current_opclass = (uint8_t) op_class;
-		cmdu = agent_gen_oper_channel_response(a, radio, channel, bandwidth, 0);
-		if (!cmdu)
+
+		chan = blobmsg_data(data[0]);
+		bw = blobmsg_data(data[1]);
+
+		radio->current_channel = atoi(chan);
+		radio->current_bandwidth = atoi(bw);
+		radio->current_opclass = get_op_class_frm_channel(radio->current_channel,
+								  radio->current_bandwidth);
+
+		/* Finally send this to controller */
+		dbg("[%s] oper_channel_response chan %d bw %d opclass %d\n",
+		    ifname, radio->current_channel, radio->current_bandwidth,
+		    radio->current_opclass);
+
+		cmdu = agent_gen_oper_channel_response(a, radio, radio->current_channel,
+						       radio->current_bandwidth, 0);
+		if (WARN_ON(!cmdu))
 			return;
 
 		agent_send_cmdu(a, cmdu);
@@ -3371,7 +3352,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.bsta", wifi_bsta_event_handler },
 		{ "ethport", ethport_event_handler },
 		{ "ubus.object.add", uobj_add_event_handler },
-		{ "wifi.ap", wifi_chan_change_event_handler },
+		{ "wifi.radio", wifi_chan_change_event_handler },
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -3384,7 +3365,6 @@ static void agent_event_handler(struct ubus_context *ctx,
 	for (i = 0; i < ARRAY_SIZE(evs); i++) {
 		if (!strcmp(type, evs[i].ev_type)) {
 			evs[i].handler(a, msg);
-			break;
 		}
 	}
 
@@ -3891,8 +3871,7 @@ static void parse_radio(struct ubus_request *req, int type,
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 	int rem, remm, rem1, j = 0, i  = 0;
-	struct blob_attr *tb[12];
-	static const struct blobmsg_policy radio_attr[12] = {
+	static const struct blobmsg_policy radio_attr[] = {
 		[0] = { .name = "isup", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
@@ -3905,11 +3884,13 @@ static void parse_radio(struct ubus_request *req, int type,
 		[9] = { .name = "txpower", .type = BLOBMSG_TYPE_INT32 },
 		[10] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
+		[12] = { .name = "bandwidth", .type = BLOBMSG_TYPE_STRING },
 	};
+	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
 	dbg("%s ---> %s\n", __func__, re->name);
 
-	blobmsg_parse(radio_attr, 12, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(radio_attr, ARRAY_SIZE(radio_attr), tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
@@ -4078,6 +4059,10 @@ static void parse_radio(struct ubus_request *req, int type,
 				((blobmsg_get_u64(tb1[3]) * 255) / 100) & 0xff;
 
 	}
+
+	if (tb[12])
+		re->current_bandwidth = blobmsg_get_u32(tb[12]);
+
 	//Put the preference as per the config file
 	agent_config_opclass(re);
 }
