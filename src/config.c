@@ -443,6 +443,11 @@ char *agent_config_get_ethwan(char *ifname)
 		return NULL;
 	}
 
+	if (ptr.flags != UCI_LOOKUP_COMPLETE) {
+		uci_free_context(ctx);
+		return NULL;
+	}
+
 	strncpy(ifname, ptr.o->v.string, 15);
 
 	uci_free_context(ctx);
