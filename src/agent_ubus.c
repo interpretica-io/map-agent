@@ -1148,7 +1148,7 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 
 
 /* Lower layer UBUS calls - wifimngr interface */
-int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
+int wifi_ubus_scan_radio_req(struct agent *a, const char *radio, const char *ssid)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
@@ -1175,6 +1175,20 @@ int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 
 	blob_buf_free(&bb);
 	return ret;
+}
+
+int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
+{
+	int res = 0;
+	int i;
+
+	if (radio)
+		return wifi_ubus_scan_radio_req(a, radio, ssid);
+
+	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
+		res |= wifi_ubus_scan_radio_req(a, a->radios[i].name, ssid);
+
+	return res;
 }
 
 /* opclass preferences context */

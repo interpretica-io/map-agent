@@ -2083,8 +2083,15 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
 
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
-	return 0;
 
+	/*
+	 * Base on spec we should reply fast. Request scan and
+	 * post scan action - to get fresh results.
+	 */
+	a->post_scan_action.opclass_preferences = true;
+	WARN_ON(wifi_ubus_scan_req(a, NULL, NULL));
+
+	return 0;
 }
 
 int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
