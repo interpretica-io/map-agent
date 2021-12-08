@@ -2892,7 +2892,7 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 {
 	int ret;
 	struct tlv *t;
-	char tsp[32] = {0};
+	char tsp[64] = {0};
 	struct tlv_timestamp *data;
 	/* Allocate the TLV of the cmdu_data */
 	t = cmdu_reserve_tlv(frm, 256);
