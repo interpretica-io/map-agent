@@ -431,6 +431,9 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 	agent_send_cmdu(agent, resp);
 	cmdu_free(resp);
 
+	/* TODO find better place for that */
+	send_oper_channel_report(agent, NULL);
+
 	return 0;
 }
 
@@ -4794,6 +4797,9 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 	dbg("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
 	if (!send_pref_report)
 		return 0;
+
+	/* TODO check for better place to cover restart/crash of mapagent/mapcontroller */
+	send_oper_channel_report(a, NULL);
 
 	/* TODO send this for single radio element */
 	cmdu = agent_gen_channel_preference_report(a, NULL);
