@@ -1213,14 +1213,19 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 	int i, ret;
 	struct cmdu_buff *frm;
 
-	mid = cmdu_get_mid(rx_cmdu);
+	if (rx_cmdu)
+		mid = cmdu_get_mid(rx_cmdu);
+
 	frm = cmdu_alloc_simple(CMDU_CHANNEL_PREFERENCE_REPORT, &mid);
 	if (!frm) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
-	memcpy(frm->origin, rx_cmdu->origin, 6);
+	if (rx_cmdu)
+		memcpy(frm->origin, rx_cmdu->origin, 6);
+	else
+		memcpy(frm->origin, a->cntlr_almac, 6);
 
 	for (i = 0; i < a->num_radios; i++) {
 		/* Channel Preference TLV */

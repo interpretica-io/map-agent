@@ -4760,6 +4760,8 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 	struct wifi_opclass_supported_element *opclass;
 	struct wifi_radio_element *radio_element;
 	int opclass_num = 64;
+	int send_pref_report = 0;
+	struct cmdu_buff *cmdu;
 
 	radio_element = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!radio_element))
@@ -4776,12 +4778,30 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 		return -1;
 	}
 
+	/* Compare with old results */
+	if (radio_element->num_supp_opclass != opclass_num)
+		send_pref_report = 1;
+	if (memcmp(radio_element->supp_opclass, opclass, opclass_num * sizeof(*opclass)))
+		send_pref_report = 1;
+
 	/* Setup new results */
 	dbg("[%s] update opclass preferences %d\n", radio_element->name, opclass_num);
 	free(radio_element->supp_opclass);
 	radio_element->supp_opclass = opclass;
 	radio_element->num_supp_opclass = opclass_num;
 	radio_element->supp_opclass_time = time(NULL);
+
+	dbg("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
+	if (!send_pref_report)
+		return 0;
+
+	/* TODO send this for single radio element */
+	cmdu = agent_gen_channel_preference_report(a, NULL);
+	if (WARN_ON(!cmdu))
+		return 0;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
 
 	return 0;
 }
