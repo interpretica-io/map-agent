@@ -2088,7 +2088,7 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
 	 * Base on spec we should reply fast. Request scan and
 	 * post scan action - to get fresh results.
 	 */
-	a->post_scan_action.opclass_preferences = true;
+	agent_set_post_scan_action_pref(a, NULL, true);
 	WARN_ON(wifi_ubus_scan_req(a, NULL, NULL));
 
 	return 0;
@@ -4836,7 +4836,7 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	diff = now - radio_element->supp_opclass_time;
 
 	/* Update requested on demand or due to age */
-	if (a->post_scan_action.opclass_preferences) {
+	if (radio_element->post_scan_action.opclass_preferences) {
 		dbg("[%s] scan request finished - opclass action on demand\n", radio);
 		action_required = true;
 	} else if (((unsigned int) diff) > 120) {
@@ -4855,7 +4855,7 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	if (wifi_radio_update_opclass_preferences(a, radio))
 		return;
 
-	a->post_scan_action.opclass_preferences = false;
+	radio_element->post_scan_action.opclass_preferences = false;
 }
 
 static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *radio)

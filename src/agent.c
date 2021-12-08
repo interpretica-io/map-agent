@@ -4288,7 +4288,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
 		/* Get opclass preferences with score/dfs_state */
-		a->post_scan_action.opclass_preferences = true;
+		agent_set_post_scan_action_pref(a, radio_name, true);
 		WARN_ON(wifi_radio_update_opclass_preferences(a, radio_name));
 
 		// ubus call wifi.radio.wl0 scan
@@ -5787,4 +5787,16 @@ int agent_switch_according_to_pref(struct agent *a)
 		}
 	}
 	return 0;
+}
+
+void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, bool opclass_preferences)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(agent->radios); i++) {
+		if (radio && strcmp(radio, agent->radios[i].name))
+			continue;
+
+		agent->radios[i].post_scan_action.opclass_preferences = opclass_preferences;
+	}
 }

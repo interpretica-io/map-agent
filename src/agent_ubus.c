@@ -1041,7 +1041,7 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 	switch (mode) {
 	/* Play with scan and get fresh results after scan */
 	case 0:
-		a->post_scan_action.opclass_preferences = true;
+		agent_set_post_scan_action_pref(a, radio, true);
 		if (wifi_ubus_scan_req(a, radio, NULL))
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;

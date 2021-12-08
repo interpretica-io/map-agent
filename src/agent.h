@@ -498,6 +498,11 @@ struct wifi_radio_element {
 
 	/* requested channel scan with event handling */
 	bool scanned;
+
+	struct {
+		bool opclass_preferences;
+	} post_scan_action;
+
 };
 
 struct wifi_netdev {
@@ -580,10 +585,6 @@ struct agent {
 	int ignore_scan_finished_event;
 	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
-
-	struct {
-		bool opclass_preferences;
-	} post_scan_action;
 
 	/* i1905 stack subscription */
 	uint32_t map_oid;
@@ -683,4 +684,6 @@ struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
 int agent_switch_according_to_pref(struct agent *a);
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
+void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
+				     bool opclass_preferences);
 #endif /* AGENT_H */
