@@ -2558,8 +2558,8 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 					for (m = 0; m <	radio->supp_opclass[j].num_supported_channels; m++) {
 						uint8_t channel = op.chanlist[k];
 
-						if (op.class_id == 128)
-							channel -= 6;
+						//if (op.class_id == 128)
+						//	channel -= 6;
 
 						dbg("|%s:%d|channel %d\n", __func__, __LINE__, channel);
 
