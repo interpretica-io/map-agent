@@ -2467,9 +2467,10 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	typedef struct {
 		uint8_t class_id;
 		uint8_t num_ch;
-		uint8_t *chanlist;
+		uint8_t chanlist[64];
 		uint8_t pref;
 	} opclass;
+	opclass opcl[64] = {};
 	int offset = 0;
 	uint8_t *data = (uint8_t *)p;
 	uint8_t opclass_nr;
@@ -2520,43 +2521,46 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		uint8_t pref = 0x0f;
 		int j;
 
+		/* TODO - fix it, we should not mix device preferences/score with controller preferences */
 		for (j = 0; j <	radio->supp_opclass[i].num_supported_channels; j++)
 			radio->supp_opclass[i].supp_chanlist[j].pref = pref;
 	}
 
 
+	/* TODO refactor this, today simple fill opclass table */
 	for (i = 0; i < opclass_nr; i++) {
-		opclass op = {0};
+		opclass *op = &opcl[i];
 		int j;
 
-		/* fill the tlv opclass data */
-		op.class_id = data[offset++];
-		op.num_ch = data[offset++];
-		if (op.num_ch > 0) {
-			op.chanlist = calloc(op.num_ch, sizeof(uint8_t));
-			if (op.chanlist) {
-				memcpy(op.chanlist, &data[offset], op.num_ch);
-				offset += op.num_ch;
-			}
-		}
-		op.pref = data[offset++];
+		if (i >= ARRAY_SIZE(opcl))
+			break;
 
-		dbg("|%s:%d| opclass = %d\n", __func__, __LINE__, op.class_id);
+		/* fill the tlv opclass data */
+		op->class_id = data[offset++];
+		op->num_ch = data[offset++];
+		if (op->num_ch > 0) {
+			memcpy(op->chanlist, &data[offset],
+			       op->num_ch >= ARRAY_SIZE(op->chanlist) ? ARRAY_SIZE(op->chanlist) : op->num_ch);
+			offset += op->num_ch;
+		}
+		op->pref = data[offset++];
+
+		dbg("|%s:%d| opclass = %d\n", __func__, __LINE__, op->class_id);
 
 		/* Here we need to search the operating class in the radio */
 		for (j = 0; j < radio->num_supp_opclass; j++) {
-			if (radio->supp_opclass[j].id == op.class_id) {
+			if (radio->supp_opclass[j].id == op->class_id) {
 				int k;
 
 				dbg("op_class : %d channel_nr %d\n",
-					op.class_id, op.num_ch);
+					op->class_id, op->num_ch);
 
-				for (k = 0; k < op.num_ch; k++) {
+				for (k = 0; k < op->num_ch; k++) {
 					int m;
-					uint8_t pref = ((op.pref & CHANNEL_PREF_MASK) >> 4);
+					uint8_t pref = ((op->pref & CHANNEL_PREF_MASK) >> 4);
 
 					for (m = 0; m <	radio->supp_opclass[j].num_supported_channels; m++) {
-						uint8_t channel = op.chanlist[k];
+						uint8_t channel = op->chanlist[k];
 
 						//if (op.class_id == 128)
 						//	channel -= 6;
@@ -2576,16 +2580,17 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 				}
 				/* Here we need to write the corresponding preference in the
 				* config file to make preference reboot persistent */
-				ret = agent_config_channel_preference(a, radio_id, op.class_id);
+				ret = agent_config_channel_preference(a, radio_id, op->class_id);
 			}
 		}
-
-		if ((op.num_ch > 0) && op.chanlist)
-			free(op.chanlist);
 	}
 
+	if (process && opclass_nr == 1 && opcl[0].num_ch == 1) {
+		dbg("acs switch to chan %d opclass %d\n", opcl[0].chanlist[0], opcl[0].class_id);
+		ret = agent_channel_switch(a, radio_id, opcl[0].chanlist[0], opcl[0].class_id);
+	}
 	//Here the global operating class channels have been assigned prefernces
-	if (process) {
+	else if (process) {
 		/* Here we need to see that what is the current operating channel
 			* and that we want to switch to*/
 		uint32_t channel = 0;
