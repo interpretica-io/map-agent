@@ -31,8 +31,8 @@
 #include <map2.h>
 #include <map_module.h>
 
-#include "dbh_nl.h"
 #include "dynbh.h"
+#include "dbh_nl.h"
 
 #ifndef BIT
 #define BIT(n)	(1U << (n))
@@ -45,10 +45,6 @@ const char *objname;
 
 void delif(char *ifname)
 {
-	char device[32] = {0};
-
-	//chrCmd(device, 32, "uci show network | grep 'br-lan' | grep '@device' | cut -d'.' -f2");
-	//runCmd("uci del_list network.%s.ports='%s'", device, ifname);
 	runCmd("brctl delif br-lan %s", ifname);
 	//runCmd("ubus call network.interface.lan del_device '{\"name\":\"%s\"}'", ifname);
 	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ifname);
@@ -57,10 +53,6 @@ void delif(char *ifname)
 
 void addif(char *ifname)
 {
-	char device[32] = {0};
-
-	//chrCmd(device, 32, "uci show network | grep 'br-lan' | grep '@device' | cut -d'.' -f2");
-	//runCmd("uci add_list network.%s.ports='%s'", device, ifname);
 	runCmd("brctl addif br-lan %s", ifname); /* add back to bridge */
 	//runCmd("ubus call network.interface.lan add_device '{\"name\":\"%s\"}'", ifname);
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ifname);
@@ -72,8 +64,6 @@ struct apconf_search *apconf_by_ifname(struct mapclient_private *p, char *ifname
 	struct apconf_search *ap;
 
 	list_for_each_entry(ap, &p->searches, list) {
-		int i;
-
 		if (!strncmp(ap->ifname, ifname, 16))
 			return ap;
 	}
@@ -86,8 +76,6 @@ struct apconf_search *loop_by_ifname(struct mapclient_private *p, char *ifname)
 	struct apconf_search *ap;
 
 	list_for_each_entry(ap, &p->loops, list) {
-		int i;
-
 		if (!strncmp(ap->ifname, ifname, 16))
 			return ap;
 	}
@@ -360,7 +348,6 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 {
 	struct mapclient_private *p = (struct mapclient_private *) priv;
 	char almac_str[18] = {0};
-	uint8_t almac[6] = {0};
 	struct apconf_search *ap;
 	struct tlv_policy a_policy[] = {
 		[0] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
@@ -533,19 +520,19 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 	sigpending(&waiting_mask);
 	if (sigismember(&waiting_mask, SIGINT) ||
 			sigismember(&waiting_mask, SIGTERM))
-		return;
+		return -1;
 
 	blobmsg_parse(cmdu_attrs, 6, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1])
-		return;
+		return -1;
 
 	if (tb[0]) {
 		int t;
 
 		t = blobmsg_get_u16(tb[0]);
 		if (t < 0)
-			return;
+			return -1;
 
 		type = (uint16_t)t;
 	}
@@ -574,14 +561,14 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 		tlvstr = calloc(1, len + 1);
 
 		if (!tlvstr)
-			return;
+			return -1;
 
 		strncpy(tlvstr, (blobmsg_data(tb[5]) + 16), len);
 		len = (len - 1) / 2;
 		tlv = calloc(1, len);
 		if (!tlv) {
 			free(tlvstr);
-			return;
+			return -1;
 		}
 
 		strtob(tlvstr, len, tlv);
