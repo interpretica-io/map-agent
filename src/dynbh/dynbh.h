@@ -1,5 +1,5 @@
-#ifndef LW_H
-#define LW_H
+#ifndef DYNBH_H
+#define DYNBH_H
 
 struct apconf_search {
 	char ifname[16];

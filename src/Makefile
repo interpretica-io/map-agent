@@ -1,4 +1,4 @@
-EXECS = mapagent linkwatcher/linkwatchd
+EXECS = mapagent dynbh/dynbhd
 CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
 CFLAGS+= -ggdb3 -Wall
 
@@ -39,7 +39,7 @@ all: $(EXECS) plugins
 mapagent: $(OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-linkwatcher/linkwatchd: linkwatcher/linkwatch.o linkwatcher/lw_nl.o
+dynbh/dynbhd: dynbh/dynbh.o dynbh/dbh_nl.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 plugins:

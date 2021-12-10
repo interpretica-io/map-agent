@@ -31,8 +31,8 @@
 #include <map2.h>
 #include <map_module.h>
 
-#include "lw_nl.h"
-#include "linkwatch.h"
+#include "dbh_nl.h"
+#include "dynbh.h"
 
 #ifndef BIT
 #define BIT(n)	(1U << (n))

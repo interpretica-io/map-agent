@@ -45,8 +45,8 @@
 #include <easy/easy.h>
 #include <wifi.h>
 
-#include "linkwatch.h"
-#include "lw_nl.h"
+#include "dynbh.h"
+#include "dbh_nl.h"
 
 struct i1905_nlevent {
 	struct uloop_fd uloop;
