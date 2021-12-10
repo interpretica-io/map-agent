@@ -97,6 +97,7 @@ static struct event_socket rtnl_event = {
 	.sock_bufsize = 0x20000,
 };
 
+#if 0
 static int if_openlink(const char *ifname, struct nl_sock **s, struct rtnl_link **l)
 {
         struct rtnl_link *link;
@@ -150,7 +151,7 @@ static int if_get_bridge_interface_port(char *ifname, uint8_t *state)
 	if_closelink(s, l);
 	return 0;
 }
-
+#endif
 
 static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 				      struct nlmsghdr *hdr, bool add)
@@ -176,11 +177,12 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 	nla_memcpy(macaddr, nla[IFLA_ADDRESS], sizeof(macaddr));
 	nla_memcpy(&operstate, nla[IFLA_OPERSTATE], 1);
 
+#if 0
 	if (strstr(ifname, "br-lan")) {
 		if_get_bridge_interface_port("br-lan", &state);
 		fprintf(stderr, "%s: %s operstate:%u, state:%u\n", __func__, ifname, operstate, state);
 	}
-
+#endif
 	if (!strstr(ifname, "eth"))
 		return NL_SKIP;
 
