@@ -756,8 +756,8 @@ int read_queries(struct mapclient_private *priv)
 
 		remove_newline(ifname);
 
-		fprintf(stderr, "Retrieved ifname of length %lu:\n", read);
-		fprintf(stderr, "%s\n", ifname);
+		//fprintf(stderr, "Retrieved ifname of length %lu:\n", read);
+		fprintf(stderr, "|%s:%d| %s\n", __func__, __LINE__, ifname);
 
 		ap = alloc_apconf_search(priv, ifname);
 		if (!ap) {
