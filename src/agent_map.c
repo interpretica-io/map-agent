@@ -1552,10 +1552,10 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv_supported_role *supp_role;
 
 	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 3);
-	dbg("%s %d\n", __func__, __LINE__);
+
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0])
 		return -1;
-dbg("%s %d\n", __func__, __LINE__);
+
 	aladdr = (struct tlv_aladdr *) tv[0][0]->data;
 	supp_role = (struct tlv_supported_role *) tv[2][0]->data;
 
@@ -1569,19 +1569,19 @@ dbg("%s %d\n", __func__, __LINE__);
 		/* local cntlr enforced: don't WSC with non-local one */
 		return -1;
 	}
-	dbg("%s %d\n", __func__, __LINE__);
+
 	/* TODO: at the moment we discard all renews not from current cntlr */
 	if (memcmp(aladdr->macaddr, a->cntlr_almac, 6))
 		return -1;
-dbg("%s %d\n", __func__, __LINE__);
+
 	if (supp_role->role != IEEE80211_ROLE_REGISTRAR)
 		return -1;
-dbg("%s %d\n", __func__, __LINE__);
+
 	for (i = 0; i < a->num_radios; i++) {
 		struct cmdu_buff *resp;
 		struct wifi_radio_element *radio;
 		uint16_t mid = 0;
-dbg("%s %d\n", __func__, __LINE__);
+
 		radio = a->radios + i;
 		if (radio->dedicated_backhaul) {
 			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
@@ -1589,20 +1589,20 @@ dbg("%s %d\n", __func__, __LINE__);
 					__func__, __LINE__);
 			continue;
 		}
-dbg("%s %d\n", __func__, __LINE__);
+
 		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio, cmdu_get_mid(rx_cmdu));
 		if (!resp)
 			continue;
-dbg("%s %d\n", __func__, __LINE__);
+
 		mid = agent_send_cmdu(a, resp);
 		if (mid) {
 			radio->wsc_mid = mid;
 			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
 		}
-dbg("%s %d\n", __func__, __LINE__);
+
 		cmdu_free(resp);
 	}
-dbg("%s %d\n", __func__, __LINE__);
+
 	return 0;
 }
 
