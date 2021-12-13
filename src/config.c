@@ -60,8 +60,8 @@
 #include "agent.h"
 
 // UCI sections
-#define UCI_BK_AGENT "bk-iface"
-#define UCI_FH_AGENT "fh-iface"
+#define UCI_BK_AGENT "bsta"
+#define UCI_FH_AGENT "ap"
 #define UCI_WLAN_IFACE "wifi-iface"
 #define UCI_WL_DEVICE "wifi-device"
 #define UCI_WIRELESS "wireless"
@@ -264,7 +264,7 @@ int wifi_get_iface_bssid(char *ifname, uint8_t *bssid)
 	if (!pkg)
 		return ret;
 
-	section = config_get_section(ctx, pkg, "bk-iface", "ifname", ifname);
+	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", ifname);
 	if (!section)
 		goto out_pkg;
 
@@ -298,7 +298,7 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	if (!pkg)
 		return ret;
 
-	section = config_get_section(ctx, pkg, "bk-iface", "ifname", bk->name);
+	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->name);
 	if (!section)
 		goto out_pkg;
 
@@ -1026,7 +1026,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 {
 	bool ret;
 	char auth_type_str[20] = {0};
-	char multiap_str[2] = {0};
+	char multiap_type[16] = {0};
+	char multiap_str[16] = {0};
 	uint8_t multi_ap = 0;
 	char band_str[2] = {0};
 	char ipaddr_str[INET_ADDRSTRLEN] = {0};
@@ -1076,6 +1077,13 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 
+	if (multi_ap == 1)
+		strncpy(multiap_type, "backhaul", 15);
+	else if (multi_ap == 3)
+		strncpy(multiap_type, "combined", 15);
+	else
+		strncpy(multiap_type, "fronthaul", 15);
+
 	//snprintf(ipaddr_str, sizeof(ipaddr_str), "%d.%d.%d.%d", br_ip[0],
 	//		br_ip[1], br_ip[2], br_ip[3]);
 
@@ -1113,7 +1121,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name,	"encryption", auth_type_str);
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
-			interface_name, "multi_ap", multiap_str);
+			interface_name, "type", multiap_type);
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name, "enabled", (exts->enabled ? "1" : "0"));
 	if (multi_ap & 0x01) {
@@ -1364,7 +1372,7 @@ void agent_config_dump(struct agent_config *cfg)
 	}
 }
 
-/* create fh-iface config and initialize with default values */
+/* create ap config and initialize with default values */
 struct netif_fhcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 							const char *ifname)
 {
@@ -1419,7 +1427,7 @@ err_oom:
 	return NULL;
 }
 
-/* create fh-iface config and initialize with default values */
+/* create ap config and initialize with default values */
 struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 							const char *ifname)
 {
@@ -1965,11 +1973,11 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 				return -1;
 			}
 		} else {
-			warn("Duplicate 'bk-iface %s' config!! ignore\n",
+			warn("Duplicate 'bsta %s' config!! ignore\n",
 					ifname);
 		}
 	} else {
-		warn("No ifname in bk-iface section!\n");
+		warn("No ifname in bsta section!\n");
 		return -1;
 	}
 
@@ -2027,7 +2035,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 	return 0;
 }
 
-static int agent_config_get_fh_iface(struct agent_config *a,
+static int agent_config_get_ap(struct agent_config *a,
 		struct uci_section *s)
 {
 	enum {
@@ -2047,7 +2055,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		FH_ENCRYPTION,
 		FH_ENABLED,
 		FH_VID,
-		FH_MULTI_AP,
+		FH_TYPE,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2067,7 +2075,7 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "vid", .type = UCI_TYPE_STRING },
-		{ .name = "multi_ap", .type = UCI_TYPE_STRING }
+		{ .name = "type", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -2087,11 +2095,11 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 				return -1;
 			}
 		} else {
-			warn("Duplicate 'fh-iface %s' config!! ignore\n",
+			warn("Duplicate 'ap %s' config!! ignore\n",
 					ifname);
 		}
 	} else {
-		warn("No ifname in fh-iface section!\n");
+		warn("No ifname in ap section!\n");
 		return -1;
 	}
 
@@ -2183,8 +2191,18 @@ static int agent_config_get_fh_iface(struct agent_config *a,
 	if (tb[FH_VID])
 		fh->vid = atoi(tb[FH_VID]->v.string);
 
-	if (tb[FH_MULTI_AP])
-		fh->multi_ap = atoi(tb[FH_MULTI_AP]->v.string);
+	if (tb[FH_TYPE]) {
+		const char *type = tb[FH_TYPE]->v.string;
+
+		fh->multi_ap = 2; /* default fronthaul */
+
+		if (!strcmp(type, "backhaul"))
+			fh->multi_ap = 1;
+		else if (!strcmp(type, "fronthaul"))
+			fh->multi_ap = 2;
+		else if (!strcmp(type, "combined"))
+			fh->multi_ap = 3;
+	}
 
 	return 0;
 }
@@ -2317,11 +2335,11 @@ int agent_config_reload(struct agent_config *cfg)
 			agent_config_get_wifi_agent(cfg, s);
 		else if (!strcmp(s->type, "controller_select"))
 			agent_config_get_controller_select(cfg, s);
-		else if (!strcmp(s->type, "wifi-radio"))
+		else if (!strcmp(s->type, "radio"))
 			agent_config_get_wifi_radio(cfg, s);
-		else if (!strcmp(s->type, "fh-iface"))
-			agent_config_get_fh_iface(cfg, s);
-		else if (!strcmp(s->type, "bk-iface"))
+		else if (!strcmp(s->type, "ap"))
+			agent_config_get_ap(cfg, s);
+		else if (!strcmp(s->type, "bsta"))
 			agent_config_get_bk_iface(cfg, s);
 		else if (!strcmp(s->type, "steer"))
 			agent_config_get_steer_param(cfg, s);
@@ -2344,7 +2362,7 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, "wifi-radio", "device",
+	s = config_add_section(ctx, pkg, UCI_AGENT, "radio", "device",
 			device);
 	if (!s)
 		return -1;
@@ -2399,7 +2417,7 @@ int config_find_radio(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return found;
 
-	s = config_get_section(ctx, pkg, "wifi-radio", "device", radio);
+	s = config_get_section(ctx, pkg, "radio", "device", radio);
 	if (s)
 		found = true;
 
@@ -2499,7 +2517,7 @@ int config_disable_bsta(struct netif_bkcfg *bk)
 	struct uci_section *section;
 	int ret = -1;
 
-	/* disable mapagent bk-iface section */
+	/* disable mapagent bsta section */
 	pkg = uci_load_pkg(&ctx, UCI_AGENT);
 	if (!pkg)
 		return -1;
@@ -2601,9 +2619,9 @@ struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
 int agent_config_prepare(struct agent_config *cfg)
 {
 	// TODO: iterate through 'wifi-device' sections in wireless config.
-	// If corresponding 'wifi-radio <device-name>' section is not available
+	// If corresponding 'radio <device-name>' section is not available
 	// in 'mapagent' config, create one. Check supported bands of the new
-	// wifi-device and add option 'band' to the wifi-radio section.
+	// wifi-device and add option 'band' to the radio section.
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_element *e;

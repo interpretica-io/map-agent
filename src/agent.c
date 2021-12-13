@@ -3320,7 +3320,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		return;
 
 	radio->onboarded = 1;
-	uci_set_wireless_interface_option("mapagent", "wifi-radio", "device",
+	uci_set_wireless_interface_option("mapagent", "radio", "device",
 			radio->name, "onboarded", "1");
 
 	uloop_timeout_set(&a->onboarding_scheduler, timeout * 1000);
@@ -3720,7 +3720,7 @@ static int agent_get_assoclist(struct agent *a, struct netif_fh *fh)
 
 	blob_buf_init(&bb, 0);
 	/* blobmsg_add_string(&bb, "vif", fh->name); */
-	dbg("Calling 'assoclist' for fh-iface = %s\n", fh->name);
+	dbg("Calling 'assoclist' for ap = %s\n", fh->name);
 	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "assoclist", bb.head,
 					list_stas, fh, 2 * 1000);
 	if (ret) {
@@ -3777,7 +3777,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 		if (b->load.utilization != -1)
 			vif->bssload = b->load.utilization;
 
-		dbg("fh-iface: %s   bssid: " MACFMT
+		dbg("ap: %s   bssid: " MACFMT
 				"  channel: %d   bssload: %d\n",
 				vif->name, MAC2STR(vif->bssid),
 				vif->channel, vif->bssload);
@@ -5543,7 +5543,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			/* remove from config, if there is one */
 			hwaddr_ntoa(sta, stastr);
 			ret |= config_update2("wifiagent", &a->cfg,
-					"fh-iface", "ifname", fh_ifname,
+					"ap", "ifname", fh_ifname,
 					"restrict", enable, stastr, 18);
 
 			return ret;
@@ -5554,7 +5554,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 		 * sta from assoc-control list.
 		 *
 		 * If timeout is 0 or negetive, permanently add sta to the
-		 * fh-iface's assoc control list by creating a config entry.
+		 * ap's assoc control list by creating a config entry.
 		 */
 		ret = wifi_restrict_sta(fh_ifname, sta, 1);
 
@@ -5576,7 +5576,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			/* make entry persistent as no timeout is specified */
 			hwaddr_ntoa(sta, stastr);
 			ret |= config_update2("wifiagent", &a->cfg,
-					"fh-iface", "ifname", fh_ifname,
+					"ap", "ifname", fh_ifname,
 					"restrict", enable, stastr, 18);
 		}
 	}

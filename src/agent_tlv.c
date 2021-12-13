@@ -1751,12 +1751,12 @@ int fill_steering_policy_from_tlv(struct agent *a,
 
 		radio = a->radios + radio_index;
 
-		/* add the configuration in each wifi-radio section for specific radio */
+		/* add the configuration in each radio section for specific radio */
 		for (k = 0; k < WIFI_DEVICE_MAX_NUM; k++) {
 			uci_foreach_element(&pkg->sections, e) {
 				struct uci_section *s = uci_to_section(e);
 
-				if (strcmp(s->type, "wifi-radio"))
+				if (strcmp(s->type, "radio"))
 					continue;
 
 				snprintf(buf, sizeof(buf) - 1, "%s.%s.device",
@@ -1814,7 +1814,7 @@ int fill_steering_policy_from_tlv(struct agent *a,
 
 /* for tlv_steering_policy:
  * num_radios = 1 && radio_id == 'ff:ff:ff:ff:ff:ff'
- * Means the config need to apply for all fh-iface section;
+ * Means the config need to apply for all ap section;
  */
 int fill_steering_policy_all(struct agent *a,
 		struct tlv_steering_policy *p,
@@ -1839,7 +1839,7 @@ int fill_steering_policy_all(struct agent *a,
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strcmp(s->type, "wifi-radio"))
+		if (strcmp(s->type, "radio"))
 			continue;
 
 		/* Add the policy config params */
@@ -2030,7 +2030,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 
 	offset = 1;
 	num_radio = data[offset++];
-	/* Add radio specific params in fh-iface section */
+	/* Add radio specific params in ap section */
 	for (i = 0; i < num_radio; i++) {
 		int k;
 		int radio_index;
@@ -2059,7 +2059,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 			uci_foreach_element(&pkg->sections, e) {
 				struct uci_section *s = uci_to_section(e);
 
-				if (strcmp(s->type, "wifi-radio"))
+				if (strcmp(s->type, "radio"))
 					continue;
 
 				memset(buf, 0, sizeof(buf));
@@ -2145,7 +2145,7 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 
 /* for metric_reporting_policy_tlv:
  * num_radio = 1 && radio_id == ff:ff:ff:ff:ff:ff;
- * config need to apply on all fh-iface section.
+ * config need to apply on all ap section.
  */
 int fill_metric_report_policy_all(struct agent *a,
 		struct tlv_metric_report_policy *p, struct uci_context *ctx,
@@ -2172,7 +2172,7 @@ int fill_metric_report_policy_all(struct agent *a,
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (strcmp(s->type, "wifi-radio"))
+		if (strcmp(s->type, "radio"))
 			continue;
 
 		/* Add the policy config params */
@@ -2397,8 +2397,8 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			struct uci_section *s = uci_to_section(e);
 			char section_ssid[32] = {0};
 
-			if (strcmp(s->type, "fh-iface") &&
-					strcmp(s->type, "bk-iface"))
+			if (strcmp(s->type, "ap") &&
+					strcmp(s->type, "bsta"))
 				continue;
 
 			memset(buf, 0, sizeof(buf));
@@ -2555,7 +2555,7 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 		char section_ifname[16] = {0};
 
 		s = uci_to_section(e);
-		if (strcmp(s->type, "bk-iface"))
+		if (strcmp(s->type, "bsta"))
 			continue;
 
 		memset(buf, 0, sizeof(buf));
@@ -2576,8 +2576,8 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 	}
 
 	if (!is_bksec_found) {
-		/* Add a new 'bk-iface section' */
-		ret = uci_add_section(ctx, pkg, "bk-iface", &s);
+		/* Add a new 'bsta section' */
+		ret = uci_add_section(ctx, pkg, "bsta", &s);
 		if (ret != UCI_OK)
 			return -1;
 
@@ -2623,7 +2623,7 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 
 /* for backhaul_bss_config_tlv:
  * if p->bssid == ff:ff:ff:ff:ff:ff;
- * config need to apply on all bk-iface section.
+ * config need to apply on all bsta section.
  */
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p, struct uci_context *ctx,
@@ -2643,7 +2643,7 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct uci_section *s;
 
 		s = uci_to_section(e);
-		if (strcmp(s->type, "bk-iface"))
+		if (strcmp(s->type, "bsta"))
 			continue;
 
 		memset(buf, 0, sizeof(buf));
