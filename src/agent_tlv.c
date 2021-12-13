@@ -2816,7 +2816,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 			memcpy(&t->data[offset], fh->bssid, 6);
 			offset += 6;
 			found = true;
-			continue; /* TODO: currently assume at most one bbss per radio */
+			break; /* TODO: currently assume at most one bbss per radio */
 		}
 		if (!found) {
 			t->data[offset] = 0;
