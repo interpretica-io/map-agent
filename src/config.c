@@ -2194,14 +2194,16 @@ static int agent_config_get_ap(struct agent_config *a,
 	if (tb[FH_TYPE]) {
 		const char *type = tb[FH_TYPE]->v.string;
 
-		fh->multi_ap = 2; /* default fronthaul */
-
 		if (!strcmp(type, "backhaul"))
 			fh->multi_ap = 1;
 		else if (!strcmp(type, "fronthaul"))
 			fh->multi_ap = 2;
 		else if (!strcmp(type, "combined"))
 			fh->multi_ap = 3;
+		else {
+			clean_fh(fh);
+			return -1;
+		}
 	}
 
 	return 0;
