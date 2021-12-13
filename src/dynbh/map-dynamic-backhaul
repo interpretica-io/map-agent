@@ -1,8 +1,8 @@
 #!/bin/sh
 
 
-pid=$(ps | grep -w linkwatcher[d])
-[ -n "$pid" ] && exit 0 # linkwatcherd is managing the links
+pid=$(pidof dynbhd)
+[ -n "$pid" ] && exit 0 # dynbhd is managing the links
 
 if [ ! -f /tmp/map.connected.ports ]; then
 	touch /tmp/map.connected.ports
