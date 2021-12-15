@@ -3925,9 +3925,12 @@ static void parse_radio(struct ubus_request *req, int type,
 			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 			return;
 		}
+
+		/* TODO: if we already have stored scanresults we need to free them */
 		re->num_scanresult = 1;
 		re->scanlist = calloc(re->num_scanresult, sizeof(*re->scanlist));
 		if (!re->scanlist) {
+			re->num_scanresult = 0;
 			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 			return;
 		}
@@ -4086,6 +4089,10 @@ static void free_scanresults(struct wifi_radio_element *re)
 {
 	struct wifi_scanres_element *scanres_el;
 	int j;
+
+	/* return if no scanresults to free */
+	if (re->num_scanresult == 0)
+		return;
 
 	scanres_el = re->scanlist;
 	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
