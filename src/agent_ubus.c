@@ -1230,7 +1230,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 	int rem;
 	int i, j;
 
-	dbg("[%s] opclass preferences cb (max %d)\n", ctx->radio, ctx->max);
+	trace("[%s] opclass preferences cb (max %d)\n", ctx->radio, ctx->max);
 
 	/* Prepare result buffer */
 	memset(ctx->opclass, 0, sizeof(*ctx->opclass) * ctx->max);
@@ -1271,8 +1271,8 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 		if (WARN_ON(i >= len))
 			break;
 
-		dbg("[%s] opclass %u txpower %u bandwidth %u\n", ctx->radio, blobmsg_get_u32(attr_data[0]),
-		    blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
+		trace("[%s] opclass %u txpower %u bandwidth %u\n", ctx->radio, blobmsg_get_u32(attr_data[0]),
+		      blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
 
 		ctx->opclass[i].id = (uint8_t) blobmsg_get_u32(attr_data[0]);
 		ctx->opclass[i].bandwidth = blobmsg_get_u32(attr_data[1]);;
@@ -1305,13 +1305,13 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 				continue;
 
 			score = opclass_preferences_recalc_score(blobmsg_get_u32(chan_data[1]));
-			dbg("[%s] opclass chan %u score %u (%u) dfs %u dfs_state %s\n",
-			    ctx->radio,
-			    chan_data[0] ? blobmsg_get_u32(chan_data[0]) : 0,
-			    chan_data[1] ? blobmsg_get_u32(chan_data[1]) : 0,
-			    score,
-			    chan_data[2] ? blobmsg_get_u32(chan_data[2]) : 0,
-			    chan_data[3] ? blobmsg_get_string(chan_data[3]) : "none");
+			trace("[%s] opclass chan %u score %u (%u) dfs %u dfs_state %s\n",
+			      ctx->radio,
+			      chan_data[0] ? blobmsg_get_u32(chan_data[0]) : 0,
+			      chan_data[1] ? blobmsg_get_u32(chan_data[1]) : 0,
+			      score,
+			      chan_data[2] ? blobmsg_get_u32(chan_data[2]) : 0,
+			      chan_data[3] ? blobmsg_get_string(chan_data[3]) : "none");
 
 			ctx->opclass[i].supp_chanlist[j].channel = (uint8_t) blobmsg_get_u32(chan_data[0]);
 			ctx->opclass[i].supp_chanlist[j].pref = score;
@@ -1351,7 +1351,7 @@ int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 	uint32_t id;
 	int ret;
 
-	dbg("[%s] opclass preferences, max %d\n", radio, *num);
+	trace("[%s] opclass preferences, max %d\n", radio, *num);
 	*num = 0;
 
 	blob_buf_init(&bb, 0);
@@ -1368,6 +1368,6 @@ int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 
 	blob_buf_free(&bb);
 
-	dbg("[%s] opclass preferences ret %d num %d\n", radio, ret, *num);
+	trace("[%s] opclass preferences ret %d num %d\n", radio, ret, *num);
 	return ret;
 }

@@ -2479,7 +2479,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 	memcpy(radio_id, &data[offset], 6);
 	offset += 6;
-	dbg("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
+	trace("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
 	for (i = 0; i < a->num_radios; i++) {
 		radio = a->radios + i;
 		match = memcmp(radio->macaddr, radio_id, 6);
@@ -2513,7 +2513,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	}
 
 	opclass_nr = data[offset++];
-	dbg("ch_preference_op_class_nr: %d\n", opclass_nr);
+	trace("ch_preference_op_class_nr: %d\n", opclass_nr);
 	int process = 0;
 
 	/* Here we need to search the operating class in the radio */
@@ -2545,14 +2545,14 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		}
 		op->pref = data[offset++];
 
-		dbg("|%s:%d| opclass = %d\n", __func__, __LINE__, op->class_id);
+		trace("|%s:%d| opclass = %d\n", __func__, __LINE__, op->class_id);
 
 		/* Here we need to search the operating class in the radio */
 		for (j = 0; j < radio->num_supp_opclass; j++) {
 			if (radio->supp_opclass[j].id == op->class_id) {
 				int k;
 
-				dbg("op_class : %d channel_nr %d\n",
+				trace("op_class : %d channel_nr %d\n",
 					op->class_id, op->num_ch);
 
 				for (k = 0; k < op->num_ch; k++) {
@@ -2565,7 +2565,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 						//if (op.class_id == 128)
 						//	channel -= 6;
 
-						dbg("|%s:%d|channel %d\n", __func__, __LINE__, channel);
+						trace("|%s:%d|channel %d\n", __func__, __LINE__, channel);
 
 						if (channel == radio->supp_opclass[j].supp_chanlist[m].channel) {
 							radio->supp_opclass[j].supp_chanlist[m].pref =
@@ -2573,7 +2573,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 							/*Here we should store the highest
 							 *preference in the local variable and then switch
 							 */
-							dbg("|%s %d|channel pref %d\n", __func__, __LINE__, pref);
+							trace("|%s %d|channel pref %d\n", __func__, __LINE__, pref);
 							process = 1;
 						}
 					}
@@ -2586,7 +2586,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	}
 
 	if (process && opclass_nr == 1 && opcl[0].num_ch == 1) {
-		dbg("acs switch to chan %d opclass %d\n", opcl[0].chanlist[0], opcl[0].class_id);
+		info("acs switch to chan %d opclass %d\n", opcl[0].chanlist[0], opcl[0].class_id);
 		ret = agent_channel_switch(a, radio_id, opcl[0].chanlist[0], opcl[0].class_id);
 	}
 	//Here the global operating class channels have been assigned prefernces
@@ -4797,17 +4797,19 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 	/* Compare with old results */
 	if (radio_element->num_supp_opclass != opclass_num)
 		send_pref_report = 1;
-	if (memcmp(radio_element->supp_opclass, opclass, opclass_num * sizeof(*opclass)))
+	else if (!radio_element->supp_opclass)
+		send_pref_report = 1;
+	else if (memcmp(radio_element->supp_opclass, opclass, opclass_num * sizeof(*opclass)))
 		send_pref_report = 1;
 
 	/* Setup new results */
-	dbg("[%s] update opclass preferences %d\n", radio_element->name, opclass_num);
+	trace("[%s] update opclass preferences %d\n", radio_element->name, opclass_num);
 	free(radio_element->supp_opclass);
 	radio_element->supp_opclass = opclass;
 	radio_element->num_supp_opclass = opclass_num;
 	radio_element->supp_opclass_time = time(NULL);
 
-	dbg("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
+	trace("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
 	if (!send_pref_report)
 		return 0;
 
@@ -4833,7 +4835,7 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 
 	now = time(NULL);
 
-	dbg("[%s] scan request finished - opclass action\n", radio);
+	trace("[%s] scan request finished - opclass action\n", radio);
 	radio_element = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!radio_element))
 		return;
@@ -4843,15 +4845,15 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 
 	/* Update requested on demand or due to age */
 	if (radio_element->post_scan_action.opclass_preferences) {
-		dbg("[%s] scan request finished - opclass action on demand\n", radio);
+		trace("[%s] scan request finished - opclass action on demand\n", radio);
 		action_required = true;
 	} else if (((unsigned int) diff) > 120) {
-		dbg("[%s] scan request finished - opclass action due to age: %u\n",
-		    radio, (unsigned int) diff);
+		trace("[%s] scan request finished - opclass action due to age: %u\n",
+		      radio, (unsigned int) diff);
 		action_required = true;
 	} else {
-		dbg("[%s] scan request finished - opclass action skip age: %u\n",
-		    radio, (unsigned int) diff);
+		trace("[%s] scan request finished - opclass action skip age: %u\n",
+		      radio, (unsigned int) diff);
 		action_required = false;
 	}
 
