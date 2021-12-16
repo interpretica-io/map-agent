@@ -3256,9 +3256,12 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 	for (i = 0; i < a->num_radios; i++) {
 		int j;
 
-		data->num_bss += (uint8_t) a->radios[i].num_bss;
 		for (j = 0; j < a->radios[i].num_bss; j++) {
 
+			if (!a->radios[i].bsslist[j].enabled)
+				continue;
+
+			data->num_bss++;
 			/* bssid */
 			memcpy(&data[offset], a->radios[i].bsslist[j].bssid, 6);
 			offset += 6;
