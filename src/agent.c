@@ -2617,6 +2617,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			if (agent->cfg.ts_enabled && agent->ts.requested)
 				agent_apply_traffic_separation(agent);
 		} else if (!strcmp(event, "ap-disabled")) {
+			agent_init_interfaces(agent);
 			if (agent->cfg.ts_enabled && agent->ts.active)
 				agent_disable_traffic_separation(agent);
 		}
