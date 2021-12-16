@@ -5379,7 +5379,7 @@ int start_agent(void)
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
 
 	agent_init_interfaces(w);
-	agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
+	//agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
 
 	ubus_register_event_handler(ctx, &w->evh, "ethport");
 	ubus_register_event_handler(ctx, &w->evh, "wifi.*");
