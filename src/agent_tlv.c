@@ -3188,14 +3188,14 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 
 	for (i = 0; i < a->num_radios; i++) {
 		int j;
-
+		uint8_t *num_bss;
 		/* radio mac */
 		memcpy(ptr, a->radios[i].macaddr, 6);
 		ptr += 6;
 		t->len += 6;
 
 		/* num_bss */
-		*ptr = a->radios[i].num_bss;
+		num_bss = ptr;
 		ptr += 1;
 		t->len += 1;
 
@@ -3203,6 +3203,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 			/* only report BSS in PWR_ON or PWR_SAVE mode */
 			if (a->radios[i].bsslist[j].enabled) {
 				int len;
+
+				(*num_bss)++;
 
 				len = strlen(a->radios[i].bsslist[j].ssid);
 
