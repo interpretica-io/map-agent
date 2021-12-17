@@ -1105,7 +1105,8 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		return NULL;
 	}
 
-	ext = cmdu_realloc(resp, 1500);
+
+	ext = cmdu_realloc(resp, 2000);
 	if (!ext)
 		goto error;
 

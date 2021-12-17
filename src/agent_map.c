@@ -5553,10 +5553,9 @@ int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu)
 	blobmsg_add_string(&b, "dst", dst_addr);
 	blobmsg_add_u32(&b, "mid", (uint32_t)cmdu_get_mid(cmdu));
 
-	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|\n", __func__, __LINE__,
+	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|\n", __func__, __LINE__,
 			cmdu_get_type(cmdu),
-			"TODO", dst_addr, cmdu_get_mid(cmdu));
-
+			"TODO", dst_addr, cmdu_get_mid(cmdu), cmdu->datalen);
 	if (cmdu->datalen) {
 		char *tlv_str = NULL;
 		uint16_t len = 0;

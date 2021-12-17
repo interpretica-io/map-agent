@@ -3196,6 +3196,7 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 
 		/* num_bss */
 		num_bss = ptr;
+		*num_bss = 0;
 		ptr += 1;
 		t->len += 1;
 
@@ -3242,7 +3243,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 	int i, ret;
 	int offset = 0;
 
-	t = cmdu_reserve_tlv(frm, 256);
+	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;
 
