@@ -4974,17 +4974,112 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	return ret;
 }
 
-
 int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 {
+	struct agent *a = agent;
+	struct tlv_policy cac_req_policy[] = {
+		[0] = { .type = MAP_TLV_CAC_REQ, .present = TLV_PRESENT_ONE }
+	};
+	struct tlv *tv[ARRAY_SIZE(cac_req_policy)][16];
+	struct tlv_cac_request *cac_request;
+	struct wifi_cac_entry cac_entry = {};
+	struct wifi_radio_element *re;
+	uint8_t cac_method;
+	int ret = -1;
+	int i;
+
 	trace("%s: --->\n", __func__);
-	return 0;
+	cmdu_parse_tlvs(cmdu, tv, cac_req_policy, ARRAY_SIZE(cac_req_policy));
+
+	if (WARN_ON(!tv[0][0]))
+		return ret;
+
+	/* Cast to tlv */
+	cac_request = (struct tlv_cac_request *) tv[0][0]->data;
+
+	/* TODO support more than one - queue the work in agent struct */
+	if (cac_request->num_radio > 1)
+		return -1;
+
+	for (i = 0; i < cac_request->num_radio; i++) {
+		re = wifi_radio_id_to_radio_element(a, cac_request->radio[i].radio);
+		if (WARN_ON(!re))
+			continue;
+
+		cac_entry.channel = cac_request->radio[i].channel;
+		cac_entry.bw = get_op_class_bw(cac_request->radio[i].opclass);
+		cac_entry.opclass = cac_request->radio[i].opclass;
+		cac_method = (cac_request->radio[i].mode & CAC_REQUEST_METHOD) >> 5;
+		switch (cac_method) {
+		case 0:
+			cac_entry.method = WIFI_CAC_CONTINUOUS;
+			break;
+		case 1:
+			cac_entry.method = WIFI_CAC_DEDICATED;
+			break;
+		case 2:
+			cac_entry.method = WIFI_CAC_MIMO_REDUCED;
+			break;
+		default:
+			break;
+		}
+
+		ret = wifi_ubus_start_cac(a, re->name, &cac_entry);
+		if (!ret)
+			break;
+	}
+
+	if (WARN_ON(ret))
+		ret = -1;
+
+	return ret;
 }
 
 int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 {
+	struct agent *a = agent;
+	struct tlv_policy cac_term_policy[] = {
+		[0] = { .type = MAP_TLV_CAC_TERMINATION, .present = TLV_PRESENT_ONE }
+	};
+	struct tlv *tv[ARRAY_SIZE(cac_term_policy)][16];
+	struct tlv_cac_termination *cac_term;
+	struct wifi_cac_entry cac_entry = {};
+	struct wifi_radio_element *re;
+	int ret = -1;
+	int i;
+
 	trace("%s: --->\n", __func__);
-	return 0;
+	cmdu_parse_tlvs(cmdu, tv, cac_term_policy, ARRAY_SIZE(cac_term_policy));
+
+	if (WARN_ON(!tv[0][0]))
+		return ret;
+
+	/* Cast to tlv */
+	cac_term = (struct tlv_cac_termination *) tv[0][0]->data;
+
+	/* TODO support more than one - check queue and terminate */
+	if (cac_term->num_radio > 1)
+		return -1;
+
+	for (i = 0; i < cac_term->num_radio; i++) {
+		re = wifi_radio_id_to_radio_element(a, cac_term->radio[i].radio);
+		if (WARN_ON(!re))
+			continue;
+
+		cac_entry.channel = cac_term->radio[i].channel;
+		cac_entry.bw = get_op_class_bw(cac_term->radio[i].opclass);
+		cac_entry.opclass = cac_term->radio[i].opclass;
+
+		(void) cac_entry;
+		ret = wifi_ubus_stop_cac(a, re->name);
+		if (!ret)
+			break;
+	}
+
+	if (WARN_ON(ret))
+		ret = -1;
+
+	return ret;
 }
 
 int handle_error_response(void *agent, struct cmdu_buff *cmdu)

@@ -22,5 +22,6 @@ int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid);
 int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 				  struct wifi_opclass_supported_element *opclass,
 				  int *num);
-
+int wifi_ubus_start_cac(struct agent *agent, const char *radio, struct wifi_cac_entry *cac_entry);
+int wifi_ubus_stop_cac(struct agent *agent, const char *radio);
 #endif /* AGENT_UBUS_H */

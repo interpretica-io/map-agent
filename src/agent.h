@@ -444,6 +444,12 @@ enum acs_state {
 	ACS_ACTIVE
 };
 
+struct wifi_cac_entry {
+	int channel;
+	int bw;
+	int opclass;
+	enum wifi_cac_method method;
+};
 
 struct wifi_radio_element {
 	char name[16];
@@ -686,4 +692,6 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
 void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
 				     bool opclass_preferences);
+struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
+							  uint8_t *radio_id);
 #endif /* AGENT_H */

@@ -1371,3 +1371,62 @@ int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 	trace("[%s] opclass preferences ret %d num %d\n", radio, ret, *num);
 	return ret;
 }
+
+int wifi_ubus_start_cac(struct agent *agent, const char *radio, struct wifi_cac_entry *cac_entry)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	dbg("[%s] start_cac %d/%d method %d\n", radio, cac_entry->channel,
+	    cac_entry->bw, cac_entry->method);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(agent->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Setup required params */
+	blobmsg_add_u32(&bb, "channel", cac_entry->channel);
+	blobmsg_add_u32(&bb, "bandwidth", cac_entry->bw);
+	blobmsg_add_u32(&bb, "method", cac_entry->method);
+
+	ret = ubus_invoke(agent->ubus_ctx, id, "start_cac", bb.head, NULL, NULL, 3 * 1000);
+	if (ret)
+		warn("[%s] start_cac %d/%d method %d failed\n", radio,
+		     cac_entry->channel, cac_entry->bw, cac_entry->method);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_stop_cac(struct agent *agent, const char *radio)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	dbg("[%s] stop_cac\n", radio);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(agent->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	ret = ubus_invoke(agent->ubus_ctx, id, "stop_cac", bb.head, NULL, NULL, 3 * 1000);
+	if (ret)
+		warn("[%s] stop_cac failed\n", radio);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}

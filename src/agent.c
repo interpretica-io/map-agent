@@ -201,6 +201,22 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 	return NULL;
 }
 
+struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
+							  uint8_t *radio_id)
+{
+	int i;
+
+	if (!radio_id)
+		return NULL;
+
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		if (!memcmp(a->radios[i].macaddr, radio_id, 6))
+			return &a->radios[i];
+	}
+
+	return NULL;
+}
+
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname)
 {
@@ -5224,6 +5240,8 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_AP_CAPABILITY_REPORT,
 			CMDU_HIGHER_LAYER_DATA,
 			CMDU_CLIENT_CAPABILITY_QUERY,
+			CMDU_CAC_REQUEST,
+			CMDU_CAC_TERMINATION,
 			-1);
 	memcpy(a->cmdu_mask, m.cmdu_mask, sizeof(a->cmdu_mask));
 
