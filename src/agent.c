@@ -4501,8 +4501,13 @@ static void parse_bk(struct ubus_request *req, int type,
 		strncpy(bssid_str, blobmsg_data(tb[1]), 17);
 		hwaddr_aton(bssid_str, bssid);
 
-		if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6))
+		if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
+			char fmt[64] = {0};
+
 			wifi_bsta_connect(a, bk, bssid);
+			snprintf(fmt, sizeof(fmt),
+				 "bsta_disable_lower_priority %s", bk->name);
+		}
 	}
 
 }
