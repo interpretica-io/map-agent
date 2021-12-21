@@ -4710,7 +4710,6 @@ static void parse_ap(struct ubus_request *req, int type,
 
 	if (tb[7])
 		fh->enabled = strcmp("down", blobmsg_data(tb[7])) == 0 ? false : true;
-		dbg("%s %d\n", __func__, __LINE__);
 
 	if (tb[8])
 		fh->nbr_sta = blobmsg_get_u32(tb[8]);
