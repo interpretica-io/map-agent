@@ -2643,7 +2643,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				continue;
 			r = agent->radios + radio_index;
 
-			if (r->num_scanresult == 0)
+			if (r->num_scanresult == 0 || !r->scanlist)
 				continue;
 
 			for (op_index = 0; op_index < r->scanlist->num_opclass_scanned; op_index++) {
