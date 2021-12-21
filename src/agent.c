@@ -2642,6 +2642,10 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			if (strcmp(agent->radios[radio_index].name, blobmsg_data(tb[3])))
 				continue;
 			r = agent->radios + radio_index;
+
+			if (r->num_scanresult == 0)
+				continue;
+
 			for (op_index = 0; op_index < r->scanlist->num_opclass_scanned; op_index++) {
 					op = r->scanlist->opclass_scanlist + op_index;
 				for (ch_index = 0; ch_index < op->num_channels_scanned; ch_index++) {
