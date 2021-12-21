@@ -693,6 +693,8 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 			t->data[offset++] = sch->channel;			/* channel */
 
 			channel_pref = sch->pref;
+			pref_reason = CHANNEL_PREF_REASON_UNSPEC;
+
 			if (channel_pref != 15)
 				pref_reason = CHANNEL_PREF_REASON_UNSPEC;
 			preference = (channel_pref << 4) & CHANNEL_PREF_MASK;
