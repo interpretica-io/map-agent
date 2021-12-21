@@ -4507,10 +4507,11 @@ static void parse_bk(struct ubus_request *req, int type,
 
 		if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
 			char fmt[64] = {0};
-
 			wifi_bsta_connect(a, bk, bssid);
+
 			snprintf(fmt, sizeof(fmt),
-				 "bsta_disable_lower_priority %s", bk->name);
+				"bsta_disable_lower_priority %s", bk->name);
+			agent_exec_platform_scripts(fmt);
 		}
 	}
 
@@ -4884,12 +4885,12 @@ int agent_init_interfaces(struct agent *a)
 
 	}
 
-	if (!a->connected) {
+	if (!a->connected)
 		agent_exec_platform_scripts("bsta_enable_all");
-		agent_config_reload(&a->cfg);
-	} else
+	else
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 
+	agent_config_reload(&a->cfg);
 	return 0;
 }
 
