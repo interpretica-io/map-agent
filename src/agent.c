@@ -4518,12 +4518,17 @@ static void parse_bk(struct ubus_request *req, int type,
 		hwaddr_aton(bssid_str, bssid);
 
 		if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
+			/* if connected */
 			char fmt[64] = {0};
 			wifi_bsta_connect(a, bk, bssid);
 
 			snprintf(fmt, sizeof(fmt),
 				"bsta_disable_lower_priority %s", bk->name);
 			agent_exec_platform_scripts(fmt);
+		} else {
+			/* if disconnected - check if it is a part of the bridge */
+			if (if_isbridge_interface(bk->name))
+				wifi_mod_bridge(a, bk->name, "remove");
 		}
 	}
 
