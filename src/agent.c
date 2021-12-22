@@ -2669,6 +2669,9 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	struct blob_buf bb = {0};
 	int ret;
 	uint32_t id;
+	bool add;
+
+	add = !strcmp(action, "add");
 
 	if (!strncmp(a->cfg.al_bridge, "br-", 3))
 		offset = 3;
@@ -2677,8 +2680,8 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 
 	snprintf(cmd, sizeof(cmd), "network.interface.%s", (a->cfg.al_bridge + offset));
 
-	trace("%s interface %s to bridge %s using netifd API\n",
-			(!strcmp(action, "add") ? "Adding" : "Deleting"),
+	dbg("|%s:%d| %s interface %s to bridge %s using netifd API\n", __func__,
+			__LINE__, (add ? "Adding" : "Deleting"),
 			ifname, a->cfg.al_bridge + offset);
 
 	blob_buf_init(&bb, 0);
@@ -2689,6 +2692,15 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	snprintf(cmd, sizeof(cmd), "%s_device", action);
 	ret = ubus_invoke(a->ubus_ctx, id, cmd, bb.head,
 			NULL, NULL, 3 * 1000);
+
+	/* explicitly disable if removing from bridge */
+	if (!ret && !add) {
+		int rc;
+
+		rc = wifi_set_4addr(ifname, false);
+		dbg("|%s:%d| Disabled 4addr mode for %s (rc:%d)\n", __func__,
+				__LINE__, ifname, rc);
+	}
 
 	blob_buf_free(&bb);
 	return ret;
