@@ -1372,6 +1372,17 @@ int agent_prepare_traffic_separation(struct agent *a)
 }
 #endif
 
+static inline bool is_vid_valid(unsigned int vid)
+{
+#if 0
+	dbg("%s: vid %u\n", __func__,  vid);
+
+	if (vid > TS_VID_INVALID)
+		abort();
+#endif
+	return (vid < TS_VID_INVALID) && (vid > 0);
+}
+
 /* Set up Traffic Separation rules */
 int agent_apply_traffic_separation(struct agent *a)
 {
@@ -1407,7 +1418,7 @@ int agent_apply_traffic_separation(struct agent *a)
 			if (fh->vid == new_vid)		/* no change */
 				continue;
 
-			if (fh->vid != TS_VID_INVALID) {
+			if (is_vid_valid(fh->vid)) {
 				/* existing vlan has changed */
 				/* TODO: less interruption if vlan filters are
 				 * just modified instead of recreated */
@@ -1438,7 +1449,7 @@ int agent_apply_traffic_separation(struct agent *a)
 		if (bk->vid == c->pvid)		/* no change */
 			continue;
 
-		if (bk->vid != TS_VID_INVALID) {
+		if (is_vid_valid(bk->vid)) {
 			/* existing vlan has changed */
 			/* TODO: less interruption if vlan filters are
 			 * just modified instead of recreated */
@@ -1461,7 +1472,7 @@ int agent_apply_traffic_separation(struct agent *a)
 			if (fh->vid == c->pvid)		/* no change */
 				continue;
 
-			if (fh->vid != TS_VID_INVALID) {
+			if (is_vid_valid(fh->vid)) {
 				/* existing vlan has changed */
 				/* TODO: less interruption if vlan filters are
 				 * just modified instead of recreated */
@@ -1489,7 +1500,7 @@ int agent_apply_traffic_separation(struct agent *a)
 	agent_exec_platform_scripts(cmd);
 
 	list_for_each_entry(fh, &cfg->fhlist, list) {
-		if (fh->vid) {
+		if (is_vid_valid(fh->vid)) {
 			/* secondary networks */
 			snprintf(cmd, sizeof(cmd), "ts populate eth %s %u",
 				 VLAN_IFACE, fh->vid);
@@ -1539,7 +1550,7 @@ int agent_disable_traffic_separation(struct agent *a)
 
 	/* Fronthaul */
 	list_for_each_entry(fh, &a->fhlist, list) {
-		if (fh->vid != TS_VID_INVALID) {
+		if (is_vid_valid(fh->vid)) {
 			snprintf(cmd, sizeof(cmd), "ts delete %s", fh->name);
 			agent_exec_platform_scripts(cmd);
 			fh->vid = TS_VID_INVALID;
@@ -1548,7 +1559,7 @@ int agent_disable_traffic_separation(struct agent *a)
 
 	/* Backhaul */
 	list_for_each_entry(bk, &a->bklist, list) {
-		if (bk->vid != TS_VID_INVALID) {
+		if (is_vid_valid(bk->vid)) {
 			snprintf(cmd, sizeof(cmd), "ts delete %s", bk->name);
 			agent_exec_platform_scripts(cmd);
 			bk->vid = TS_VID_INVALID;
