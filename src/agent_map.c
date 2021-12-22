@@ -1499,8 +1499,10 @@ int agent_apply_traffic_separation(struct agent *a)
 		 VLAN_IFACE, c->pvid, c->pcp_default, cfg->al_bridge, "br-lan");
 	agent_exec_platform_scripts(cmd);
 
-	list_for_each_entry(fh, &cfg->fhlist, list) {
+	list_for_each_entry(fh, &a->fhlist, list) {
 		if (is_vid_valid(fh->vid)) {
+			if (fh->vid == c->pvid)
+				continue;
 			/* secondary networks */
 			snprintf(cmd, sizeof(cmd), "ts populate eth %s %u",
 				 VLAN_IFACE, fh->vid);
