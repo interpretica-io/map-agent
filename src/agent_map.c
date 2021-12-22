@@ -1391,7 +1391,8 @@ int agent_apply_traffic_separation(struct agent *a)
 	struct policy_cfg *c;
 	struct netif_fh *fh;
 	struct netif_bk *bk;
-	char cmd[64] = {0};
+	bool diff = false;
+	char cmd[128] = {0};
 
 
 	if (!a)
@@ -1417,6 +1418,7 @@ int agent_apply_traffic_separation(struct agent *a)
 				fh->cfg->vid ? fh->cfg->vid : c->pvid;
 			if (fh->vid == new_vid)		/* no change */
 				continue;
+			diff = true;
 
 			if (is_vid_valid(fh->vid)) {
 				/* existing vlan has changed */
@@ -1429,14 +1431,13 @@ int agent_apply_traffic_separation(struct agent *a)
 				      __func__, cmd);
 			}
 
-			snprintf(cmd, sizeof(cmd), "ts create fh %s %u",
-				 fh->name, new_vid);
+			snprintf(cmd, sizeof(cmd), "ts create fh %s %u %s",
+				 fh->name, new_vid, cfg->al_bridge);
 			agent_exec_platform_scripts(cmd);
 
 			snprintf(cmd, sizeof(cmd), "ts create dhcp %u", new_vid);
 			agent_exec_platform_scripts(cmd);
 			fh->vid = new_vid;
-			trace("%s: applying TS for FH BSS: %s\n", __func__, cmd);
 		} else if (fh->cfg->multi_ap == 3) {
 			// TODO: Mixed FH/BH
 		}
@@ -1448,6 +1449,7 @@ int agent_apply_traffic_separation(struct agent *a)
 		/* BH STA */
 		if (bk->vid == c->pvid)		/* no change */
 			continue;
+		diff = true;
 
 		if (is_vid_valid(bk->vid)) {
 			/* existing vlan has changed */
@@ -1459,18 +1461,20 @@ int agent_apply_traffic_separation(struct agent *a)
 			trace("%s: VID changed for BH STA: %s\n", __func__, cmd);
 		}
 
-		snprintf(cmd, sizeof(cmd), "ts create bh %s %u %s",
-			 bk->name, c->pvid, "2");
+		snprintf(cmd, sizeof(cmd), "ts create bh %s %u %s %s",
+			 bk->name, c->pvid, "2", cfg->al_bridge);
 //			 cfg->profile == MULTIAP_PROFILE_2 ? "2" : "1");
 		agent_exec_platform_scripts(cmd);
 		bk->vid = c->pvid;
 		trace("%s: applying TS for BH STA: %s\n", __func__, cmd);
 	}
+
 	list_for_each_entry(fh, &a->fhlist, list) {
 		if (fh->cfg->multi_ap == 1) {
 			/* BH BSS */
 			if (fh->vid == c->pvid)		/* no change */
 				continue;
+			diff = true;
 
 			if (is_vid_valid(fh->vid)) {
 				/* existing vlan has changed */
@@ -1493,6 +1497,9 @@ int agent_apply_traffic_separation(struct agent *a)
 		}
 	}
 
+	if (!diff && a->ts.active)
+		return 0;
+
 	/* Logical Ethernet Interface */
 	/* Note: setup of LEI is already handled by init script */
 	snprintf(cmd, sizeof(cmd), "ts create eth %s %u %u %s %s",
@@ -1511,6 +1518,8 @@ int agent_apply_traffic_separation(struct agent *a)
 	}
 
 	a->ts.active = true;
+
+	agent_exec_platform_scripts("ts reload");
 
 #if 0	// Not needed for now, maybe never?
 	if (cfg->brcm_setup) {

@@ -155,8 +155,7 @@ int agent_exec_platform_scripts(char *arg)
 	char buf[16] = {0};
 
 	warn("/lib/wifi/multiap %s\n", arg);
-	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
-	return atoi(buf);
+	return Cmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
 }
 
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
@@ -5091,8 +5090,9 @@ int agent_init_interfaces(struct agent *a)
 
 				if (a->cfg.ts_enabled) {
 					char tsfmt[64] = {0};
-
-					snprintf(tsfmt, sizeof(tsfmt), "ts create bh %s 1 2", b->name);
+					//FIXME: add primary VID
+					snprintf(tsfmt, sizeof(tsfmt), "ts create bh %s 1 2",
+						 b->name);
 					dbg("%s %d ts-fmt = %s\n", __func__, __LINE__, tsfmt);
 					agent_exec_platform_scripts(tsfmt);
 				}
