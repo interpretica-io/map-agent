@@ -24,6 +24,7 @@
 #include <map_module.h>
 #include <map2.h>
 #include <i1905_wsc.h>
+#include <cntlrsync.h>
 
 #include "utils.h"
 #include "debug.h"
@@ -767,6 +768,48 @@ error:
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
+static int sync_dyn_controller_config(struct ubus_context *ctx, struct ubus_object *obj,
+				      struct ubus_request_data *req, const char *method,
+				      struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	uint16_t sync_config_reqsize = 0;
+	uint8_t *sync_config_req;
+	struct cmdu_buff *cmdu;
+	uint8_t proto = 0xac;
+	uint8_t agent_mac[6];
+	void *key;
+	int ret;
+
+
+	ret = build_sync_config_request(a->almac, &sync_config_req,
+					&sync_config_reqsize, &key);
+	if (ret) {
+		err("Failed to build sync-dyn-controller-config request!\n");
+		return ret;
+	}
+
+	if (a->sync_config_req)
+		free(a->sync_config_req);
+
+	a->sync_config_reqsize = sync_config_reqsize;
+	a->sync_config_req = sync_config_req;
+	a->privkey = key;
+
+	cmdu = agent_gen_higher_layer_data(a, a->cntlr_almac, proto,
+					   sync_config_req, sync_config_reqsize);
+	if (!cmdu)
+		goto error;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	return UBUS_STATUS_OK;
+
+error:
+	return UBUS_STATUS_UNKNOWN_ERROR;
+}
+
 static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
 		      struct blob_attr *msg)
@@ -1079,6 +1122,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),
 		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
+		UBUS_METHOD_NOARG("sync", sync_dyn_controller_config),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

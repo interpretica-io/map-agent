@@ -1687,6 +1687,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_NETDEV,
 		A_TS,
 		A_RESEND_NUM,
+		A_DYN_CNTLR_SYNC,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1701,6 +1702,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
+		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1751,6 +1753,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 		a->resend_num = atoi(val);
 	}
+
+	if (tb[A_DYN_CNTLR_SYNC])
+		a->dyn_cntlr_sync = !!atoi(tb[A_DYN_CNTLR_SYNC]->v.string);
+	else
+		a->dyn_cntlr_sync = true;
 
 	return 0;
 }

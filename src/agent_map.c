@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/stat.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
@@ -38,6 +40,7 @@
 #include <uci.h>
 
 #include <i1905_wsc.h>
+#include <cntlrsync.h>
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <cmdu_ackq.h>
@@ -4302,30 +4305,128 @@ int agent_hld_event(struct agent *a, uint8_t proto, uint8_t *data,
 
 int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 {
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_HIGHER_LAYER_DATA, .present = TLV_PRESENT_MORE },
+	};
 	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[1][16] = {0};
+	uint8_t *usrdata;
 	struct tlv *t;
 	uint8_t proto;
 	uint8_t *data;
+	bool cntlr_sync = (a->cfg.dyn_cntlr_sync & is_local_cntlr_available());
 	int data_len;
+	int tlen = 0;
 	int ret;
+	int idx;
+
 
 	trace("%s: --->\n", __func__);
-
-	t = cmdu_peek_tlv(rx_cmdu, MAP_TLV_HIGHER_LAYER_DATA);
-	if (!t) {
-		dbg("%s: higher layer data TLV not found\n", __func__);
+	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	if (!tv[0][0]) {
+		err("%s: higher layer data TLV not found\n", __func__);
 		return -1;
 	}
 
-	data_len = tlv_length(t) - 1;
+	idx = 0;
+	t = tv[0][0];
 	proto = t->data[0];
+	data_len = tlv_length(t) - 1;
 	data = t->data + 1;
+	tlen += data_len;
 
-	dbg("%s TLV received proto %u data_len %u!!\n", __func__, proto, data_len);
+	dbg("%s HLD received proto = %u (0x%01x)\n", __func__, proto, proto);
+	usrdata = calloc(data_len, sizeof(uint8_t));
+	if (!usrdata) {
+		err("%s: calloc() failed\n", __func__);
+		return -1;
+	}
 
-	ret = agent_hld_event(a, proto, data, data_len);
+	memcpy(usrdata, data, data_len);
+	idx++;
+	while (tv[0][idx]) {
+		uint8_t *newdata = NULL;
+
+		t = tv[0][idx];
+		data_len = tlv_length(t);
+
+		newdata = realloc(usrdata, tlen + data_len);
+		if (!newdata) {
+			free(usrdata);
+			err("%s: realloc() failed\n", __func__);
+			return -1;
+		}
+
+		memcpy(newdata + tlen, t->data, data_len);
+		tlen += data_len;
+		idx++;
+		usrdata = newdata;
+		dbg("\nRealloc'd userdata tlen = %d\n", tlen);
+	}
+
+	ret = agent_hld_event(a, proto, usrdata, tlen);
 	if (ret == 0)
 		send_1905_acknowledge(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu), NULL, 0);
+
+	if (proto == 0xab && cntlr_sync) {
+		struct cmdu_buff *cmdu;
+		uint8_t proto = 0xac;
+		uint16_t sync_config_reqsize = 0;
+		uint8_t *sync_config_req;
+		void *key;
+
+		dbg("*** handle dyn-controller-config-sync-start ***\n");
+		ret = build_sync_config_request(a->almac, &sync_config_req,
+						&sync_config_reqsize, &key);
+		if (ret) {
+			err("Failed to build sync-config-req frame!\n");
+			return ret;
+		}
+
+		if (a->sync_config_req)
+			free(a->sync_config_req);
+
+		a->sync_config_reqsize = sync_config_reqsize;
+		a->sync_config_req = sync_config_req;
+		a->privkey = key;
+
+		cmdu = agent_gen_higher_layer_data(a, a->cntlr_almac, proto,
+						   sync_config_req, sync_config_reqsize);
+		if (!cmdu)
+			return -1;
+
+		agent_send_cmdu(a, cmdu);
+		cmdu_free(cmdu);
+	} else if (proto == 0xac && cntlr_sync) {
+		struct sync_config out = {0};
+
+		dbg("*** Process dyn-controller-config-sync response ***\n");
+		/*
+		if (a->sync_config_resp)
+			free(a->sync_config_resp);
+
+		a->sync_config_resp = 0;
+		a->sync_config_resp = calloc(data_len, sizeof(uint8_t));
+		if (a->sync_config_resp) {
+			memcpy(a->sync_config_resp, data, data_len);
+			a->sync_config_respsize = data_len;
+		}
+		*/
+
+		ret = process_sync_config_response(a->sync_config_req,
+						   a->sync_config_reqsize,
+						   a->privkey,
+						   usrdata, tlen,
+						   &out);
+		if (ret) {
+			err("Error processing dyn-controller-config-sync response\n");
+			return ret;
+		}
+
+		ret = writeto_configfile("/etc/config/mapcontroller", out.data, out.len);
+		if (ret)
+			fprintf(stderr, "failed to write file\n");
+	}
 
 	return ret;
 }

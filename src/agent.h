@@ -426,13 +426,6 @@ struct iop_ext {
 	uint32_t br_ip;
 };
 
-struct wsc_key {
-	uint8_t *key;
-	uint32_t keylen;
-	uint8_t nonce[16];
-	uint8_t macaddr[6];
-};
-
 struct wsc_data {
 	uint8_t *m1_frame;
 	uint16_t m1_size;
@@ -556,6 +549,11 @@ struct agent {
 		bool autostart;
 		uint8_t alid[6];
 	} cntlr_select;
+
+	/* dynamic controller config sync */
+	uint16_t sync_config_reqsize;
+	uint8_t *sync_config_req;
+	void *privkey;
 
 	/* plugins */
 	struct list_head pluginlist;

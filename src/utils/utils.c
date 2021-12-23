@@ -527,3 +527,71 @@ bool is_local_cntlr_running(void)
 
 	return false;
 }
+
+int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen)
+{
+	struct stat sb;
+	size_t rem, res;
+	uint8_t *pos;
+	int ret;
+	int fp;
+
+
+	*olen = 0;
+	ret = stat(filename, &sb);
+	if (ret == -1)
+		return -1;
+
+	fp = open(filename, O_RDONLY);
+	if (!fp)
+		return -1;
+
+	*out = calloc(1, sb.st_size);
+	if (!*out) {
+		close(fp);
+		return -1;
+	}
+
+	*olen = sb.st_size;
+	rem = *olen;
+	pos = *out;
+	while (rem != 0) {
+		res = read(fp, pos, rem);
+		if (res == -1)
+			continue;
+
+		pos += res;
+		rem -= rem;
+	}
+
+	close(fp);
+	return 0;
+}
+
+int writeto_configfile(const char *filename, void *in, size_t len)
+{
+	size_t rem = 0;
+	int fp;
+
+
+	fp = open(filename, O_WRONLY | O_CREAT, 0664);
+	if (fp < 0)
+		return -1;
+
+	if (!in || len == 0) {
+		close(fp);
+		return 0;
+	}
+
+	while (len != 0) {
+		rem = write(fp, in, len);
+		if (rem == -1)
+			continue;
+
+		len -= rem;
+		in += rem;
+	}
+
+	close(fp);
+	return 0;
+}
