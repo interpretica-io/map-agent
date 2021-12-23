@@ -1581,8 +1581,13 @@ int agent_disable_traffic_separation(struct agent *a)
 	}
 
 	/* Ethernet */
+	/* We might end without lei interface connected to br-map
+	 * bridge. Enabling / disabling TS should be addressed
+	 * properly , for now don't delete LEI */
+#if 0
 	snprintf(cmd, sizeof(cmd), "ts delete %s", VLAN_IFACE);
 	agent_exec_platform_scripts(cmd);
+#endif
 
 	a->ts.active = false;
 
