@@ -1435,8 +1435,11 @@ int agent_apply_traffic_separation(struct agent *a)
 				 fh->name, new_vid, cfg->al_bridge);
 			agent_exec_platform_scripts(cmd);
 
-			snprintf(cmd, sizeof(cmd), "ts create dhcp %u", new_vid);
-			agent_exec_platform_scripts(cmd);
+			if (is_local_cntlr_running()) {
+				snprintf(cmd, sizeof(cmd), "ts create dhcp %u", new_vid);
+				agent_exec_platform_scripts(cmd);
+			}
+
 			fh->vid = new_vid;
 		} else if (fh->cfg->multi_ap == 3) {
 			// TODO: Mixed FH/BH
