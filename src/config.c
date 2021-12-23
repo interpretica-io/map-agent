@@ -1222,6 +1222,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uci_set_wireless_interface_option(UCI_WIRELESS,
 			UCI_WLAN_IFACE,	"ifname", interface_name,
 			"wps_pushbutton", "1");
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+			"ifname", interface_name, "hidden", "0");
 	}
 
 	/* TODO: don't support guest network for the moment */
