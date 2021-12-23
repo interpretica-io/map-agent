@@ -155,7 +155,8 @@ int agent_exec_platform_scripts(char *arg)
 	char buf[16] = {0};
 
 	warn("/lib/wifi/multiap %s\n", arg);
-	return Cmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
+	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
+	return atoi(buf);
 }
 
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
