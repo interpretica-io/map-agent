@@ -9,5 +9,6 @@ ipkg-*
 **/*.so
 src/tags
 src/mapagent
+**/dynbhd
 .configured_*
 .pkgdir
