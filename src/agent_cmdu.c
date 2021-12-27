@@ -1114,7 +1114,9 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 
 	/* Supported Service */
 	ret = agent_gen_supported_service(a, resp,
-			SUPPORTED_SERVICE_MULTIAP_AGENT);
+			(!memcmp(a->almac, a->cntlr_almac, 6) ?
+			SUPPORTED_SERVICE_MULTIAP_CONTROLLER :
+			SUPPORTED_SERVICE_MULTIAP_AGENT));
 	if (ret)
 		goto error;
 
