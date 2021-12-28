@@ -1345,9 +1345,12 @@ struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 	uint16_t mid = 0;
 	int ret;
 
-	frm = cmdu_alloc_simple(CMDU_HIGHER_LAYER_DATA, &mid);
+	/* HLD payload with 1 byte proto + tlv header + eom */
+	frm = cmdu_alloc_frame(len + 1 + 2*TLV_HLEN);
 	if (!frm)
 		return NULL;
+	cmdu_set_type(frm, CMDU_HIGHER_LAYER_DATA);
+	//cmdu_set_mid(frm, 0); /* dynamicly assigned */
 
 	/* Agent send to orgin */
 	memcpy(frm->origin, addr, 6);
