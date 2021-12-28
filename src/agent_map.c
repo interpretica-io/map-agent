@@ -3135,6 +3135,11 @@ static int agent_sent_request_beacon_metrics(struct agent *a,
 		blobmsg_add_string(&bb, "bssid", bssid_macstr);
 	}
 
+	/* TODO: revisit */
+	/* Set mode to PASSIVE/100ms explicitly */
+	blobmsg_add_string(&bb, "mode", "passive");
+	blobmsg_add_u32(&bb, "duration", 100);
+
 	if (reporting_detail)
 		blobmsg_add_u32(&bb, "reporting_detail", reporting_detail);
 
@@ -3620,6 +3625,7 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 	/* TODO check the rcpi based steering rule section 11.3*/
+	/* FIXME: not here */
 	agent_rcpi_steer();
 
 	/**
