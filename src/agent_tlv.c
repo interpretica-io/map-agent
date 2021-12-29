@@ -2715,7 +2715,7 @@ int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_bu
 	int offset = 0;
 	int num_sta = 0;
 
-	t = cmdu_reserve_tlv(frm, 128);
+	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;
 
