@@ -777,7 +777,6 @@ static int sync_dyn_controller_config(struct ubus_context *ctx, struct ubus_obje
 	uint8_t *sync_config_req;
 	struct cmdu_buff *cmdu;
 	uint8_t proto = 0xac;
-	uint8_t agent_mac[6];
 	void *key;
 	int ret;
 

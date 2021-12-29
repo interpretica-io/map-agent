@@ -4370,7 +4370,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 
 	if (proto == 0xab && cntlr_sync) {
 		struct cmdu_buff *cmdu;
-		uint8_t proto = 0xac;
+		uint8_t res_proto = 0xac;
 		uint16_t sync_config_reqsize = 0;
 		uint8_t *sync_config_req;
 		void *key;
@@ -4390,7 +4390,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 		a->sync_config_req = sync_config_req;
 		a->privkey = key;
 
-		cmdu = agent_gen_higher_layer_data(a, a->cntlr_almac, proto,
+		cmdu = agent_gen_higher_layer_data(a, a->cntlr_almac, res_proto,
 						   sync_config_req, sync_config_reqsize);
 		if (!cmdu)
 			return -1;
