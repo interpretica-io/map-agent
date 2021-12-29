@@ -586,8 +586,10 @@ static void agent_trigger_immediate_autocfg(struct agent *a)
 {
 	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
-	if (remaining > MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) { /* miliseconds */
+	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining == -1) { /* miliseconds */
 		/* slight delay to allow local controller to have time to teardown */
+		dbg("|%s:%d| Scheduling AP-Autoconfig search in 1 second\n",
+				__func__, __LINE__);
 		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 }

@@ -3059,6 +3059,8 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 	UNUSED(down);
 
 	if (up) {
+		dbg("|%s:%d| Scheduling next ACS in 1 second\n", __func__,
+				__LINE__);
 		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 
@@ -3187,6 +3189,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	agent_exec_platform_scripts(fmt);
 	time(&bk->connect_t);
 	a->autocfg_interval = 5;
+	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
+			a->autocfg_interval);
 	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
@@ -3248,6 +3252,8 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			return;
 
 		if (!bk->cfg->enabled) {
+			dbg("|%s:%d| bsta is not enabled - higher prio is "\
+					"active, disconenct\n");
 			wifi_bsta_disconnect(a, ifname);
 			return;
 		}
