@@ -656,7 +656,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 					__func__, __LINE__);
 
 			for (i = 0; i < a->num_radios; i++)
-				a->radios[i].state = ACS_ACTIVE;
+				a->radios[i].state = AUTOCONFIG_ACTIVE;
 
 			/* Report status of the new map controller to user */
 			wifiagent_log_cntlrinfo(a);
@@ -684,7 +684,7 @@ static void agent_reschedule_heartbeat_acs(struct agent *a, uint16_t interval)
 	/* don't modify interval if there is an active radio */
 	if (a->acs_interval < interval) {
 		for (i = 0; i < a->num_radios; i++) {
-			if (a->radios[i].state == ACS_ACTIVE)
+			if (a->radios[i].state == AUTOCONFIG_ACTIVE)
 				return;
 		}
 	}
@@ -778,13 +778,13 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 				" for all radios\n", __func__, __LINE__);
 
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = ACS_ACTIVE;
+			a->radios[i].state = AUTOCONFIG_ACTIVE;
 
 		/* report status of the new map controller to user */
 		wifiagent_log_cntlrinfo(a);
 	}
 
-	if (radio->state == ACS_ACTIVE) {
+	if (radio->state == AUTOCONFIG_ACTIVE) {
 		struct tlv_supported_band *data;
 		uint16_t mid;
 
@@ -827,7 +827,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 		cmdu_free(resp);
 		agent_reschedule_heartbeat_acs(a, a->cntlr_select.probe_int);
-	} else if (radio->state == ACS_HEARTBEAT) {
+	} else if (radio->state == AUTOCONFIG_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
 		dbg("|%s:%d| Received ACS response from controller during"\
 				" heartbeat\n", __func__, __LINE__);
@@ -1411,7 +1411,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 				" radio found - discard WSC and set to"\
 				" HEARTBEAT\n", __func__, __LINE__,
 				radio->name);
-		radio->state = ACS_HEARTBEAT;
+		radio->state = AUTOCONFIG_HEARTBEAT;
 		goto teardown;
 	}
 
@@ -1527,7 +1527,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
 	agent_link_ap_to_cfg(a);
-	radio->state = ACS_HEARTBEAT;
+	radio->state = AUTOCONFIG_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
 	//uci_apply_wps_credentials(&a->cfg, radio->band);

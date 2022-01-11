@@ -3177,7 +3177,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		 * reconfigured
 		 */
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = ACS_ACTIVE;
+			a->radios[i].state = AUTOCONFIG_ACTIVE;
 	}
 	//hwaddr_aton(bssid_str, bk->wan_bssid);
 
@@ -5085,7 +5085,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		/* Cntlr missing - fall back to active ACS probing */
 		trace("No active Controller present!\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = ACS_ACTIVE;
+			a->radios[i].state = AUTOCONFIG_ACTIVE;
 	}
 
 	/* Only applicable for bSTA interfaces */

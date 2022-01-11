@@ -433,8 +433,8 @@ struct wsc_data {
 };
 
 enum acs_state {
-	ACS_HEARTBEAT,
-	ACS_ACTIVE
+	AUTOCONFIG_HEARTBEAT,
+	AUTOCONFIG_ACTIVE
 };
 
 struct wifi_cac_entry {
