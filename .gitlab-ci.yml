@@ -4,7 +4,7 @@ include:
 
 stages:
     - static_code_analysis
-    - functional_test
+#    - functional_test
 
 variables:
   DEBUG: 'TRUE'
