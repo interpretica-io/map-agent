@@ -552,7 +552,7 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 		}
 	}
 
-	/* Expect ACS from self if a primary cntlr runs on own device */
+	/* Expect autoconfig from self if a primary cntlr runs on own device */
 	if (a->cntlr_select.local == false
 			|| !memcmp(cmdu->origin, a->almac, 6)) {
 
@@ -581,12 +581,12 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-#define MAX_IMMEDIATE_ACS_DELAY 3
-static void agent_trigger_immediate_acs(struct agent *a)
+#define MAX_IMMEDIATE_AUTOCFG_DELAY 3
+static void agent_trigger_immediate_autocfg(struct agent *a)
 {
 	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
-	if (remaining > MAX_IMMEDIATE_ACS_DELAY * 1000) { /* miliseconds */
+	if (remaining > MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) { /* miliseconds */
 		/* slight delay to allow local controller to have time to teardown */
 		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
@@ -632,10 +632,10 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 		agent_exec_platform_scripts(cmd);
 	}
 
-	/* Discard ACS in case it's been sent by ourself */
+	/* Discard autoconfig search in case it's been sent by ourself */
 	for (i = 0; i < a->num_radios; i++) {
 		if (a->radios[i].mid == cmdu_get_mid(rx_cmdu)) {
-			trace("%s %d skip handling ACS sent by self\n",
+			trace("%s %d skip handling autoconfig sent by self\n",
 					__func__, __LINE__);
 			return -1;
 		}
@@ -651,23 +651,23 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	if (cntlr) {
 		if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
 			dbg("|%s:%d| new controller found!"\
-					" Activate ACS configuration"\
+					" Activate autoconfig configuration"\
 					" for all radios\n",
 					__func__, __LINE__);
 
 			for (i = 0; i < a->num_radios; i++)
-				a->radios[i].state = AUTOCONFIG_ACTIVE;
+				a->radios[i].state = AUTOCFG_ACTIVE;
 
 			/* Report status of the new map controller to user */
 			wifiagent_log_cntlrinfo(a);
 
 			if (!a->cntlr_select.local) {
 				/* New, non-local controller found: trigger
-				 * ACS immediatelly for fast reconfiguration
+				 * autoconfig immediatelly for fast reconfiguration
 				 */
-				dbg("|%s:%d| Triggering immediate ACS\n",
+				dbg("|%s:%d| Triggering immediate autoconfig search\n",
 						__func__, __LINE__);
-				agent_trigger_immediate_acs(a);
+				agent_trigger_immediate_autocfg(a);
 			}
 		}
 	}
@@ -675,36 +675,35 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
-#define HEARTBEAT_ACS_INTERVAL 70
-static void agent_reschedule_heartbeat_acs(struct agent *a, uint16_t interval)
+static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interval)
 {
 	uint16_t remaining, elapsed = 0;
 	int i;
 
 	/* don't modify interval if there is an active radio */
-	if (a->acs_interval < interval) {
+	if (a->autocfg_interval < interval) {
 		for (i = 0; i < a->num_radios; i++) {
-			if (a->radios[i].state == AUTOCONFIG_ACTIVE)
+			if (a->radios[i].state == AUTOCFG_ACTIVE)
 				return;
 		}
 	}
 
-	if (a->acs_interval == interval)
+	if (a->autocfg_interval == interval)
 		return;
 
 	remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 	remaining /= 1000; /* seconds */
 
-	if (a->acs_interval > remaining)
-		elapsed = a->acs_interval - remaining;
+	if (a->autocfg_interval > remaining)
+		elapsed = a->autocfg_interval - remaining;
 
-	a->acs_interval = interval;
+	a->autocfg_interval = interval;
 
-	dbg("|%s:%d| Rescheduling ACS in %u seconds\n",
-			__func__, __LINE__, a->acs_interval - elapsed);
+	dbg("|%s:%d| Rescheduling autoconfig in %u seconds\n",
+			__func__, __LINE__, a->autocfg_interval - elapsed);
 
 	uloop_timeout_set(&a->autocfg_dispatcher,
-			(a->acs_interval - elapsed) * 1000);
+			(a->autocfg_interval - elapsed) * 1000);
 }
 
 int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
@@ -774,17 +773,17 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
-		dbg("|%s:%d| new controller found! Activate ACS configuration"\
+		dbg("|%s:%d| new controller found! Activate autoconfiguration"\
 				" for all radios\n", __func__, __LINE__);
 
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = AUTOCONFIG_ACTIVE;
+			a->radios[i].state = AUTOCFG_ACTIVE;
 
 		/* report status of the new map controller to user */
 		wifiagent_log_cntlrinfo(a);
 	}
 
-	if (radio->state == AUTOCONFIG_ACTIVE) {
+	if (radio->state == AUTOCFG_ACTIVE) {
 		struct tlv_supported_band *data;
 		uint16_t mid;
 
@@ -826,13 +825,13 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
 		}
 		cmdu_free(resp);
-		agent_reschedule_heartbeat_acs(a, a->cntlr_select.probe_int);
-	} else if (radio->state == AUTOCONFIG_HEARTBEAT) {
+		agent_reschedule_heartbeat_autocfg(a, a->cntlr_select.probe_int);
+	} else if (radio->state == AUTOCFG_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
-		dbg("|%s:%d| Received ACS response from controller during"\
-				" heartbeat\n", __func__, __LINE__);
-		/* ACS answered - increase ACS interval if needed */
-		agent_reschedule_heartbeat_acs(a, HEARTBEAT_ACS_INTERVAL);
+		dbg("|%s:%d| Received autoconfig search response from" \
+				" controller during heartbeat\n", __func__, __LINE__);
+		/* Autoconfig answered - increase search interval if needed */
+		agent_reschedule_heartbeat_autocfg(a, HEARTBEAT_AUTOCFG_INTERVAL);
 	}
 
 	return 0;
@@ -1411,7 +1410,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 				" radio found - discard WSC and set to"\
 				" HEARTBEAT\n", __func__, __LINE__,
 				radio->name);
-		radio->state = AUTOCONFIG_HEARTBEAT;
+		radio->state = AUTOCFG_HEARTBEAT;
 		goto teardown;
 	}
 
@@ -1527,7 +1526,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(&a->cfg);
 	agent_link_ap_to_cfg(a);
-	radio->state = AUTOCONFIG_HEARTBEAT;
+	radio->state = AUTOCFG_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
 	//uci_apply_wps_credentials(&a->cfg, radio->band);

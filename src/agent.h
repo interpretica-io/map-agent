@@ -432,9 +432,10 @@ struct wsc_data {
 	struct wsc_key *key;
 };
 
-enum acs_state {
-	AUTOCONFIG_HEARTBEAT,
-	AUTOCONFIG_ACTIVE
+#define HEARTBEAT_AUTOCFG_INTERVAL 70
+enum autocfg_state {
+	AUTOCFG_HEARTBEAT,
+	AUTOCFG_ACTIVE
 };
 
 struct wifi_cac_entry {
@@ -487,7 +488,7 @@ struct wifi_radio_element {
 	struct wifi_unassoc_sta_element *unassoc_stalist;
 
 	/** AP-Autoconfig */
-	enum acs_state state;
+	enum autocfg_state state;
 	bool onboarded;
 	bool configured;
 	bool dedicated_backhaul;
@@ -574,14 +575,14 @@ struct agent {
 	uint8_t depth;
 	/* timestamp of most recent occurence of controller in the network */
 	time_t observed_time;
-	/* number of ACS w/o reply from controller */
+	/* number of autoconfig searches w/o reply from controller */
 	int cntlr_miss_count;
 	/* running controller available in network */
 	bool active_cntlr;
 	/* multiple controllers found in network */
 	bool multiple_cntlr;
-	/* current ACS interval - depends on state */
-	uint16_t acs_interval;
+	/* current autoconfig search interval - depends on state */
+	uint16_t autocfg_interval;
 
 	/* channel scan */
 	struct cmdu_buff *req_channel_scan_cmdu;

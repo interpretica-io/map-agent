@@ -3177,7 +3177,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		 * reconfigured
 		 */
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = AUTOCONFIG_ACTIVE;
+			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
 	//hwaddr_aton(bssid_str, bk->wan_bssid);
 
@@ -3186,8 +3186,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
 	time(&bk->connect_t);
-	a->acs_interval = 5;
-	uloop_timeout_set(&a->autocfg_dispatcher, a->acs_interval * 1000);
+	a->autocfg_interval = 5;
+	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
 /*
@@ -4967,14 +4967,14 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	typeof(b) _b = (b); \
 	_a > _b ? _a : _b; })
 
-#define HEARTBEAT_ACS_INTERVAL 70
 static void agent_start_controller_conditionally(struct agent *a)
 {
 	time_t now;
 	uint8_t max_retries = a->cntlr_select.retry_int;
 	uint16_t probe_int = a->cntlr_select.probe_int;
 	int try = a->cntlr_miss_count + 1;
-	int max_misstime = max_val((max_retries * probe_int), HEARTBEAT_ACS_INTERVAL + 5);
+	int max_misstime = max_val((max_retries * probe_int),
+				HEARTBEAT_AUTOCFG_INTERVAL + 5);
 
 	trace("|%s:%d| Entry max_misstime %d\n", __func__, __LINE__, max_misstime);
 
@@ -5022,7 +5022,6 @@ static void agent_start_controller_conditionally(struct agent *a)
 	a->cntlr_miss_count = 0;
 }
 
-#define HEARTBEAT_ACS_INTERVAL 70
 static void agent_available_scan_timeout(struct uloop_timeout *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED\n\n");
@@ -5080,12 +5079,13 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
 
 	agent_start_controller_conditionally(a);
+	a->autocfg_interval = a->cntlr_select.probe_int;
 
 	if (!a->active_cntlr) {
-		/* Cntlr missing - fall back to active ACS probing */
+		/* Cntlr missing - fall back to active autoconfig probing */
 		trace("No active Controller present!\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = AUTOCONFIG_ACTIVE;
+			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
 
 	/* Only applicable for bSTA interfaces */
@@ -5112,10 +5112,9 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 		cmdu_free(cmdu);
 	}
 
-	a->acs_interval = a->cntlr_select.probe_int;
-	dbg("|%s:%d| Scheduling next ACS in %u seconds\n",
-				__func__, __LINE__, a->acs_interval);
-	uloop_timeout_set(&a->autocfg_dispatcher, a->acs_interval * 1000);
+	dbg("|%s:%d| Scheduling next autoconfig search in %u seconds\n",
+				__func__, __LINE__, a->autocfg_interval);
+	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
 /* TODO:re-visit */
@@ -5321,7 +5320,7 @@ int agent_init_defaults(struct agent *a)
 	a->cntlr_miss_count = 0;
 	a->active_cntlr = false;
 	a->multiple_cntlr = false;
-	a->acs_interval = a->cntlr_select.probe_int;
+	a->autocfg_interval = CONTROLLER_SELECT_PROBE_INT;
 
 
 	a->is_sta_steer_start = 0;
