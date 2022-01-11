@@ -158,7 +158,7 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 {
 	struct ifinfomsg *ifi = nlmsg_data(hdr);
 	struct nlattr *nla[__IFLA_MAX];
-	struct apconf_search *ap;
+	struct ethport *ap;
 	uint8_t macaddr[6] = {0};
 	char ifname[16] = {0};
 	int br_ifindex = 0;
@@ -189,8 +189,8 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 
 	fprintf(stderr, "%s: %s operstate:%u, state:%u\n", __func__, ifname, operstate, state);
 
-	ap = loop_by_ifname(priv, ifname);
-	if (!ap) {
+	ap = ethport_by_ifname(priv, ifname);
+	if (!ap || ap->active_uplink || !ap->loop) {
 		/*  */
 		/* if link is in propagating state AND is not link_trigger */
 			/* then; trigger loop_detection */
@@ -201,7 +201,6 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 			/* return NL_SKIP; */
 		return NL_SKIP;
 	}
-
 
 	if (!!(ifi->ifi_flags & IFF_RUNNING)) {
 		fprintf(stderr, "%s: %s is UP RUNNING\n", __func__, ifname);
@@ -227,7 +226,7 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 
 	if (add && br_ifindex > 0 && ifi->ifi_family == AF_BRIDGE) {
 		fprintf(stderr, "%s: %s <----------\n", __func__, ifname);
-		delif(ifname);
+		delif(ap);
 		return NL_OK;
 	}
 

@@ -40,30 +40,58 @@
 
 const char *objname;
 
-#define map_plugin	IEEE1905_OBJECT_MULTIAP
+#define map_plugin			IEEE1905_OBJECT_MULTIAP
+#define HEARTBEAT_PROBE_TIMEOUT 	30
+#define APCONF_MAX_RETRIES 		3
+#define APCONF_INTERVAL 		2
 
-
-void delif(char *ifname)
+/**
+ * disconnect & disable bstas
+ * create /tmp/map.agent.bsta_global_disable
+ * write active iface to tmp file
+ */
+static void link_up(char *ifname)
 {
-	runCmd("brctl delif br-lan %s", ifname);
+	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+	runCmd("/lib/wifi/dynbhd/api up %s", ifname);
+	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+}
+
+/**
+ * remove /tmp/map.agent.bsta_global_disable
+ * enable all bstas
+ */
+static void link_down(void)
+{
+	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+	runCmd("/lib/wifi/dynbhd/api down");
+}
+
+void delif(struct ethport *ap)
+{
+	runCmd("brctl delif br-lan %s", ap->ifname);
 	//runCmd("ubus call network.interface.lan del_device '{\"name\":\"%s\"}'", ifname);
-	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ifname);
-	fprintf(stderr, "brctl delif br-lan %s\n", ifname);
+	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ap->ifname);
+	fprintf(stderr, "brctl delif br-lan %s\n", ap->ifname);
 }
 
-void addif(char *ifname)
+void addif(struct ethport *ap)
 {
-	runCmd("brctl addif br-lan %s", ifname); /* add back to bridge */
+	if (if_isbridge_interface(ap->ifname))
+		return;
+
+	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
+	runCmd("brctl addif br-lan %s", ap->ifname); /* add back to bridge */
 	//runCmd("ubus call network.interface.lan add_device '{\"name\":\"%s\"}'", ifname);
-	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ifname);
-	fprintf(stderr, "cmd: brctl addif br-lan %s\n", ifname); /* add back to bridge */
+	fprintf(stderr, "cmd: brctl addif br-lan %s\n", ap->ifname); /* add back to bridge */
 }
 
-struct apconf_search *apconf_by_ifname(struct mapclient_private *p, char *ifname)
+struct ethport *ethport_by_ifname(struct mapclient_private *p,
+		const char *ifname)
 {
-	struct apconf_search *ap;
+	struct ethport *ap;
 
-	list_for_each_entry(ap, &p->searches, list) {
+	list_for_each_entry(ap, &p->ethportlist, list) {
 		if (!strncmp(ap->ifname, ifname, 16))
 			return ap;
 	}
@@ -71,28 +99,18 @@ struct apconf_search *apconf_by_ifname(struct mapclient_private *p, char *ifname
 	return NULL;
 }
 
-struct apconf_search *loop_by_ifname(struct mapclient_private *p, char *ifname)
+struct ethport *ethport_by_mid(struct mapclient_private *p, uint16_t mid)
 {
-	struct apconf_search *ap;
-
-	list_for_each_entry(ap, &p->loops, list) {
-		if (!strncmp(ap->ifname, ifname, 16))
-			return ap;
-	}
-
-	return NULL;
-}
-
-struct apconf_search *apconf_by_mid(struct mapclient_private *p, uint16_t mid)
-{
-	struct apconf_search *ap;
+	struct ethport *ap;
 
 	fprintf(stderr, "%s %d mid %d\n", __func__, __LINE__, mid);
 
-	list_for_each_entry(ap, &p->searches, list) {
+	list_for_each_entry(ap, &p->ethportlist, list) {
 		int i;
 
 		for (i = 0; i < ap->num_mid; i++) {
+			fprintf(stderr, "%s %d mid[%d] %d\n", __func__, __LINE__, i, ap->mid[i]);
+
 			if (ap->mid[i] == mid)
 				return ap;
 		}
@@ -104,20 +122,35 @@ struct apconf_search *apconf_by_mid(struct mapclient_private *p, uint16_t mid)
 /* if link times out, no loop was found */
 static void bridge_readd(struct uloop_timeout *t)
 {
-	struct apconf_search *ap = container_of(t, struct apconf_search,
+	struct ethport *ap = container_of(t, struct ethport,
 			bridge_add);
+	int timeout = 5 * ap->retries;
+
+	if (ap->active_uplink)
+		link_down();
 
 	fprintf(stderr, "|%s:%d| link timed out for iface:%s mid:%d, %d, add back to bridge\n", __func__, __LINE__, ap->ifname, ap->mid[0], ap->mid[1]);
-	addif(ap->ifname);
+	ap->loop = false;
+	ap->active_uplink = false;
+	addif(ap);
 
-	/* do not need to manage ports without a loop */
-	free_apconf_search(ap);
+	ap->num_mid = 0;
+
+	if (timeout > HEARTBEAT_PROBE_TIMEOUT)
+		timeout = HEARTBEAT_PROBE_TIMEOUT;
+
+	fprintf(stderr, "|%s:%d| timeout = %d\n", __func__, __LINE__, timeout);
+
+	ap->retries++;
+	uloop_timeout_set(&ap->send_query, timeout * 1000);
+	uloop_timeout_set(&ap->bridge_add,
+			((APCONF_MAX_RETRIES * APCONF_INTERVAL) + timeout) * 1000);
 }
 
 /* callback to send ap autoconfig search */
 static void send_query_cb(struct uloop_timeout *t)
 {
-	struct apconf_search *ap = container_of(t, struct apconf_search,
+	struct ethport *ap = container_of(t, struct ethport,
 			send_query);
 	char mid[16] = {0};
 
@@ -128,13 +161,14 @@ static void send_query_cb(struct uloop_timeout *t)
 ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, "mid":0, "data":"010006A6CEDA6DAF8412s0d0001000e00010080000201018100020100b3000102000000"}'
 */
 	chrCmd(mid, 16, "ubus call ieee1905.al.%s cmdu '{\"dst\":\"01:80:C2:00:00:13\", \"type\":7, \"mid\":0, \"data\":\"010006%12s0d0001000e00010080000201018100020100b3000102000000\"}' | grep mid | cut -d' ' -f2", ap->ifname, ap->ctx->alidstr);
-
+	runCmd("ubus list ieee1905.al.%s", ap->ifname);
 	fprintf(stderr, "mid = %s\n", mid);
 	ap->mid[ap->num_mid] = (uint16_t) atoi(mid);
 	fprintf(stderr, "mid[%d] = %d\n", ap->num_mid, ap->mid[ap->num_mid]);
-	ap->num_mid++;
+	if (ap->num_mid < 31)
+		ap->num_mid++;
 
-	if (ap->num_mid < 5) /* five re-try */
+	if (ap->num_mid < APCONF_MAX_RETRIES)
 		uloop_timeout_set(&ap->send_query, 2000);
 }
 
@@ -167,51 +201,24 @@ static bool is_uplink(char *ifname)
 	return false;
 }
 
-/**
- * disconnect & disable bstas
- * create /tmp/map.agent.bsta_global_disable
- * write active iface to tmp file
- */
-static void link_up(char *ifname)
-{
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api up %s", ifname);
-}
-
-/**
- * remove /tmp/map.agent.bsta_global_disable
- * enable all bstas
- */
-static void link_down(void)
-{
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api down");
-}
-
-struct apconf_search *alloc_apconf_search(struct mapclient_private *priv,
+struct ethport *alloc_ethport_search(struct mapclient_private *priv,
 		char *ifname)
 {
-	struct apconf_search *ap;
-	fprintf(stderr, "%s %d ifname = %s\n", __func__, __LINE__, ifname);
+	struct ethport *ap;
 
-	ap = calloc(1, sizeof(struct apconf_search));
-	fprintf(stderr, "%s %d\n", __func__, __LINE__);
-
+	ap = calloc(1, sizeof(struct ethport));
 	if (!ap)
 		return NULL;
-	fprintf(stderr, "%s %d\n", __func__, __LINE__);
 
 	strncpy(ap->ifname, ifname, 16);
 	ap->send_query.cb = send_query_cb;
 	ap->bridge_add.cb = bridge_readd;
-	list_add_tail(&ap->list, &priv->searches);
+	list_add_tail(&ap->list, &priv->ethportlist);
 	ap->ctx = priv;
-	fprintf(stderr, "%s %d\n", __func__, __LINE__);
-
 	return ap;
 }
 
-void free_apconf_search(struct apconf_search *ap)
+void free_ethport_search(struct ethport *ap)
 {
 	uloop_timeout_cancel(&ap->send_query);
 	uloop_timeout_cancel(&ap->bridge_add);
@@ -246,61 +253,62 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 	down = !strcmp(link, "down");
 
 	if (up) {
-		struct apconf_search *ap;
+		struct ethport *ap;
 
-		ap = alloc_apconf_search(a, ifname);
-		if (!ap)
-			return;
+		ap = ethport_by_ifname(a, ifname);
+		if (!ap) {
+			ap = alloc_ethport_search(a, ifname);
+			if (!ap)
+				return;
+		}
+
+		ap->connected = true;
 
 		/* immediately send apconf search */
+		ap->retries = 1;
 		uloop_timeout_set(&ap->send_query, 0);
 		/* re-add iface to bridge in 1s if no answer */
-		uloop_timeout_set(&ap->bridge_add, 10 * 1000);
+		uloop_timeout_set(&ap->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
 
 		/* remove iface from brdige */
-		delif(ifname);
+		delif(ap);
 	} else if (down) {
-		fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+		struct ethport *ethport;
 
-		if (!if_isbridge_interface(ifname)) {
-			addif(ifname);
-		}
+		ethport = ethport_by_ifname(a, ifname);
+		if (!ethport)
+			return;
 
-		fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+		uloop_timeout_cancel(&ethport->send_query);
+		uloop_timeout_cancel(&ethport->bridge_add);
+		ethport->connected = false;
+		ethport->loop = false;
+		ethport->active_uplink = false;
+
+		if (!if_isbridge_interface(ifname))
+			addif(ethport);
 
 		if (is_uplink(ifname)) {
-			struct apconf_search *ap;
-			fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+			struct ethport *ap;
+			bool found = false;
 
-			if (!list_empty(&a->loops)) {
-				fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+			/* TODO: get_looped_interface() */
+			list_for_each_entry(ap, &a->ethportlist, list) {
+				if (!ap->loop)
+					continue;
 
-				ap = list_first_entry(&a->loops, struct apconf_search, list);
-				if (!ap)
-					return;
-
-				addif(ap->ifname);
+				addif(ap);
 				runCmd("echo \"%s\" > /tmp/map.agent.bsta_global_disable", ap->ifname);
-				free_apconf_search(ap);
-			} else {
-				fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+				ap->loop = false;
+				ap->active_uplink = true;
+				found = true;
+			}
+
+			if (!found) {
 				link_down();
 			}
-		} else {
-			struct apconf_search *ap;
-
-			ap = loop_by_ifname(a, ifname);
-			if (!ap) {
-				ap = apconf_by_ifname(a, ifname);
-				if (ap)
-					free_apconf_search(ap);
-			} else
-				free_apconf_search(ap);
-
 		}
 	}
-
-	return;
 }
 
 static void agent_event_handler(struct ubus_context *ctx,
@@ -348,7 +356,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 {
 	struct mapclient_private *p = (struct mapclient_private *) priv;
 	char almac_str[18] = {0};
-	struct apconf_search *ap;
+	struct ethport *ap;
 	struct tlv_policy a_policy[] = {
 		[0] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
 		[1] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
@@ -357,15 +365,9 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 	};
 	struct tlv *tv[4][16] = {0};
 	bool has_cntlr = false;
+	int timeout = HEARTBEAT_PROBE_TIMEOUT;
 
 	fprintf(stderr, "mapclient: %s ===>\n", __func__);
-
-	ap = apconf_by_mid(p, mid);
-	if (!ap) {
-		fprintf(stderr, "No matching search found\n");
-		return -1;
-	}
-	fprintf(stderr, "%s %d\n", __func__, __LINE__);
 
 	cmdu_parse_tlvs(rxdata, tv, a_policy, 4);
 
@@ -391,11 +393,28 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 	}
 
 
+	ap = ethport_by_mid(p, mid);
+	if (!ap) {
+		fprintf(stderr, "No matching mid found\n");
+
+		ap = ethport_by_ifname(p, ifname);
+		if (!ap) {
+			fprintf(stderr, "No interface matching %s found - no action\n", ifname);
+			return -1;
+		} else if (ap->active_uplink || ap->loop) {
+			fprintf(stderr, "Interface %s already known to be connected to a controller - no action\n", ifname);
+			return -1;
+		} else {
+			fprintf(stderr, "Interface %s is not known to have a controller\n", ifname);
+		}
+	}
 
 
-	if (!is_bsta_global_disable()) {
+	if (!is_bsta_global_disable() || ap->active_uplink) {
+		ap->active_uplink = true;
 		link_up(ap->ifname);
-		addif(ap->ifname);
+		fprintf(stderr, "|%s:%d| Interface %s is active uplink\n", __func__, __LINE__, ap->ifname);
+		addif(ap);
 		goto out;
 	}
 
@@ -424,19 +443,18 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 	fprintf(stderr, "|%s:%d| active controller (%s) found for iface:%s mid:%d, keep out of bridge\n",
 			__func__, __LINE__, almac_str, ap->ifname, mid);
 
-	/* keep out of bridge */
+	if (if_isbridge_interface(ap->ifname))
+		runCmd("brctl delif br-lan %s", ap->ifname);
+
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
-	uloop_timeout_cancel(&ap->send_query);
-	uloop_timeout_cancel(&ap->bridge_add);
-	list_del(&ap->list);
-	list_add(&ap->list, &p->loops);
-	return 0;
+	ap->loop = true;
 out:
-	uloop_timeout_cancel(&ap->send_query);
-	uloop_timeout_cancel(&ap->bridge_add);
-	list_del(&ap->list);
-	free(ap);
-	return -1;
+	ap->retries = ap->num_mid = 0;
+	ap->retries++;
+	uloop_timeout_set(&ap->send_query, timeout * 1000);
+	uloop_timeout_set(&ap->bridge_add,
+			((APCONF_INTERVAL * APCONF_MAX_RETRIES) + timeout) * 1000);
+	return 0;
 }
 
 static int handle_1905_ack(const char *ifname, uint8_t *from, uint16_t mid,
@@ -482,14 +500,6 @@ static const cmdu_handler_t mapclient_ftable[] = {
 	[0x00] = handle_1905_ack,
 	[0x01] = handle_ap_caps_query,
 };
-
-
-
-
-
-
-
-
 
 
 static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapclient_private *priv)
@@ -574,7 +584,6 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 		strtob(tlvstr, len, tlv);
 		free(tlvstr);
 	}
-	//cntlr_handle_map_event(c, type, mid, in_ifname, srcmac, origin, tlv, len);
 
 	cmdu = cmdu_alloc_custom(type, &mid, in_ifname, srcmac, tlv, len);
 	if (!cmdu) {
@@ -739,26 +748,29 @@ int read_queries(struct mapclient_private *priv)
 		return -1;
 
 	while ((read = getline(&ifname, &len, fp)) != -1) {
-		struct apconf_search *ap;
+		struct ethport *ap;
 
 		remove_newline(ifname);
 
 		//fprintf(stderr, "Retrieved ifname of length %lu:\n", read);
 		fprintf(stderr, "|%s:%d| %s\n", __func__, __LINE__, ifname);
 
-		ap = alloc_apconf_search(priv, ifname);
+		ap = alloc_ethport_search(priv, ifname);
 		if (!ap) {
 			//free(ifname);
 			continue;
 		}
 
+		ap->connected = true;
+		ap->retries = 1;
 		/* immediately send apconf search */
 		uloop_timeout_set(&ap->send_query, 0);
 		/* re-add iface to bridge in 1s if no answer */
-		uloop_timeout_set(&ap->bridge_add, 10 * 1000);
+		uloop_timeout_set(&ap->bridge_add,
+				(APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
 
 		/* remove iface from brdige */
-		delif(ifname);
+		delif(ap);
 		//free(ifname);
 	}
 
@@ -766,6 +778,89 @@ int read_queries(struct mapclient_private *priv)
 	free(ifname);
 	return 0;
 }
+
+static int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	struct mapclient_private *c = container_of(obj, struct mapclient_private, obj);
+	struct blob_buf bb;
+	struct ethport *n;
+	void *a;
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+
+	a = blobmsg_open_array(&bb, "ports");
+	list_for_each_entry(n, &c->ethportlist, list) {
+		void *t;
+
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "ifname", n->ifname);
+		blobmsg_add_u8(&bb, "connected", n->connected);
+		blobmsg_add_u8(&bb, "active_uplink", n->active_uplink);
+		blobmsg_add_u8(&bb, "loop", n->loop);
+
+		blobmsg_close_table(&bb, t);
+	}
+
+	blobmsg_close_array(&bb, a);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+	return UBUS_STATUS_OK;
+}
+
+
+
+int cntlr_publish_object(struct mapclient_private *c, const char *objname)
+{
+	struct ubus_object *obj;
+	struct ubus_object_type *obj_type;
+	struct ubus_method *obj_methods;
+	struct ubus_method m[] = {
+		UBUS_METHOD_NOARG("status", dynbhd_status),
+	};
+	int num_methods = ARRAY_SIZE(m);
+	int ret;
+
+	obj = &c->obj;
+	memset(obj, 0, sizeof(*obj));
+
+	obj_type = calloc(1, sizeof(struct ubus_object_type));
+	if (!obj_type)
+		return -1;
+
+	obj_methods = calloc(num_methods, sizeof(struct ubus_method));
+	if (!obj_methods) {
+		free(obj_type);
+		return -1;
+	}
+
+	obj->name = objname;
+	memcpy(obj_methods, m, num_methods * sizeof(struct ubus_method));
+	obj->methods = obj_methods;
+	obj->n_methods = num_methods;
+
+	obj_type->name = obj->name;
+	obj_type->n_methods = obj->n_methods;
+	obj_type->methods = obj->methods;
+	obj->type = obj_type;
+
+	ret = ubus_add_object(c->ctx, obj);
+	if (ret) {
+		fprintf(stderr, "Failed to add '%s' err = %s\n",
+				objname, ubus_strerror(ret));
+		free(obj_methods);
+		free(obj_type);
+		return ret;
+	}
+
+	fprintf(stderr, "Published '%s' object\n", objname);
+
+	return 0;
+}
+
 
 int main(int argc, char **argv)
 {
@@ -799,8 +894,7 @@ int main(int argc, char **argv)
 		return -1;
 	}
 
-	INIT_LIST_HEAD(&priv->searches);
-	INIT_LIST_HEAD(&priv->loops);
+	INIT_LIST_HEAD(&priv->ethportlist);
 
 	ubus_add_uloop(priv->ctx);
 
@@ -814,6 +908,7 @@ int main(int argc, char **argv)
 	if (!ret) {
 		i1905_register_nlevents(priv);
 		read_queries(priv);
+		cntlr_publish_object(priv, "dynbh");
 		uloop_run();
 	}
 
