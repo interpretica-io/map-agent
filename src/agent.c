@@ -4968,7 +4968,7 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 	_a > _b ? _a : _b; })
 
 #define HEARTBEAT_ACS_INTERVAL 70
-static void agent_ensure_controller_running(struct agent * a)
+static void agent_start_controller_conditionally(struct agent *a)
 {
 	time_t now;
 	uint8_t max_retries = a->cntlr_select.retry_int;
@@ -4988,38 +4988,38 @@ static void agent_ensure_controller_running(struct agent * a)
 		return;
 	}
 
-	if (difftime(now, a->observed_time) > max_misstime) {
-		a->active_cntlr = false;
-
-		memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
-
-		dbg("|%s:%d| No controller observed for over %d seconds\n",
-				__func__, __LINE__, max_misstime);
-
-		if (a->cntlr_select.autostart || a->cntlr_select.local) {
-			if (is_local_cntlr_available()) {
-				/* Schedule start of local Controller after
-				 * random time chosen from a 10s time window
-				 * to reduce chance of multiple MAP-Agents
-				 * starting own controller at the same time.
-				 */
-				srand(time(&now));
-				agent_schedule_cntlr_start(a, rand() % 10);
-			} else {
-				warn("Local cntlr unavailable: skip start\n");
-			}
-		} else if (a->cntlr_miss_count) {
-			/* Report controller absence to the user first time
-			 * it goes missing
-			 */
-			wifiagent_log_cntlrinfo(a);
-		}
-
-		a->cntlr_miss_count = 0;
+	if (difftime(now, a->observed_time) <= max_misstime) {
+		a->cntlr_miss_count++;
 		return;
 	}
 
-	a->cntlr_miss_count++;
+	a->active_cntlr = false;
+
+	memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
+
+	dbg("|%s:%d| No controller observed for over %d seconds\n",
+	    __func__, __LINE__, max_misstime);
+
+	if (a->cntlr_select.autostart || a->cntlr_select.local) {
+		if (is_local_cntlr_available()) {
+			/* Schedule start of local Controller after
+			 * random time chosen from a 10s time window
+			 * to reduce chance of multiple MAP-Agents
+			 * starting own controller at the same time.
+			 */
+			srand(time(&now));
+			agent_schedule_cntlr_start(a, rand() % 10);
+		} else {
+			warn("Local cntlr unavailable: skip start\n");
+		}
+	} else if (a->cntlr_miss_count) {
+		/* Report controller absence to the user first time
+		 * it goes missing
+		 */
+		wifiagent_log_cntlrinfo(a);
+	}
+
+	a->cntlr_miss_count = 0;
 }
 
 #define HEARTBEAT_ACS_INTERVAL 70
@@ -5079,7 +5079,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
 
-	agent_ensure_controller_running(a);
+	agent_start_controller_conditionally(a);
 
 	if (!a->active_cntlr) {
 		/* Cntlr missing - fall back to active ACS probing */
