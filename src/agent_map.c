@@ -4141,6 +4141,11 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 		data_p += 1 + rep->len;
 	}
 
+	/* TODO split channel_report into individual requests,
+	 * then queue the work in agent {} struct - see
+	 * handle_cac_request.
+	 */
+
 	/* query->num_element */
 	num_element = *data_p;
 	data_p++;
