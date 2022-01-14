@@ -5233,10 +5233,10 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 	uint32_t map_id;
 	struct blob_buf bb = {};
 	struct map_module m = {
-		.id = 0x11111111,
 		.process_cmdu_funcname = "mapclient_process_cmdu",
 	};
 
+	m.id = rand();
 	map_prepare_cmdu_mask(m.cmdu_mask,
 			CMDU_TYPE_TOPOLOGY_DISCOVERY,
 			CMDU_TYPE_TOPOLOGY_NOTIFICATION,
