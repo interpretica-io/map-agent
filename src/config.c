@@ -1147,6 +1147,52 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				UCI_WLAN_IFACE, name);
 		if (!ret)
 			return M2_PROCESS_ERROR;
+
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
+				interface_name, "ieee80211k", "1");
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
+				interface_name, "ieee80211v", "1");
+		if (multi_ap == 0x01) {
+			uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+				"ifname", interface_name, "hidden", "1");
+		} else {
+			uci_set_wireless_interface_option(UCI_WIRELESS,
+				UCI_WLAN_IFACE,	"ifname", interface_name, "wps", "1");
+			uci_set_wireless_interface_option(UCI_WIRELESS,
+				UCI_WLAN_IFACE,	"ifname", interface_name,
+				"wps_pushbutton", "1");
+		}
+
+		do {
+			char buf[512] = {0};
+			char basemacstr[18] = {0};
+			uint8_t basemac[6] = {0};
+			//uint8_t uuid[16] = {0};
+
+			if (!config_find_uuid(cfg, buf)) {
+				chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
+				if (buf[0] != '\0' && strlen(buf) == 17)
+					strncpy(basemacstr, buf, 17);
+
+				dbg("basemac: %s\n", basemacstr);
+				hwaddr_aton(buf, basemac);
+
+				memset(buf, 0, sizeof(buf));
+				chrCmd(buf, sizeof(buf), "uuidgen -s -r | cut -c 1-24");
+
+				if (buf[0] == '\0' || strlen(buf) != 36) {
+					dbg("uuidgen error!\n");
+					//TODO
+				}
+
+				snprintf(buf + 24, 13, "%02X%02X%02X%02X%02X%02X",
+					MAC2STR(basemac));
+			}
+
+			dbg("UUID: %s\n", buf);
+			uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+					"ifname", interface_name, "uuid", buf);
+		} while(0);
 	}
 
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
@@ -1163,10 +1209,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "device", device);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap", multiap_str);
-	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
-			interface_name, "ieee80211k", "1");
-	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
-			interface_name, "ieee80211v", "1");
 	if (mfp > 0) {
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 				"ifname", interface_name,
@@ -1178,53 +1220,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "start_disabled", (exts->enabled ? "0" : "1"));
 
-
 	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
 			interface_name);
-
-	do {
-		char buf[512] = {0};
-		char basemacstr[18] = {0};
-		uint8_t basemac[6] = {0};
-		//uint8_t uuid[16] = {0};
-
-		if (!config_find_uuid(cfg, buf)) {
-			chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
-			if (buf[0] != '\0' && strlen(buf) == 17)
-				strncpy(basemacstr, buf, 17);
-
-			dbg("basemac: %s\n", basemacstr);
-			hwaddr_aton(buf, basemac);
-
-			memset(buf, 0, sizeof(buf));
-			chrCmd(buf, sizeof(buf), "uuidgen -s -r | cut -c 1-24");
-
-			if (buf[0] == '\0' || strlen(buf) != 36) {
-				dbg("uuidgen error!\n");
-				//TODO
-			}
-
-			snprintf(buf + 24, 13, "%02X%02X%02X%02X%02X%02X",
-				 MAC2STR(basemac));
-		}
-
-		dbg("UUID: %s\n", buf);
-		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-				"ifname", interface_name, "uuid", buf);
-	} while(0);
-
-	if (multi_ap == 0x01) {
-		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-			"ifname", interface_name, "hidden", "1");
-	} else {
-		uci_set_wireless_interface_option(UCI_WIRELESS,
-			UCI_WLAN_IFACE,	"ifname", interface_name, "wps", "1");
-		uci_set_wireless_interface_option(UCI_WIRELESS,
-			UCI_WLAN_IFACE,	"ifname", interface_name,
-			"wps_pushbutton", "1");
-		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-			"ifname", interface_name, "hidden", "0");
-	}
 
 	/* TODO: don't support guest network for the moment */
 	//uci_add_dhcp(bridge);
