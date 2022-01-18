@@ -4,23 +4,24 @@
 pid=$(pidof dynbhd)
 [ -n "$pid" ] && exit 0 # dynbhd is managing the links
 
+bridge="$(uci -q get mapagent.agent.al_bridge)"
+
+[ "$bridge" == "" ] && bridge="br-lan" # no al-bridge specified, default br-lan
+
 if [ ! -f /tmp/map.connected.ports ]; then
 	touch /tmp/map.connected.ports
 	if [ "$LINK" = "up" ]; then
 		touch /tmp/map.connected.ports
 		echo "$PORT" > /tmp/map.connected.ports
-		brctl delif br-lan $PORT
-		#ubus call network.interface.lan remove_device "{\"name\":\"$PORT\"}"
+		brctl delif $bridge $PORT
 	fi
 else
 	if [ "$LINK" = "up" ]; then
-		brctl delif br-lan $PORT
+		brctl delif $bridge $PORT
 		echo "$PORT" >> /tmp/map.connected.ports
-		#ubus call network.interface.lan remove_device "{\"name\":\"$PORT\"}"
 	else
 		sed -i -E "/(^|:)"$PORT"(:|$)/d" /tmp/map.connected.ports
-		#ubus call network.interface.lan add_device "{\"name\":\"$PORT\"}"
-		brctl addif br-lan $PORT
+		brctl addif $bridge $PORT
 		[ "$(cat /tmp/map.connected.ports | wc -c)" = "0" ] && rm /tmp/map.connected.ports
 	fi
 fi

@@ -70,10 +70,10 @@ static void link_down(void)
 
 void delif(struct ethport *ap)
 {
-	runCmd("brctl delif br-lan %s", ap->ifname);
+	runCmd("brctl delif %s %s", ap->ctx->al_bridge, ap->ifname);
 	//runCmd("ubus call network.interface.lan del_device '{\"name\":\"%s\"}'", ifname);
 	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ap->ifname);
-	fprintf(stderr, "brctl delif br-lan %s\n", ap->ifname);
+	fprintf(stderr, "brctl delif %s %s\n", ap->ctx->al_bridge, ap->ifname);
 }
 
 void addif(struct ethport *ap)
@@ -82,9 +82,9 @@ void addif(struct ethport *ap)
 		return;
 
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
-	runCmd("brctl addif br-lan %s", ap->ifname); /* add back to bridge */
+	runCmd("brctl addif %s %s", ap->ctx->al_bridge, ap->ifname); /* add back to bridge */
 	//runCmd("ubus call network.interface.lan add_device '{\"name\":\"%s\"}'", ifname);
-	fprintf(stderr, "cmd: brctl addif br-lan %s\n", ap->ifname); /* add back to bridge */
+	fprintf(stderr, "cmd: brctl addif %s %s\n", ap->ctx->al_bridge, ap->ifname); /* add back to bridge */
 }
 
 struct ethport *ethport_by_ifname(struct mapclient_private *p,
@@ -445,7 +445,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 			__func__, __LINE__, almac_str, ap->ifname, mid);
 
 	if (if_isbridge_interface(ap->ifname))
-		runCmd("brctl delif br-lan %s", ap->ifname);
+		runCmd("brctl delif %s %s", p->al_bridge, ap->ifname);
 
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
 	ap->loop = true;
@@ -904,6 +904,7 @@ int main(int argc, char **argv)
 	priv->evh.cb = agent_event_handler;
 	ubus_register_event_handler(priv->ctx, &priv->evh, "ethport");
 	chrCmd(priv->alidstr, 16, "uci get ieee1905.ieee1905.macaddress | tr -d :");
+	chrCmd(priv->al_bridge, 16, "uci get mapagent.agent.al_bridge");
 
 	ret = mapclient_subscribe_for_cmdus(priv);
 	if (!ret) {

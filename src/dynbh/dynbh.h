@@ -17,6 +17,7 @@ struct ethport {
 
 struct mapclient_private {
 	char alidstr[16]; /* 6 octet macaddr without separators */
+	char al_bridge[16];
 	uint16_t cmdu_mask;
 	struct ubus_context *ctx;
 	uint32_t oid;
