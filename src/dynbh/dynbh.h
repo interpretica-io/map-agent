@@ -1,11 +1,15 @@
 #ifndef DYNBH_H
 #define DYNBH_H
 
+#define MAP_UPLINK_PATH 	"/tmp/multiap.backhaul"
+
 struct ethport {
 	bool connected;
 	bool loop;
 	bool active_uplink;
 	char ifname[16];
+	uint8_t backhaul_mac[6];
+	uint8_t backhaul_device_id[6];
 	uint8_t num_mid;
 	uint16_t mid[32];
 	struct uloop_timeout bridge_add;

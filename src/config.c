@@ -423,6 +423,7 @@ out:
 	return rv;
 }
 
+#if 0
 char *agent_config_get_ethwan(char *ifname)
 {
 	struct uci_context *ctx;
@@ -453,7 +454,7 @@ char *agent_config_get_ethwan(char *ifname)
 	uci_free_context(ctx);
 	return ifname;
 }
-
+#endif
 
 struct uci_section *config_add_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *config, const char *type,

@@ -43,7 +43,7 @@ const char *objname;
 
 #define map_plugin			IEEE1905_OBJECT_MULTIAP
 #define HEARTBEAT_PROBE_TIMEOUT 	30
-#define APCONF_MAX_RETRIES 		3
+#define APCONF_MAX_RETRIES 		5
 #define APCONF_INTERVAL 		2
 
 /**
@@ -51,10 +51,12 @@ const char *objname;
  * create /tmp/map.agent.bsta_global_disable
  * write active iface to tmp file
  */
-static void link_up(char *ifname)
+static void link_up(struct ethport *ap)
 {
 	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api up %s", ifname);
+	runCmd("/lib/wifi/dynbhd/api up %s", ap->ifname);
+	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
+	runCmd("/lib/wifi/multiap set_uplink eth %s", ap->ifname);
 	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
 }
 
@@ -176,29 +178,37 @@ ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, 
 /* check for eth uplink existence */
 static bool is_bsta_global_disable(void)
 {
-	struct stat sb;
-	int ret;
+	struct blob_buf bk = { 0 };
+	char *type;
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy bk_attr[4] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_TABLE },
+		[3] = { .name = "backhaul_device_macaddr", .type = BLOBMSG_TYPE_TABLE },
+	};
 
-	ret = stat("/tmp/map.agent.bsta_global_disable", &sb);
-	if (!ret && S_ISREG(sb.st_mode))
-		return true;
+	blob_buf_init(&bk, 0);
 
-	return false;
-}
+        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		fprintf(stderr, "Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+        }
 
-/* check if provided ifname is active eth uplink */
-static bool is_uplink(char *ifname)
-{
-	char uplink[16] = {0};
+	blobmsg_parse(bk_attr, 4, tb, blob_data(bk.head), blob_len(bk.head));
 
-	if (!is_bsta_global_disable())
-		return false;
+	if (!tb[0])
+		goto out;
 
-	chrCmd(uplink, 16, "cat /tmp/map.agent.bsta_global_disable");
+	type = blobmsg_data(tb[0]);
 
-	if (!strncmp(uplink, ifname, 16))
-		return true;
+	fprintf(stderr, "---- type = %s ------\n", type);
 
+	blob_buf_free(&bk);
+
+	return !strncmp(type, "eth", 4);
+out:
+	blob_buf_free(&bk);
 	return false;
 }
 
@@ -284,22 +294,22 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 		uloop_timeout_cancel(&ethport->bridge_add);
 		ethport->connected = false;
 		ethport->loop = false;
-		ethport->active_uplink = false;
 
 		if (!if_isbridge_interface(ifname))
 			addif(ethport);
 
-		if (is_uplink(ifname)) {
+		if (ethport->active_uplink) {
 			struct ethport *ap;
 			bool found = false;
 
-			/* TODO: get_looped_interface() */
+			ethport->active_uplink = false;
+
 			list_for_each_entry(ap, &a->ethportlist, list) {
 				if (!ap->loop)
 					continue;
 
 				addif(ap);
-				runCmd("echo \"%s\" > /tmp/map.agent.bsta_global_disable", ap->ifname);
+				runCmd("/lib/wifi/multiap set_uplink eth %s", ap->ifname);
 				ap->loop = false;
 				ap->active_uplink = true;
 				found = true;
@@ -342,18 +352,49 @@ static void agent_event_handler(struct ubus_context *ctx,
 	free(str);
 }
 
-static int handle_topology_query(const char *ifname, uint8_t *from, uint16_t mid,
-				 struct cmdu_buff *rxdata, size_t rxlen, void *priv,
-				 void *cookie)
+static int handle_topology_query(const char *ifname, uint8_t *src,
+				 uint8_t *from, uint16_t mid,
+				 struct cmdu_buff *rxdata, size_t rxlen,
+				 void *priv, void *cookie)
 {
 	fprintf(stderr, "mapclient: %s ===>\n", __func__);
 
 	return 0;
 }
 
-static int handle_autoconfig_response(const char *ifname, uint8_t *from,
-				 uint16_t mid, struct cmdu_buff *rxdata, size_t rxlen,
-				 void *priv, void *cookie)
+static char *agent_get_backhaul_ifname(char *ifname)
+{
+	struct blob_buf bk = { 0 };
+	struct blob_attr *tb[1];
+	static const struct blobmsg_policy bk_attr[1] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	blob_buf_init(&bk, 0);
+
+        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		fprintf(stderr, "Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+        }
+
+	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
+
+	if (!tb[0])
+		goto out;
+
+	strncpy(ifname, blobmsg_data(tb[0]), 16);
+
+	blob_buf_free(&bk);
+	return ifname;
+out:
+	blob_buf_free(&bk);
+	return NULL;
+}
+
+static int handle_autoconfig_response(const char *ifname, uint8_t *src,
+				      uint8_t *from, uint16_t mid,
+				      struct cmdu_buff *rxdata, size_t rxlen,
+				      void *priv, void *cookie)
 {
 	struct mapclient_private *p = (struct mapclient_private *) priv;
 	char almac_str[18] = {0};
@@ -410,12 +451,27 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *from,
 		}
 	}
 
+	//backhaul_diff = !!memcmp(ap->backhaul_mac, src, 6) || !!memcmp(ap->backhaul_device_id, from, 6);
+	memcpy(ap->backhaul_mac, src, 6);
+	memcpy(ap->backhaul_device_id, from, 6);
 
-	if (!is_bsta_global_disable() || ap->active_uplink) {
+	if (!is_bsta_global_disable()) {
 		ap->active_uplink = true;
-		link_up(ap->ifname);
+		ap->loop = false;
+		link_up(ap);
 		fprintf(stderr, "|%s:%d| Interface %s is active uplink\n", __func__, __LINE__, ap->ifname);
 		addif(ap);
+		goto out;
+	} else if (ap->active_uplink) {
+		char ul_ifname[16] = {0};
+
+		if (agent_get_backhaul_ifname(ul_ifname)) {
+			if (strncmp(ul_ifname, ap->ifname, 16))
+				link_up(ap);
+		} else
+			link_up(ap);
+
+		fprintf(stderr, "|%s:%d| Interface %s is already known as active uplink\n", __func__, __LINE__, ap->ifname);
 		goto out;
 	}
 
@@ -458,7 +514,8 @@ out:
 	return 0;
 }
 
-static int handle_1905_ack(const char *ifname, uint8_t *from, uint16_t mid,
+static int handle_1905_ack(const char *ifname, uint8_t *src,
+			   uint8_t *from, uint16_t mid,
 			   struct cmdu_buff *rxdata, size_t rxlen, void *priv,
 			   void *cookie)
 {
@@ -466,7 +523,8 @@ static int handle_1905_ack(const char *ifname, uint8_t *from, uint16_t mid,
 	return 0;
 }
 
-static int handle_ap_caps_query(const char *ifname, uint8_t *from, uint16_t mid,
+static int handle_ap_caps_query(const char *ifname, uint8_t *src,
+				uint8_t *from, uint16_t mid,
 				struct cmdu_buff *rxdata, size_t rxlen, void *priv,
 				void *cookie)
 {
@@ -475,9 +533,9 @@ static int handle_ap_caps_query(const char *ifname, uint8_t *from, uint16_t mid,
 }
 
 
-typedef int (*cmdu_handler_t)(const char *ifname, uint8_t *from, uint16_t mid,
-			      struct cmdu_buff *rxdata, size_t rxlen, void *priv,
-			      void *cookie);
+typedef int (*cmdu_handler_t)(const char *ifname, uint8_t *src, uint8_t *from,
+			      uint16_t mid, struct cmdu_buff *rxdata,
+			      size_t rxlen, void *priv, void *cookie);
 
 
 static const cmdu_handler_t i1905ftable[] = {
@@ -608,7 +666,7 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 	}
 
 	if (f[idx]) {
-		ret = f[idx](in_ifname, origin, mid, cmdu, len, priv, NULL);
+		ret = f[idx](in_ifname, srcmac, origin, mid, cmdu, len, priv, NULL);
 	}
 
 

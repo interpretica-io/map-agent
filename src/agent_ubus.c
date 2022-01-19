@@ -899,6 +899,13 @@ static int agent_info(struct ubus_context *ctx, struct ubus_object *obj,
 	return wifiagent_get_info(ctx, req);
 }
 
+static int agent_bk_info(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	return wifiagent_get_bk_info(ctx, req);
+}
+
 #if 0
 static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
@@ -1162,6 +1169,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 				topology_query_params),
 		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD("higher_layer_data", higher_layer_data, higher_layer_data_params),
+		UBUS_METHOD_NOARG("backhaul_info", agent_bk_info),
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("info", agent_info),
 		UBUS_METHOD("assoc_notify", assoc_notify,

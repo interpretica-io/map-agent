@@ -2741,15 +2741,62 @@ static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 	}
 }
 
+char *agent_get_backhaul_ifname(char *ifname)
+{
+	struct blob_buf bk = { 0 };
+	struct blob_attr *tb[1];
+	static const struct blobmsg_policy bk_attr[1] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	blob_buf_init(&bk, 0);
+
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+	}
+
+	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
+
+	if (!tb[0])
+		goto out;
+
+	strncpy(ifname, blobmsg_data(tb[0]), IFNAMSIZ);
+
+	blob_buf_free(&bk);
+	return ifname;
+out:
+	blob_buf_free(&bk);
+	return NULL;
+}
+
 static bool is_bsta_global_disable(void)
 {
-	struct stat sb;
-	int ret;
+	struct blob_buf bk = { 0 };
+	char *type;
+	struct blob_attr *tb[1];
+	static const struct blobmsg_policy bk_attr[1] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING }
+	};
 
-	ret = stat("/tmp/map.agent.bsta_global_disable", &sb);
-	if (!ret && S_ISREG(sb.st_mode))
-		return true;
+	blob_buf_init(&bk, 0);
 
+        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+        }
+
+	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
+
+	if (!tb[0])
+		goto out;
+
+	type = blobmsg_data(tb[0]);
+
+	blob_buf_free(&bk);
+	return !strncmp(type, "eth", 4);
+out:
+	blob_buf_free(&bk);
 	return false;
 }
 
@@ -2893,6 +2940,7 @@ static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 	uloop_timeout_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
 
+#if 0
 static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
@@ -2905,7 +2953,7 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 		cmdu_free(cmdu);
 	}
 }
-
+#endif
 
 static void agent_disconnect_timer(struct uloop_timeout *t)
 {
@@ -3150,6 +3198,11 @@ out:
 	return ret;
 }
 
+static void agent_update_active_uplink(struct agent *a, char *ifname)
+{
+	runCmd("/lib/wifi/multiap set_uplink wifi %s", ifname);
+}
+
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		uint8_t *bssid)
 {
@@ -3181,23 +3234,21 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
-	//hwaddr_aton(bssid_str, bk->wan_bssid);
 
 	memcpy(bk->wan_bssid, bssid, 6);
 	wifi_set_iface_bssid(bk, bssid);
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
 	timestamp_update(&bk->connect_t);
+	/* TODO: eth always takes priority */
+	if (!is_bsta_global_disable())
+		agent_update_active_uplink(a, bk->name);
 	a->autocfg_interval = 5;
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
 	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
-/*
-{ "wifi.bsta": {"ifname":"wl0","event":"wps-pbc-active"} }
-{ "wifi.bsta": {"ifname":"wl2","event":"wps-timeout"} }
-*/
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0};
@@ -3290,8 +3341,16 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	} else if (del) {
 		bk->connected = false;
 		/* only trigger disconnect timer if this was supposed to be active bsta */
-		if (bk->cfg->enabled)
+		if (bk->cfg->enabled) {
+			char ul_ifname[16] = {0};
+
 			uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
+
+			if (agent_get_backhaul_ifname(ul_ifname)) {
+				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
+					agent_exec_platform_scripts("unset_uplink");
+			}
+		}
 		wifi_mod_bridge(a, ifname, "remove");
 
 		a->connected = agent_is_bsta_connected(a);
@@ -5405,12 +5464,11 @@ int start_agent(void)
 
 	ubus_add_uloop(ctx);
 
-	w->depth = 2; /* default 2 hops from controller */
 	agent_config_init(w, &w->cfg);
 
 	//agent_handle_netlink_events();
 
-	agent_config_get_ethwan(w->ethwan);
+	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 	if (w->cfg.brcm_setup) {
 		int ret;
@@ -5438,7 +5496,6 @@ int start_agent(void)
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
-	w->loop_detection_dispatcher.cb = agent_trigger_vendor_specific;
 	w->heartbeat.cb = agent_periodic_run;
 	w->reload_scheduler.cb = agent_reload_wireless;
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
@@ -5809,6 +5866,40 @@ int wifiagent_get_info(struct ubus_context *ctx,
 
 	return UBUS_STATUS_OK;
 }
+
+int wifiagent_get_bk_info(struct ubus_context *ctx,
+		struct ubus_request_data *req)
+{
+	struct blob_buf bk = { 0 };
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy bk_attr[4] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_TABLE },
+		[3] = { .name = "backhaul_device_macaddr", .type = BLOBMSG_TYPE_TABLE },
+	};
+	int ret;
+
+	blob_buf_init(&bk, 0);
+
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+	}
+
+	ret = blobmsg_parse(bk_attr, 4, tb, blob_data(bk.head), blob_len(bk.head));
+	if (ret)
+		goto out;
+
+	ubus_send_reply(ctx, req, bk.head);
+	blob_buf_free(&bk);
+
+	return UBUS_STATUS_OK;
+out:
+	blob_buf_free(&bk);
+	return UBUS_STATUS_UNKNOWN_ERROR;
+}
+
 
 int agent_switch_according_to_pref(struct agent *a)
 {

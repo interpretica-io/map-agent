@@ -22,6 +22,7 @@
 
 
 #define MAPAGENT_OBJECT		"map.agent"
+#define MAP_UPLINK_PATH 	"/tmp/multiap.backhaul"
 
 #define MAX_STA 32
 typedef char timestamp_t[32];
@@ -523,7 +524,6 @@ struct agent {
 	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
-	char ethwan[16];
 	struct uloop_timeout heartbeat;
 	struct uloop_timeout autocfg_dispatcher;
 	struct uloop_timeout loop_detection_dispatcher;
@@ -540,6 +540,13 @@ struct agent {
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;
 	struct cmdu_ackq cmdu_ack_q;
+
+	/* backhaul link info */
+	struct {
+		char ifname[16];
+		uint8_t ul_almac[6];
+		uint8_t ul_hwaddr[6];
+	} ul_dev;
 
 	/* controller selection configuration */
 	struct {
@@ -572,7 +579,6 @@ struct agent {
 		uint16_t tx_mid;
 	} loop_detection;
 
-	uint8_t depth;
 	/* timestamp of most recent occurence of controller in the network */
 	struct timespec observed_time;
 	/* number of autoconfig searches w/o reply from controller */
@@ -653,7 +659,8 @@ extern int wifiagent_get_status(struct ubus_context *ctx,
 
 extern int wifiagent_get_info(struct ubus_context *ctx,
 					struct ubus_request_data *req);
-
+int wifiagent_get_bk_info(struct ubus_context *ctx,
+					struct ubus_request_data *req);
 #ifdef NOTIFY_EVENTS
 extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 		void *ev_data);
@@ -673,7 +680,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
-
+char *agent_get_backhaul_ifname(char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);

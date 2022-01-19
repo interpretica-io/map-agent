@@ -413,17 +413,54 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
+		[1] = { .type = TLV_TYPE_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
+	};
+	static const struct blobmsg_policy bk_attr[3] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "backhaul_macaddr", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct tlv *tv[2][16] = {0};
+	int ret = -1;
+	char ul_ifname[16] = {0};
+	struct blob_buf bk = { 0 };
+	struct blob_attr *tb[3];
 
-	if (!memcmp(cmdu->origin, a->cntlr_almac, 6)) {
-		if (!memcmp(a->cntlr_almac, a->almac, 6))
-			a->depth = 0;
-		else
-			a->depth = 1;
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 2);
+	if (!tv[0][0] || !tv[1][0])
+		return -1;
+
+	blob_buf_init(&bk, 0);
+
+        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		dbg("|%s:%d| Failed to parse %s\n", __func__, __LINE__,
+				MAP_UPLINK_PATH);
+		goto out;
+        }
+
+	blobmsg_parse(bk_attr, 3, tb, blob_data(bk.head), blob_len(bk.head));
+	if (!tb[0])
+		goto out;
+
+	strncpy(ul_ifname, blobmsg_data(tb[0]), IFNAMSIZ);
+
+	if (!strncmp(ul_ifname, cmdu->dev_ifname, IFNAMSIZ)) {
+		memcpy(a->ul_dev.ul_almac, tv[0][0]->data, 6);
+		memcpy(a->ul_dev.ul_hwaddr, tv[1][0]->data, 6);
+
+		if (!tb[1] || !tb[2]) {
+			runCmd("/lib/wifi/multiap set_uplink_backhaul_info "
+					MACFMT " " MACFMT,
+					MAC2STR(a->ul_dev.ul_almac),
+					MAC2STR(a->ul_dev.ul_hwaddr));
+		}
 	}
 
-	dbg("|%s:%d| depth %d\n", __func__, __LINE__, a->depth);
-
-	return 0;
+out:
+	blob_buf_free(&bk);
+	return ret;
 }
 
 int handle_topology_notification(void *agent, struct cmdu_buff *cmdu)
@@ -766,10 +803,6 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 			memcpy(a->cntlr_almac, cmdu->origin, 6);
 			if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
 				return CTRL_MAC_ERROR;
-
-			/* set self as root node, used for loop detection */
-			if (!memcmp(a->cntlr_almac, a->almac, 6))
-				a->depth = 0;
 
 			set_value_by_string("mapagent",
 					"agent",
