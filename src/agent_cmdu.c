@@ -1091,6 +1091,22 @@ error:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin)
+{
+	struct cmdu_buff *resp;
+	uint16_t mid = 0;
+
+	resp = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_QUERY, &mid);
+	if (!resp) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_put_eom(resp);
+	return resp;
+}
+
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	uint16_t mid)
 {

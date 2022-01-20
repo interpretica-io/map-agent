@@ -40,6 +40,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint8_t report_elems_nr, uint8_t *report_elem,
 		uint16_t elem_len);
+int send_topology_query(void *agent, uint8_t *origin);
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
 uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
 int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,

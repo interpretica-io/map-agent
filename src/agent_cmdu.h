@@ -48,6 +48,7 @@ struct cmdu_buff *agent_gen_cmdu_1905_ack(
 		struct sta_error_response *sta_resp, uint32_t sta_count);
 struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
+struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin);
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		uint16_t mid);
 

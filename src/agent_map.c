@@ -95,8 +95,18 @@ int send_topology_notification(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int send_topology_query(void *agent, struct cmdu_buff *cmdu)
+int send_topology_query(void *agent, uint8_t *origin)
 {
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *cmdu;
+
+	cmdu = agent_gen_topology_query(a, origin);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
 }
 
@@ -366,7 +376,7 @@ int send_failed_connection_msg(void *agent, struct cmdu_buff *cmdu)
 #if 0
 static const map_cmdu_sendfunc_t i1905txftable[] = {
 	[0x01] = send_topology_notification,
-	[0x02] = send_topology_query,
+	//[0x02] = send_topology_query,
 	[0x03] = send_topology_response,
 	[0x07] = send_ap_autoconfig_search,
 	[0x08] = send_ap_autoconfig_response,
@@ -440,9 +450,201 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
+static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
+		uint8_t *hwaddr)
+{
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+
+		if (memcmp(radio->macaddr, hwaddr, 6))
+			continue;
+
+		return radio;
+	}
+
+	return NULL;
+}
+
+static int agent_req_del_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid)
+{
+	int ret = 0;
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!fh || !bssid)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(bssid, bssid_macstr);
+	blobmsg_add_string(&bb, "bssid", bssid_macstr);
+
+	dbg("|%s:%d| ubus call del_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "del_neighbor", bb.head,
+		NULL, NULL, UBUS_TIMEOUT);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for del_neighbor, ret = %d\n",
+			__func__, __LINE__, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+static int agent_req_add_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid, uint32_t bssid_info)
+{
+	int ret = 0;
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char binfo_str[12] = {0};
+	int reg;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!fh || !bssid)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(bssid, bssid_macstr);
+	blobmsg_add_string(&bb, "bssid", bssid_macstr);
+
+	blobmsg_add_u32(&bb, "channel", fh->channel);
+
+	reg = get_op_class_frm_channel(fh->channel, fh->bandwidth);
+	blobmsg_add_u32(&bb, "reg", reg);
+
+	snprintf(binfo_str, sizeof(binfo_str), "%u", bssid_info);
+	blobmsg_add_string(&bb, "bssid_info", binfo_str);
+
+	dbg("|%s:%d| ubus call add_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "add_neighbor", bb.head,
+		NULL, NULL, UBUS_TIMEOUT);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for add_neighbor, ret = %d\n",
+			__func__, __LINE__, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
 int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
+
+	struct agent *a = (struct agent *) agent;
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_DEVICE_INFORMATION_TYPE,
+				.present = TLV_PRESENT_ONE },
+		[1] = { .type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES,
+				.present = TLV_PRESENT_MORE },
+		[2] = { .type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST,
+				.present = TLV_PRESENT_MORE },
+		[3] = { .type = TLV_TYPE_NEIGHBOR_DEVICE_LIST,
+				.present = TLV_PRESENT_MORE },
+		[4] = { .type = TLV_TYPE_POWER_OFF_INTERFACE,
+				.present = TLV_PRESENT_MORE},
+		[5] = { .type = TLV_TYPE_L2_NEIGHBOR_DEVICE,
+				.present = TLV_PRESENT_MORE },
+		[6] = { .type = MAP_TLV_SUPPORTED_SERVICE,
+				.present = TLV_PRESENT_ONE },
+		[7] = { .type = MAP_TLV_AP_OPERATIONAL_BSS,
+				.present = TLV_PRESENT_ONE },
+		[8] = { .type = MAP_TLV_ASSOCIATED_CLIENTS,
+				.present = TLV_PRESENT_ONE },
+		[9] = { .type = MAP_TLV_MULTIAP_PROFILE,
+				.present = TLV_PRESENT_ONE },
+		[10] = { .type = TLV_TYPE_VENDOR_SPECIFIC,
+				 .present = TLV_PRESENT_MORE }
+	};
+	struct tlv *tv[11][16] = {0};
+
+	cmdu_parse_tlvs(cmdu, tv, a_policy, 11);
+
+	if (!tv[7][0] /* add more */)
+		return -1;
+
+	if (tv[7][0]) {
+		struct tlv_ap_oper_bss *tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
+		uint8_t *tv_data = (uint8_t *)tlv;
+		int i, offset = 0;
+
+		offset += 1; /* num_radio */
+
+		for (i = 0; i < tlv->num_radio; i++) {
+			struct wifi_radio_element *r;
+			uint8_t num_bss = 0;
+			int j;
+
+			/* FIXME */
+			r = wifi_get_radio_by_mac(a, &tv_data[offset]);
+			if (r)
+				/* don't add bsses from own radio */
+				break;
+
+			offset += 6; /* hw macaddr */
+
+			memcpy(&num_bss, &tv_data[offset], 1);
+
+			offset += 1; /* num_bss */
+
+			for (j = 0; j < num_bss; j++) {
+				uint8_t ssidlen = 0, len = 0;
+				uint8_t bssid[6];
+				struct netif_fh *fh;
+				char ssid[33] = {0};
+				uint32_t bssid_info = 0; /* IEEE 802.11-2016 9.4.2.37 */
+
+				memcpy(bssid, &tv_data[offset], 6);
+
+				offset += 6; /* bssid */
+
+				memcpy(&ssidlen, &tv_data[offset], 1);
+
+				offset += 1; /* ssidlen */
+
+				/* add use of ssid here */
+				memset(ssid, 0, sizeof(ssid));
+				len = (ssidlen > sizeof(ssid) - 1
+					? sizeof(ssid) - 1 : ssidlen);
+				memcpy(ssid, &tv_data[offset], len);
+
+				offset += ssidlen; /* ssid */
+
+				list_for_each_entry(fh, &a->fhlist, list) {
+					len = (strlen(fh->ssid) > len ?
+						   strlen(fh->ssid) : len);
+					if (!strncmp(ssid, fh->ssid, len)) {
+						agent_req_del_neighbor(a, fh, bssid);
+						/* TODO: build bss_info */
+						agent_req_add_neighbor(a, fh, bssid,
+								bssid_info);
+					}
+				}
+
+				/* TODO: add bh neighbors for bsta steering */
+			}
+		}
+	}
+
 	return 0;
 }
 
@@ -611,7 +813,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	uint8_t aladdr_origin[6] = {0};
 	struct tlv *tv[6][16] = {0};
 
-
 	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 6);
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0] || !tv[4][0]
@@ -644,10 +845,11 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	for (i = 1; i <= tv[3][0]->data[0]; i++) {
-		if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+		if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER)
 			cntlr = true;
-			break;
-		}
+		else if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_AGENT)
+			/* send topology query to the agent to get oper bss */
+			send_topology_query(a, aladdr_origin);
 	}
 
 	if (cntlr) {
@@ -837,24 +1039,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	return 0;
-}
-
-static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
-		uint8_t *hwaddr)
-{
-	struct wifi_radio_element *radio;
-	int i;
-
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-
-		if (memcmp(radio->macaddr, hwaddr, 6))
-			continue;
-
-		return radio;
-	}
-
-	return NULL;
 }
 
 int wifi_get_radio_index_by_mac(struct agent *a,

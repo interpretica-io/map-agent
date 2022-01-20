@@ -36,6 +36,8 @@
 
 #define OBJECT_INVALID	((uint32_t)-1)
 
+#define MULTICAST_ADDR_STR "01:80:c2:00:00:13"
+
 /* steer policy */
 enum {
 	STEER_POLICY_IFNAME,
@@ -98,6 +100,17 @@ static const struct blobmsg_policy
 	[UNASSOC_STA_LM_QUERY_METRICS] = { .name = "metrics",
 		.type = BLOBMSG_TYPE_ARRAY },
 };
+
+/* topology query */
+enum {
+	TOPOLOGY_QUERY_AGENT,
+	__TOPOLOGY_QUERY_MAX,
+};
+
+static const struct blobmsg_policy topology_query_params[__TOPOLOGY_QUERY_MAX] = {
+	[TOPOLOGY_QUERY_AGENT] = { .name = "agent", .type = BLOBMSG_TYPE_STRING },
+};
+
 
 /* bcn_metrics_query */
 enum {
@@ -597,6 +610,38 @@ out:
 		free(metrics);
 
 	return ret;
+}
+
+static int topology_query(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_attr *tb[__TOPOLOGY_QUERY_MAX];
+	char agent[18] = { 0 };
+	uint8_t agent_mac[6] = { 0 };
+	struct cmdu_buff *cmdu;
+
+	blobmsg_parse(topology_query_params, __TOPOLOGY_QUERY_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	if (tb[TOPOLOGY_QUERY_AGENT]) {
+		strncpy(agent, blobmsg_data(tb[TOPOLOGY_QUERY_AGENT]),
+				sizeof(agent) - 1);
+	} else {
+		strncpy(agent, MULTICAST_ADDR_STR, 18);
+	}
+	if (!hwaddr_aton(agent, agent_mac))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	cmdu = agent_gen_topology_query(a, agent_mac);
+	if (!cmdu)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	return UBUS_STATUS_OK;
 }
 
 static int steer(struct ubus_context *ctx, struct ubus_object *obj,
@@ -1114,6 +1159,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 				bcn_metrics_query_params),
 		UBUS_METHOD("unassoc_sta_lm_query", unassoc_sta_lm_query,
 				unassoc_sta_lm_query_params),
+		UBUS_METHOD("topology_query", topology_query,
+				topology_query_params),
 		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD("higher_layer_data", higher_layer_data, higher_layer_data_params),
 		UBUS_METHOD_NOARG("status", agent_status),

@@ -522,28 +522,46 @@ int agent_gen_metric_collection_interval(struct agent *a, struct cmdu_buff *cmdu
 /*Function to get the operating class from the channel*/
 int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
 {
+	dbg("%s: channel = %d, bandwidth = %d", __func__, channel, bandwidth);
+
 	if (bandwidth == 20) {
+
+
 		if (channel >= 1 && channel <= 13)
 			return 81;
 		else if (channel == 14)
 			return 82;
-		else if (channel == 36 || channel == 40 || channel == 44 || channel == 48)
+
+
+		else if (channel == 36 || channel == 40 ||
+				 channel == 44 || channel == 48)
 			return 115;
-		else if (channel == 52 || channel == 53 || channel == 60 || channel == 64)
+		else if (channel == 52 || channel == 56 ||
+				 channel == 60 || channel == 64)
 			return 118;
-		else if (channel == 100 || channel == 104 || channel == 108 || channel == 112 ||
-			channel == 116 || channel == 120 || channel == 124 || channel == 128 ||
-			channel == 132 || channel == 136 || channel == 140 || channel == 144)
+		else if (channel == 100 || channel == 104 ||
+				 channel == 108 || channel == 112 ||
+				 channel == 116 || channel == 120 ||
+				 channel == 124 || channel == 128 ||
+				 channel == 132 || channel == 136 ||
+				 channel == 140 || channel == 144)
 			return 121;
-		else if (channel == 149 || channel == 153 || channel == 157 || channel == 161)
+		else if (channel == 149 || channel == 153 ||
+				 channel == 157 || channel == 161)
 			return 124;
-		else if (channel == 149 || channel == 153 || channel == 157 || channel == 161 ||
-			channel == 165 || channel == 169)
+		else if (channel == 149 || channel == 153 ||
+				 channel == 157 || channel == 161 ||
+				 channel == 165 || channel == 169)
 			return 125;
 	} else if (bandwidth == 40) {
-		if (channel >= 1 && channel <= 9)
+		if (channel >= 1 && channel <= 4)
 			return 83;
-		else if (channel >= 5 && channel <= 13)
+		else if (channel >= 5 && channel <= 9)
+			/* FIXME: get extch from radio
+			 * 83 for 'above', 64 for 'below'
+			 */
+			return 0;
+		else if (channel >= 10 && channel <= 13)
 			return 84;
 		else if (channel == 36 || channel == 44)
 			return 116;
@@ -553,23 +571,52 @@ int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
 			return 119;
 		else if (channel == 56 || channel == 64)
 			return 120;
-		else if (channel == 100 || channel == 108 || channel == 116 || channel == 124 ||
-			channel == 128 || channel == 136 || channel == 144)
+		else if (channel == 100 || channel == 108 ||
+				 channel == 116 || channel == 124 ||
+				 channel == 132 || channel == 140)
 			return 122;
-		else if (channel == 104 || channel == 112 || channel == 120 || channel == 128 ||
-			channel == 136 || channel == 144)
+		else if (channel == 104 || channel == 112 ||
+				 channel == 120 || channel == 128 ||
+				 channel == 136 || channel == 144)
 			return 123;
 		else if (channel == 149 || channel == 157)
 			return 126;
 		else if (channel == 153 || channel == 161)
 			return 127;
 	} else if (bandwidth == 80) {
-		if (channel == 36 || channel == 52 || channel == 100 || channel == 116 ||
-			channel == 132 || channel == 149)
+		if (channel == 36 || channel == 40 ||
+			channel == 44 || channel == 48 ||
+			channel == 52 || channel == 56 ||
+			channel == 60 || channel == 64 ||
+			channel == 100 || channel == 104 ||
+			channel == 108 || channel == 112 ||
+			channel == 116 || channel == 120 ||
+			channel == 124 || channel == 128 ||
+			channel == 132 || channel == 136 ||
+			channel == 140 || channel == 144 ||
+			channel == 149 || channel == 153 ||
+			channel == 157 || channel == 161)
 			return 128;
 	} else if (bandwidth == 160) {
-		if (channel == 36 || channel == 100)
+		if (channel == 36 || channel == 40 ||
+			channel == 44 || channel == 48 ||
+			channel == 52 || channel == 56 ||
+			channel == 60 || channel == 64 ||
+			channel == 100 || channel == 104 ||
+			channel == 108 || channel == 112 ||
+			channel == 116 || channel == 120 ||
+			channel == 124 || channel == 128)
 			return 129;
+	} else if (bandwidth == 8080) {
+		if (channel == 36 || channel == 40 ||
+			channel == 44 || channel == 48 ||
+			channel == 52 || channel == 56 ||
+			channel == 60 || channel == 64 ||
+			channel == 100 || channel == 104 ||
+			channel == 108 || channel == 112 ||
+			channel == 116 || channel == 120 ||
+			channel == 124 || channel == 128)
+			return 130;
 	}
 	return 0;
 }
