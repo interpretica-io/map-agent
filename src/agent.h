@@ -258,7 +258,7 @@ struct netif_bk {
 	char ssid[33];
 	bool connected;
 	bool wps_active;
-	time_t connect_t;
+	struct timespec connect_t;
 	struct netif_bkcfg *cfg;
 	/* enum netif_type iftype; */
 	struct list_head list;
@@ -574,7 +574,7 @@ struct agent {
 
 	uint8_t depth;
 	/* timestamp of most recent occurence of controller in the network */
-	time_t observed_time;
+	struct timespec observed_time;
 	/* number of autoconfig searches w/o reply from controller */
 	int cntlr_miss_count;
 	/* running controller available in network */

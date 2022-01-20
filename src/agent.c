@@ -3152,10 +3152,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		uint8_t *bssid)
 {
 	int i;
-	time_t now;
 	char fmt[64] = {0};
-
-	time(&now);
+	int bssid_expired = 0;
 
 	bk->connected = true;
 	a->connected = true;
@@ -3165,13 +3163,13 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
+	bssid_expired = timestamp_expired(&bk->connect_t, 60 * 1000);
 	dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
-			" difftime %.2f(s)\n", __func__, __LINE__,
-			MAC2STR(bssid),	MAC2STR(bk->wan_bssid),
-			difftime(now, bk->connect_t));
+			" difftime exceeds 60s = %d\n", __func__, __LINE__,
+			MAC2STR(bssid),	MAC2STR(bk->wan_bssid), bssid_expired);
 
-	if (memcmp(bssid, bk->wan_bssid, 6) ||
-			difftime(now, bk->connect_t) > 60) {
+
+	if (memcmp(bssid, bk->wan_bssid, 6) || bssid_expired) {
 		dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
 				"setting radio states to ACTIVE\n",
 				__func__, __LINE__);
@@ -3187,7 +3185,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	wifi_set_iface_bssid(bk, bssid);
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
-	time(&bk->connect_t);
+	timestamp_update(&bk->connect_t);
 	a->autocfg_interval = 5;
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
@@ -4975,7 +4973,6 @@ static void agent_steering_opp_timeout(struct uloop_timeout *t)
 
 static void agent_start_controller_conditionally(struct agent *a)
 {
-	time_t now;
 	uint8_t max_retries = a->cntlr_select.retry_int;
 	uint16_t probe_int = a->cntlr_select.probe_int;
 	int try = a->cntlr_miss_count + 1;
@@ -4984,8 +4981,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 
 	trace("|%s:%d| Entry max_misstime %d\n", __func__, __LINE__, max_misstime);
 
-	time(&now);
-	if (difftime(now, a->observed_time) < try * probe_int
+	if (!timestamp_expired(&a->observed_time, (try * probe_int) * 1000)
 			|| is_local_cntlr_running()) {
 		dbg("|%s:%d| Active controller available\n",
 			__func__, __LINE__);
@@ -4994,7 +4990,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 		return;
 	}
 
-	if (difftime(now, a->observed_time) <= max_misstime) {
+	if (!timestamp_expired(&a->observed_time, max_misstime * 1000)) {
 		a->cntlr_miss_count++;
 		return;
 	}
@@ -5008,6 +5004,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 
 	if (a->cntlr_select.autostart || a->cntlr_select.local) {
 		if (is_local_cntlr_available()) {
+			time_t now;
 			/* Schedule start of local Controller after
 			 * random time chosen from a 10s time window
 			 * to reduce chance of multiple MAP-Agents
@@ -5321,7 +5318,8 @@ int agent_init_defaults(struct agent *a)
 	a->cntlr_select.retry_int = CONTROLLER_SELECT_RETRY_INT;
 	a->cntlr_select.autostart = CONTROLLER_SELECT_AUTOSTART;
 
-	time(&a->observed_time); /* don't try to start cntlr right away */
+	/* don't try to start cntlr right away */
+	timestamp_update(&a->observed_time);
 
 	a->cntlr_miss_count = 0;
 	a->active_cntlr = false;

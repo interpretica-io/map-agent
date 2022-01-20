@@ -187,16 +187,16 @@ uint32_t timestamp_diff_ms(struct timespec ts_1,
 }
 
 /* check if timestamp expired */
-int timestamp_expired(struct timespec *a, unsigned int tmo_ms)
+int timestamp_expired(struct timespec *ts, unsigned int tmo_ms)
 {
 	struct timespec now;
 	unsigned long diff_ns = 0, diff_s = 0;
 
-	if (clock_gettime(CLOCK_REALTIME, &now) < 0)
+	if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
 		return -1;
 
-	diff_s = now.tv_sec - a->tv_sec;
-	diff_ns = now.tv_nsec - a->tv_nsec;
+	diff_s = now.tv_sec - ts->tv_sec;
+	diff_ns = now.tv_nsec - ts->tv_nsec;
 	if ((long)diff_ns < 0) {
 		diff_ns += 1000000000UL;
 		diff_s--;

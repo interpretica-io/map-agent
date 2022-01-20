@@ -557,7 +557,7 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 			|| !memcmp(cmdu->origin, a->almac, 6)) {
 
 		/* Update the Controller-ID and the last-seen timestamp. */
-		time(&a->observed_time);
+		timestamp_update(&a->observed_time);
 
 		/* if it is a new controller, update cntlr_almac and uci */
 		if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {

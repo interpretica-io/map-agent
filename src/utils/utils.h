@@ -30,7 +30,7 @@ int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw);
 
 static inline void timestamp_update(struct timespec *ts)
 {
-	if (clock_gettime(CLOCK_REALTIME, ts) < 0) {
+	if (clock_gettime(CLOCK_MONOTONIC, ts) < 0) {
 		ts->tv_sec = 0;
 		ts->tv_nsec = 0;
 	}
