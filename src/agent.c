@@ -3251,7 +3251,8 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		if (!bk->cfg->enabled) {
 			dbg("|%s:%d| bsta is not enabled - higher prio is "\
-					"active, disconenct\n");
+					"active, disconenct\n",
+					__func__, __LINE__);
 			wifi_bsta_disconnect(a, ifname);
 			return;
 		}
