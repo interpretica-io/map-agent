@@ -53,8 +53,8 @@
 
 #include <easy/easy.h>
 
-#include "debug.h"
-#include "utils.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "agent.h"

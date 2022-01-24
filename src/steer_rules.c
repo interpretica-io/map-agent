@@ -16,7 +16,7 @@
 #endif
 #include <libubox/list.h>
 
-#include "debug.h"
+#include "utils/debug.h"
 #include "steer_rules.h"
 
 LIST_HEAD(regd_steer_rules);

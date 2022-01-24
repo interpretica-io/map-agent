@@ -18,8 +18,8 @@
 #define _GNU_SOURCE
 #endif
 
-#include "debug.h"
-#include "utils.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
 
 extern int start_agent(void);
 extern int stop_agent(void);

@@ -26,8 +26,8 @@
 #include <i1905_wsc.h>
 #include <cntlrsync.h>
 
-#include "utils.h"
-#include "debug.h"
+#include "utils/utils.h"
+#include "utils/debug.h"
 #include "config.h"
 #include "agent.h"
 #include "agent_map.h"
@@ -320,8 +320,7 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 		strncpy(bssid, blobmsg_data(tb[BCN_METRICS_BSSID]),
 				sizeof(bssid) - 1);
 	else
-		strncpy(bssid, "ff:ff:ff:ff:ff:ff",
-				sizeof(bssid) - 1);
+		strncpy(bssid, "ff:ff:ff:ff:ff:ff", sizeof(bssid));
 
 	if (!hwaddr_aton(agent, agent_mac)
 			|| !hwaddr_aton(sta, sta_mac)

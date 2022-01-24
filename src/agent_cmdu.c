@@ -35,9 +35,9 @@
 
 #include <uci.h>
 
-#include "utils.h"
-#include "debug.h"
-#include "liblist.h"
+#include "utils/utils.h"
+#include "utils/debug.h"
+#include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "agent.h"
@@ -1358,7 +1358,6 @@ struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 		uint8_t proto, uint8_t *data, int len)
 {
 	struct cmdu_buff *frm;
-	uint16_t mid = 0;
 	int ret;
 
 	/* HLD payload with 1 byte proto + tlv header + eom */

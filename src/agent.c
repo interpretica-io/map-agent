@@ -17,6 +17,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include <sys/stat.h>
 #include <json-c/json.h>
 #include <libubox/blobmsg.h>
 #include <libubox/blobmsg_json.h>
@@ -45,9 +46,8 @@
 #include <map2.h>
 
 #include "utils/utils.h"
-#include "utils.h"
-#include "debug.h"
-#include "liblist.h"
+#include "utils/debug.h"
+#include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "agent.h"
@@ -97,10 +97,11 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 
 	hwaddr_ntoa(bk->bsta_steer.prev_bssid, bssidstr);
 
-	strncat(fmt, "set_network ", strlen("set_network "));
-	strncat(fmt, bk->name, 16);
-	strncat(fmt, " 0 ", 3);
-	strncpy(fmt, bssidstr, 18);
+	strncat(fmt, "set_network ", sizeof(fmt) - strlen(fmt));
+	strncat(fmt, bk->name, sizeof(fmt) - strlen(fmt));
+	strncat(fmt, " 0 ", sizeof(fmt) - strlen(fmt));
+	strncpy(fmt, bssidstr, sizeof(fmt) - strlen(fmt));
+	fmt[63] = '\0';
 
 	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
 	agent_exec_platform_scripts(fmt);
@@ -284,13 +285,14 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			",\"rx_rate\":%u"
 			",\"tx_Bps\":%d"
 			",\"rx_Bps\":%d"
-			",\"tx_pkts\":%llu"
-			",\"rx_pkts\":%llu"
+			",\"tx_pkts\":%" PRIu64
+			",\"rx_pkts\":%" PRIu64
 			",\"tx_fpkts\":%u"
 			",\"rx_fpkts\":%u}",
 			MAC2STR(s->macaddr), rssis, s->tx_rate, s->rx_rate,
 			s->tx_thput, s->rx_thput,
-			s->tx_pkts, s->rx_pkts,
+			s->tx_pkts,
+			s->rx_pkts,
 			s->tx_fail_pkts, s->rx_fail_pkts);
 
 	//trace("stainfo: %s\n", ev);

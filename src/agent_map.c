@@ -50,9 +50,9 @@
 #include <map_module.h>
 
 //#include "map_module.h"
-#include "utils.h"
-#include "debug.h"
-#include "liblist.h"
+#include "utils/utils.h"
+#include "utils/debug.h"
+#include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "agent.h"
