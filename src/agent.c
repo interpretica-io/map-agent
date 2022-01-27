@@ -3352,7 +3352,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			}
 		}
 		wifi_mod_bridge(a, ifname, "remove");
-
+		timestamp_update(&bk->connect_t);
 		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {
 		bk->wps_active = true;
