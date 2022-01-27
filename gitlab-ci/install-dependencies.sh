@@ -45,7 +45,7 @@ exec_cmd cp wifimngr /usr/sbin/
 
 # ieee1905 + map.so
 cd /opt/dev
-export CFLAGS="${CFLAGS} -g -Wall -g -O0"
+export CFLAGS="${CFLAGS} -g -Wall -g -O0 -DHAS_WIFI"
 rm -fr ieee1905
 exec_cmd git clone --depth 1 -b devel https://dev.iopsys.eu/iopsys/ieee1905.git
 cd ieee1905
