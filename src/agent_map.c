@@ -1392,6 +1392,7 @@ int agent_apply_traffic_separation(struct agent *a)
 	struct netif_fh *fh;
 	struct netif_bk *bk;
 	bool diff = false;
+	bool dhcp_reload = false;
 	char cmd[128] = {0};
 
 
@@ -1435,9 +1436,10 @@ int agent_apply_traffic_separation(struct agent *a)
 				 fh->name, new_vid, cfg->al_bridge);
 			agent_exec_platform_scripts(cmd);
 
-			if (is_local_cntlr_running()) {
+			if (is_local_cntlr_running() && new_vid != c->pvid) {
 				snprintf(cmd, sizeof(cmd), "ts create dhcp %u", new_vid);
 				agent_exec_platform_scripts(cmd);
+				dhcp_reload = true;
 			}
 
 			fh->vid = new_vid;
@@ -1522,7 +1524,8 @@ int agent_apply_traffic_separation(struct agent *a)
 
 	a->ts.active = true;
 
-	agent_exec_platform_scripts("ts reload");
+	snprintf(cmd, sizeof(cmd), "ts reload %s" , dhcp_reload ? "1" : "");
+	agent_exec_platform_scripts(cmd);
 
 #if 0	// Not needed for now, maybe never?
 	if (cfg->brcm_setup) {
