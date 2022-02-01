@@ -1338,20 +1338,25 @@ void agent_config_dump(struct agent_config *cfg)
 {
 	struct netif_fhcfg *n;
 	struct steer_policy *pol;
+	struct policy_cfg *c;
 	struct stax *x;
 
 	if (!cfg)
 		return;
 
-//	dbg("  Steer Exclude Lists -------\n");
-//	list_for_each_entry(x, &cfg->steer_excludelist, list) {
-//		dbg("    mac: %s\n", x->macstring);
-//	}
-//
-//	dbg("  Steer BTM Exclude Lists -------\n");
-//	list_for_each_entry(x, &cfg->steer_btm_excludelist, list) {
-//		dbg("    mac: %s\n", x->macstring);
-//	}
+	c = cfg->pcfg;
+	if (!c)
+		return;
+
+	dbg("  Steer Exclude Lists -------\n");
+	list_for_each_entry(x, &c->steer_excludelist, list) {
+		dbg("    mac: %s\n", x->macstring);
+	}
+
+	dbg("  Steer BTM Exclude Lists -------\n");
+	list_for_each_entry(x, &c->steer_btm_excludelist, list) {
+		dbg("    mac: %s\n", x->macstring);
+	}
 
 	list_for_each_entry(n, &cfg->fhlist, list) {
 		dbg("name: %s\n", n->name);
@@ -2693,8 +2698,6 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
 	INIT_LIST_HEAD(&cfg->radiolist);
-//	INIT_LIST_HEAD(&cfg->steer_excludelist);
-//	INIT_LIST_HEAD(&cfg->steer_btm_excludelist);
 
 	cfg->ts_enabled = 0;
 
