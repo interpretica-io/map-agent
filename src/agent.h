@@ -111,6 +111,12 @@ enum sta_steer_policy {
 	STA_STEER_OPPORTUNITY = 1 << 2, /** steer at the next opportunity within a time-window */
 };
 
+enum sta_disallowed {
+	STA_DISALLOWED_NONE = 0,
+	STA_DISALLOWED_BTM = 1 << 0,
+	STA_DISALLOWED_LOCAL = 1 << 1,
+};
+
 #define sta_steer_allowed(p)	(!!((p) & STA_STEER_ALLOWED))
 
 struct sta_bcn_req {
