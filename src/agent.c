@@ -1042,6 +1042,157 @@ out_str:
 	free(json_str);
 }
 
+static int agent_req_beacon_metrics(struct agent *a,
+	struct netif_fh *fh, uint8_t *sta_addr, uint8_t opclass,
+	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
+	uint8_t ssid_len, char *ssid, uint8_t num_report,
+	uint8_t *report, uint8_t num_element, uint8_t *element)
+{
+	char client_macstr[18] = { 0 };
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char objname[32] = {0};
+	char ssid_str[33] = {0};
+	uint32_t id;
+	uint8_t *pos;
+	int i, j, ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!sta_addr)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	snprintf(objname, 31, "wifi.ap.%s", fh->name);
+	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
+		trace("[%s:%d] id not present\n", __func__, __LINE__);
+		goto out;
+	}
+
+	hwaddr_ntoa(sta_addr, client_macstr);
+	blobmsg_add_string(&bb, "client", client_macstr);
+
+	if (opclass)
+		blobmsg_add_u32(&bb, "opclass", opclass);
+
+	if (channel)
+		blobmsg_add_u32(&bb, "channel", channel);
+
+	if (bssid) {
+		hwaddr_ntoa(bssid, bssid_macstr);
+		blobmsg_add_string(&bb, "bssid", bssid_macstr);
+	}
+
+	/* TODO: revisit */
+	/* Set mode to PASSIVE/100ms explicitly */
+	blobmsg_add_string(&bb, "mode", "passive");
+	blobmsg_add_u32(&bb, "duration", 100);
+
+	if (reporting_detail)
+		blobmsg_add_u32(&bb, "reporting_detail", reporting_detail);
+
+	if (ssid_len && ssid) {
+		if (ssid_len > 32) {
+			trace("[%s:%d] ssid too long\n", __func__, __LINE__);
+			goto out;
+		}
+		snprintf(ssid_str, 33, "%s", ssid);
+		blobmsg_add_string(&bb, "ssid", ssid_str);
+	}
+
+	/* If the value of the Number of AP Channel Reports field (h)
+	 * in the query is greater than zero and the value of the
+	 * Channel Number field in the query is 255, then h AP Channel
+	 * Report subelements shall be included in the 802.11 Beacon
+	 * request, each containing the specified Operating Class and
+	 * Channel List.
+	 */
+	if (num_report && channel == 255) {
+		void *aa, *t, *b;
+
+		dbg("|%s:%d| adding AP Channel Reports\n",
+				__func__, __LINE__);
+
+		aa = blobmsg_open_array(&bb, "channel_report");
+		pos = report;
+		for (i = 0; i < num_report; i++) {
+			struct ap_channel_report *rep =
+					(struct ap_channel_report *) pos;
+
+			t = blobmsg_open_table(&bb, "");
+			blobmsg_add_u32(&bb, "opclass", rep->opclass);
+			b = blobmsg_open_array(&bb, "channels");
+			for (j = 0; j < (rep->len - 1); j++)
+				blobmsg_add_u32(&bb, NULL, rep->channel[j]);
+			blobmsg_close_array(&bb, b);
+			blobmsg_close_table(&bb, t);
+			pos += 1 + rep->len;
+		}
+		blobmsg_close_array(&bb, aa);
+	}
+
+	if (num_element) {
+		void *c;
+
+		dbg("|%s:%d| adding Element IDs\n",
+				__func__, __LINE__);
+
+		c = blobmsg_open_array(&bb, "request_element");
+		pos = element;
+		for (i = 0; i < num_element; i++) {
+			blobmsg_add_u32(&bb, NULL, *pos);
+			pos += 1;
+		}
+		blobmsg_close_array(&bb, c);
+	}
+
+	dbg("|%s:%d| ubus call request_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "request_neighbor", bb.head,
+		NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
+			__func__, __LINE__, objname, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+static void wifi_sta_bcn_req(struct uloop_timeout *t)
+{
+	struct sta *s = container_of(t, struct sta, sta_bcn_req_timer);
+	struct netif_fh *vif = s->vif;
+	struct agent *a = vif->agent;
+	struct sta_bcn_req *breq;
+
+	if (s->sta_bcn_req_nr < 1)
+		/* No request enqueued */
+		return;
+
+	/* LIFO */
+	breq = &s->bcn_req_queue[s->sta_bcn_req_nr - 1];
+
+	agent_req_beacon_metrics(a, breq->fh, s->macaddr,
+			breq->opclass, breq->channel, breq->bssid,
+			breq->reporting_detail,
+			breq->ssid_len, breq->ssid, 0, NULL,
+			breq->num_element, breq->element);
+
+	/* Dequeue */
+	memset(breq, 0, sizeof(struct sta_bcn_req));
+	s->sta_bcn_req_nr--;
+
+	if (s->sta_bcn_req_nr >= 1)
+		/* requests remainig, send next in 3 sec */
+		uloop_timeout_set(&s->sta_bcn_req_timer, 3 * 1000);
+}
+
 static void wifi_sta_get_nbr_list(struct uloop_timeout *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_nbr_timer);
@@ -1119,6 +1270,7 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 						MAC2STR(s->macaddr));
 				uloop_timeout_cancel(&s->sta_timer);
 				uloop_timeout_cancel(&s->sta_nbr_timer);
+				uloop_timeout_cancel(&s->sta_bcn_req_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
@@ -1553,6 +1705,7 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	new->ref++;
 	new->sta_timer.cb = wifi_sta_periodic_run;
 	new->sta_nbr_timer.cb = wifi_sta_get_nbr_list;
+	new->sta_bcn_req_timer.cb = wifi_sta_bcn_req;
 	new->sta_steer_timer.cb = wifi_sta_steer_timeout;
 	new->sta_finalize_timer.cb = wifi_sta_finalize;
 	INIT_LIST_HEAD(&new->sta_nbrlist);
@@ -1604,6 +1757,7 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 				uloop_timeout_cancel(&s->sta_finalize_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
 				uloop_timeout_cancel(&s->sta_nbr_timer);
+				uloop_timeout_cancel(&s->sta_bcn_req_timer);
 				uloop_timeout_cancel(&s->sta_timer);
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
@@ -5191,6 +5345,7 @@ void clear_stalist(struct netif_fh *p)
 		dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
 		uloop_timeout_cancel(&s->sta_finalize_timer);
 		uloop_timeout_cancel(&s->sta_steer_timer);
+		uloop_timeout_cancel(&s->sta_bcn_req_timer);
 		uloop_timeout_cancel(&s->sta_nbr_timer);
 		uloop_timeout_cancel(&s->sta_timer);
 		list_del(&s->list);

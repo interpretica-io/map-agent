@@ -113,6 +113,19 @@ enum sta_steer_policy {
 
 #define sta_steer_allowed(p)	(!!((p) & STA_STEER_ALLOWED))
 
+struct sta_bcn_req {
+	struct netif_fh *fh;
+	uint8_t sta_addr[6];
+	uint8_t opclass;
+	uint8_t channel;
+	uint8_t bssid[6];
+	uint8_t reporting_detail;
+	uint8_t ssid_len;
+	char ssid[33];
+	uint8_t num_element;
+	uint8_t element[128];
+};
+
 struct sta {
 	unsigned char macaddr[6];
 	uint32_t caps;                  /** capability bitmap */
@@ -149,10 +162,13 @@ struct sta {
 	bool supports_bcnreport;            /** supports 11K beacon reporting */
 	struct uloop_timeout sta_timer;     /** periodic run */
 	struct uloop_timeout sta_nbr_timer; /** periodic get neighbor list */
+	struct uloop_timeout sta_bcn_req_timer; /** enqueue bcn requests */
 	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */
 	struct list_head pref_nbrlist;      /** neighbors arranged by preference */
 	cntlr_preflist_t *cntlr_preflist;   /** neighbors preferred by controller */
 	int sta_nbr_nr;                     /** number of neighbor BSSs */
+	int sta_bcn_req_nr;                 /** num of bcn requests in queue */
+	struct sta_bcn_req bcn_req_queue[16]; /** beacon request queue */
 	struct list_head list;              /** next STA in the list */
 	struct netif_fh *vif;
 	struct wifi_assoc_frame *assoc_frame;

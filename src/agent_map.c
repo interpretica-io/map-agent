@@ -3311,125 +3311,115 @@ out:
 	return ret;
 }
 
-static int agent_sent_request_beacon_metrics(struct agent *a,
+static int agent_add_sta_bcn_req(struct sta *s, struct netif_fh *fh,
+	uint8_t opclass, uint8_t channel, uint8_t *bssid,
+	uint8_t reporting_detail, uint8_t ssidlen, char *ssid,
+	uint8_t num_element, uint8_t *element)
+{
+	uint8_t len;
+	struct sta_bcn_req *breq;
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (s->sta_bcn_req_nr >= 16)
+		/* Max number of requests stashed */
+		return -1;
+
+	/* LIFO */
+	breq = &s->bcn_req_queue[s->sta_bcn_req_nr];
+	if (!breq)
+		return -1;
+
+	memset(breq, 0, sizeof(struct sta_bcn_req));
+
+	breq->fh = fh;
+	breq->opclass = opclass;
+	breq->channel = channel;
+	memcpy(breq->bssid, bssid, 6);
+	breq->reporting_detail = reporting_detail;
+
+	breq->ssid_len = ssidlen;
+	len = (ssidlen > sizeof(breq->ssid) - 1
+			? sizeof(breq->ssid) - 1 : ssidlen);
+	memcpy(breq->ssid, ssid, len);
+
+	breq->num_element = num_element;
+	memcpy(breq->element, element, num_element);
+
+	s->sta_bcn_req_nr++;
+
+	return 0;
+}
+
+static int agent_request_beacon_metrics(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr, uint8_t opclass,
 	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
 	uint8_t ssid_len, char *ssid, uint8_t num_report,
 	uint8_t *report, uint8_t num_element, uint8_t *element)
 {
-	char client_macstr[18] = { 0 };
-	char bssid_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	char objname[32] = {0};
-	char ssid_str[33] = {0};
-	uint32_t id;
-	uint8_t *pos;
-	int i, j, ret = 0;
+	struct sta *s;
+	int remaining = 0;
+	int ret = 0;
 
 	trace("agent: %s: --->\n", __func__);
 
-	if (!sta_addr)
+	s = find_sta_by_mac(a, sta_addr);
+	if (!s)
 		return -1;
 
-	blob_buf_init(&bb, 0);
+	dbg("%s:%d opclass = %u, channel = %u, num_report = %u\n",
+	    __func__, __LINE__, opclass, channel, num_report);
 
-	snprintf(objname, 31, "wifi.ap.%s", fh->name);
-	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
-		trace("[%s:%d] id not present\n", __func__, __LINE__);
-		goto out;
-	}
+	if (opclass && channel != 255) {
+		/* Single opclass/channel pair, add directly */
+		ret = agent_add_sta_bcn_req(s, fh,
+				opclass, channel, bssid, reporting_detail,
+				ssid_len, ssid, num_element, element);
 
-	hwaddr_ntoa(sta_addr, client_macstr);
-	blobmsg_add_string(&bb, "client", client_macstr);
-
-	if (opclass)
-		blobmsg_add_u32(&bb, "opclass", opclass);
-
-	if (channel)
-		blobmsg_add_u32(&bb, "channel", channel);
-
-	if (bssid) {
-		hwaddr_ntoa(bssid, bssid_macstr);
-		blobmsg_add_string(&bb, "bssid", bssid_macstr);
-	}
-
-	/* TODO: revisit */
-	/* Set mode to PASSIVE/100ms explicitly */
-	blobmsg_add_string(&bb, "mode", "passive");
-	blobmsg_add_u32(&bb, "duration", 100);
-
-	if (reporting_detail)
-		blobmsg_add_u32(&bb, "reporting_detail", reporting_detail);
-
-	if (ssid_len && ssid) {
-		if (ssid_len > 32) {
-			trace("[%s:%d] ssid too long\n", __func__, __LINE__);
+		if (ret) {
+			dbg("%s:%d Failed to add beacon request!\n",
+			    __func__, __LINE__);
 			goto out;
 		}
-		snprintf(ssid_str, 33, "%s", ssid);
-		blobmsg_add_string(&bb, "ssid", ssid_str);
-	}
+	} else if (channel == 255 && num_report && report) {
+		/* Split channel report into individual requests */
+		uint8_t *pos;
+		int i, j;
 
-	/* If the value of the Number of AP Channel Reports field (h)
-	 * in the query is greater than zero and the value of the
-	 * Channel Number field in the query is 255, then h AP Channel
-	 * Report subelements shall be included in the 802.11 Beacon
-	 * request, each containing the specified Operating Class and
-	 * Channel List.
-	 */
-	if (num_report && channel == 255) {
-		void *aa, *t, *b;
-
-		dbg("|%s:%d| adding AP Channel Reports\n",
-				__func__, __LINE__);
-
-		aa = blobmsg_open_array(&bb, "channel_report");
 		pos = report;
 		for (i = 0; i < num_report; i++) {
 			struct ap_channel_report *rep =
 					(struct ap_channel_report *) pos;
 
-			t = blobmsg_open_table(&bb, "");
-			blobmsg_add_u32(&bb, "opclass", rep->opclass);
-			b = blobmsg_open_array(&bb, "channels");
-			for (j = 0; j < (rep->len - 1); j++)
-				blobmsg_add_u32(&bb, NULL, rep->channel[j]);
-			blobmsg_close_array(&bb, b);
-			blobmsg_close_table(&bb, t);
+			for (j = 0; j < (rep->len - 1); j++) {
+				ret = agent_add_sta_bcn_req(s, fh,
+						rep->opclass, rep->channel[j],
+						bssid, reporting_detail,
+						ssid_len, ssid,
+						num_element, element);
+				if (ret) {
+					dbg("%s:%d Failed to add beacon request!\n",
+					    __func__, __LINE__);
+					goto out;
+				}
+			}
+
 			pos += 1 + rep->len;
 		}
-		blobmsg_close_array(&bb, aa);
-	}
 
-	if (num_element) {
-		void *c;
-
-		dbg("|%s:%d| adding Element IDs\n",
-				__func__, __LINE__);
-
-		c = blobmsg_open_array(&bb, "request_element");
-		pos = element;
-		for (i = 0; i < num_element; i++) {
-			blobmsg_add_u32(&bb, NULL, *pos);
-			pos += 1;
-		}
-		blobmsg_close_array(&bb, c);
-	}
-
-	dbg("|%s:%d| ubus call request_neighbor on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(a->ubus_ctx, id, "request_neighbor", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
-			__func__, __LINE__, objname, ret);
-		goto out;
+	} else {
+		/* Error condition */
+		dbg("%s:%d Wrong channel/opclass or no channel_report!\n",
+		    __func__, __LINE__);
+		return -1;
 	}
 
 out:
-	blob_buf_free(&bb);
+	/* Trigger sending beacon metrics request */
+	remaining = uloop_timeout_remaining(&s->sta_bcn_req_timer);
+	if (remaining == -1 && s->sta_bcn_req_nr > 0)
+		uloop_timeout_set(&s->sta_bcn_req_timer, 0 * 1000);
+
 	return ret;
 }
 
@@ -4323,12 +4313,12 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 {
 	struct ssid_query *ssidq;
 	char ssid[33] = {0};
-	uint8_t *data_p;
+	uint8_t *data;
 	uint8_t num_report = 0;
 	uint8_t *reports;
 	uint8_t num_element = 0;
 	uint8_t *elements;
-	int i;
+	int i, offset = 0;
 	int ret = 0;
 
 	trace("agent: %s: --->\n", __func__);
@@ -4340,7 +4330,7 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 
 	/* Still possible to use struct ssid_query here */
 	ssidq = (struct ssid_query *) &(query->ssid);
-	if (ssidq->ssidlen) {
+	if (ssidq->ssidlen && ssidq->ssidlen < 33) {
 		memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
 		ssid[ssidq->ssidlen] = '\0';
 	}
@@ -4348,35 +4338,30 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 	/* Must use data pointer to get rest of the tlv */
 
 	/* query->num_report */
-	data_p = &(ssidq->ssidlen) + ssidq->ssidlen + 1;
-	num_report = *data_p;
-	data_p++;
+	data = (uint8_t *)query;
+	offset += offsetof(struct tlv_beacon_metrics_query, ssid) + 1 + ssidq->ssidlen;
+	num_report = data[offset++];
 
 	/* query->report */
-	reports = data_p;
+	reports = &data[offset];
+
 	for (i = 0; i < num_report; i++) {
 		struct ap_channel_report *rep =
-				(struct ap_channel_report *) data_p;
-		data_p += 1 + rep->len;
+				(struct ap_channel_report *)&data[offset];
+		offset += 1 + rep->len;
 	}
 
-	/* TODO split channel_report into individual requests,
-	 * then queue the work in agent {} struct - see
-	 * handle_cac_request.
-	 */
-
 	/* query->num_element */
-	num_element = *data_p;
-	data_p++;
+	num_element = data[offset++];
 
 	/* query->element */
-	elements = data_p;
+	elements = &data[offset];
 
 	dbg("[%s:%d] num_report = %d, num_element = %d\n",
 			__func__, __LINE__, num_report, num_element);
 
 	/* Send an 802.11 Beacon request to STA */
-	agent_sent_request_beacon_metrics(a, fh, query->sta_macaddr,
+	ret = agent_request_beacon_metrics(a, fh, query->sta_macaddr,
 			query->opclass, query->channel, query->bssid,
 			query->reporting_detail, ssidq->ssidlen, ssid,
 			num_report, reports, num_element, elements);
