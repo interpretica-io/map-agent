@@ -1031,7 +1031,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	char multiap_str[16] = {0};
 	uint8_t multi_ap = 0;
 	char band_str[2] = {0};
-	char ipaddr_str[INET_ADDRSTRLEN] = {0};
 	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
 	int mfp = 0;
 	/* step past br- prefix if present*/
@@ -1055,17 +1054,12 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	memcpy(bridge, exts->bridge, 15);
 #endif
 
-	inet_ntop(AF_INET, &exts->br_ip, ipaddr_str, INET_ADDRSTRLEN);
-
 	dbg("Applying WSC configuration (%s):\n", interface_name);
 	dbg("  - SSID            : %s\n", ssid);
 	dbg("  - AUTH_TYPE       : 0x%04x\n", out->auth_type);
 	dbg("  - ENCRYPTION_TYPE : 0x%04x\n", out->enc_type);
 	dbg("  - NETWORK_KEY     : %s\n", network_key);
 	dbg("  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
-	dbg("  - BRIDGE          : %s\n", bridge);
-	dbg("  - PROTO           : %s\n", exts->proto);
-	dbg("  - BR_IP           : %s\n", ipaddr_str);
 	dbg("  - BAND            : %s\n", band_str);
 	dbg("  - ENABLED        : %d\n", exts->enabled);
 
@@ -1085,21 +1079,11 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	else
 		strncpy(multiap_type, "fronthaul", 15);
 
-	//snprintf(ipaddr_str, sizeof(ipaddr_str), "%d.%d.%d.%d", br_ip[0],
-	//		br_ip[1], br_ip[2], br_ip[3]);
-
 	if (!get_encryption_value(out->auth_type, out->enc_type,
 			auth_type_str, 20, &mfp)) {
 		info("Unsupported encryption or cipher received!!\n");
 		return M2_PROCESS_ERROR;
 	}
-#if 0
-	ret = uci_set_bridge("network", bridge, exts->proto, ipaddr_str);
-	if (ret) {
-		info("Error seting up bridge from M2!\n");
-		return M2_PROCESS_ERROR;
-	}
-#endif
 
 	// Set uci in agent
 	ret = uci_check_wifi_iface(UCI_AGENT, interface_name,
@@ -1223,10 +1207,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
 			interface_name);
-
-	/* TODO: don't support guest network for the moment */
-	//uci_add_dhcp(bridge);
-	//uci_add_fw(cfg, bridge);
 
 	return M2_PROCESS_OK;
 }
@@ -2865,180 +2845,6 @@ int wifi_reorder_interfaces(struct agent_config *ac)
 	uci_commit(ctx, &pkg, false);
 	uci_free_context(ctx);
 	return 0;
-}
-
-int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_element *e;
-	struct uci_section *section = NULL;
-	char ifname[IFNAMSIZ] = {0};
-	char *alias;
-
-	/* if bridge starts with br prefix, step past */
-	if (!strncmp(bridge, "br-", 3))
-		strncpy(ifname, bridge, IFNAMSIZ - 1);
-	else
-		snprintf(ifname, IFNAMSIZ, "br-%s", bridge);
-
-	alias = ifname + 3;
-
-	pkg = uci_load_pkg(&ctx, config);
-	if (!pkg)
-		return -1;
-
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
-
-		if (strncmp(s->e.name, alias, 16))
-			continue;
-
-		section = s;
-		break;
-	}
-
-	if (!section) {
-		struct uci_ptr ptr = {0};
-
-		ptr.p = pkg;
-		ptr.section = alias;
-		ptr.value = "interface";
-		ptr.option = NULL;
-		uci_set(ctx, &ptr);
-		section = ptr.s;
-	}
-
-	set_value(ctx, pkg, section, "device", ifname, UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "is_lan", "1", UCI_TYPE_STRING);
-	if (strlen(proto))
-		set_value(ctx, pkg, section, "proto", proto, UCI_TYPE_STRING);
-	if (!strcmp(proto, "static") && ipaddress) {
-		set_value(ctx, pkg, section, "ipaddr", ipaddress,
-				UCI_TYPE_STRING);
-		set_value(ctx, pkg, section, "netmask", "255.255.255.0",
-				UCI_TYPE_STRING);
-	}
-
-
-	/* Set config device section for bridge */
-	section = config_get_section(ctx, pkg, "device", "name", ifname);
-	if (!section) {
-		if (uci_add_section(ctx, pkg, "device", &section))
-			goto out;
-
-		set_value(ctx, pkg, section, "name", ifname, UCI_TYPE_STRING);
-	}
-
-	set_value(ctx, pkg, section, "type", "bridge", UCI_TYPE_STRING);
-
-out:
-	uci_commit(ctx, &pkg, false);
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return false;
-}
-
-int uci_add_dhcp(char *iface)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_element *e;
-	struct uci_section *section = NULL;
-	struct uci_ptr ptr = {0};
-
-	/** if bridge starts with br prefix, step past */
-	if (!strncmp(iface, "br-", 3))
-		iface += 3;
-
-	pkg = uci_load_pkg(&ctx, "dhcp");
-	if (!pkg)
-		return -1;
-
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
-
-		if (strncmp(s->e.name, iface, 16))
-			continue;
-
-		trace("Existing section found for ifname %s\n", iface);
-		goto out;
-	}
-
-	trace("Adding DHCP section for ifname %s\n", iface);
-
-	ptr.p = pkg;
-	ptr.section = iface;
-	ptr.value = "dhcp";
-	ptr.option = NULL;
-	uci_set(ctx, &ptr);
-	section = ptr.s;
-
-	set_value(ctx, pkg, section, "interface", iface, UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "start", "100", UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "limit", "150", UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "leasetime", "1h", UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "dhcpv6", "server", UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "ra", "server", UCI_TYPE_STRING);
-
-	uci_commit(ctx, &pkg, false);
-out:
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return false;
-}
-
-int uci_add_fw(struct agent_config *cfg, char *iface)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_section *section = NULL;
-	int rv;
-
-	/** if bridge starts with br prefix, step past */
-	if (!strncmp(iface, "br-", 3))
-		iface += 3;
-
-	pkg = uci_load_pkg(&ctx, "firewall");
-	if (!pkg)
-		return -1;
-
-	section = config_get_section(ctx, pkg, "zone", "name", iface);
-	if (!section) {
-		trace("No fw section found for %s\n", iface);
-		rv = uci_add_section(ctx, pkg, "zone", &section);
-		if (rv)
-			goto out_pkg;
-
-		set_value(ctx, pkg, section, "name", iface, UCI_TYPE_STRING);
-		set_value(ctx, pkg, section, "network", iface, UCI_TYPE_LIST);
-		set_value(ctx, pkg, section, "input", "ACCEPT", UCI_TYPE_STRING);
-		set_value(ctx, pkg, section, "output", "ACCEPT", UCI_TYPE_STRING);
-		set_value(ctx, pkg, section, "forward", "ACCEPT", UCI_TYPE_STRING);
-		rv = uci_save(ctx, pkg);
-		if (rv)
-			goto out_pkg;
-		uci_commit(ctx, &pkg, false);
-	}
-
-	section = config_get_section(ctx, pkg, "forwarding", "src", iface);
-	if (!section) {
-		//section = config_add_section(ctx, pkg, "firewall", "forwarding", "src", iface);
-		//if (!section)
-		//	goto out;
-		rv = uci_add_section(ctx, pkg, "forwarding", &section);
-		if (rv)
-			goto out_pkg;
-
-		set_value(ctx, pkg, section, "src", iface, UCI_TYPE_STRING);
-		set_value(ctx, pkg, section, "dest", cfg->al_bridge, UCI_TYPE_STRING);
-		uci_commit(ctx, &pkg, false);
-	}
-
-out_pkg:
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return false;
 }
 
 int del_value_list(struct uci_context *ctx, struct uci_package *pkg,

@@ -1298,13 +1298,7 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 					p += 1;
 					attr_len -= 1;
 
-					if (subelem == ATTR_BRIDGE)
-						memcpy(exts->bridge, p, len);
-					else if (subelem == ATTR_PROTO)
-						memcpy(exts->proto, p, len);
-					else if (subelem == ATTR_BR_IP)
-						memcpy(&exts->br_ip, p, len);
-					else if (subelem == ATTR_ENABLED)
+					if (subelem == ATTR_ENABLED)
 						memcpy(&exts->enabled, p, len);
 
 					p += len;

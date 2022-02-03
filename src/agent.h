@@ -443,10 +443,7 @@ struct wifi_unassoc_sta_element {
 };
 
 struct iop_ext {
-	char bridge[16];
-	char proto[8];
 	bool enabled;
-	uint32_t br_ip;
 };
 
 struct wsc_data {
