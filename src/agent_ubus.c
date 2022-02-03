@@ -1141,7 +1141,7 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 
 	/* Run direct call - could be old score */
 	case 1:
-		if (wifi_radio_update_opclass_preferences(a, radio))
+		if (wifi_radio_update_opclass_preferences(a, radio, true))
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;
 	default:
@@ -1461,7 +1461,7 @@ int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 
 	ret = ubus_invoke(a->ubus_ctx, id, "opclass_preferences", bb.head,
 			  wifi_ubus_opclass_preferences_cb, &ctx,
-			  5 * 1000);
+			  2 * 1000);
 
 	blob_buf_free(&bb);
 

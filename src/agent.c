@@ -4547,9 +4547,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		// ubus call wifi.radio.wl0 status
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
-		/* Get opclass preferences with score/dfs_state */
+		/* Get fresh opclass preferences after scan */
 		agent_set_post_scan_action_pref(a, radio_name, true);
-		WARN_ON(wifi_radio_update_opclass_preferences(a, radio_name));
 
 		// ubus call wifi.radio.wl0 scan
 		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);

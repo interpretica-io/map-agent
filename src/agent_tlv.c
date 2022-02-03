@@ -711,7 +711,7 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	int opclass_num = 0;
 
 	/* Get opclass preferences from lower layer */
-	WARN_ON(wifi_radio_update_opclass_preferences(a, radio->name));
+	WARN_ON(wifi_radio_update_opclass_preferences(a, radio->name, false));
 
 	t = cmdu_reserve_tlv(frm, 1024);
 	if (!t)

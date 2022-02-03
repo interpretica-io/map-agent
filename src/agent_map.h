@@ -52,6 +52,6 @@ int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);
 
 void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio);
-int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio);
+int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report);
 
 #endif /* AGENT_MAP_H */

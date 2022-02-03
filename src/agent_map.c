@@ -2307,13 +2307,6 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
-	/*
-	 * Base on spec we should reply fast. Request scan and
-	 * post scan action - to get fresh results.
-	 */
-	agent_set_post_scan_action_pref(a, NULL, true);
-	WARN_ON(wifi_ubus_scan_req(a, NULL, NULL));
-
 	return 0;
 }
 
@@ -5087,7 +5080,7 @@ bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query
 	return 1;
 }
 
-int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
+int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report)
 {
 	struct wifi_opclass_supported_element *opclass;
 	struct wifi_radio_element *radio_element;
@@ -5099,6 +5092,10 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 	if (WARN_ON(!radio_element))
 		return -1;
 
+	/* Don't call lower layer so often */
+	if (((unsigned int) (time(NULL) - radio_element->supp_opclass_time)) < 5)
+		return 0;
+
 	opclass = calloc(opclass_num, sizeof(*opclass));
 	if (!opclass) {
 		WARN_ON(1);
@@ -5109,6 +5106,9 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 		free(opclass);
 		return -1;
 	}
+
+	if (!opclass_num)
+		return 0;
 
 	/* Compare with old results */
 	if (radio_element->num_supp_opclass != opclass_num)
@@ -5124,6 +5124,9 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio)
 	radio_element->supp_opclass = opclass;
 	radio_element->num_supp_opclass = opclass_num;
 	radio_element->supp_opclass_time = time(NULL);
+
+	if (!send_report)
+		return 0;
 
 	trace("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
 	if (!send_pref_report)
@@ -5176,7 +5179,7 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	if (!action_required)
 		return;
 
-	if (wifi_radio_update_opclass_preferences(a, radio))
+	if (wifi_radio_update_opclass_preferences(a, radio, true))
 		return;
 
 	radio_element->post_scan_action.opclass_preferences = false;
