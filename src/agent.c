@@ -4576,8 +4576,11 @@ static int enumerate_wifi_objects(struct agent *a)
 	while ((ret = ubus_invoke(a->ubus_ctx, a->wifi, "status", bb.head,
 			_enumerate_wifi_objects, a, 2 * 1000) || !a->num_radios)) {
 
-		info("Failed to get wifi status(ret = %d), OR num_radios is 0 (%d) retry in 2s\n", ret, a->num_radios);
-		sleep(2);
+		if (ret == UBUS_STATUS_NOT_FOUND)
+			a->wifi = ubus_get_object(a->ubus_ctx, "wifi");
+
+		err("Failed to get wifi status(ret = %d), OR num_radios is 0 (%d) retry in 0.5s\n", ret, a->num_radios);
+		usleep(500 * 1000); /* 0.5s sleep */
 	}
 
 	blob_buf_free(&bb);
