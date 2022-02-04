@@ -3992,13 +3992,43 @@ int agent_process_steer_request_tlv(void *agent,
 		}
 	}
 
-	/* Check if STAs is associated with src bssid & fill-in sta_resp */
+	if (num_sta == 0) {
+		/**
+		 * No STA provided, Steering request applies to all associated STAs
+		 * in the BSS, per policy setting.
+		 */
+		if (num_bss == 1) {
+			int num_steered = 0;
+
+			list_for_each_entry(s, &fh->stalist, list) {
+				/* Call for transition of sta */
+				ret = agent_try_steer_sta(a, fh, bssid,
+						s->macaddr, barray[0].bssid,
+						sta_resp, count, req_mode);
+				if (ret)
+					dbg("[%s:%d] Couldn't steer " MACFMT "\n",
+					    __func__, __LINE__, MAC2STR(s->macaddr));
+				else
+					num_steered++;
+			}
+			ret = num_steered ? -1 : 0;
+			goto send_ack;
+		/* Zero or more than one BSS */
+		} else {
+			trace("[%s:%d] Error condition\n", __func__, __LINE__);
+			ret = -1;
+			goto out;
+		}
+	}
+
+	/* At least one STA: check if associated with src bssid & fill-in sta_resp */
 	ret = agent_set_sta_resp(a, fh, req_mode, num_sta, stalist, sta_resp, &count);
 	if (ret == -1)
+		/* None of the stations from the stalist found attached to fh */
 		goto send_ack;
 
 	/* Number of STAs and BSSIDs are equal, map STA to BSSID */
-	if (num_sta > 0 && num_sta == num_bss) {
+	if (num_sta == num_bss) {
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, fh, bssid,
@@ -4007,7 +4037,7 @@ int agent_process_steer_request_tlv(void *agent,
 		}
 	}
 	/* Multiple STAs and single BSSID, send all STAs to same BSSID */
-	else if (num_sta > 0 && num_bss == 1) {
+	else if (num_bss == 1) {
 
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
@@ -4017,7 +4047,7 @@ int agent_process_steer_request_tlv(void *agent,
 		}
 	}
 	/* No BSSID specified for the STAs */
-	else if (num_sta > 0 && num_bss == 0) {
+	else if (num_bss == 0) {
 		dbg("[%s:%d] target BSSID not present\n", __func__, __LINE__);
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
@@ -4025,25 +4055,6 @@ int agent_process_steer_request_tlv(void *agent,
 					&stalist[i * 6], wildcard,
 					sta_resp, count, req_mode);
 		}
-	}
-	/**
-	 * No STA provided, Steering request applies to all associated STAs
-	 * in the BSS, per policy setting.
-	 */
-	else if (num_sta == 0 && num_bss == 1) {
-
-		list_for_each_entry(s, &fh->stalist, list) {
-			/* Call for transition of sta */
-			ret = agent_try_steer_sta(a, fh, bssid,
-					s->macaddr, barray[0].bssid,
-					sta_resp, count, req_mode);
-		}
-	}
-	/* No BSSID or STAs */
-	else if (num_sta  == 0 && num_bss == 0) {
-		trace("[%s:%d] Error Neither STA nor target BSSID present\n",
-		      __func__, __LINE__);
-		return -1;
 	/* Unspecified error condition */
 	} else {
 		trace("[%s:%d] Error condition\n", __func__, __LINE__);
