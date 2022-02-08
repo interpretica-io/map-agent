@@ -60,6 +60,7 @@
 
 #define map_plugin	"ieee1905.map"
 
+#define IFACE_TIMEOUT 1
 
 static struct agent *this_agent;
 static int signal_pending;
@@ -2769,11 +2770,11 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			agent_free_radios(agent);
 			clear_fhlist(agent);
 			/* completely re-init data */
-			agent_init_interfaces(agent);
-			if (agent->cfg.ts_enabled && agent->ts.requested)
-				agent_apply_traffic_separation(agent);
+			uloop_timeout_set(&agent->init_ifaces_scheduler,
+					IFACE_TIMEOUT * 1000);
 		} else if (!strcmp(event, "ap-disabled")) {
-			agent_init_interfaces(agent);
+			uloop_timeout_set(&agent->init_ifaces_scheduler,
+					IFACE_TIMEOUT * 1000);
 			/* TODO address above TODO and handle cases for
 			 * traffic separation properly
 			 */
@@ -5154,6 +5155,18 @@ static void agent_periodic_run(struct uloop_timeout *t)
 	}
 }
 
+static void agent_init_ifaces_cb(struct uloop_timeout *t)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
+
+	agent_init_interfaces(a);
+
+	if (a->cfg.ts_enabled && a->ts.requested)
+		agent_apply_traffic_separation(a);
+}
+
+
 #define RELOAD_TIMEOUT 10
 
 static void agent_reload_wireless(struct uloop_timeout *t)
@@ -5663,7 +5676,7 @@ int start_agent(void)
 	w->disconnect_timer.cb = agent_disconnect_timer;
 	w->disable_unconnected_bstas_scheduler.cb = agent_disable_unconnected_bsta_cb;
 	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
-
+	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);

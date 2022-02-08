@@ -550,6 +550,7 @@ struct agent {
 	struct uloop_timeout cntlr_scheduler;
 	struct uloop_timeout onboarding_scheduler;
 	struct uloop_timeout disable_unconnected_bstas_scheduler;
+	struct uloop_timeout init_ifaces_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
