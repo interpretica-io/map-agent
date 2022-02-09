@@ -2475,7 +2475,6 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 
 			uci_set(ctx, &ptr);
 			uci_save(ctx, ptr.p);
-			break;
 		}
 	}
 
