@@ -2766,9 +2766,6 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			/* TODO: do this on event-basis, meaning don't teardown
 			* everything and rebuild everything
 			*/
-			/* tear down existing data */
-			agent_free_radios(agent);
-			clear_fhlist(agent);
 			/* completely re-init data */
 			uloop_timeout_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
@@ -5167,6 +5164,10 @@ static void agent_init_ifaces_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
+
+	/* tear down existing data */
+	agent_free_radios(a);
+	clear_fhlist(a);
 
 	agent_init_interfaces(a);
 
