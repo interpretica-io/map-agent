@@ -3581,6 +3581,14 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	uloop_timeout_set(&a->onboarding_scheduler, timeout * 1000);
 
 	if (vlan && bk->agent && bk->agent->cfg.ts_enabled) {
+		if (!(a->cfg.pcfg)) {
+			a->cfg.pcfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
+			if (!(a->cfg.pcfg)) {
+				err("%s:%d - memory allocation failed\n",
+				    __func__, __LINE__);
+				return;
+			}
+		}
 		bk->agent->cfg.pcfg->pvid = vlan;
 		bk->agent->ts.requested = 1;
 		agent_apply_traffic_separation(bk->agent);
