@@ -1,5 +1,6 @@
 
 #include <map2.h>
+#include <1905_tlvs.h>
 #include <cmdu.h>
 #include "cmdu_validate.h"
 #include "debug.h"
@@ -67,6 +68,130 @@ bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 					return false;
 
 				offset += num_ch;	/* channels */
+			}
+		}
+	}
+
+	return true;
+}
+
+bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
+{
+	trace("%s: --->\n", __func__);
+
+	int ret = 0;
+	struct tlv_policy a_policy[] = {
+			[0] = { .type = TLV_TYPE_DEVICE_INFORMATION_TYPE,
+					.present = TLV_PRESENT_ONE,
+			},
+			[1] = { .type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES,
+					.present = TLV_PRESENT_MORE,
+			},
+			[2] = { .type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST,
+					.present = TLV_PRESENT_MORE,
+			},
+			[3] = { .type = TLV_TYPE_NEIGHBOR_DEVICE_LIST,
+					.present = TLV_PRESENT_MORE,
+			},
+			[4] = { .type = TLV_TYPE_POWER_OFF_INTERFACE,
+					.present = TLV_PRESENT_MORE,
+			},
+			[5] = { .type = TLV_TYPE_L2_NEIGHBOR_DEVICE,
+					.present = TLV_PRESENT_MORE,
+			},
+			[6] = { .type = MAP_TLV_SUPPORTED_SERVICE,
+					.present = TLV_PRESENT_ONE,
+			},
+			[7] = { .type = MAP_TLV_AP_OPERATIONAL_BSS,
+					.present = TLV_PRESENT_ONE,
+					.minlen = 1, /* tlv_ap_oper_bss */
+			},
+			[8] = { .type = MAP_TLV_ASSOCIATED_CLIENTS,
+					.present = TLV_PRESENT_ONE,
+			},
+			[9] = { .type = MAP_TLV_MULTIAP_PROFILE,
+					.present = TLV_PRESENT_ONE,
+			},
+			[10] = { .type = TLV_TYPE_VENDOR_SPECIFIC,
+					 .present = TLV_PRESENT_MORE,
+			}
+	};
+
+	trace("validating topology response |" MACFMT "|CMDU: topology response\n",
+			MAC2STR(cmdu->origin));
+
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 11);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return false;
+	}
+
+	if (!tv[7][0])
+		return -1;
+
+	/* MAP_TLV_AP_OPERATIONAL_BSS */
+	if (tv[7][0]) {
+		struct tlv_ap_oper_bss *tlv;
+		uint8_t *tv_data;
+		uint16_t tlv_len = 0;
+		int i, offset = 0;
+
+		tlv_len = tlv_length(tv[7][0]);
+		if (!tlv_len)
+			return false;
+
+		tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
+		if (!tlv)
+			return false;
+
+		tv_data = (uint8_t *)tlv;
+
+		/* num_radio (1 byte) */
+		if (offset + 1 > tlv_len)
+			return false;
+
+		offset += 1;
+
+		for (i = 0; i < tlv->num_radio; i++) {
+			uint8_t num_bss = 0;
+			int j;
+
+			/* macaddr (6 bytes) */
+			if (offset + 6 > tlv_len)
+				return false;
+
+			offset += 6;
+
+			/* num_bss (1 byte) */
+			if (offset + 1 > tlv_len)
+				return false;
+
+			memcpy(&num_bss, &tv_data[offset], 1);
+
+			offset += 1;
+
+			for (j = 0; j < num_bss; j++) {
+				uint8_t ssidlen = 0;
+
+				/* macaddr (6 bytes) */
+				if (offset + 6 > tlv_len)
+					return false;
+
+				offset += 6;
+
+				/* ssidlen (1 byte) */
+				if (offset + 1 > tlv_len)
+					return false;
+
+				memcpy(&ssidlen, &tv_data[offset], 1);
+
+				offset += 1;
+
+				/* ssid (ssidlen bytes) */
+				if (offset + ssidlen > tlv_len)
+					return false;
+
+				offset += ssidlen;
 			}
 		}
 	}

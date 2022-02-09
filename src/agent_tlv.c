@@ -522,7 +522,7 @@ int agent_gen_metric_collection_interval(struct agent *a, struct cmdu_buff *cmdu
 /*Function to get the operating class from the channel*/
 int get_op_class_frm_channel(uint32_t channel, uint32_t bandwidth)
 {
-	dbg("%s: channel = %d, bandwidth = %d", __func__, channel, bandwidth);
+	dbg("%s: channel = %d, bandwidth = %d\n", __func__, channel, bandwidth);
 
 	if (bandwidth == 20) {
 

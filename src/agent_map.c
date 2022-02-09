@@ -586,41 +586,22 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = TLV_TYPE_DEVICE_INFORMATION_TYPE,
-				.present = TLV_PRESENT_ONE },
-		[1] = { .type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES,
-				.present = TLV_PRESENT_MORE },
-		[2] = { .type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST,
-				.present = TLV_PRESENT_MORE },
-		[3] = { .type = TLV_TYPE_NEIGHBOR_DEVICE_LIST,
-				.present = TLV_PRESENT_MORE },
-		[4] = { .type = TLV_TYPE_POWER_OFF_INTERFACE,
-				.present = TLV_PRESENT_MORE},
-		[5] = { .type = TLV_TYPE_L2_NEIGHBOR_DEVICE,
-				.present = TLV_PRESENT_MORE },
-		[6] = { .type = MAP_TLV_SUPPORTED_SERVICE,
-				.present = TLV_PRESENT_ONE },
-		[7] = { .type = MAP_TLV_AP_OPERATIONAL_BSS,
-				.present = TLV_PRESENT_ONE },
-		[8] = { .type = MAP_TLV_ASSOCIATED_CLIENTS,
-				.present = TLV_PRESENT_ONE },
-		[9] = { .type = MAP_TLV_MULTIAP_PROFILE,
-				.present = TLV_PRESENT_ONE },
-		[10] = { .type = TLV_TYPE_VENDOR_SPECIFIC,
-				 .present = TLV_PRESENT_MORE }
-	};
 	struct tlv *tv[11][16] = {0};
 
-	cmdu_parse_tlvs(cmdu, tv, a_policy, 11);
-
-	if (!tv[7][0] /* add more */)
+	if (!validate_topology_response(cmdu, tv)) {
+		dbg("cmdu validation: [TOPOLOGY_RESPONSE] failed\n");
 		return -1;
+	}
 
 	if (tv[7][0]) {
-		struct tlv_ap_oper_bss *tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
-		uint8_t *tv_data = (uint8_t *)tlv;
-		int i, offset = 0;
+		struct tlv_ap_oper_bss *tlv;
+		uint8_t *tv_data;
+		uint16_t i, offset = 0;
+
+		tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
+		if (!tlv)
+			return -1;
+		tv_data = (uint8_t *)tlv;
 
 		offset += 1; /* num_radio */
 
@@ -629,11 +610,13 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 			uint8_t num_bss = 0;
 			int j;
 
-			/* FIXME */
 			r = wifi_get_radio_by_mac(a, &tv_data[offset]);
-			if (r)
-				/* don't add bsses from own radio */
-				break;
+			if (r) {
+				/* don't add BSSes from own radio */
+				dbg("|%s:%d| skip adding BSS from own radio\n",
+				    __func__, __LINE__);
+				break; /* remaining data from same (own) node */
+			}
 
 			offset += 6; /* hw macaddr */
 
@@ -650,16 +633,18 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 
 				memcpy(bssid, &tv_data[offset], 6);
 
+				/* TODO: check bssid is a valid hwaddr */
+
 				offset += 6; /* bssid */
 
 				memcpy(&ssidlen, &tv_data[offset], 1);
 
 				offset += 1; /* ssidlen */
 
-				/* add use of ssid here */
 				memset(ssid, 0, sizeof(ssid));
 				len = (ssidlen > sizeof(ssid) - 1
 					? sizeof(ssid) - 1 : ssidlen);
+
 				memcpy(ssid, &tv_data[offset], len);
 
 				offset += ssidlen; /* ssid */
@@ -668,13 +653,14 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 					len = (strlen(fh->ssid) > len ?
 						   strlen(fh->ssid) : len);
 					if (!strncmp(ssid, fh->ssid, len)) {
+						dbg("|%s:%d| add neighbor " MACFMT "\n",
+						    __func__, __LINE__, MAC2STR(bssid));
 						agent_req_del_neighbor(a, fh, bssid);
 						/* TODO: build bss_info */
 						agent_req_add_neighbor(a, fh, bssid,
 								bssid_info);
 					}
 				}
-
 				/* TODO: add bh neighbors for bsta steering */
 			}
 		}
