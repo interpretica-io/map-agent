@@ -5081,8 +5081,10 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 		return -1;
 	}
 
-	if (!opclass_num)
+	if (!opclass_num) {
+		free(opclass);
 		return 0;
+	}
 
 	/* Compare with old results */
 	if (radio_element->num_supp_opclass != opclass_num)
