@@ -19,10 +19,6 @@
 #include <net/if_arp.h>
 #include <pthread.h>
 
-#ifndef IFNAMSIZ
-#define IFNAMSIZ 16
-#endif
-
 #define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT (7 * 1000)
 
@@ -1184,20 +1180,13 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 	int i;
 	uint8_t devnum = get_device_num_from_name(device);
 
-
-	snprintf(ifname, IFNAMSIZ, "%s", a->cfg.netdev);
-	snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
-
 	/* TODO: should work with 16 instead of 8 */
-	for (i = 1; i <= AGENT_WIFI_IFACE_MAX_NUM; i++) {
+	for (i = 0; i <= AGENT_WIFI_IFACE_MAX_NUM; i++) {
+
+		config_calc_ifname(&a->cfg, devnum, i, ifname);
 
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
-
-		snprintf(ifname, IFNAMSIZ, "%s", a->cfg.netdev);
-		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", devnum);
-		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%s", a->cfg.brcm_setup ? "." : "_");
-		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%d", i);
 	}
 
 	return NULL;

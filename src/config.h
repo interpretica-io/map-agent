@@ -175,6 +175,9 @@ struct agent_config_radio {
 	struct list_head list;
 };
 
+#ifndef IFNAMSIZ
+#define IFNAMSIZ 16
+#endif
 struct agent_config {
 	bool enabled;
 	int debug_level;
@@ -193,7 +196,7 @@ struct agent_config {
 	int resend_num;
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
-	char netdev[16];
+	char netdev[IFNAMSIZ];
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
@@ -281,6 +284,8 @@ int clean_all_fh(struct agent_config *cfg);
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		struct wps_credential *out, bool onboarded, struct iop_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
+int config_calc_ifname(struct agent_config *cfg, uint8_t dev_num,
+		uint8_t index, char *ifname);
 int wifi_reorder_interfaces_by_device(struct agent_config *ac,
 		struct uci_context *ctx, struct uci_package *pkg, char *device);
 int wifi_reorder_interfaces(struct agent_config *ac);
