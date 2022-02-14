@@ -47,11 +47,51 @@ down() {
 	config_foreach update_bstas bsta up
 }
 
+find_bridge() {
+	local ifname=$2
+
+	config_get ports "$section" ports
+
+	if [ "$(echo $ports | grep -w $ifname)" != "" ]; then
+		config_get name "$section" name
+
+		echo $name
+		break
+	fi
+}
+
+bridge_modif() {
+	local action=$1
+	local ifname=$2
+
+	config_load "network"
+
+	bridge=$(config_foreach find_bridge device $ifname)
+
+	if [ "$bridge" != "" ]; then
+		brctl ${action}if $bridge $ifname
+	fi
+}
+
+bridge_addif() {
+	local ifname=$1
+
+	bridge_modif add $ifname
+}
+
+bridge_delif() {
+	local ifname=$1
+
+	bridge_modif del $ifname
+}
+
 func=$1
 shift
 
 case "$func" in
 	up) up $@;;
 	down) down $@;;
+	bridge_delif) bridge_delif $@;;
+	bridge_addif) bridge_addif $@;;
 	*) exit 1;;
 esac

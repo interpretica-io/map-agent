@@ -72,8 +72,7 @@ static void link_down(void)
 
 void delif(struct ethport *ap)
 {
-	runCmd("brctl delif %s %s", ap->ctx->al_bridge, ap->ifname);
-	//runCmd("ubus call network.interface.lan del_device '{\"name\":\"%s\"}'", ifname);
+	runCmd("/lib/wifi/dynbhd/api bridge_delif %s", ap->ifname);
 	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ap->ifname);
 	fprintf(stderr, "brctl delif %s %s\n", ap->ctx->al_bridge, ap->ifname);
 }
@@ -84,8 +83,7 @@ void addif(struct ethport *ap)
 		return;
 
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
-	runCmd("brctl addif %s %s", ap->ctx->al_bridge, ap->ifname); /* add back to bridge */
-	//runCmd("ubus call network.interface.lan add_device '{\"name\":\"%s\"}'", ifname);
+	runCmd("/lib/wifi/dynbhd/api bridge_addif %s", ap->ifname);  /* add back to bridge */
 	fprintf(stderr, "cmd: brctl addif %s %s\n", ap->ctx->al_bridge, ap->ifname); /* add back to bridge */
 }
 
@@ -501,7 +499,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 			__func__, __LINE__, almac_str, ap->ifname, mid);
 
 	if (if_isbridge_interface(ap->ifname))
-		runCmd("brctl delif %s %s", p->al_bridge, ap->ifname);
+		runCmd("/lib/wifi/dynbhd/api bridge_delif %s", ap->ifname);  /* add back to bridge */
 
 	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", ap->ifname);
 	ap->loop = true;
