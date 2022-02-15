@@ -1956,59 +1956,27 @@ int agent_fill_steering_policy(struct agent *a,
 		if (strcmp(s->type, "policy"))
 			continue;
 
-		local_disallowed_sta_nr = data[offset++];
-		for (i = 0; i < local_disallowed_sta_nr; i++) {
-			bool is_entry = false;
-			struct uci_element *e1;
-			struct uci_option *o;
+		/* steer_exclude */
+		memset(buf, 0, sizeof(buf));
+		snprintf(buf, sizeof(buf),
+				 "%s.%s.%s", pkg->e.name,
+				 s->e.name, "steer_exclude");
 
-			memset(addr, 0, sizeof(addr));
-			memset(mac, 0, sizeof(mac));
-			memcpy(mac, data + offset, 6);
-			offset += 6;
-			hwaddr_ntoa(mac, addr);
+		/* empty current UCI steer_exclude list first */
+		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+		if (ret != UCI_OK ||
+				!(ptr.flags & UCI_LOOKUP_DONE))
+			return -1;
 
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1,
-					"%s.%s.%s", pkg->e.name,
-					s->e.name, "steer_exclude");
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				return -1;
-
-			o = ptr.o;
-			if ((ptr.flags & UCI_LOOKUP_COMPLETE) &&
-					(o->type == UCI_TYPE_LIST)) {
-				uci_foreach_element(&o->v.list, e1) {
-					if (!strncmp(e1->name, addr, sizeof(addr) - 1)) {
-						is_entry = true;
-						break;
-					}
-				}
-			}
-
-			/* skip, entry already available */
-			if (is_entry)
-				continue;
-
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1,
-					"%s.%s.steer_exclude=%s",
-					pkg->e.name, s->e.name, addr);
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				return -1;
-
-			uci_add_list(ctx, &ptr);
-			uci_save(ctx, ptr.p);
+		if (ptr.flags & UCI_LOOKUP_COMPLETE) {
+			/* steer_exclude list found - remove */
+			if (uci_delete(ctx, &ptr) == UCI_OK)
+				uci_save(ctx, pkg);
 		}
 
-		btm_disallowed_sta_nr = data[offset++];
-		for (i = 0; i < btm_disallowed_sta_nr; i++) {
-			bool is_entry = false;
-			struct uci_element *e1;
-			struct uci_option *o;
-
+		/* add entries to steer_exclude UCI list */
+		local_disallowed_sta_nr = data[offset++];
+		for (i = 0; i < local_disallowed_sta_nr; i++) {
 			memset(addr, 0, sizeof(addr));
 			memset(mac, 0, sizeof(mac));
 			memcpy(mac, data + offset, 6);
@@ -2016,38 +1984,58 @@ int agent_fill_steering_policy(struct agent *a,
 			hwaddr_ntoa(mac, addr);
 
 			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1,
-					"%s.%s.%s", pkg->e.name,
-					s->e.name, "steer_exclude_btm");
+			snprintf(buf, sizeof(buf),
+					"%s.%s.steer_exclude=%s",
+					pkg->e.name, s->e.name, addr);
+
 			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
+			if (ret != UCI_OK ||
+					!(ptr.flags & UCI_LOOKUP_DONE))
 				return -1;
 
-			o = ptr.o;
-			if ((ptr.flags & UCI_LOOKUP_COMPLETE) &&
-					(o->type == UCI_TYPE_LIST)) {
-				uci_foreach_element(&o->v.list, e1) {
-					if (!strncmp(e1->name, addr, sizeof(addr) - 1)) {
-						is_entry = true;
-						break;
-					}
-				}
-			}
+			if (uci_add_list(ctx, &ptr) == UCI_OK)
+				uci_save(ctx, ptr.p);
+		}
 
-			/* skip, entry already available */
-			if (is_entry)
-				continue;
+		/* steer_exclude_btm */
+		memset(buf, 0, sizeof(buf));
+		snprintf(buf, sizeof(buf),
+				 "%s.%s.%s", pkg->e.name,
+				 s->e.name, "steer_exclude_btm");
+
+		/* empty current UCI steer_exclude_btm list first */
+		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+		if (ret != UCI_OK ||
+				!(ptr.flags & UCI_LOOKUP_DONE))
+			return -1;
+
+		if (ptr.flags & UCI_LOOKUP_COMPLETE) {
+			/* steer_exclude_btm list found - remove */
+			if (uci_delete(ctx, &ptr) == UCI_OK)
+				uci_save(ctx, pkg);
+		}
+
+		/* add entries to steer_exclude_btm UCI list */
+		btm_disallowed_sta_nr = data[offset++];
+		for (i = 0; i < btm_disallowed_sta_nr; i++) {
+			memset(addr, 0, sizeof(addr));
+			memset(mac, 0, sizeof(mac));
+			memcpy(mac, data + offset, 6);
+			offset += 6;
+			hwaddr_ntoa(mac, addr);
 
 			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1,
+			snprintf(buf, sizeof(buf),
 					"%s.%s.steer_exclude_btm=%s",
 					pkg->e.name, s->e.name, addr);
+
 			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
+			if (ret != UCI_OK ||
+					!(ptr.flags & UCI_LOOKUP_DONE))
 				return -1;
 
-			uci_add_list(ctx, &ptr);
-			uci_save(ctx, ptr.p);
+			if (uci_add_list(ctx, &ptr) == UCI_OK)
+				uci_save(ctx, ptr.p);
 		}
 
 		break;
