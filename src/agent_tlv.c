@@ -2976,12 +2976,13 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
 	char tsp[32] = {0};
+	int reserve_len = 256;
 
-	t = cmdu_reserve_tlv(cmdu, 256);
-	if (!t) {
-		trace("\t INFO: radio index %d, channel %d\n", radio_index, ch->channel);
+	t = cmdu_reserve_tlv(cmdu, reserve_len);
+	if (!t)
 		return -1;
-	}
+
+	trace("\t INFO: radio index %d, channel %d\n", radio_index, ch->channel);
 
 	t->type = MAP_TLV_CHANNEL_SCAN_RES;
 	memcpy(&t->data[offset], radio->macaddr, 6);
@@ -2991,6 +2992,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	t->data[offset++] = a->status_code;	/* status code */
 	if (a->status_code != CH_SCAN_STATUS_SUCCESS)
 		goto out;
+
 	get_timestamp(NULL, tsp);
 	memcpy(ch->tsp, tsp, strlen(tsp));
 	t->data[offset++] = strlen(ch->tsp) + 1;		/* timestamp len */
@@ -3006,6 +3008,10 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		char bw_str[16] = {0};
 
 		struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
+
+		if ((offset + 6 + 1 + strlen(nbr->ssid) + 2) >= reserve_len)
+			goto out_of_mem;
+
 		memcpy(&t->data[offset], nbr->bssid, 6);	/* bssid */
 		offset += 6;
 		t->data[offset++] = strlen(nbr->ssid);		/* ssid len */
@@ -3014,6 +3020,10 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		offset += strlen(nbr->ssid);
 		t->data[offset++] = nbr->rssi;			/* rcpi */
 		snprintf(bw_str, 15, "%u", nbr->bw);
+
+		if ((offset + strlen(bw_str) + 1) >= reserve_len)
+			goto out_of_mem;
+
 		t->data[offset++] = strlen(bw_str); //+ 1;		/* BW length */
 		memcpy(&t->data[offset], bw_str, strlen(bw_str));
 		/* NOTE: It is not a real string terminated with EOS null */
@@ -3031,6 +3041,9 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	/* TODO/FIXME
 	 * add the total scan duration for active acan
 	 */
+	if ((offset + 5) > reserve_len)
+		goto out_of_mem;
+
 	BUF_PUT_BE32(t->data[offset], 0);		/* scan duration */
 	offset += 4;
 	t->data[offset++] = SCAN_RESULT_SCAN_TYPE;	/* scan type */
@@ -3045,26 +3058,28 @@ out:
 	}
 
 	return 0;
+
+out_of_mem:
+	return -1;
 }
 
 int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel)
 {
 	struct tlv *t;
-	// struct tlv_ch_scan_res *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	int ret, offset = 0;
 
-	t = cmdu_reserve_tlv(cmdu, 256);
+	t = cmdu_reserve_tlv(cmdu, 24);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_CHANNEL_SCAN_RES;
 	memcpy(&t->data[offset], radio->macaddr, 6);
 	offset += 6;
-	t->data[offset++] = opclass; // op->opclass;	/* opclass */
-	t->data[offset++] = channel; //ch->channel;	/* channel */
-	/* Status Code */
-	t->data[offset++] = a->status_code;
+	t->data[offset++] = opclass;	/* opclass */
+	t->data[offset++] = channel;	/* channel */
+	t->data[offset++] = a->status_code; /* status code */
+
 	/* update the tlv length */
 	t->len = offset;
 

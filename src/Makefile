@@ -14,6 +14,7 @@ AGENT_OBJS = \
 	agent_map.o \
 	agent_tlv.o \
 	agent_cmdu.o \
+	cmdu_validate.o \
 	config.o \
 	main.o \
 	plugin.o \

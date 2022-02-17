@@ -44,6 +44,7 @@
 
 #include "agent_tlv.h"
 #include "agent_cmdu.h"
+#include "cmdu_validate.h"
 
 
 static void buildcmdu_cb(struct ubus_request *req,
@@ -773,29 +774,20 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 	uint16_t mid = 0;
 	struct cmdu_buff *cmdu_data; /* The response cmdu */
 	struct tlv *tv[1][16];
-	struct tlv_policy d_policy[] = {
-		[0] = {
-			.type = MAP_TLV_CHANNEL_SCAN_REQ,
-			.present = TLV_PRESENT_ONE
-		}
-	};
+	uint8_t *q_data = NULL;
+	struct tlv_channel_scan_request *query = NULL;
 
-	cmdu_parse_tlvs(cmdu, tv, d_policy, 1);
-	if (!tv[0][0]) {
-		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
+	if (!validate_channel_scan_request(cmdu, tv)) {
+		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
 		return NULL;
 	}
-	if (tv[0][0]->type != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		return NULL;
-	}
-	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
-	struct tlv_channel_scan_request *query =
-		(struct tlv_channel_scan_request *)q_data;
+
+	q_data = (uint8_t *)tv[0][0]->data;
+	query = (struct tlv_channel_scan_request *)q_data;
 
 
 	/* Allocate the cmdu */
-	cmdu_data = cmdu_alloc_frame(3000);
+	cmdu_data = cmdu_alloc_frame(4800);
 	if (!cmdu_data) {
 		trace("%s: -ENOMEM\n", __func__);
 		return NULL;

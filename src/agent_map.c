@@ -62,6 +62,7 @@
 
 #include "agent_ubus.h"
 #include "agent_map.h"
+#include "cmdu_validate.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -4925,24 +4926,12 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_CHANNEL_SCAN_REQ,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
-	if (!tv[0][0]) {
-		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
-		time(&a->last_scan_time);
+	if (!validate_channel_scan_request(rx_cmdu, tv)) {
+		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
 		return -1;
 	}
-	if (tv[0][0]->type != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		time(&a->last_scan_time);
-		return -1;
-	}
+
 	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
@@ -5008,6 +4997,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		struct wifi_radio_element *radio;
 
 		offset += sizeof(*r);
+		/* TODO: check if valid hwaddr */
 		radio = wifi_get_radio_by_mac(a, r->radio);
 		if (!radio) {
 			trace("No radio\n");

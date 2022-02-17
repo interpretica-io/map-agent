@@ -1,0 +1,7 @@
+
+#ifndef	CMDU_VALIDATE
+#define CMDU_VALIDATE
+
+bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][16]);
+
+#endif	/* CMDU_VALIDATE */
