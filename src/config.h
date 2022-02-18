@@ -222,6 +222,7 @@ int set_value(struct uci_context *ctx, struct uci_package *pkg,
 		const char *value, enum uci_option_type type);
 int set_value_by_string(const char *package, const char *section,
 		const char *key, const char *value, enum uci_option_type type);
+char *agent_get_controller_enabled(struct agent *a, char *buf);
 struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname);
 bool uci_reload_services(char *services);

@@ -249,6 +249,39 @@ out_pkg:
 }
 #endif
 
+/* expects buf to len 2 */
+char *agent_get_controller_enabled(struct agent *a, char *buf)
+{
+	struct uci_context *ctx;
+	struct uci_ptr ptr = {0};
+	int ret = -1;
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	ptr.package = "mapcontroller";
+	ptr.section = "controller";
+	ptr.option = "enabled";
+	ptr.target = UCI_TYPE_OPTION;
+
+	ret = uci_lookup_ptr(ctx, &ptr, NULL, false);
+	if (ret != UCI_OK ||!(ptr.flags & UCI_LOOKUP_DONE)) {
+		goto error;
+	}
+
+	if (ptr.flags & UCI_LOOKUP_COMPLETE) {
+		/* option found */
+		strncpy(buf, ptr.o->v.string, 1);
+	}
+
+	uci_unload(ctx, ptr.p);
+error:
+	uci_free_context(ctx);
+	return ret;
+}
+
+
 int wifi_get_iface_bssid(char *ifname, uint8_t *bssid)
 {
 	struct uci_context *ctx = NULL;

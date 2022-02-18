@@ -4653,6 +4653,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 		cmdu_free(cmdu);
 	} else if (proto == 0xac && cntlr_sync) {
 		struct sync_config out = {0};
+		char enabled[2] = {0};
 
 		dbg("*** Process dyn-controller-config-sync response ***\n");
 		/*
@@ -4677,9 +4678,14 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 			return ret;
 		}
 
+		agent_get_controller_enabled(a, enabled);
+
 		ret = writeto_configfile("/etc/config/mapcontroller", out.data, out.len);
 		if (ret)
 			fprintf(stderr, "failed to write file\n");
+		set_value_by_string("mapcontroller", "controller", "enabled",
+				enabled, UCI_TYPE_STRING);
+
 	}
 #endif /* AGENT_SYNC_DYNAMIC_CNTLR_CONFIG */
 
