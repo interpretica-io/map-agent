@@ -170,47 +170,6 @@ struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config)
 	return pkg;
 }
 
-/* TODO: causes segfault in disc? */
-char *uci_get_bridge(char *ifname, char *bridge)
-{
-	struct uci_context *ctx;
-	struct uci_package *pkg;
-	struct uci_element *e;
-
-	strncpy(bridge, "lan", 15);
-	return bridge;
-
-	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
-	if (!pkg)
-		return NULL;
-
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
-		struct uci_option *opt;
-
-		if (strcmp(s->type, UCI_WLAN_IFACE))
-			continue;
-
-		opt = uci_lookup_option(ctx, s,	"ifname");
-		if (!opt || opt->type != UCI_TYPE_STRING)
-			continue;
-
-		if (!strncmp(opt->v.string, ifname, 16))
-			continue;
-
-		opt = uci_lookup_option(ctx, s,	"network");
-		if (!opt || opt->type != UCI_TYPE_STRING)
-			continue;
-
-		strncpy(bridge, opt->v.string, 16);
-		break;
-	}
-
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return bridge;
-}
-
 #if 0
 int wifi_get_iface_bssid(char *ifname, uint8_t *bssid)
 {

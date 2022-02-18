@@ -229,7 +229,6 @@ bool uci_reload_services(char *services);
 struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
 int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
-char *uci_get_bridge(char *ifname, char *bridge);
 
 /* END TODO */
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
