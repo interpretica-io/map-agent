@@ -1516,12 +1516,12 @@ int agent_apply_traffic_separation(struct agent *a)
 
 	/* Logical Ethernet Interface */
 	/* Note: setup of LEI is already handled by init script */
-	snprintf(cmd, sizeof(cmd), "ts create eth %s %u %u %s %s",
+	snprintf(cmd, sizeof(cmd), "ts create lei %s %u %u %s %s",
 		 VLAN_IFACE, c->pvid, c->pcp_default, cfg->al_bridge, "br-lan");
 	agent_exec_platform_scripts(cmd);
 
 	list_for_each_entry(eth, &a->ethlist, list) {
-		snprintf(cmd, sizeof(cmd), "ts create eth_lei %s %u %s %s",
+		snprintf(cmd, sizeof(cmd), "ts create eth %s %u %s %s",
 			 eth->name, c->pvid, cfg->al_bridge, vids);
 		agent_exec_platform_scripts(cmd);
 	}
