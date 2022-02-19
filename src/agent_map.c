@@ -1379,10 +1379,14 @@ int agent_apply_traffic_separation(struct agent *a)
 	struct policy_cfg *c;
 	struct netif_fh *fh;
 	struct netif_bk *bk;
+	struct netif_eth *eth;
 	bool diff = false;
 	bool dhcp_reload = false;
 	char cmd[128] = {0};
-
+	char vids[64] = {0};
+	char *vids_buf = vids;
+	int vids_len = sizeof(vids) - 1;
+	int len;
 
 	if (!a)
 		return -1;
@@ -1493,21 +1497,33 @@ int agent_apply_traffic_separation(struct agent *a)
 	if (!diff && a->ts.active)
 		return 0;
 
+	/* secondary networks vlan id's*/
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (!is_vid_valid(fh->vid))
+			continue;
+		if (fh->vid == c->pvid)
+			continue;
+
+		len = snprintf(vids_buf, vids_len, " %u", fh->vid);
+		if (len < 0) {
+			err("Fail to add secondary vlan id");
+			break;
+		}
+
+		vids_buf += len;
+		vids_len -= len;
+	}
+
 	/* Logical Ethernet Interface */
 	/* Note: setup of LEI is already handled by init script */
 	snprintf(cmd, sizeof(cmd), "ts create eth %s %u %u %s %s",
 		 VLAN_IFACE, c->pvid, c->pcp_default, cfg->al_bridge, "br-lan");
 	agent_exec_platform_scripts(cmd);
 
-	list_for_each_entry(fh, &a->fhlist, list) {
-		if (is_vid_valid(fh->vid)) {
-			if (fh->vid == c->pvid)
-				continue;
-			/* secondary networks */
-			snprintf(cmd, sizeof(cmd), "ts populate eth %s %u",
-				 VLAN_IFACE, fh->vid);
-			agent_exec_platform_scripts(cmd);
-		}
+	list_for_each_entry(eth, &a->ethlist, list) {
+		snprintf(cmd, sizeof(cmd), "ts create eth_lei %s %u %s %s",
+			 eth->name, c->pvid, cfg->al_bridge, vids);
+		agent_exec_platform_scripts(cmd);
 	}
 
 	a->ts.active = true;

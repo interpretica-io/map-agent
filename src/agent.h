@@ -299,6 +299,11 @@ struct netif_bk {
 	unsigned int vid;
 };
 
+struct netif_eth {
+	char name[16];
+	struct list_head list;
+};
+
 #if 0
 struct agent_msg {
 	void *ctx;
@@ -563,6 +568,8 @@ struct agent {
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
+	struct list_head ethlist;
+
 	wifi_object_t wifi;
 	int num_radios;
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
