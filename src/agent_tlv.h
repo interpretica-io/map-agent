@@ -29,10 +29,10 @@ struct tlv_vendor_metric_specific {
 struct tlv_vendor_bbss {
 	uint8_t oui[3];
 	uint8_t num_radios;
-	struct radio {
+	struct __attribute__((packed)) radio {
 		uint8_t radio_id[6];
 		uint8_t num_bbss;
-		struct backhaul_bss {
+		struct __attribute__((packed)) backhaul_bss {
 			uint8_t bssid[6];
 		} bbss[];
 	} radios[];
