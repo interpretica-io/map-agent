@@ -1635,33 +1635,23 @@ int agent_disable_traffic_separation(struct agent *a)
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	struct agent *a = (struct agent *) agent;
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS, .present = TLV_PRESENT_ONE },
-		[1] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY, .present = TLV_PRESENT_ONE },
-		[2] = { .type = MAP_TLV_AP_RADIO_IDENTIFIER, .present = TLV_PRESENT_ONE },
-		[3] = { .type = TLV_TYPE_WSC, .present = TLV_PRESENT_NUM }
-	};
 	uint8_t bssid[6];
-	//struct tlv *tlv = NULL;
 	struct wifi_radio_element *radio;
-
 	struct tlv *tv[4][16] = {0};
 	int ret = 0, num = 0;
 
 	trace("%s: --->\n", __func__);
 
 	if (memcmp(rx_cmdu->origin, a->cntlr_almac, 6)) {
-		dbg("|%s:%d| response was not from active controller!\n",
+		dbg("|%s:%d| response not from an active controller!\n",
 				__func__, __LINE__);
 		return -1;
 	}
 
-
-
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
-
-	if (!tv[2][0] || !tv[3][0])
+	if (!validate_ap_autoconfig_wsc(rx_cmdu, tv)) {
+		dbg("cmdu validation: [AP_AUTOCONFIG_WSC] failed\n");
 		return -1;
+	}
 
 	if (tv[0][0]) {
 		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[0][0]->data;
