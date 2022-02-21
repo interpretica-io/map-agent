@@ -4076,19 +4076,6 @@ static int run_agent(struct agent *a)
 }
 #endif
 
-static struct netif_eth *netif_alloc_eth(const char *ifname)
-{
-	struct netif_eth *e;
-
-	e = calloc(1, sizeof(struct netif_eth));
-	if (!e)
-		return NULL;
-
-	snprintf(e->name, 15, "%s", ifname);
-
-	return e;
-}
-
 static void parse_i1905_info(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -4120,7 +4107,6 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 			};
 			char *ifname;
 			char fmt[64] = {0};
-			struct netif_eth *eth;
 
 			if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
 				continue;
@@ -4137,14 +4123,6 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 
 			snprintf(fmt, sizeof(fmt), "ts multicast %s", ifname);
 			agent_exec_platform_scripts(fmt);
-
-			if (strncmp(ifname, "lei_lan", sizeof("lei_lan"))) {
-				eth = netif_alloc_eth(ifname);
-				if (eth)
-					list_add_tail(&eth->list, &a->ethlist);
-				else
-					err("eth alloc fail");
-			}
 		}
 	}
 }
