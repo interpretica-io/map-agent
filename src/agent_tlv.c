@@ -1075,7 +1075,7 @@ int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 		uint8_t opclass, uint8_t channel,
 		uint8_t *bssid, uint8_t reporting_detail, char *ssid,
 		uint8_t num_report, struct sta_channel_report *report,
-		uint8_t num_element, uint8_t *element)
+		uint8_t num_element, const uint8_t *element)
 {
 	struct tlv *t;
 	struct tlv_beacon_metrics_query *data;
@@ -3097,7 +3097,7 @@ int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct tlv *t;
 	struct tlv_bsta_radio_cap *p;
-	struct netif_bk *bk;
+	struct netif_bk *bk = NULL;
 	struct wifi_radio_element *bk_radio;
 	int ret;
 

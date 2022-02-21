@@ -23,7 +23,6 @@
 
 #define BIT(m, x)      ((x >> m) & 0x0001)
 
-bool match_oui0(unsigned char *oui, unsigned char *hwaddr, int ouis);
 unsigned char *hwaddr_aton(const char *macstr, unsigned char *mac);
 char *hwaddr_ntoa(const unsigned char *mac, char *macstr);
 int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw);
@@ -49,7 +48,6 @@ int timestamp_expired(struct timespec *a, unsigned int tmo_ms);
 /* bytes from-to hexstring helper functions */
 int hex2byte(const char *hex);
 unsigned char *strtob(char *str, int len, unsigned char *bytes);
-char *btostr(unsigned char *bytes, int len, char *str);
 
 /* utility wrappers over json-c functions */
 int json_get_bool(struct json_object *object, const char *key);

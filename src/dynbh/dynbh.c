@@ -25,6 +25,7 @@
 #include <pthread.h>
 
 #include <easy/easy.h>
+#include <easy/utils.h>
 
 #include <timer_impl.h>
 #include <cmdu.h>
@@ -90,7 +91,7 @@ void addif(struct ethport *ap)
 struct ethport *ethport_by_ifname(struct mapclient_private *p,
 		const char *ifname)
 {
-	struct ethport *ap;
+	struct ethport *ap = NULL;
 
 	list_for_each_entry(ap, &p->ethportlist, list) {
 		if (!strncmp(ap->ifname, ifname, 16))
@@ -102,7 +103,7 @@ struct ethport *ethport_by_ifname(struct mapclient_private *p,
 
 struct ethport *ethport_by_mid(struct mapclient_private *p, uint16_t mid)
 {
-	struct ethport *ap;
+	struct ethport *ap = NULL;
 
 	fprintf(stderr, "%s %d mid %d\n", __func__, __LINE__, mid);
 
@@ -297,7 +298,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 			addif(ethport);
 
 		if (ethport->active_uplink) {
-			struct ethport *ap;
+			struct ethport *ap = NULL;
 			bool found = false;
 
 			ethport->active_uplink = false;

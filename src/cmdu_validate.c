@@ -2,9 +2,11 @@
 #include <map2.h>
 #include <1905_tlvs.h>
 #include <cmdu.h>
-#include "cmdu_validate.h"
-#include "debug.h"
 
+#include "cmdu_validate.h"
+#include "utils/debug.h"
+
+#include <string.h>
 
 bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
@@ -127,7 +129,7 @@ bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 	}
 
 	if (!tv[7][0])
-		return -1;
+		return false;
 
 	/* MAP_TLV_AP_OPERATIONAL_BSS */
 	if (tv[7][0]) {

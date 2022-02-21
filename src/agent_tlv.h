@@ -89,7 +89,7 @@ int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 		uint8_t opclass, uint8_t channel,
 		uint8_t *bssid, uint8_t reporting_detail, char *ssid,
 		uint8_t num_report, struct sta_channel_report *report,
-		uint8_t num_element, uint8_t *element);
+		uint8_t num_element, const uint8_t *element);
 int agent_gen_tlv_beacon_metrics_resp(struct agent *a, uint8_t *tlv,
 		uint8_t *sta_addr, uint8_t report_elems_nr,
 		uint8_t *report_elem, uint16_t elem_len);

@@ -47,6 +47,7 @@
 #include <1905_tlvs.h>
 #include <map2.h>
 #include <easy/easy.h>
+#include <easy/utils.h>
 #include <map_module.h>
 
 //#include "map_module.h"
@@ -311,7 +312,7 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	ret = agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
-	return 0;
+	return ret;
 }
 
 int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
@@ -627,7 +628,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 			for (j = 0; j < num_bss; j++) {
 				uint8_t ssidlen = 0, len = 0;
 				uint8_t bssid[6];
-				struct netif_fh *fh;
+				struct netif_fh *fh = NULL;
 				char ssid[33] = {0};
 				uint32_t bssid_info = 0; /* IEEE 802.11-2016 9.4.2.37 */
 
@@ -803,9 +804,9 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 #define MAX_IMMEDIATE_AUTOCFG_DELAY 3
 static void agent_trigger_immediate_autocfg(struct agent *a)
 {
-	uint16_t remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
+	int remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
 
-	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining == -1) { /* miliseconds */
+	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining < 0) { /* ms */
 		/* slight delay to allow local controller to have time to teardown */
 		dbg("|%s:%d| Scheduling AP-Autoconfig search in 1 second\n",
 				__func__, __LINE__);
@@ -1110,7 +1111,7 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 
 int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
 {
-	struct netif_fhcfg *fh, *fh_tmp;
+	struct netif_fhcfg *fh = NULL, *fh_tmp;
 
 	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
 		if (fh->band != band)
@@ -1220,7 +1221,7 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 /* return ifname buffer */
 struct netif_fh *wifi_get_first_available_map(struct agent *a, char *device, char *ifname)
 {
-	struct netif_fh *fh;
+	struct netif_fh *fh = NULL;
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		if (!fh->torndown)
@@ -1543,8 +1544,8 @@ int agent_apply_traffic_separation(struct agent *a)
 int agent_disable_traffic_separation(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-	struct netif_fh *fh;
-	struct netif_bk *bk;
+	struct netif_fh *fh = NULL;
+	struct netif_bk *bk = NULL;
 	char cmd[64] = {0};
 
 	/* go through all (fh) SSIDs and remove any vid found */
@@ -1891,11 +1892,12 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 	struct agent *a = (struct agent *)agent;
 	struct wifi_radio_element *radio;
 	struct wifi_bss_element *bss;
-	struct cmdu_buff *cmdu;
+	struct cmdu_buff *cmdu = NULL;
 	uint16_t mid = 0;
 	int total_bss = 0;
 	int c_index = 0;
 	uint8_t *bsslist = NULL;
+	uint8_t *bsslist_orig = NULL;
 
 	cmdu = cmdu_alloc_simple(CMDU_AP_METRICS_QUERY, &mid);
 	if (!cmdu) {
@@ -1913,11 +1915,12 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 			/* Radio Identifier TLV */
 			ret = agent_gen_ap_radio_identifier(a,
 					cmdu, radio->macaddr);
-			if (!ret)
+			if (ret)
 				goto error;
 //#endif
 
 			total_bss += radio->num_bss;
+			bsslist_orig = bsslist;
 			bsslist = (uint8_t *)realloc(bsslist,
 					total_bss * sizeof(uint8_t));
 			if (!bsslist)
@@ -1938,11 +1941,12 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 		/* Radio Identifier TLV */
 		ret = agent_gen_ap_radio_identifier(a,
 				cmdu, radio->macaddr);
-		if (!ret)
+		if (ret)
 			goto error;
 //#endif
 
 		total_bss += radio->num_bss;
+		bsslist_orig = bsslist;
 		bsslist = (uint8_t *)realloc(bsslist,
 				total_bss * sizeof(uint8_t));
 		if (!bsslist)
@@ -1960,8 +1964,18 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 	if (ret)
 		goto error;
 
+	if (bsslist)
+		free(bsslist);
+
 	return cmdu;
+
 error:
+	if (bsslist)
+		free(bsslist);
+
+	if (bsslist_orig)
+		free(bsslist_orig);
+
 	cmdu_free(cmdu);
 
 	return NULL;
@@ -2358,8 +2372,8 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 
 	/* send a report message for each radio. specifying current operating channels
 	 * as per the spec pg 30*/
-	send_oper_channel_report(agent, rx_cmdu);
-	return 0;
+	ret = send_oper_channel_report(agent, rx_cmdu);
+	return ret;
 
 error:
 	cmdu_free(cmdu);
@@ -2372,7 +2386,7 @@ int agent_fill_radio_max_preference(void *agent,
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	uint32_t j = 0, k = 0, l = 0;
+	uint32_t j, k, l;
 	struct wifi_radio_element *radio = NULL;
 
 	*channel_response_nr = a->num_radios;
@@ -2637,7 +2651,7 @@ int agent_config_channel_preference(struct agent *a,
 			}
 		}
 	}
-	return 0;
+	return ret;
 }
 
 static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
@@ -2686,7 +2700,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 {
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
-	uint32_t  match = 0, found = 0;
+	uint32_t match, found = 0;
 	int i;
 	struct wifi_radio_element *radio;
 	uint8_t radio_id[6] = {0};
@@ -2844,7 +2858,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 				return ret;
 			}
 		}
-		process = 0;
+		//process = 0; /* no futher use */
 	}
 
 	*channel_resp_nr = *channel_resp_nr + 1;
@@ -2856,7 +2870,7 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 {
 	int l = 0;
 	struct wifi_radio_element *radio;
-	uint32_t match = 0;
+	uint32_t match;
 
 	trace("tlv radio_id: " MACFMT "\n",
 		MAC2STR(p->radio));
@@ -4803,7 +4817,6 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 	cap = t->data;
 
 	offset = 2;
-	cap_offset = 0;
 	for (m = 0; m < query->num_radio; m++) {
 		struct channel_scan_request_radio *r = (struct channel_scan_request_radio *)&q_data[offset];
 		struct channel_scan_request_opclass *op;

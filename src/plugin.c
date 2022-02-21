@@ -91,7 +91,7 @@ int plugins_load(int argc, char *argv[], struct list_head *plugins)
 
 int plugins_unload(struct list_head *plugins)
 {
-	struct plugin *p, *tmp;
+	struct plugin *p = NULL, *tmp;
 	int ret = 0;
 
 	list_for_each_entry_safe(p, tmp, plugins, list) {

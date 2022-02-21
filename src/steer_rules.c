@@ -38,7 +38,7 @@ int get_registered_steer_rules(void)
 
 struct steer_rule *get_steer_rule_by_name(const char *name)
 {
-	struct steer_rule *r;
+	struct steer_rule *r = NULL;
 
 	list_for_each_entry(r, &regd_steer_rules, list) {
 		if (!strcmp(name, r->name))

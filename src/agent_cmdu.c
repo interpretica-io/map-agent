@@ -363,7 +363,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 		goto error;
 
 	for (i = 0; i < radio->num_bss; i++) {
-		struct sta *s;
+		struct sta *s = NULL;
 		struct netif_fh *fh;
 		struct wifi_bss_element *bss;
 

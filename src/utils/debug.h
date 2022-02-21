@@ -71,6 +71,6 @@ void log_cmdu(int level, void *var);
 	__c; \
 })
 
-void dump(unsigned char *buf, int len, char *label);
+void dump(const unsigned char *buf, int len, char *label);
 
 #endif /* DEBUG_H */

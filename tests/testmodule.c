@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "map_module.h"
+//#include "map_module.h"
 
 int agent_cmdu_handler(uint16_t cmdu_type, void *msg, size_t msglen)
 {
