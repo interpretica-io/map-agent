@@ -299,11 +299,6 @@ struct netif_bk {
 	unsigned int vid;
 };
 
-struct netif_eth {
-	char name[16];
-	struct list_head list;
-};
-
 #if 0
 struct agent_msg {
 	void *ctx;
