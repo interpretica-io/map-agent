@@ -523,6 +523,15 @@ struct wifi_radio_element {
 		bool opclass_preferences;
 	} post_scan_action;
 
+	/* wps metadata */
+	uint8_t uuid[16];
+	char manufacturer[65];          /* with terminating '\0' */
+	char model_name[33];
+	char device_name[33];
+	char model_number[33];
+	char serial_number[33];
+	uint8_t device_type[8];         /* <category>0050F204<subcategory> */
+	uint32_t os_version;
 };
 
 struct wifi_netdev {

@@ -5648,6 +5648,8 @@ int start_agent(void)
 
 	agent_config_init(w, &w->cfg);
 
+	agent_init_wsc_attributes(w);
+
 	//agent_handle_netlink_events();
 
 	//agent_config_get_ethwan(w->ethwan);

@@ -269,6 +269,7 @@ bool uci_set_wireless_interface_option(char *package_name,
 		char *option, char *value);
 bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
 		char *section_type, char *section_name);
+int agent_init_wsc_attributes(struct agent *a);
 
 void clean_bk(struct netif_bkcfg *p);
 int clean_all_bk(struct agent_config *cfg);

@@ -1146,6 +1146,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			uci_set_wireless_interface_option(UCI_WIRELESS,
 				UCI_WLAN_IFACE,	"ifname", interface_name,
 				"wps_pushbutton", "1");
+
+			//TODO: write WPS attributes from M1 to the fronthaul interfaces
 		}
 
 		do {
@@ -1204,6 +1206,34 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "start_disabled", (exts->enabled ? "0" : "1"));
+
+	if (multi_ap == 0x01) {
+		char device_type[32] = {0};
+		uint16_t category, sub_category;
+
+		category = buf_get_be16(out->device_type);
+		sub_category = buf_get_be16(&out->device_type[6]);
+
+		snprintf(device_type, sizeof(device_type),
+			 "%d-%02x%02x%02x%02x-%d",
+			 category,
+			 out->device_type[2], out->device_type[3],
+			 out->device_type[4], out->device_type[5],
+			 sub_category);
+
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_device_name", out->device_name);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_manufacturer", out->manufacturer);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_device_type", device_type);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_model_name", out->model_name);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_model_number", out->model_number);
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+				interface_name, "wps_serial_number", out->serial_number);
+	}
 
 	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
 			interface_name);
@@ -2332,9 +2362,9 @@ int agent_config_reload(struct agent_config *cfg)
 			agent_config_get_wifi_agent(cfg, s);
 		else if (!strcmp(s->type, "controller_select"))
 			agent_config_get_controller_select(cfg, s);
-		else if (!strcmp(s->type, "radio"))
+		else if (!strcmp(s->type, "radio")) {
 			agent_config_get_wifi_radio(cfg, s);
-		else if (!strcmp(s->type, "ap"))
+		} else if (!strcmp(s->type, "ap"))
 			agent_config_get_ap(cfg, s);
 		else if (!strcmp(s->type, "bsta"))
 			agent_config_get_bk_iface(cfg, s);
@@ -2359,8 +2389,7 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, "radio", "device",
-			device);
+	s = config_add_section(ctx, pkg, UCI_AGENT, "radio", "device", device);
 	if (!s)
 		return -1;
 
@@ -2368,6 +2397,8 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 		set_value(ctx, pkg, s, "band", "2", UCI_TYPE_STRING);
 	else if (band == BAND_5)
 		set_value(ctx, pkg, s, "band", "5", UCI_TYPE_STRING);
+
+	//TODO: read from ieee1905 uci config and add he
 
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
@@ -2611,6 +2642,107 @@ struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
 	}
 
 	return NULL;
+}
+
+int agent_init_wsc_attributes(struct agent *a)
+{
+	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_element *e;
+
+
+	ctx = uci_alloc_context();
+	if (!ctx)
+		return -1;
+
+	if (uci_load(ctx, UCI_IEEE1905, &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (!strcmp(s->type, "ap")) {
+			uint8_t default_dev_type[8] = { 0x00, 0x06, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01 }; /* default WPS oui */
+			const char *manufacturer, *model_name, *device_name;
+			const char *model_number, *serial_number, *device_type;
+			bool found = false;
+			uint32_t freqband;
+			const char *band;
+			int i;
+			struct wifi_radio_element *radio;
+
+
+			band = uci_lookup_option_string(ctx, s, "band");
+			if (!band || atoi(band) == 0)
+				continue;
+
+			if (atoi(band) == 5)
+				freqband = BAND_5;
+			else if (atoi(band) == 2)
+				freqband = BAND_2;
+			else if (atoi(band) == 2)
+				freqband = BAND_6;
+			else
+				continue;
+
+			for (i = 0; i < a->num_radios; i++) {
+				radio = a->radios + i;
+
+				if (radio->band == freqband) {
+					found = true;
+					break;
+				}
+			}
+
+			if (!found)
+				continue;
+
+			manufacturer = uci_lookup_option_string(ctx, s, "manufacturer");
+			if (manufacturer)
+				strncpy(radio->manufacturer, manufacturer, 63);
+
+			model_name = uci_lookup_option_string(ctx, s, "model_name");
+			if (model_name)
+				strncpy(radio->model_name, model_name, 32);
+
+			device_name = uci_lookup_option_string(ctx, s, "device_name");
+			if (device_name)
+				strncpy(radio->device_name, device_name, 32);
+
+			model_number = uci_lookup_option_string(ctx, s, "model_number");
+			if (model_number)
+				strncpy(radio->model_number, model_number, 32);
+
+			serial_number = uci_lookup_option_string(ctx, s, "serial_number");
+			if (serial_number)
+				strncpy(radio->serial_number, serial_number, 32);
+
+			memcpy(radio->device_type, default_dev_type, 8);
+			device_type = uci_lookup_option_string(ctx, s, "device_type");
+			if (device_type) {
+				int ret;
+				uint8_t oui[4] = {0};
+				uint16_t category = 0, sub_category = 0;
+
+				ret = sscanf(device_type, "%02hu-%02hhx%02hhx%02hhx%02hhx-%02hu",
+					     &category,
+					     &oui[0], &oui[1], &oui[2], &oui[3],
+					     &sub_category);
+				if (ret == 6) {
+					buf_put_be16(&radio->device_type[0], category);
+					memcpy(&radio->device_type[2], oui, 4);
+					buf_put_be16(&radio->device_type[6], sub_category);
+				}
+			}
+
+		}
+	}
+
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return 0;
 }
 
 int agent_config_prepare(struct agent_config *cfg)
