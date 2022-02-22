@@ -5,6 +5,25 @@
 
 MAPFILE="/tmp/multiap.backhaul"
 
+issue_discovery() {
+	local iface="$1"
+
+	ubus list ieee1905 > /dev/null 2>&1
+
+	[ "$?" != 0 ] && return
+
+	res=$(ubus -t2 call ieee1905 buildcmdu "{\"type\":0, \"ifname\":\"${iface}\"}")
+	json_load "$res" > /dev/null 2>&1
+	json_get_var data data
+
+	[ "$data" == "" ] && return
+
+	ubus -t1 wait_for ieee1905.al.$iface > /dev/null 2>&1
+	[ "$?" != 0 ] && return
+
+	ubus call ieee1905.al.$iface cmdu "{\"dst\":\"01:80:c2:00:00:13\", \"type\":0, \"data\":\"${data}\"}"
+}
+
 remove_from_bridge() {
 	config_get ifname "$section" ifname
 
@@ -77,6 +96,7 @@ bridge_addif() {
 	local ifname=$1
 
 	bridge_modif add $ifname
+	issue_discovery $ifname
 }
 
 bridge_delif() {
