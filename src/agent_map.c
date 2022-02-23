@@ -820,22 +820,13 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 	struct agent *a = (struct agent *) agent;
 	bool cntlr = false;
 	int i;
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
-		[1] = { .type = TLV_TYPE_SEARCHED_ROLE, .present = TLV_PRESENT_ONE },
-		[2] = { .type = TLV_TYPE_AUTOCONFIG_FREQ_BAND, .present = TLV_PRESENT_ONE },
-		[3] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
-		[4] = { .type = MAP_TLV_SEARCHED_SERVICE, .present = TLV_PRESENT_ONE },
-		[5] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE }
-	};
 	uint8_t aladdr_origin[6] = {0};
 	struct tlv *tv[6][16] = {0};
 
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 6);
-
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0] || !tv[4][0]
-			|| !tv[5][0])
+	if (!validate_ap_autoconfig_search(rx_cmdu, tv)) {
+		dbg("cmdu validation: [AP_AUTOCONFIG_SEARCH] failed\n");
 		return -1;
+	}
 
 	memcpy(aladdr_origin, tv[0][0]->data, 6);
 	if (hwaddr_is_zero(aladdr_origin)) {
