@@ -923,18 +923,17 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
-		[1] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
-		[2] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE },
-		[3] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND, .present = TLV_PRESENT_ONE }
-	};
 	struct wifi_radio_element *radio = NULL;
 	struct tlv *tv[4][16] = {0};
 	bool cntlr = false;
 	uint8_t band;
 	int i;
 	struct cmdu_buff *resp;
+
+	if (!validate_ap_autoconfig_response(rx_cmdu, tv)) {
+		dbg("cmdu validation: [AP_AUTOCONFIG_RESPONSE] failed\n");
+		return -1;
+	}
 
 #ifdef EASYMESH_R2_CERT
 	resp = agent_gen_topology_discovery(a);
@@ -949,11 +948,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 				__LINE__);
 		return -1;
 	}
-
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 4);
-
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0])
-		return -1;
 
 	/* If MID is not the one we sent, discard response */
 	for (i = 0; i < a->num_radios; i++) {
