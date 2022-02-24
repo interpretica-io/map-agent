@@ -646,3 +646,84 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 
 	return true;
 }
+
+bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16])
+{
+
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE,
+				.present = TLV_PRESENT_ONE,
+				.minlen = 6, /* macaddr */
+				.maxlen = 6
+		},
+		[1] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND,
+				.present = TLV_PRESENT_ONE,
+				.minlen = 1, /* tlv_supported_band */
+				.maxlen = 1
+		},
+		[2] = { .type = TLV_TYPE_SUPPORTED_ROLE,
+				.present = TLV_PRESENT_ONE,
+				.minlen = 1, /* tlv_supported_role */
+				.maxlen = 1,
+		},
+	};
+	int ret;
+
+	trace("%s |" MACFMT "|CMDU: ap autoconfig renew\n",
+		  __func__, MAC2STR(cmdu->origin));
+
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 3);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return false;
+	}
+
+	if (!tv[0][0] || !tv[1][0] || !tv[2][0]) {
+		dbg("%s: Missing one or more mandatory TLV!\n", __func__);
+		return false;
+	}
+
+	/* Parse 1905.1 AL MAC address type TLV */
+	if (tv[0][0]) {
+		uint8_t *tv_data;
+		uint16_t tlv_len = tlv_length(tv[0][0]);
+
+		/* macaddr (6 bytes) */
+		if (tlv_len != 6)
+			return false;
+
+		tv_data = (uint8_t *) tv[0][0]->data;
+		if (!tv_data)
+			return false;
+	}
+
+	/* Parse SupportedFreqBand TLV */
+	if (tv[1][0]) {
+		struct tlv_supported_band *tlv;
+		uint16_t tlv_len = tlv_length(tv[1][0]);
+
+		/* band (1 byte) */
+		if (tlv_len != sizeof(struct tlv_supported_band))
+			return false;
+
+		tlv = (struct tlv_supported_band *)tv[1][0]->data;
+		if (!tlv)
+			return false;
+	}
+
+	/* Parse SupportedRole TLV */
+	if (tv[2][0]) {
+		struct tlv_supported_role *tlv;
+		uint16_t tlv_len = tlv_length(tv[2][0]);
+
+		/* role (1 byte) */
+		if (tlv_len != sizeof(struct tlv_supported_role))
+			return false;
+
+		tlv = (struct tlv_supported_role *)tv[2][0]->data;
+		if (!tlv)
+			return false;
+	}
+
+	return true;
+}

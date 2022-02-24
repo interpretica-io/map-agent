@@ -1795,19 +1795,14 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int i;
-	struct tlv_policy a_policy[] = {
-		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE, .present = TLV_PRESENT_ONE },
-		[1] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND, .present = TLV_PRESENT_ONE },
-		[2] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
-	};
 	struct tlv *tv[3][16] = {0};
 	struct tlv_aladdr *aladdr;
 	struct tlv_supported_role *supp_role;
 
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 3);
-
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0])
+	if (!validate_ap_autoconfig_renew(rx_cmdu, tv)) {
+		dbg("cmdu validation: [AP_AUTOCONFIG_RENEW] failed\n");
 		return -1;
+	}
 
 	aladdr = (struct tlv_aladdr *) tv[0][0]->data;
 	supp_role = (struct tlv_supported_role *) tv[2][0]->data;
