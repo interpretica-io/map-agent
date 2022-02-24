@@ -1317,6 +1317,15 @@ void agent_autoconfig_event(struct agent *a, char *radio, char *status,
 
 	agent_notify_event(a, "wifi.radio", data);
 
+	snprintf(data, sizeof(data), "{"\
+			"\"radio\":\"%s\","\
+			"\"event\":\"ap-autoconfiguration\","\
+			"\"data\": {"\
+				"\"status\":\"%s\","\
+				"\"reason\":\"%s\""\
+			"}"\
+		"}", radio, status, reason);
+	agent_notify_event(a, "map.agent", data);
 }
 
 /* TODO: vlan bridge and logical ethernet interface names hardcoded for now */

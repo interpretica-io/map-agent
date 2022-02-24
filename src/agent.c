@@ -263,6 +263,7 @@ static void wifiagent_log_steer(struct agent *a,
 
 	info("steer: %s\n", ev);
 	wifiagent_notify_event(a, "wifi.sta", ev);
+	wifiagent_notify_event(a, "map.agent", ev);
 }
 
 static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
@@ -298,7 +299,7 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			s->tx_fail_pkts, s->rx_fail_pkts);
 
 	//trace("stainfo: %s\n", ev);
-	wifiagent_notify_event(a, "wifi.sta", ev);
+	wifiagent_notify_event(a, "map.agent", ev);
 }
 
 void wifiagent_log_cntlrinfo(struct agent *a)
@@ -322,6 +323,7 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 
 	trace("cntlrinfo: %s\n", ev);
 	wifiagent_notify_event(a, "wifi.agent", ev);
+	wifiagent_notify_event(a, "map.agent", ev);
 }
 
 // static
@@ -1527,6 +1529,7 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 			MAC2STR(s->macaddr), vif->name, s->rssi[0]);
 
 		wifiagent_notify_event(a, "wifi.sta", ev);
+		wifiagent_notify_event(a, "map.agent", ev);
 		/* s->inform_leaving = (s->inform_leaving + 1) % 3; */
 		s->wait_for_cntlr_nbr = true;
 
