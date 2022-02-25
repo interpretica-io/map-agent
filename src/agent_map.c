@@ -1383,7 +1383,7 @@ static inline bool is_vid_valid(unsigned int vid)
 static void agent_ts_setup_eths(struct agent *a,  struct agent_config *cfg,
 		struct policy_cfg *c)
 {
-	struct netif_fh *fh;
+	struct netif_fh *fh = NULL;
 	char cmd[128] = {0};
 	char vids[64] = {0};
 	char *vids_buf = vids;
