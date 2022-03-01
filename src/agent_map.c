@@ -4249,6 +4249,7 @@ static int agent_monitor_checkadd_sta(struct agent *a,
 {
 	size_t el_size = sizeof(struct wifi_unassoc_sta_element);
 	int num_sta = radio->num_unassoc_sta;
+	struct wifi_unassoc_sta_element *unassoc_stalist;
 	int i;
 
 	trace("agent: %s: --->\n", __func__);
@@ -4269,20 +4270,18 @@ static int agent_monitor_checkadd_sta(struct agent *a,
 	agent_sent_request_monitor_add(a, fh, macaddr);
 
 	/* STA not on the list yet - add */
-	if (!num_sta)
-		radio->unassoc_stalist = calloc(1, el_size);
-	else
-		radio->unassoc_stalist = realloc(
-			radio->unassoc_stalist,
+	unassoc_stalist = realloc(radio->unassoc_stalist,
 			(num_sta + 1) * el_size);
 
-	if (!radio->unassoc_stalist) {
+	if (!unassoc_stalist) {
 		warn("[%s:%d] failed to (re)allocate unassoc_stalist\n",
 		     __func__, __LINE__);
 		return -1;
 	}
 
+	radio->unassoc_stalist = unassoc_stalist;
 	radio->num_unassoc_sta++;
+
 	memset(&radio->unassoc_stalist[num_sta],
 			0, sizeof(struct wifi_unassoc_sta_element));
 	memcpy(radio->unassoc_stalist[num_sta].macaddr, macaddr, 6);

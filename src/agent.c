@@ -4899,6 +4899,7 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 	int bss_index;
 	struct wifi_radio_element *radio;
 	struct wifi_bss_element *bss;
+	struct wifi_bss_element *bsslist;
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	struct blob_attr *tb[6];
 	static const struct blobmsg_policy ap_stats_attr[6] = {
@@ -4915,10 +4916,13 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 	if (!radio)
 		return;
 
-	radio->num_bss++;
-	radio->bsslist = (struct wifi_bss_element *)realloc(radio->bsslist,
-			radio->num_bss * sizeof(struct wifi_bss_element));
-	if (!radio->bsslist)
+	bsslist = (struct wifi_bss_element *)realloc(radio->bsslist,
+			(radio->num_bss + 1) * sizeof(struct wifi_bss_element));
+
+	if (bsslist) {
+		radio->bsslist = bsslist;
+		radio->num_bss++;
+	} else
 		return;
 
 	bss_index = radio->num_bss - 1;

@@ -1102,7 +1102,7 @@ struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin)
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	uint16_t mid)
 {
-	struct cmdu_buff *resp, *ext;
+	struct cmdu_buff *resp = NULL, *ext = NULL;
 	int ret;
 
 	/* query i1905d base CMDU */
@@ -1112,7 +1112,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				CMDU_TYPE_TOPOLOGY_RESPONSE);
 		return NULL;
 	}
-
 
 	ext = cmdu_realloc(resp, 2000);
 	if (!ext)
