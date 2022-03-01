@@ -367,7 +367,7 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 
 		reports = calloc(num_report, sizeof(struct sta_channel_report));
 		if (!reports) {
-			ret = -ENOMEM;
+			ret = UBUS_STATUS_UNKNOWN_ERROR;
 			goto out;
 		}
 
@@ -421,6 +421,10 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 				BLOBMSG_TYPE_INT32);
 
 		element = calloc(num_element, sizeof(uint8_t));
+		if (!element) {
+			ret = UBUS_STATUS_UNKNOWN_ERROR;
+			goto out;
+		}
 
 		blobmsg_for_each_attr(attr_id,
 				tb[BCN_METRICS_ELEMENT_IDS], rem_id) {
@@ -526,7 +530,7 @@ static int unassoc_sta_lm_query(struct ubus_context *ctx,
 
 		metrics = calloc(num_metrics, sizeof(struct unassoc_sta_metric));
 		if (!metrics) {
-			ret = -ENOMEM;
+			ret = UBUS_STATUS_UNKNOWN_ERROR;
 			goto out;
 		}
 
@@ -598,8 +602,10 @@ static int unassoc_sta_lm_query(struct ubus_context *ctx,
 	cmdu = agent_gen_unassoc_sta_metric_query(a, agent_mac,
 			opclass, num_metrics, metrics);
 
-	if (!cmdu)
-		return UBUS_STATUS_UNKNOWN_ERROR;
+	if (!cmdu) {
+		ret = UBUS_STATUS_UNKNOWN_ERROR;
+		goto out;
+	}
 
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
@@ -800,6 +806,8 @@ static int higher_layer_data(struct ubus_context *ctx, struct ubus_object *obj,
 	cmdu = agent_gen_higher_layer_data(a, agent_mac, proto, data, len);
 	if (!cmdu)
 		goto error;
+
+	free(data);
 
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);

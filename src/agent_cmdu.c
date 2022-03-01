@@ -625,7 +625,7 @@ struct cmdu_buff *agent_gen_cmdu_beacon_metrics_resp(struct agent *a,
 					report_elems_nr,
 					report_elem,
 					elem_len))
-		return NULL;
+		goto out;
 
 	frm = cmdu_alloc_custom(CMDU_BEACON_METRICS_RESPONSE,
 				&mid, NULL, origin, tlv, t_len);

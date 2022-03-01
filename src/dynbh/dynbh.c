@@ -646,6 +646,8 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 	cmdu = cmdu_alloc_custom(type, &mid, in_ifname, srcmac, tlv, len);
 	if (!cmdu) {
 		fprintf(stderr, "%s: cmdu_alloc_custom() failed!\n", __func__);
+		if (tlv)
+			free(tlv);
 		return -1;
 	}
 	memcpy(cmdu->origin, origin, 6);
@@ -673,6 +675,7 @@ static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct mapc
 error:
 	if (tlv)
 		free(tlv);
+	cmdu_free(cmdu);
 	return ret;
 }
 

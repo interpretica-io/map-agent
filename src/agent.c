@@ -2207,7 +2207,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			return;
 
 		if (!strtob(framestr, len, frame)) {
-			free(framestr);
+			free(frame);
 			return;
 		}
 
@@ -2257,9 +2257,9 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 				} else
 					agent_exec_platform_scripts("bsta_enable_all");
 			}
-
-			free(frame);
 		}
+
+		free(frame);
 	}
 }
 
@@ -2460,7 +2460,7 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 		/* Obtain number of Measurement Reports */
 		while (pos < tags_len) {
 			if (frame_ptr->tags[pos] != 0x27)
-				return -1;
+				goto out_frame;
 			/* +2 for tag_no & tag_len */
 			pos += (frame_ptr->tags[pos+1] + 2);
 			count++;
@@ -2468,7 +2468,7 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 		s = find_sta_by_mac(a, frame_ptr->src);
 		if (!s)
-			return -1;
+			goto out_frame;
 
 		if (!s->supports_bcnreport)
 			s->supports_bcnreport = true;
@@ -2486,6 +2486,8 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 		send_beacon_metrics_response(a, frame_ptr->src,
 				count, frame_ptr->tags, tags_len);
+
+		free(frame);
 	}
 
 	return 0;

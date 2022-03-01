@@ -1718,6 +1718,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"IOPSYS extension process error");
+			if (ext)
+				free(ext);
 			return -1;
 		}
 
@@ -1728,6 +1730,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"teardown bit set");
+			free(ext);
 			goto teardown;
 		}
 
@@ -1740,6 +1743,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 apply failure");
+			free(ext);
 			goto teardown;
 		}
 
@@ -4613,7 +4617,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 						&sync_config_reqsize, &key);
 		if (ret) {
 			err("Failed to build sync-config-req frame!\n");
-			return ret;
+			goto error;
 		}
 
 		if (a->sync_config_req)
@@ -4625,8 +4629,10 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 
 		cmdu = agent_gen_higher_layer_data(a, a->cntlr_almac, res_proto,
 						   sync_config_req, sync_config_reqsize);
-		if (!cmdu)
-			return -1;
+		if (!cmdu) {
+			ret = -1;
+			goto error;
+		}
 
 		agent_send_cmdu(a, cmdu);
 		cmdu_free(cmdu);
@@ -4654,7 +4660,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 						   &out);
 		if (ret) {
 			err("Error processing dyn-controller-config-sync response\n");
-			return ret;
+			goto error;
 		}
 
 		agent_get_controller_enabled(a, enabled);
@@ -4665,8 +4671,12 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 		set_value_by_string("mapcontroller", "controller", "enabled",
 				enabled, UCI_TYPE_STRING);
 
+		free(out.data);
 	}
+
+error:
 #endif /* AGENT_SYNC_DYNAMIC_CNTLR_CONFIG */
+	free(usrdata);
 
 	return ret;
 }
