@@ -1704,6 +1704,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 process failure");
+			/* possible to fail processing with ext generated */
+			if (ext)
+				free(ext);
 			return -1;
 		}
 
@@ -4658,8 +4661,12 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 						   a->privkey,
 						   usrdata, tlen,
 						   &out);
-		if (ret) {
+		if (ret || !out.data) {
 			err("Error processing dyn-controller-config-sync response\n");
+			/* if m2 keywrap was missing, out.data may be allocated
+			 * despite failure */
+			if (out.data)
+				free(out.data);
 			goto error;
 		}
 
