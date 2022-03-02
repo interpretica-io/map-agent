@@ -1944,6 +1944,7 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 					total_bss * sizeof(uint8_t));
 			if (!bsslist)
 				goto error;
+			bsslist_orig = NULL;
 
 			for (j = 0; j < radio->num_bss; j++) {
 				bss = radio->bsslist + j;
@@ -1970,6 +1971,7 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 				total_bss * sizeof(uint8_t));
 		if (!bsslist)
 			goto error;
+		bsslist_orig = NULL;
 
 		for (j = 0; j < radio->num_bss; j++) {
 			bss = radio->bsslist + j;
