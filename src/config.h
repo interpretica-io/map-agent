@@ -270,7 +270,9 @@ bool uci_set_wireless_interface_option(char *package_name,
 bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
 		char *section_type, char *section_name);
 int agent_init_wsc_attributes(struct agent *a);
-
+int wifi_get_section_option(const char *package, const char *sec_type,
+			    const char *sec_key, const char *sec_value,
+			    const char *get_key, char *buf, int len);
 void clean_bk(struct netif_bkcfg *p);
 int clean_all_bk(struct agent_config *cfg);
 void clean_fh(struct netif_fhcfg *p);
