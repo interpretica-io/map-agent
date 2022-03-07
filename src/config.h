@@ -286,9 +286,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int config_calc_ifname(struct agent_config *cfg, uint8_t dev_num,
 		uint8_t index, char *ifname);
-int wifi_reorder_interfaces_by_device(struct agent_config *ac,
-		struct uci_context *ctx, struct uci_package *pkg, char *device);
-int wifi_reorder_interfaces(struct agent_config *ac);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
 int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
