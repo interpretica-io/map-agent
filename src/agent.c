@@ -3424,12 +3424,31 @@ static void agent_update_active_uplink(struct agent *a, char *ifname)
 	runCmd("/lib/wifi/multiap set_uplink wifi %s", ifname);
 }
 
+static bool wifi_is_band_onboarded(struct agent *a, enum wifi_band band)
+{
+	struct agent_config_radio *rcfg = NULL;
+
+	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
+		if (rcfg->onboarded && rcfg->band == band)
+			return true;
+	}
+
+	return false;
+}
+
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		uint8_t *bssid)
 {
 	int i;
 	char fmt[64] = {0};
 	int bssid_expired = 0;
+
+	/* no operation if no bsta on same band is onboarded! */
+	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
+		dbg("|%s:%d| band %d is not onboard\n", __func__, __LINE__,
+		    bk->cfg->band);
+		return;
+	}
 
 	bk->connected = true;
 	a->connected = true;

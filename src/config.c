@@ -1986,10 +1986,20 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 
 		strncpy(n->name, ifname, 16);
 		n->name[15] = '\0';
-		n->band = band;
+		if (band == 2)
+			n->band = BAND_2;
+		else if (band == 5)
+			n->band = BAND_5;
+		else
+			n->band = BAND_UNKNOWN;
 
 		if (tb[WIFI_RADIO_CONFIGURED]) {
 			n->configured = atoi(tb[WIFI_RADIO_CONFIGURED]->v.string) == 1 ?
+									true : false;
+		}
+
+		if (tb[WIFI_RADIO_ONBOARDED]) {
+			n->onboarded = atoi(tb[WIFI_RADIO_ONBOARDED]->v.string) == 1 ?
 									true : false;
 		}
 
