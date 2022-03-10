@@ -66,7 +66,7 @@
 static struct agent *this_agent;
 static int signal_pending;
 
-static void agent_subscribe_for_cmdus(struct agent *a);
+static int agent_subscribe_for_cmdus(struct agent *a);
 
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
@@ -5485,90 +5485,40 @@ void clear_fhlist(struct agent *a)
 	}
 }
 
-static void mapclient_sub_remove_cb(struct ubus_context *ctx,
-				    struct ubus_subscriber *sub,
-				    uint32_t obj)
+int agent_map_sub_cb(void *bus, void *priv, void *data)
 {
-	struct agent *a = container_of(sub, struct agent, sub);
-
-	a->subscribed = false;
-	trace("Object 0x%x no longer present\n", obj);
-}
-
-static int mapclient_sub_cb(struct ubus_context *ctx, struct ubus_object *obj,
-			    struct ubus_request_data *req, const char *type,
-			    struct blob_attr *msg)
-{
-	struct ubus_subscriber *s = container_of(obj, struct ubus_subscriber, obj);
-	struct agent *a = container_of(s, struct agent, sub);
+	struct blob_attr *msg = (struct blob_attr *)data;
 	char *str;
 
+
 	str = blobmsg_format_json(msg, true);
-	trace("Received notification '%s': %s\n", type, str);
-
-	ieee1905_cmdu_event_handler(a, msg);
-
+	trace("Received notification '%s'\n", str);
 	free(str);
+
+	ieee1905_cmdu_event_handler(priv, msg);
+
 	return 0;
 }
 
-static int mapclient_subscribe(struct agent *a, uint32_t oid)
+int agent_map_del_cb(void *bus, void *priv, void *data)
 {
-	int ret;
+	struct agent *a = (struct agent *)priv;
+	uint32_t *obj = (uint32_t *)data;
 
-	/* register mapclient as a subscriber with ubus */
-	a->sub.cb = mapclient_sub_cb;
-	a->sub.remove_cb = mapclient_sub_remove_cb;
+	a->subscribed = false;
+	fprintf(stdout, "Object 0x%x no longer present\n", *obj);
 
-	ret = ubus_register_subscriber(a->ubus_ctx, &a->sub);
-	if (ret) {
-		trace("Failed to register sub: %s\n", ubus_strerror(ret));
-		return -1;
-	}
-
-
-	/* now subscribe to events from map plugin over passed oid */
-	ret = ubus_subscribe(a->ubus_ctx, &a->sub, oid);
-	if (ret) {
-		trace("Failed to subscribe: %s\n", ubus_strerror(ret));
-		return -1;
-	}
-
-	a->subscribed = true;
 	return 0;
 }
 
-static void register_cb(struct ubus_request *req, int type, struct blob_attr *msg)
+static int agent_subscribe_for_cmdus(struct agent *a)
 {
-	struct agent *priv = (struct agent *)req->priv;
-	const struct blobmsg_policy pol[1] = {
-		[0] = { .name = "oid", .type = BLOBMSG_TYPE_INT32 },
-	};
-	struct blob_attr *tb[1];
-
-
-	blobmsg_parse(pol, 1, tb, blob_data(msg), blob_len(msg));
-
-	if (tb[0]) {
-		uint32_t oid = blobmsg_get_u32(tb[0]);
-
-		trace("Response ID: %u\n", oid);
-		mapclient_subscribe(priv, oid);
-	}
-}
-
-static void agent_subscribe_for_cmdus(struct agent *a)
-{
-	char data[2 * sizeof(struct map_module) + 1] = {0};
-	int ret;
+	mapmodule_cmdu_mask_t cmdu_mask = {0};
 	uint32_t map_id;
-	struct blob_buf bb = {};
-	struct map_module m = {
-		.process_cmdu_funcname = "mapclient_process_cmdu",
-	};
+	int ret;
 
-	m.id = rand();
-	map_prepare_cmdu_mask(m.cmdu_mask,
+
+	map_prepare_cmdu_mask(cmdu_mask,
 			CMDU_TYPE_TOPOLOGY_DISCOVERY,
 			CMDU_TYPE_TOPOLOGY_NOTIFICATION,
 			CMDU_TYPE_TOPOLOGY_QUERY,
@@ -5600,11 +5550,9 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_CAC_REQUEST,
 			CMDU_CAC_TERMINATION,
 			-1);
-	memcpy(a->cmdu_mask, m.cmdu_mask, sizeof(a->cmdu_mask));
+	memcpy(a->cmdu_mask, cmdu_mask, sizeof(a->cmdu_mask));
 
 	trace("<----------------------------------- %s\n", __func__);
-
-
 	for (;;) {
 		ret = ubus_lookup_id(a->ubus_ctx, map_plugin, &map_id);
 		if (!ret)
@@ -5616,22 +5564,19 @@ static void agent_subscribe_for_cmdus(struct agent *a)
 
 	a->map_oid = map_id;
 
-	/* register as client to the map module */
-	blob_buf_init(&bb, 0);
-	blobmsg_add_string(&bb, "module", "mapagent");
-	btostr((unsigned char *)&m, sizeof(struct map_module), data);
-	blobmsg_add_string(&bb, "data", data);
-	/* TODO: how to handle failure to subscribe from here */
-	ret = ubus_invoke(a->ubus_ctx, a->map_oid, "register", bb.head,
-			register_cb, a, 1000);
+	ret = map_subscribe(a->ubus_ctx,
+			    &a->map_oid,
+			    "mapagent", &cmdu_mask, a,
+			    agent_map_sub_cb,
+			    agent_map_del_cb,
+			    &a->subscriber);
 	if (ret) {
-		trace("Failed to 'register' with %s (err = %s)\n",
-			map_plugin, ubus_strerror(ret));
+		trace("mapagent: Failed to 'register' with %s (err = %s)\n",
+		      map_plugin, ubus_strerror(ret));
 	}
 
-	blob_buf_free(&bb);
-
-	return;
+	a->subscribed = true;
+	return ret;
 }
 
 int agent_init_defaults(struct agent *a)
@@ -5795,6 +5740,7 @@ int start_agent(void)
 
 /* out_and_exit: */
 	ubus_unregister_event_handler(ctx, &w->evh);
+	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	warn("Error!! exit ...\n");
 	agent_remove_object(w);
 	ubus_free(ctx);
@@ -5870,6 +5816,7 @@ void stop_agent(struct agent *w)
 	//exit_dispatcher(w);
 
 	ubus_unregister_event_handler(w->ubus_ctx, &w->evh);
+	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	plugins_unload(&w->pluginlist);
 	agent_remove_object(w);
 	ubus_free(w->ubus_ctx);

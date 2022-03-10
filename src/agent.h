@@ -631,7 +631,7 @@ struct agent {
 	/* i1905 stack subscription */
 	uint32_t map_oid;
 	mapmodule_cmdu_mask_t cmdu_mask;
-	struct ubus_subscriber sub;
+	void *subscriber;
 	bool subscribed;
 
 	/* ubus object and events */

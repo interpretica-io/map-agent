@@ -679,111 +679,57 @@ error:
 	return ret;
 }
 
-
-static int mapclient_sub_cb(struct ubus_context *ctx, struct ubus_object *obj,
-			    struct ubus_request_data *req, const char *type,
-			    struct blob_attr *msg)
+int dynbh_map_sub_cb(void *bus, void *priv, void *data)
 {
+	struct blob_attr *msg = (struct blob_attr *)data;
 	char *str;
-	struct ubus_subscriber *s = container_of(obj, struct ubus_subscriber, obj);
-	struct mapclient_private *priv = container_of(s, struct mapclient_private, sub);
 
-
-	fprintf(stderr, "sub_cb: &mapclient_private = %p\n", priv);
 
 	str = blobmsg_format_json(msg, true);
-	fprintf(stderr, "Received notification string: '%s': %s\n", type, str);
+	fprintf(stderr, "Received notification '%s'\n", str);
+	free(str);
 
 	mapclient_handle_cmdu_notification(msg, priv);
-	free(str);
+
 	return 0;
 }
 
-static void mapclient_sub_remove_cb(struct ubus_context *ctx,
-				    struct ubus_subscriber *sub,
-				    uint32_t obj)
+int dynbh_map_del_cb(void *bus, void *priv, void *data)
 {
-	fprintf(stderr, "Object 0x%x no longer present\n", obj);
-}
+	uint32_t *obj = (uint32_t *)data;
 
-static int mapclient_subscribe(struct mapclient_private *priv, uint32_t oid)
-{
-	int ret;
-
-	/* register mapclient as a subscriber with ubus */
-	priv->sub.cb = mapclient_sub_cb;
-	priv->sub.remove_cb = mapclient_sub_remove_cb;
-	ret = ubus_register_subscriber(priv->ctx, &priv->sub);
-	if (ret)
-		fprintf(stderr, "Failed to register sub: %s\n", ubus_strerror(ret));
-
-
-	/* now subscribe to events from map plugin over passed oid */
-	ret = ubus_subscribe(priv->ctx, &priv->sub, oid);
-	if (ret)
-		fprintf(stderr, "Failed to subscribe: %s\n", ubus_strerror(ret));
-
-	fprintf(stderr, "&mapclient_private = %p\n", priv);
+	fprintf(stderr, "Object 0x%x no longer present\n", *obj);
 	return 0;
 }
 
-static void register_cb(struct ubus_request *req, int type, struct blob_attr *msg)
+static int dynbh_subscribe_for_cmdus(struct mapclient_private *priv)
 {
-	struct mapclient_private *priv = (struct mapclient_private *)req->priv;
-	const struct blobmsg_policy pol[1] = {
-		[0] = { .name = "oid", .type = BLOBMSG_TYPE_INT32 },
-	};
-	struct blob_attr *tb[1];
-
-
-	blobmsg_parse(pol, 1, tb, blob_data(msg), blob_len(msg));
-
-	if (tb[0]) {
-		uint32_t oid = blobmsg_get_u32(tb[0]);
-
-		fprintf(stderr, "Response ID: %u\n", oid);
-		mapclient_subscribe(priv, oid);
-	}
-}
-
-static int mapclient_subscribe_for_cmdus(struct mapclient_private *priv)
-{
-	char data[2 * sizeof(struct map_module) + 1] = {0};
+	mapmodule_cmdu_mask_t cmdu_mask = {0};
 	int ret;
 	uint32_t map_id;
-	struct blob_buf bb = {};
-	struct map_module m = {
-		.id = 0x11111111,
-		.process_cmdu_funcname = "mapclient_process_cmdu",
-	};
 
 
-	map_prepare_cmdu_mask(m.cmdu_mask,
+	map_prepare_cmdu_mask(cmdu_mask,
 			      CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
 			      -1);
 
 	ret = ubus_lookup_id(priv->ctx, map_plugin, &map_id);
 	if (ret) {
-		fprintf(stderr, "%s: %s\n",
-			map_plugin, ubus_strerror(ret));
+		fprintf(stderr, "%s: %s\n", map_plugin, ubus_strerror(ret));
 		return -1;
 	}
 
 	priv->map_oid = map_id;
-
-	/* register as client to the map module */
-	blob_buf_init(&bb, 0);
-	blobmsg_add_string(&bb, "module", "mapclient1");
-	btostr((unsigned char *)&m, sizeof(struct map_module), data);
-	blobmsg_add_string(&bb, "data", data);
-	ret = ubus_invoke(priv->ctx, priv->map_oid, "register", bb.head, register_cb,
-			  priv, 1000);
+	ret = map_subscribe(priv->ctx,
+			    &priv->map_oid,
+			    "dynbhd", &cmdu_mask, priv,
+			    dynbh_map_sub_cb,
+			    dynbh_map_del_cb,
+			    &priv->subscriber);
 	if (ret) {
-		fprintf(stderr, "Failed to 'register' with %s (err = %s)\n",
+		fprintf(stderr, "dynbh: Failed to 'register' with %s (err = %s)\n",
 			map_plugin, ubus_strerror(ret));
 	}
-
-	blob_buf_free(&bb);
 
 	return ret;
 }
@@ -966,7 +912,7 @@ int main(int argc, char **argv)
 	chrCmd(priv->alidstr, 16, "uci get ieee1905.ieee1905.macaddress | tr -d :");
 	chrCmd(priv->al_bridge, 16, "uci get mapagent.agent.al_bridge");
 
-	ret = mapclient_subscribe_for_cmdus(priv);
+	ret = dynbh_subscribe_for_cmdus(priv);
 	if (!ret) {
 		i1905_register_nlevents(priv);
 		read_queries(priv);
@@ -974,6 +920,7 @@ int main(int argc, char **argv)
 		uloop_run();
 	}
 
+	map_unsubscribe(priv->ctx, priv->subscriber);
 	ubus_free(priv->ctx);
 	uloop_done();
 	free(priv);

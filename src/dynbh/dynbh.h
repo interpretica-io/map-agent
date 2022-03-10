@@ -26,7 +26,7 @@ struct mapclient_private {
 	struct ubus_context *ctx;
 	uint32_t oid;
 	uint32_t map_oid;
-	struct ubus_subscriber sub;
+	void *subscriber;
 	struct ubus_event_handler evh;
 	int queued_searches;
 	//struct list_head searches; /* currently active autoconfig search queries */
