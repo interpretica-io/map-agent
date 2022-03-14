@@ -5570,12 +5570,13 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 			    agent_map_sub_cb,
 			    agent_map_del_cb,
 			    &a->subscriber);
-	if (ret) {
+	if (!ret) {
+		a->subscribed = true;
+	} else {
 		trace("mapagent: Failed to 'register' with %s (err = %s)\n",
 		      map_plugin, ubus_strerror(ret));
 	}
 
-	a->subscribed = true;
 	return ret;
 }
 
