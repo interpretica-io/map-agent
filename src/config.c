@@ -1299,13 +1299,13 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 					    "ifname", interface_name,
 					    "multicast_to_unicast", buf,
 					    sizeof(buf))) {
-			/* if option was not found */
+			/* if option was not found - fh = enabled, bh = disabled */
 			uci_set_wireless_interface_option(UCI_WIRELESS,
 							  UCI_WLAN_IFACE,
 							  "ifname",
 							  interface_name,
 							  "multicast_to_unicast",
-							  "1");
+							  multi_ap == 1 ? "0" : "1");
 		}
 	} while(0);
 
