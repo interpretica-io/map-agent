@@ -67,6 +67,7 @@ static struct agent *this_agent;
 static int signal_pending;
 
 static int agent_subscribe_for_cmdus(struct agent *a);
+static void agent_check_bsta_connections(struct agent *a);
 
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
@@ -2985,7 +2986,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
 			ifname, (enabled ? "enabled" : "disabled"));
 
-	if (enabled) {
+	if (enabled && bk->connected) {
 		if (!if_isbridge_interface(ifname)) {
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
@@ -2997,7 +2998,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 			wifi_mod_bridge(a, ifname, "remove");
 
 			if (bk->cfg->enabled)
-				uloop_timeout_set(&a->disconnect_timer, 90 * 1000);
+				uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
 		}
 	}
 }
@@ -3119,7 +3120,7 @@ static void agent_disconnect_timer(struct uloop_timeout *t)
 	struct agent *a = container_of(t, struct agent, disconnect_timer);
 
 	if (is_bsta_global_disable()) {
-		uloop_timeout_set(&a->disconnect_timer, 90 * 1000);
+		uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
 		return;
 	}
 
@@ -3217,8 +3218,13 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		/* TODO: add to function */
 		struct netif_bk *bk, *best = NULL;
 
+		/* ensure latest configs and states are loaded prior to finding
+		 * best bsta
+		 */
+		agent_check_bsta_connections(a);
+
 		list_for_each_entry(bk, &a->bklist, list) {
-			dbg("|%s:%d| bsta %s enabled  %d connected %d\n",
+			dbg("|%s:%d| bsta %s enabled %d connected %d\n",
 					__func__, __LINE__, bk->name,
 					bk->cfg->enabled, bk->connected);
 			if (!bk->cfg->enabled || !bk->connected)
@@ -3354,12 +3360,23 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	} else if (!strncmp(path, "wifi.ap.", 8)) {
 		char *ifname = path + 8;
 		struct netif_fh *fh;
+
 		dbg("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
 		fh = get_netif_by_name(a, ifname);
 		if (!fh)
 			return;
 		fh->wifi = id;
-		dbg("|%s:%d|wifi object added is [%d] [%u]\n", __func__, __LINE__, fh->wifi, fh->wifi);
+		dbg("|%s:%d|wifi.ap.%s object added is [%d] [%u]\n", __func__, __LINE__, fh->name, fh->wifi, fh->wifi);
+	} else if (!strncmp(path, "wifi.backhaul.", 14)) {
+		char *ifname = path + 14;
+		struct netif_bk *bk;
+
+		warn("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
+		bk = agent_get_netif_bk_by_name(a, ifname);
+		if (!bk)
+			return;
+		bk->wifi = id;
+		warn("|%s:%d|wifi.backhaul.%s object added is [%d] [%u]\n", __func__, __LINE__, bk->name, bk->wifi, bk->wifi);
 	} else if (!strncmp(path, "ieee1905.al.", 12)) {
 		uint32_t ieee1905_obj = 0;
 		int ret;
@@ -4823,19 +4840,30 @@ static void parse_bk(struct ubus_request *req, int type,
 	if (tb[1]) {
 		strncpy(bssid_str, blobmsg_data(tb[1]), 17);
 		hwaddr_aton(bssid_str, bssid);
+	}
 
-		if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
-			/* if connected */
-			char fmt[64] = {0};
+	if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
+		char fmt[64] = {0};
+
+		snprintf(fmt, sizeof(fmt),
+			 "bsta_disable_lower_priority %s", bk->name);
+
+		agent_exec_platform_scripts(fmt);
+
+		/* if connected and previously unconnected */
+		if (!bk->connected) {
 			wifi_bsta_connect(a, bk, bssid);
+			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler, 0);
+			uloop_timeout_cancel(&a->disconnect_timer);
+		}
+	} else {
+		bk->connected = false;
+		/* if disconnected - check if it is a part of the bridge */
+		if (if_isbridge_interface(bk->name)) {
+			wifi_mod_bridge(a, bk->name, "remove");
 
-			snprintf(fmt, sizeof(fmt),
-				"bsta_disable_lower_priority %s", bk->name);
-			agent_exec_platform_scripts(fmt);
-		} else {
-			/* if disconnected - check if it is a part of the bridge */
-			if (if_isbridge_interface(bk->name))
-				wifi_mod_bridge(a, bk->name, "remove");
+			if (bk->cfg->enabled)
+				uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
 		}
 	}
 
@@ -5398,12 +5426,24 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 	a->ignore_scan_finished_event = query->num_radio;
 }
 
+static void agent_check_bsta_connections(struct agent *a)
+{
+	struct netif_bk *bk;
+
+	list_for_each_entry(bk, &a->bklist, list)
+		ubus_call_object(a, bk->wifi, "status", parse_bk, bk);
+
+	/* reloading is costly - only do it once after all parsing is done */
+	agent_config_reload(&a->cfg);
+
+	list_for_each_entry(bk, &a->bklist, list)
+		agent_manage_bsta(a, bk);
+}
+
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
-	//int diff;
-	struct netif_bk *bk;
 	int i;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
@@ -5418,13 +5458,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
 
-	/* Only applicable for bSTA interfaces */
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (!bk->connected)
-			continue;
-
-		agent_manage_bsta(a, bk);
-	}
+	agent_check_bsta_connections(a);
 
 	for (i = 0; i < a->num_radios; i++) {
 		struct cmdu_buff *cmdu;
