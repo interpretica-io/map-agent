@@ -64,7 +64,6 @@
 #define IFACE_TIMEOUT 1
 
 static struct agent *this_agent;
-static int signal_pending;
 
 static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_check_bsta_connections(struct agent *a);
@@ -130,7 +129,7 @@ out:
 
 static void agent_sighandler(int sig)
 {
-	signal_pending = sig;
+	uloop_end();
 }
 
 int agent_exec_platform_scripts(char *arg)
@@ -5457,24 +5456,6 @@ int agent_init_interfaces(struct agent *a)
 	return 0;
 }
 
-static void agent_periodic_run(struct uloop_timeout *t)
-{
-	struct agent *a = container_of(t, struct agent, heartbeat);
-
-	if (!signal_pending)
-		uloop_timeout_set(&a->heartbeat, 1000);
-
-	switch (signal_pending) {
-	case SIGTERM:
-	case SIGINT:
-	case SIGHUP:
-		uloop_end();
-		break;
-	default:
-		break;
-	}
-}
-
 static void agent_init_ifaces_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
@@ -5878,7 +5859,6 @@ int start_agent(void)
 	pthread_t tid[1];
 
 
-	signal_pending = 0;
 	set_sighandler(SIGINT, agent_sighandler);
 	set_sighandler(SIGTERM, agent_sighandler);
 	set_sighandler(SIGHUP, agent_sighandler);
@@ -5943,7 +5923,6 @@ int start_agent(void)
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
-	w->heartbeat.cb = agent_periodic_run;
 	w->reload_scheduler.cb = agent_reload_wireless;
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
@@ -5962,7 +5941,6 @@ int start_agent(void)
 	//run_agent(w);
 
 	uloop_timeout_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
-	uloop_timeout_set(&w->heartbeat, 1 * 1000);
 	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
 
 	agent_subscribe_for_cmdus(w);

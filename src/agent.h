@@ -552,7 +552,6 @@ struct agent {
 	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
-	struct uloop_timeout heartbeat;
 	struct uloop_timeout autocfg_dispatcher;
 	struct uloop_timeout loop_detection_dispatcher;
 	struct uloop_timeout reload_scheduler;
