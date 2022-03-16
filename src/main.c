@@ -22,7 +22,6 @@
 #include "utils/utils.h"
 
 extern int start_agent(void);
-extern int stop_agent(void);
 
 const char *PROG_NAME = "wifiagent";
 int verbose = 2;

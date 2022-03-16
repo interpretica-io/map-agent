@@ -667,7 +667,6 @@ struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);
 
 extern int start_agent(void);
-extern void stop_agent(struct agent *a);
 
 int agent_exec_platform_scripts(char *arg);
 

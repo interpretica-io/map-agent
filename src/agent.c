@@ -128,26 +128,6 @@ out:
 	bk->bsta_steer.cmdu = NULL;
 }
 
-static void agent_terminate(void)
-{
-	dbg("%s: called.\n", __func__);
-	stop_agent(this_agent);
-	stop_logging();
-	unlink(pidfile);
-	exit(0);
-}
-
-#if 0	// unused
-static void agent_reload(void)
-{
-	dbg("%s: called.\n", __func__);
-	stop_agent(this_agent);
-	unlink(pidfile);
-	do_daemonize(pidfile);
-	start_agent();
-}
-#endif
-
 static void agent_sighandler(int sig)
 {
 	signal_pending = sig;
@@ -5488,7 +5468,7 @@ static void agent_periodic_run(struct uloop_timeout *t)
 	case SIGTERM:
 	case SIGINT:
 	case SIGHUP:
-		agent_terminate();
+		uloop_end();
 		break;
 	default:
 		break;
@@ -5996,13 +5976,17 @@ int start_agent(void)
 /* out_and_exit: */
 	ubus_unregister_event_handler(ctx, &w->evh);
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
-	warn("Error!! exit ...\n");
+	plugins_unload(&w->pluginlist);
 	agent_remove_object(w);
 	ubus_free(ctx);
+
 	uloop_done();
+
+	agent_config_clean(&w->cfg);
+	agent_free_radios(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);
-	/* TODO: cleanups */
 	clear_fhlist(w);
+	netif_free_all(w);
 	free(w);
 
 	return 0;
@@ -6054,33 +6038,6 @@ void agent_free_radios(struct agent *a)
 	}
 	a->num_radios = 0;
 	memset(&a->radios, 0, sizeof(a->radios));
-}
-
-void stop_agent(struct agent *w)
-{
-
-	if (!w) {
-		warn("%s: (agent = NULL)\n", __func__);
-		exit(0);
-	}
-	/* TODO:
-	 * flush fhlist, nbrlist, stalist
-	 * del timers
-	 */
-
-	//exit_dispatcher(w);
-
-	ubus_unregister_event_handler(w->ubus_ctx, &w->evh);
-	map_unsubscribe(w->ubus_ctx, w->subscriber);
-	plugins_unload(&w->pluginlist);
-	agent_remove_object(w);
-	ubus_free(w->ubus_ctx);
-	uloop_done();
-	agent_config_clean(&w->cfg);
-	agent_free_radios(w);
-	clear_fhlist(w);
-	netif_free_all(w);
-	free(w);
 }
 
 static void wifi_sta_restrict_timeout(struct uloop_timeout *t)
