@@ -5858,9 +5858,6 @@ int start_agent(void)
 	struct ubus_context *ctx;
 	pthread_t tid[1];
 
-
-	set_sighandler(SIGINT, agent_sighandler);
-	set_sighandler(SIGTERM, agent_sighandler);
 	set_sighandler(SIGHUP, agent_sighandler);
 	set_sighandler(SIGPIPE, SIG_IGN);
 
