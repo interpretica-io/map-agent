@@ -3145,6 +3145,10 @@ static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 		return -1;
 	}
 	blob_buf_free(&bb);
+
+	uloop_timeout_set(&a->init_ifaces_scheduler,
+			IFACE_TIMEOUT * 1000);
+
 	return 0;
 }
 
