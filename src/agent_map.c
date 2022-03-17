@@ -653,7 +653,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 						dbg("|%s:%d| add neighbor " MACFMT "\n",
 						    __func__, __LINE__, MAC2STR(bssid));
 						agent_req_del_neighbor(a, fh, bssid);
-						/* TODO: build bss_info */
+						/* TODO: build bssid_info */
 						agent_req_add_neighbor(a, fh, bssid,
 								bssid_info);
 					}

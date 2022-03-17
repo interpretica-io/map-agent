@@ -150,6 +150,10 @@ struct ctrl_select_cfg {
 	uint8_t alid[6];	/* 1905 ALID of the device that will have the MAP Controller service */
 };
 
+struct dyn_bh_cfg {
+	uint16_t bh_miss_tmo; /* Time interval (sec) between bh lost and recovery actions. */
+};
+
 enum runfreq {
 	AGENT_RUN_OFF,
 	AGENT_RUN_HIGH,
@@ -197,9 +201,11 @@ struct agent_config {
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
 	char netdev[IFNAMSIZ];
+	bool island_prevention;
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
+	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */
 	struct uloop_timeout metric_report_timer;
 };
 

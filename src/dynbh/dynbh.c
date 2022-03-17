@@ -189,10 +189,10 @@ static bool is_bsta_global_disable(void)
 
 	blob_buf_init(&bk, 0);
 
-        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
 		fprintf(stderr, "Failed to parse %s\n", MAP_UPLINK_PATH);
 		goto out;
-        }
+	}
 
 	blobmsg_parse(bk_attr, 4, tb, blob_data(bk.head), blob_len(bk.head));
 

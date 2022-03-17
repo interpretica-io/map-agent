@@ -2941,10 +2941,10 @@ static bool is_bsta_global_disable(void)
 
 	blob_buf_init(&bk, 0);
 
-        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
 		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
 		goto out;
-        }
+	}
 
 	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
 
@@ -2972,6 +2972,40 @@ static void wifi_bsta_disconnect(struct agent *a, const char *ifname)
 	ubus_invoke(a->ubus_ctx, id, "disconnect", NULL, NULL, NULL, 2000);
 }
 
+static int agent_handle_bh_lost(struct agent *a)
+{
+	trace("|%s:%d| detected backhaul link loss!\n",
+		  __func__, __LINE__);
+
+	struct agent_config *cfg;
+	struct dyn_bh_cfg *c;
+
+	if (!a)
+		return -1;
+
+	cfg = &a->cfg;
+	if (!cfg) {
+		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		return -1;
+	}
+
+	c = &cfg->dbhcfg;
+	if (!c) {
+		err("%s:%d - missing dynamic backhaul configuration!\n",
+		    __func__, __LINE__);
+		return -1;
+	}
+
+	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
+		  __func__, __LINE__, c->bh_miss_tmo);
+
+	if (c->bh_miss_tmo)
+		/* Trigger bh link loss timer */
+		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+
+	return 0;
+}
+
 static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 {
 	bool enabled = false;
@@ -2997,8 +3031,9 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 		if (if_isbridge_interface(ifname)) {
 			wifi_mod_bridge(a, ifname, "remove");
 
+			/* Handle bk link loss if this is an active bsta */
 			if (bk->cfg->enabled)
-				uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
+				agent_handle_bh_lost(a);
 		}
 	}
 }
@@ -3115,19 +3150,197 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 }
 #endif
 
-static void agent_disconnect_timer(struct uloop_timeout *t)
+static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 {
-	struct agent *a = container_of(t, struct agent, disconnect_timer);
+	struct blob_buf bb = {};
+	int ret;
 
-	if (is_bsta_global_disable()) {
-		uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
+	blob_buf_init(&bb, 0);
+	/* blobmsg_add_string(&bb, "vif", fh->name); */
+	dbg("Calling '%s' for ap = %s\n", up ? "up" : "down", fh->name);
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, up ? "up" : "down", bb.head,
+				NULL, NULL, 2 * 1000);
+	if (ret) {
+		dbg("Failed to set ap %s\n", up ? "up" : "down");
+		blob_buf_free(&bb);
+		return -1;
+	}
+	blob_buf_free(&bb);
+	return 0;
+}
+
+static void agent_enable_fronthauls(struct agent *a)
+{
+	struct netif_fh *fh;
+
+	dbg("|%s:%d| enabling all fronthauls\n", __func__, __LINE__);
+
+	list_for_each_entry(fh, &a->fhlist, list)
+		agent_ap_set_state(a, fh, true);
+}
+
+static int agent_sent_req_btm(struct agent *a, struct netif_fh *fh,
+		struct sta *s, uint32_t tmo)
+{
+	struct blob_buf bb = {};
+	char client_macstr[18] = { 0 };
+	uint8_t mode = 0;
+	uint32_t tbtts = 0;
+	int ret;
+
+	dbg("Calling wifi.ap.%s wifi_req_btm for sta " MACFMT "\n",
+			fh->name, MAC2STR(s->macaddr));
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(s->macaddr, client_macstr);
+	blobmsg_add_string(&bb, "client", client_macstr);
+
+	/* Inform remaining clients of imminent disassociation */
+	mode |= WIFI_BTMREQ_DISASSOC_IMM;
+	/* Inform clients about BSS termination */
+	mode |= WIFI_BTMREQ_BSSTERM_INC;
+
+	blobmsg_add_u32(&bb, "mode", mode);
+
+	/* Number of beacon transmission times (TBTTs) until the AP sends
+	 * a Disassociation frame to STA. 0 indicates that the AP has not
+	 * determined when it will send a Disassociation.
+	 */
+	tbtts = tmo * 1000 / 100; /* beacon_int: ~100ms */
+	blobmsg_add_u32(&bb, "disassoc_tmo", tbtts);
+
+	/* Duration - number of minutes for which the BSS is not present.
+	 * Value of 0 is reserved. Value 65 535 when the BSS is terminated
+	 * for a period longer than or equal to 65 535 minutes.
+	 */
+	blobmsg_add_u32(&bb, "bssterm_dur", 1); /* away (min) */
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "request_btm", bb.head,
+					NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		dbg("Failed to send wifi_req_btm (ret = %d)\n", ret);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+}
+
+#define STA_DISCONNECT_TM 30
+static void agent_schedule_fh_disable(struct agent *a)
+{
+	struct netif_fh *fh;
+	struct sta *s;
+
+	dbg("|%s:%d| will disable FHs\n", __func__, __LINE__);
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		/* Try to steer all remaining (b)STAs away */
+		list_for_each_entry(s, &fh->stalist, list) {
+			agent_sent_req_btm(a, fh, s, STA_DISCONNECT_TM);
+		}
+	}
+
+	/* Disconnect all STAs in in STA_DISCONNECT_TM seconds */
+	uloop_timeout_set(&a->sta_disconnect_timer, STA_DISCONNECT_TM * 1000);
+}
+
+static void agent_bh_lost_cb(struct uloop_timeout *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = container_of(t, struct agent, bh_lost_timer);
+	struct agent_config *cfg;
+	struct dyn_bh_cfg *c;
+
+	if (!a)
+		return;
+
+	cfg = &a->cfg;
+	if (!cfg) {
+		err("%s:%d - missing configuration!\n", __func__, __LINE__);
 		return;
 	}
+
+	c = &cfg->dbhcfg;
+	if (!c) {
+		err("%s:%d - missing dynamic backhaul configuration!\n",
+		    __func__, __LINE__);
+		return;
+	}
+
+	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
+		  __func__, __LINE__, c->bh_miss_tmo);
+
+	if (is_bsta_global_disable() && c->bh_miss_tmo) {
+		/* additional time */
+		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+		return;
+	}
+
+	if (a->cfg.island_prevention)
+		/* Stop beaconing, ignore connect attempts, disassociate STAs */
+		agent_schedule_fh_disable(a);
 
 	agent_exec_platform_scripts("bsta_enable_all");
 	agent_config_reload(&a->cfg);
 }
 
+static int wifi_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta *s)
+{
+	struct blob_buf bb = {};
+	char sta_macstr[18] = { 0 };
+	int ret;
+
+	dbg("Calling wifi.ap.%s disconnect for sta " MACFMT "\n",
+			fh->name, MAC2STR(s->macaddr));
+
+	blob_buf_init(&bb, 0);
+	hwaddr_ntoa(s->macaddr, sta_macstr);
+	blobmsg_add_string(&bb, "sta", sta_macstr);
+	/* Disassociated due to BSS Transition Management */
+	blobmsg_add_u32(&bb, "reason", 12);
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "disconnect", bb.head,
+					NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		dbg("Failed to disconnect (ret = %d)\n", ret);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+}
+
+static void agent_fh_disable_cb(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, fh_disable_timer);
+	struct netif_fh *fh;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		agent_ap_set_state(a, fh, false);
+	}
+}
+
+static void agent_sta_disconnnect_cb(struct uloop_timeout *t)
+{
+	struct agent *a = container_of(t, struct agent, sta_disconnect_timer);
+	struct netif_fh *fh;
+	struct sta *s;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		list_for_each_entry(s, &fh->stalist, list) {
+			wifi_sta_disconnect(a, fh, s);
+		}
+	}
+
+	/* Disable all fronthauls in 2 seconds */
+	uloop_timeout_set(&a->fh_disable_timer, 2 * 1000);
+}
 
 static void agent_trigger_bsta_sync(struct uloop_timeout *t)
 {
@@ -3561,7 +3774,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		if (!bk->cfg->enabled) {
 			dbg("|%s:%d| bsta is not enabled - higher prio is "\
-					"active, disconenct\n",
+					"active, disconnect\n",
 					__func__, __LINE__);
 			wifi_bsta_disconnect(a, ifname);
 			return;
@@ -3583,7 +3796,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		if (cmdu)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
 
-		uloop_timeout_cancel(&a->disconnect_timer);
+		uloop_timeout_cancel(&a->bh_lost_timer);
+		if (a->cfg.island_prevention) {
+			uloop_timeout_cancel(&a->sta_disconnect_timer);
+			uloop_timeout_cancel(&a->fh_disable_timer);
+		}
+		agent_enable_fronthauls(a);
 		remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
 		if (remaining == -1) {
 			char fmt[64] = {0};
@@ -3597,11 +3815,11 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		}
 	} else if (del) {
 		bk->connected = false;
-		/* only trigger disconnect timer if this was supposed to be active bsta */
+		/* Handle link loss if this was supposed to be an active bsta */
 		if (bk->cfg->enabled) {
 			char ul_ifname[16] = {0};
 
-			uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
+			agent_handle_bh_lost(a);
 
 			if (agent_get_backhaul_ifname(ul_ifname)) {
 				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
@@ -4854,7 +5072,7 @@ static void parse_bk(struct ubus_request *req, int type,
 		if (!bk->connected) {
 			wifi_bsta_connect(a, bk, bssid);
 			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler, 0);
-			uloop_timeout_cancel(&a->disconnect_timer);
+			uloop_timeout_cancel(&a->bh_lost_timer);
 		}
 	} else {
 		bk->connected = false;
@@ -4863,7 +5081,7 @@ static void parse_bk(struct ubus_request *req, int type,
 			wifi_mod_bridge(a, bk->name, "remove");
 
 			if (bk->cfg->enabled)
-				uloop_timeout_set(&a->disconnect_timer, 60 * 1000);
+				agent_handle_bh_lost(a);
 		}
 	}
 
@@ -5750,7 +5968,9 @@ int start_agent(void)
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
-	w->disconnect_timer.cb = agent_disconnect_timer;
+	w->bh_lost_timer.cb = agent_bh_lost_cb;
+	w->sta_disconnect_timer.cb = agent_sta_disconnnect_cb;
+	w->fh_disable_timer.cb = agent_fh_disable_cb;
 	w->disable_unconnected_bstas_scheduler.cb = agent_disable_unconnected_bsta_cb;
 	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
 	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;

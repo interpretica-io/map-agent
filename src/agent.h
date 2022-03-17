@@ -643,7 +643,9 @@ struct agent {
 	/* STA Metrics Reporting RCPI Threshold timer */
 	struct uloop_timeout rcpi_threshold_timer;
 
-	struct uloop_timeout disconnect_timer;
+	struct uloop_timeout bh_lost_timer;
+	struct uloop_timeout sta_disconnect_timer;
+	struct uloop_timeout fh_disable_timer;
 
 	/* traffic separation */
 	struct {

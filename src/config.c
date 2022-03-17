@@ -1783,6 +1783,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_TS,
 		A_RESEND_NUM,
 		A_DYN_CNTLR_SYNC,
+		A_ISL_PREV,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1798,6 +1799,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
+		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1856,12 +1858,18 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	else
 		a->dyn_cntlr_sync = true;
 
+	if (tb[A_ISL_PREV])
+		a->island_prevention = !!atoi(tb[A_ISL_PREV]->v.string);
+	else
+		a->island_prevention = true;
+
 	return 0;
 }
 
 static int agent_config_get_controller_select(struct agent_config *a,
 				       struct uci_section *s)
-{	enum {
+{
+	enum {
 		CTRL_SELECT_LOCAL,
 		CTRL_SELECT_ID,
 		CTRL_SELECT_PROBE_INT,
@@ -1913,6 +1921,31 @@ static int agent_config_get_controller_select(struct agent_config *a,
 	a->cscfg = cscfg;
 
 	return 0;
+}
+
+#define DEFAULT_BH_MISS_TMO 60
+static void agent_config_get_dynamic_backhaul(struct agent_config *cfg,
+				       struct uci_section *s)
+{
+	enum {
+		DYN_BH_MISS_TMO,
+		NUM_DYN_BH_POLICIES,
+	};
+
+	const struct uci_parse_option opts[] = {
+		{ .name = "missing_bh_timer", .type = UCI_TYPE_STRING },
+	};
+
+	struct uci_option *tb[NUM_DYN_BH_POLICIES];
+
+	uci_parse_section(s, opts, NUM_DYN_BH_POLICIES, tb);
+
+	memset(&cfg->dbhcfg, 0, sizeof(struct dyn_bh_cfg));
+
+	if (tb[DYN_BH_MISS_TMO])
+		cfg->dbhcfg.bh_miss_tmo = atoi(tb[DYN_BH_MISS_TMO]->v.string);
+	else
+		cfg->dbhcfg.bh_miss_tmo = DEFAULT_BH_MISS_TMO;
 }
 
 static int agent_config_get_wifi_radio(struct agent_config *a,
@@ -2454,9 +2487,11 @@ int agent_config_reload(struct agent_config *cfg)
 			agent_config_get_wifi_agent(cfg, s);
 		else if (!strcmp(s->type, "controller_select"))
 			agent_config_get_controller_select(cfg, s);
-		else if (!strcmp(s->type, "radio")) {
+		else if (!strcmp(s->type, "dynamic_backhaul"))
+			agent_config_get_dynamic_backhaul(cfg, s);
+		else if (!strcmp(s->type, "radio"))
 			agent_config_get_wifi_radio(cfg, s);
-		} else if (!strcmp(s->type, "ap"))
+		else if (!strcmp(s->type, "ap"))
 			agent_config_get_ap(cfg, s);
 		else if (!strcmp(s->type, "bsta"))
 			agent_config_get_bk_iface(cfg, s);
@@ -2917,6 +2952,8 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 		memcpy(a->cntlr_select.alid, a->cfg.cscfg->alid, 6);
 	}
 
+	if (!a->cfg.dbhcfg.bh_miss_tmo)
+		a->cfg.dbhcfg.bh_miss_tmo = DEFAULT_BH_MISS_TMO;
 	//agent_config_get_ethwan(a->ethwan);
 
 	//memcpy(a->cntlr_almac, a->cfg.cntlr_almac, 6);
