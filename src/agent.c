@@ -3688,6 +3688,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
 
+	agent_enable_fronthauls(a);
+
 	memcpy(bk->wan_bssid, bssid, 6);
 	wifi_set_iface_bssid(bk, bssid);
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
@@ -3784,7 +3786,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			uloop_timeout_cancel(&a->sta_disconnect_timer);
 			uloop_timeout_cancel(&a->fh_disable_timer);
 		}
-		agent_enable_fronthauls(a);
 		remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
 		if (remaining == -1) {
 			char fmt[64] = {0};
