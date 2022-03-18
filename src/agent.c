@@ -5229,8 +5229,8 @@ static void parse_ap(struct ubus_request *req, int type,
 {
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	char bssid[18] = { 0 }, ifname[16] = { 0 };
-	struct blob_attr *tb[9];
-	static const struct blobmsg_policy ap_attr[9] = {
+	struct blob_attr *tb[10];
+	static const struct blobmsg_policy ap_attr[10] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
@@ -5240,9 +5240,10 @@ static void parse_ap(struct ubus_request *req, int type,
 		[6] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
 		[7] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
 		[8] = { .name = "num_stations", .type = BLOBMSG_TYPE_INT32 },
+		[9] = { .name = "enabled", .type = BLOBMSG_TYPE_BOOL },
 	};
 
-	blobmsg_parse(ap_attr, 9, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, 10, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1])
 		return;
@@ -5282,8 +5283,8 @@ static void parse_ap(struct ubus_request *req, int type,
 	if (tb[6])
 		fh->bandwidth = blobmsg_get_u32(tb[6]);
 
-	if (tb[7])
-		fh->enabled = strcmp("down", blobmsg_data(tb[7])) == 0 ? false : true;
+	if (tb[9])
+		fh->enabled = blobmsg_get_bool(tb[9]);
 
 	if (tb[8])
 		fh->nbr_sta = blobmsg_get_u32(tb[8]);
@@ -6228,6 +6229,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		hwaddr_ntoa(p->bssid, bssidstr);
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "name", p->name);
+		blobmsg_add_u8(&bb, "enabled", p->enabled);
 		blobmsg_add_string(&bb, "bssid", bssidstr);
 		blobmsg_add_string(&bb, "ssid", p->ssid);
 		blobmsg_add_u32(&bb, "channel", p->channel);
