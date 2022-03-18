@@ -3129,25 +3129,36 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 }
 #endif
 
+static bool agent_ap_get_state(struct agent *a, struct netif_fh *fh)
+{
+	return fh->enabled ? true : false;
+}
+
 static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 {
 	struct blob_buf bb = {};
 	int ret;
 
+	dbg("|%s:%d| setting state '%s' on %s\n",
+	    __func__, __LINE__, up ? "up" : "down", fh->name);
+
 	blob_buf_init(&bb, 0);
 	/* blobmsg_add_string(&bb, "vif", fh->name); */
-	dbg("Calling '%s' for ap = %s\n", up ? "up" : "down", fh->name);
 	ret = ubus_invoke(a->ubus_ctx, fh->wifi, up ? "up" : "down", bb.head,
 				NULL, NULL, 2 * 1000);
 	if (ret) {
-		dbg("Failed to set ap %s\n", up ? "up" : "down");
+		dbg("|%s:%d| failed to set %s %s\n",
+		    __func__, __LINE__, fh->name, up ? "up" : "down");
 		blob_buf_free(&bb);
 		return -1;
 	}
 	blob_buf_free(&bb);
 
-	uloop_timeout_set(&a->init_ifaces_scheduler,
-			IFACE_TIMEOUT * 1000);
+	if (agent_ap_get_state(a, fh) != up) {
+		dbg("|%s:%d| sheduling iface init\n", __func__, __LINE__);
+		uloop_timeout_set(&a->init_ifaces_scheduler,
+				IFACE_TIMEOUT * 1000);
+	}
 
 	return 0;
 }
