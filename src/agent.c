@@ -1891,6 +1891,8 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	struct blob_attr *tb[ARRAY_SIZE(ev_attr)];
 	struct wifi_radio_element *radio;
 	char *ifname, *event;
+	char *chan = NULL;
+	char *bw = NULL;
 
 	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1] || !tb[2])
@@ -1910,7 +1912,6 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 			[2] = { .name = "reason", .type = BLOBMSG_TYPE_STRING },
 		};
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
-		char *chan, *bw;
 
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
 			      blobmsg_data_len(tb[2]));
@@ -1923,24 +1924,49 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 		chan = blobmsg_data(data[0]);
 		bw = blobmsg_data(data[1]);
 
-		radio->current_channel = atoi(chan);
-		radio->current_bandwidth = atoi(bw);
-		radio->current_opclass = get_op_class_frm_channel(radio->current_channel,
-								  radio->current_bandwidth);
+	} else if (!strcmp(event, "csa-finished")) {
+		static const struct blobmsg_policy data_attr[] = {
+			[0] = { .name = "channel", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "bandwidth", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
 
-		/* Finally send this to controller */
-		dbg("[%s] oper_channel_response chan %d bw %d opclass %d\n",
-		    ifname, radio->current_channel, radio->current_bandwidth,
-		    radio->current_opclass);
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
+			      blobmsg_data_len(tb[2]));
 
-		cmdu = agent_gen_oper_channel_response(a, radio, radio->current_channel,
-						       radio->current_bandwidth, 0);
-		if (WARN_ON(!cmdu))
+		if (!data[0] || !data[1] || !data[2]) {
+			WARN_ON(1);
 			return;
+		}
 
-		agent_send_cmdu(a, cmdu);
-		cmdu_free(cmdu);
+		chan = blobmsg_data(data[0]);
+		bw = blobmsg_data(data[1]);
 	}
+
+	if (!chan || !bw)
+		return;
+
+	if (!atoi(chan) || !atoi(bw))
+		return;
+
+	radio->current_channel = atoi(chan);
+	radio->current_bandwidth = atoi(bw);
+	radio->current_opclass = get_op_class_frm_channel(radio->current_channel,
+							  radio->current_bandwidth);
+
+	/* Finally send this to controller */
+	dbg("[%s] oper_channel_response chan %d bw %d opclass %d\n",
+	    ifname, radio->current_channel, radio->current_bandwidth,
+	    radio->current_opclass);
+
+	cmdu = agent_gen_oper_channel_response(a, radio, radio->current_channel,
+					       radio->current_bandwidth, 0);
+	if (WARN_ON(!cmdu))
+		return;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
 }
 
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
