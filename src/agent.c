@@ -3754,6 +3754,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
 	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
+	uloop_timeout_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
 }
 
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
