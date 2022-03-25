@@ -734,6 +734,7 @@ root@iopsys:~# ubus -v list map.agent
 	"steer_policy":{"vif":"String","rule":"String"}
 	"steer":{"vif":"String","type":"String","sta":"String","to_bss":"Array","optime":"Integer"}
 	"assoc_control":{"vif":"String","sta":"String","enable":"Boolean","time":"Integer"}
+	"toggle_fh":{"ifname":"String","enable":"Boolean"}
 	"bcn_metrics_query":{"agent":"String","sta":"String","opclass":"Integer","channel":"Integer","bssid":"String","reporting_detail":"Integer","ssid":"String","channel_report":"Array","request_element":"Array"}
 	"unassoc_sta_lm_query":{"agent":"String","opclass":"Integer","metrics":"Array"}
 	"cmd":{"id":"Integer","data":"String"}

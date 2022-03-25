@@ -19,6 +19,11 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data);
 
 /* Lower layer iface */
 int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid);
+int wifi_ubus_ap_set_state(struct agent *a, const char *name, bool up);
+int wifi_ubus_sta_disconnect(struct agent *a, const char *name, const char *sta_macstr);
+int wifi_ubus_sent_req_btm(struct agent *a, const char *name,
+				  const char *client_macstr, uint8_t mode,
+				  uint32_t disassoc_tmo, uint32_t bssterm_dur);
 int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 				  struct wifi_opclass_supported_element *opclass,
 				  int *num);

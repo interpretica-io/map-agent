@@ -84,6 +84,18 @@ static const struct blobmsg_policy assoc_control_params[_ASSOC_CONTROL_MAX] = {
 	[ASSOC_CONTROL_TIME] = { .name = "time", .type = BLOBMSG_TYPE_INT32 },
 };
 
+/* fh_toggle */
+enum {
+	TOGGLE_FH_IFNAME,
+	TOGGLE_FH_ENABLE,  /* enable or disable */
+	_TOGGLE_FH_MAX,
+};
+
+static const struct blobmsg_policy toggle_fh_params[_TOGGLE_FH_MAX] = {
+	[TOGGLE_FH_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+	[TOGGLE_FH_ENABLE] = { .name = "enable", .type = BLOBMSG_TYPE_BOOL },
+};
+
 enum {
 	UNASSOC_STA_LM_QUERY_AGENT,
 	UNASSOC_STA_LM_QUERY_OPCLASS,
@@ -271,6 +283,122 @@ static int assoc_control(struct ubus_context *ctx, struct ubus_object *obj,
 		time = blobmsg_get_u32(tb[ASSOC_CONTROL_TIME]);
 
 	if (wifiagent_assoc_control_sta(ifname, sta_macaddr, enable, time) != 0)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	return UBUS_STATUS_OK;
+}
+
+int wifi_ubus_ap_set_state(struct agent *a, const char *name, bool up)
+{
+	wifi_object_t wobj = WIFI_OBJECT_INVALID;
+	char objname[32] = {0};
+	struct blob_buf bb = {};
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	snprintf(objname, 31, "wifi.ap.%s", name);
+	wobj = ubus_get_object(a->ubus_ctx, objname);
+
+	if (wobj == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, up ? "up" : "down",
+				bb.head, NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_sta_disconnect(struct agent *a, const char *name, const char *sta_macstr)
+{
+	wifi_object_t wobj = WIFI_OBJECT_INVALID;
+	char objname[32] = {0};
+	struct blob_buf bb = {};
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	snprintf(objname, 31, "wifi.ap.%s", name);
+	wobj = ubus_get_object(a->ubus_ctx, objname);
+
+	if (wobj == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	blobmsg_add_string(&bb, "sta", sta_macstr);
+
+	/* Disassociated due to BSS Transition Management */
+	blobmsg_add_u32(&bb, "reason", 12);
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, "disconnect", bb.head,
+					NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_sent_req_btm(struct agent *a, const char *name,
+		const char *client_macstr, uint8_t mode,
+		uint32_t disassoc_tmo, uint32_t bssterm_dur)
+{
+	wifi_object_t wobj = WIFI_OBJECT_INVALID;
+	char objname[32] = {0};
+	struct blob_buf bb = {};
+	int ret = 0;
+
+	trace("agent: %s: --->\n", __func__);
+
+	snprintf(objname, 31, "wifi.ap.%s", name);
+	wobj = ubus_get_object(a->ubus_ctx, objname);
+
+	if (wobj == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	blobmsg_add_string(&bb, "client", client_macstr);
+	blobmsg_add_u32(&bb, "mode", mode);
+	blobmsg_add_u32(&bb, "disassoc_tmo", disassoc_tmo);
+	blobmsg_add_u32(&bb, "bssterm_dur", bssterm_dur);
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, "request_btm", bb.head,
+					NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
+		      struct ubus_request_data *req, const char *method,
+		      struct blob_attr *msg)
+{
+	struct blob_attr *tb[_TOGGLE_FH_MAX];
+	char ifname[16] = {0};
+	int enable = 1;
+
+	blobmsg_parse(toggle_fh_params, _TOGGLE_FH_MAX,
+			tb, blob_data(msg), blob_len(msg));
+
+	memset(ifname, '\0', sizeof(ifname));
+	if (tb[TOGGLE_FH_IFNAME]) {
+		strncpy(ifname, blobmsg_data(tb[TOGGLE_FH_IFNAME]),
+				sizeof(ifname) - 1);
+	} else {
+		/* toggle all interfaces */
+		strncpy(ifname, "all", sizeof(ifname) - 1);
+	}
+
+	if (tb[TOGGLE_FH_ENABLE])
+		enable = blobmsg_get_bool(tb[TOGGLE_FH_ENABLE]);
+
+	if (wifiagent_toggle_fh(obj, ifname, enable) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;
@@ -907,8 +1035,10 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&bb, "autoconfig_trigger", uloop_timeout_remaining(&a->autocfg_dispatcher));
 	blobmsg_add_u32(&bb, "dynamic_backhaul_upgrade", uloop_timeout_remaining(&a->upgrade_backhaul_scheduler));
 	blobmsg_add_u32(&bb, "bh_lost_timer", uloop_timeout_remaining(&a->bh_lost_timer));
+#ifdef AGENT_ISLAND_PREVENTION
 	blobmsg_add_u32(&bb, "sta_disconnect_timer", uloop_timeout_remaining(&a->sta_disconnect_timer));
 	blobmsg_add_u32(&bb, "fh_disable_timer", uloop_timeout_remaining(&a->fh_disable_timer));
+#endif /* AGENT_ISLAND_PREVENTION */
 	blobmsg_add_u32(&bb, "disable_unconnected_bstas_scheduler", uloop_timeout_remaining(&a->disable_unconnected_bstas_scheduler));
 	blobmsg_add_u32(&bb, "onboarding_scheduler", uloop_timeout_remaining(&a->onboarding_scheduler));
 	ubus_send_reply(ctx, req, bb.head);
@@ -1205,6 +1335,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("steer", steer, steer_params),
 		UBUS_METHOD("assoc_control", assoc_control,
 				assoc_control_params),
+		UBUS_METHOD("toggle_fh", toggle_fh, toggle_fh_params),
 		UBUS_METHOD("bcn_metrics_query", bcn_metrics_query,
 				bcn_metrics_query_params),
 		UBUS_METHOD("unassoc_sta_lm_query", unassoc_sta_lm_query,

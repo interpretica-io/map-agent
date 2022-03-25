@@ -643,8 +643,10 @@ struct agent {
 	struct uloop_timeout rcpi_threshold_timer;
 
 	struct uloop_timeout bh_lost_timer;
+#ifdef AGENT_ISLAND_PREVENTION
 	struct uloop_timeout sta_disconnect_timer;
 	struct uloop_timeout fh_disable_timer;
+#endif /* AGENT_ISLAND_PREVENTION */
 
 	/* traffic separation */
 	struct {
@@ -675,6 +677,9 @@ extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 
 extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 		int enable, int tmo);
+
+extern int wifiagent_toggle_fh(struct ubus_object *obj, char *fh_ifname,
+		int enable);
 
 extern int wifiagent_process_cmd(struct ubus_context *ctx,
 		struct ubus_request_data *req,
