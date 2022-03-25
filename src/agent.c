@@ -5965,7 +5965,7 @@ static void agent_ackq_delete_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
 	cmdu_free(cmdu);
 }
 
-int start_agent(void)
+void run_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
@@ -5976,7 +5976,7 @@ int start_agent(void)
 
 	w = calloc(1, sizeof(*w));
 	if (!w)
-		return -1;
+		return;
 
 	this_agent = w;
 	dbg("Starting wifi_agent... (&agent = %p)\n", w);
@@ -5992,7 +5992,7 @@ int start_agent(void)
 	if (!ctx) {
 		err("Failed to connect to ubus\n");
 		free(w);
-		return -1;
+		return;
 	}
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;
@@ -6014,7 +6014,7 @@ int start_agent(void)
 		ret = pthread_create(&(tid[0]), NULL, (void *)&nl_loop, w);
 		if (ret) {
 			fprintf(stderr, "Failed to create thread\n");
-			return -1;
+			return;
 		}
 
 		pthread_detach(tid[0]);
@@ -6079,8 +6079,6 @@ int start_agent(void)
 	clear_fhlist(w);
 	netif_free_all(w);
 	free(w);
-
-	return 0;
 }
 
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc)

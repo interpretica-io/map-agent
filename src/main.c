@@ -21,9 +21,9 @@
 #include "utils/debug.h"
 #include "utils/utils.h"
 
-extern int start_agent(void);
+extern void run_agent(void);
 
-const char *PROG_NAME = "wifiagent";
+const char *PROG_NAME = "mapagent";
 int verbose = 2;
 bool syslogging;
 bool usefifo;
@@ -94,7 +94,7 @@ int main(int argc, char **argv)
 		do_daemonize(pidfile);
 
 	start_logging();
-	start_agent();
+	run_agent();
 	stop_logging();
 
 	return 0;
