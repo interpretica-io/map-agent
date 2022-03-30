@@ -1706,3 +1706,70 @@ int wifi_ubus_stop_cac(struct agent *agent, const char *radio)
 
 	return ret;
 }
+
+struct radio_status_ctx {
+	const char *radio;
+	struct wifi_radio_element *radio_element;
+	int status;
+};
+
+static void wifi_ubus_radio_status_cb(struct ubus_request *req,
+				      int type,
+				      struct blob_attr *msg)
+{
+	struct radio_status_ctx *ctx = req->priv;
+        static const struct blobmsg_policy radio_status_policy[] = {
+                [0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
+                [1] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+                [2] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+		/* TODO add more fields if required */
+	};
+	struct blob_attr *tb[ARRAY_SIZE(radio_status_policy)];
+
+	blobmsg_parse(radio_status_policy, ARRAY_SIZE(radio_status_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1] || !tb[2]) {
+		ctx->status = -1;
+		return;
+	}
+
+	ctx->radio_element->current_opclass = blobmsg_get_u32(tb[0]);
+	ctx->radio_element->current_channel = blobmsg_get_u32(tb[1]);
+	ctx->radio_element->current_bandwidth = blobmsg_get_u32(tb[2]);
+
+	ctx->status = 0;
+}
+
+int wifi_ubus_radio_status(struct agent *a, const char *radio,
+			   struct wifi_radio_element *radio_element)
+{
+	struct radio_status_ctx ctx = {
+			.radio = radio,
+			.radio_element = radio_element,
+	};
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] radio status\n", radio);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(a->ubus_ctx, id, "status", bb.head,
+			  wifi_ubus_radio_status_cb, &ctx,
+			  2 * 1000);
+	blob_buf_free(&bb);
+
+	trace("[%s] radio status ret %d ctx status %d\n", radio, ret, ctx.status);
+	if (ctx.status)
+		ret = ctx.status;
+
+	return ret;
+}

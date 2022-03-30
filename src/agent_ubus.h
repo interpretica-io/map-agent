@@ -29,4 +29,6 @@ int wifi_ubus_opclass_preferences(struct agent *a, const char *radio,
 				  int *num);
 int wifi_ubus_start_cac(struct agent *agent, const char *radio, struct wifi_cac_entry *cac_entry);
 int wifi_ubus_stop_cac(struct agent *agent, const char *radio);
+int wifi_ubus_radio_status(struct agent *a, const char *radio,
+			   struct wifi_radio_element *radio_element);
 #endif /* AGENT_UBUS_H */

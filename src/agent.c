@@ -3707,6 +3707,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	int i;
 	char fmt[64] = {0};
 	int bssid_expired = 0;
+	struct wifi_radio_element *re = NULL;
 
 	/* no operation if no bsta on same band is onboarded! */
 	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
@@ -3754,7 +3755,11 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
 	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
-	uloop_timeout_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
+
+	/* Update radio channel/bw/opclass */
+	re = wifi_ifname_to_radio_element(a, bk->name);
+	if (re)
+		WARN_ON(wifi_ubus_radio_status(a, re->name, re));
 }
 
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
