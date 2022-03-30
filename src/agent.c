@@ -3495,6 +3495,7 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		agent_exec_platform_scripts("bsta_scan_on_enabled");
 		a->progressing = true;
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
+		timestamp_update(&a->dynbh_last_start);
 	} else {
 		/* TODO: add to function */
 		struct netif_bk *bk, *best = NULL;
@@ -3525,6 +3526,7 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		a->progressing = false;
 
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, timeout * 1000);
+		timestamp_update(&a->dynbh_last_end);
 	}
 }
 

@@ -662,6 +662,8 @@ struct agent {
 	bool progressing;
 	int progress_attempts;
 	bool connected;
+	struct timespec dynbh_last_start;
+	struct timespec dynbh_last_end;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

@@ -1042,11 +1042,19 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct blob_buf bb;
 	struct agent *a = container_of(obj, struct agent, obj);
+	void *t;
+	struct timespec now = {0};
+
+	timestamp_update(&now);
 
 	memset(&bb, 0, sizeof(bb));
 	blob_buf_init(&bb, 0);
 	blobmsg_add_u32(&bb, "autoconfig_trigger", uloop_timeout_remaining(&a->autocfg_dispatcher));
-	blobmsg_add_u32(&bb, "dynamic_backhaul_upgrade", uloop_timeout_remaining(&a->upgrade_backhaul_scheduler));
+	t = blobmsg_open_table(&bb, "dynamic_backhaul");
+	blobmsg_add_u32(&bb, "next_attempt", uloop_timeout_remaining(&a->upgrade_backhaul_scheduler));
+	blobmsg_add_u32(&bb, "last_attempt_start", timestamp_diff_ms(now, a->dynbh_last_start));
+	blobmsg_add_u32(&bb, "last_attempt_end", timestamp_diff_ms(now, a->dynbh_last_end));
+	blobmsg_close_table(&bb, t);
 	blobmsg_add_u32(&bb, "bh_lost_timer", uloop_timeout_remaining(&a->bh_lost_timer));
 #ifdef AGENT_ISLAND_PREVENTION
 	blobmsg_add_u32(&bb, "sta_disconnect_timer", uloop_timeout_remaining(&a->sta_disconnect_timer));
