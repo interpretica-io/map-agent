@@ -3212,14 +3212,22 @@ int wifiagent_toggle_fh(struct ubus_object *obj, char *fh_ifname,
 				return -1;
 			}
 			agent_ap_set_state(a, fh, enable ? true : false);
-		} else {
-			/* enable/disable all fronthaul interfaces */
+		} else { /* all */
+#ifdef AGENT_ISLAND_PREVENTION
+			if (!enable) {
+				/* bring down all STAs first, then disable fhs */
+				dbg("|%s:%d| bringing down attached STAs\n",
+				    __func__, __LINE__);
+				agent_schedule_fh_disable(a);
+				return 0;
+			}
+#endif
+			/* just enable/disable all fronthaul interfaces */
 			list_for_each_entry(fh, &a->fhlist, list) {
 				agent_ap_set_state(a, fh, enable ? true : false);
 			}
 		}
 	}
-
 	return ret;
 }
 
@@ -3278,7 +3286,8 @@ static void agent_schedule_fh_disable(struct agent *a)
 	struct netif_fh *fh;
 	struct sta *s;
 
-	dbg("|%s:%d| will disable FHs\n", __func__, __LINE__);
+	dbg("|%s:%d| will disable FHs in %d seconds\n",
+	    __func__, __LINE__, STA_DISCONNECT_TM + 2);
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		/* Try to steer all remaining (b)STAs away */
