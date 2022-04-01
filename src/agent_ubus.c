@@ -86,14 +86,16 @@ static const struct blobmsg_policy assoc_control_params[_ASSOC_CONTROL_MAX] = {
 
 /* fh_toggle */
 enum {
+	TOGGLE_FH_ENABLE,   /* enable or disable */
+	TOGGLE_FH_ISL_PREV, /* remote island formation prevention */
 	TOGGLE_FH_IFNAME,
-	TOGGLE_FH_ENABLE,  /* enable or disable */
 	_TOGGLE_FH_MAX,
 };
 
 static const struct blobmsg_policy toggle_fh_params[_TOGGLE_FH_MAX] = {
-	[TOGGLE_FH_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 	[TOGGLE_FH_ENABLE] = { .name = "enable", .type = BLOBMSG_TYPE_BOOL },
+	[TOGGLE_FH_ISL_PREV] = { .name = "prevent_island", .type = BLOBMSG_TYPE_BOOL },
+	[TOGGLE_FH_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 };
 
 enum {
@@ -381,24 +383,29 @@ static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct blob_attr *tb[_TOGGLE_FH_MAX];
 	char ifname[16] = {0};
-	int enable = 1;
+	int enable = 0;
+	int isl_prev = 0;
 
 	blobmsg_parse(toggle_fh_params, _TOGGLE_FH_MAX,
 			tb, blob_data(msg), blob_len(msg));
 
+	if (!tb[TOGGLE_FH_ENABLE])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	enable = blobmsg_get_bool(tb[TOGGLE_FH_ENABLE]);
+
+	if (tb[TOGGLE_FH_ISL_PREV])
+		isl_prev = blobmsg_get_bool(tb[TOGGLE_FH_ISL_PREV]);
+
 	memset(ifname, '\0', sizeof(ifname));
-	if (tb[TOGGLE_FH_IFNAME]) {
+	if (tb[TOGGLE_FH_IFNAME])
 		strncpy(ifname, blobmsg_data(tb[TOGGLE_FH_IFNAME]),
 				sizeof(ifname) - 1);
-	} else {
+	else
 		/* toggle all interfaces */
 		strncpy(ifname, "all", sizeof(ifname) - 1);
-	}
 
-	if (tb[TOGGLE_FH_ENABLE])
-		enable = blobmsg_get_bool(tb[TOGGLE_FH_ENABLE]);
-
-	if (wifiagent_toggle_fh(obj, ifname, enable) != 0)
+	if (wifiagent_toggle_fh(obj, isl_prev, ifname, enable) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;

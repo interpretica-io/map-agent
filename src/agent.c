@@ -3220,51 +3220,13 @@ static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 		dbg("|%s:%d| failed to set AP %s %s\n",
 		    __func__, __LINE__, fh->name, up ? "up" : "down");
 		return -1;
-	}
-
-	/* check if the state has changed */
-	if (agent_ap_get_state(a, fh) != up) {
+	} /* check if the state has changed */ if (agent_ap_get_state(a, fh) != up) {
 		dbg("|%s:%d| sheduling iface init\n", __func__, __LINE__);
 		uloop_timeout_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
 	}
 
 	return 0;
-}
-
-int wifiagent_toggle_fh(struct ubus_object *obj, char *fh_ifname,
-		int enable)
-{
-	struct agent *a = container_of(obj, struct agent, obj);
-	int ret = -1;
-
-	if (fh_ifname && fh_ifname[0]) {
-		struct netif_fh *fh = NULL;
-
-		if (strncmp(fh_ifname, "all", 16)) {
-			fh = get_netif_by_name(a, fh_ifname);
-			if (!fh) {
-				dbg("interface \'%s\' not found\n", fh_ifname);
-				return -1;
-			}
-			agent_ap_set_state(a, fh, enable ? true : false);
-		} else { /* all */
-#ifdef AGENT_ISLAND_PREVENTION
-			if (!enable) {
-				/* bring down all STAs first, then disable fhs */
-				dbg("|%s:%d| bringing down attached STAs\n",
-				    __func__, __LINE__);
-				agent_schedule_fh_disable(a);
-				return 0;
-			}
-#endif
-			/* just enable/disable all fronthaul interfaces */
-			list_for_each_entry(fh, &a->fhlist, list) {
-				agent_ap_set_state(a, fh, enable ? true : false);
-			}
-		}
-	}
-	return ret;
 }
 
 static void agent_enable_fronthauls(struct agent *a)
@@ -3378,6 +3340,44 @@ static void agent_sta_disconnnect_cb(struct uloop_timeout *t)
 	uloop_timeout_set(&a->fh_disable_timer, 2 * 1000);
 }
 #endif /* AGENT_ISLAND_PREVENTION */
+
+int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
+		char *fh_ifname, int enable)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+
+#ifdef AGENT_ISLAND_PREVENTION
+	if (isl_prev && !enable) {
+		/* schedule bringing down all STAs & FHs */
+		dbg("|%s:%d| island prevention: schedule FHs down\n",
+		    __func__, __LINE__);
+		agent_schedule_fh_disable(a);
+		return 0;
+	}
+#else
+	UNUSED(isl_prev);
+#endif
+
+	if (fh_ifname && fh_ifname[0]) {
+		struct netif_fh *fh = NULL;
+
+		/* enable/disable fronthaul(s)  */
+		if (strncmp(fh_ifname, "all", 16)) {
+			fh = get_netif_by_name(a, fh_ifname);
+			if (!fh) {
+				dbg("interface \'%s\' not found\n", fh_ifname);
+				return -1;
+			}
+			agent_ap_set_state(a, fh, enable ? true : false);
+		} else { /* all interfaces */
+			list_for_each_entry(fh, &a->fhlist, list) {
+				agent_ap_set_state(a, fh, enable ? true : false);
+			}
+		}
+	}
+
+	return 0;
+}
 
 static void agent_bh_lost_cb(struct uloop_timeout *t)
 {
