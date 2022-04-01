@@ -316,7 +316,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 			if (!found) {
 				link_down();
-				runCmd("/lib/wifi/multiap unset_uplink");
+				runCmd("/lib/wifi/multiap unset_uplink eth");
 			}
 		}
 	}
