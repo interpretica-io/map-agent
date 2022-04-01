@@ -2720,6 +2720,27 @@ uint8_t wifi_noise_to_anpi(int n)
 	return (n + 110) * 2;
 }
 
+static bool agent_is_bsta_connected(struct agent *a)
+{
+	struct netif_bk *bk;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (bk->connected)
+			return true;
+	}
+
+	return false;
+}
+
+static bool may_enable_fhs(struct agent *a)
+{
+#ifdef AGENT_ISLAND_PREVENTION
+	return agent_is_bsta_connected(a) ? true : false;
+#else
+	return true;
+#endif
+}
+
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
@@ -2781,6 +2802,12 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			/* completely re-init data */
 			uloop_timeout_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
+
+			if (may_enable_fhs(agent))
+				/* Enable fronthauls */
+				uloop_timeout_set(&agent->enable_fhs_scheduler,
+						(IFACE_TIMEOUT + 1) * 1000);
+
 		} else if (!strcmp(event, "ap-disabled")) {
 			uloop_timeout_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
@@ -3157,13 +3184,22 @@ static void agent_trigger_vendor_specific(struct uloop_timeout *t)
 
 static bool agent_ap_get_state(struct agent *a, struct netif_fh *fh)
 {
+
 	/* TODO: refresh cashed data */
+	if (!fh)
+		return -1;
+
 	return fh->enabled ? true : false;
 }
 
 static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 {
-	bool is_enabled = agent_ap_get_state(a, fh);
+	bool is_enabled;
+
+	if (!fh)
+		return -1;
+
+	is_enabled = agent_ap_get_state(a, fh);
 
 	dbg("|%s:%d| setting AP %s %s (current: %s)\n",
 	    __func__, __LINE__,
@@ -3393,18 +3429,6 @@ static void agent_trigger_bsta_sync(struct uloop_timeout *t)
 	UNUSED(a);
 
 	agent_exec_platform_scripts("bsta_to_wireless");
-}
-
-static bool agent_is_bsta_connected(struct agent *a)
-{
-	struct netif_bk *bk;
-
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (bk->connected)
-			return true;
-	}
-
-	return false;
 }
 
 static void agent_disable_unconnected_bsta_cb(struct uloop_timeout *t)
@@ -5359,7 +5383,6 @@ int agent_init_interfaces(struct agent *a)
 	uint32_t ieee1905_obj = 0;
 	int ret, retry = 0;
 
-
 	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
 	if (ret)
 		return -1;
@@ -5531,16 +5554,25 @@ int agent_init_interfaces(struct agent *a)
 	return 0;
 }
 
+static void agent_enable_fhs_cb(struct uloop_timeout *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = container_of(t, struct agent, enable_fhs_scheduler);
+
+	agent_enable_fronthauls(a);
+}
+
 static void agent_init_ifaces_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
+
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
 
+	if (!a)
+		return;
+
 	agent_init_interfaces(a);
-#ifdef AGENT_ISLAND_PREVENTION
-	if (agent_is_bsta_connected(a))
-#endif
-		agent_enable_fronthauls(a);
 
 	if (a->cfg.ts_enabled && a->ts.requested)
 		agent_apply_traffic_separation(a);
@@ -6011,6 +6043,7 @@ int start_agent(void)
 	w->disable_unconnected_bstas_scheduler.cb = agent_disable_unconnected_bsta_cb;
 	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
 	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;
+	w->enable_fhs_scheduler.cb = agent_enable_fhs_cb;
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
