@@ -175,7 +175,7 @@ ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, 
 }
 
 /* check for eth uplink existence */
-static bool is_bsta_global_disable(void)
+static bool is_backhaul_type_eth(void)
 {
 	struct blob_buf bk = { 0 };
 	char *type;
@@ -455,7 +455,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 	memcpy(ap->backhaul_mac, src, 6);
 	memcpy(ap->backhaul_device_id, from, 6);
 
-	if (!is_bsta_global_disable()) {
+	if (!is_backhaul_type_eth()) {
 		ap->active_uplink = true;
 		ap->loop = false;
 		link_up(ap);

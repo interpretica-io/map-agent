@@ -2732,11 +2732,48 @@ static bool agent_is_bsta_connected(struct agent *a)
 	return false;
 }
 
+static bool is_backhaul_type_eth(void)
+{
+	struct blob_buf bk = { 0 };
+	char *type;
+	struct blob_attr *tb[1];
+	static const struct blobmsg_policy bk_attr[1] = {
+		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING }
+	};
+
+	blob_buf_init(&bk, 0);
+
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		goto out;
+	}
+
+	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
+
+	if (!tb[0])
+		goto out;
+
+	type = blobmsg_data(tb[0]);
+
+	blob_buf_free(&bk);
+	return !strncmp(type, "eth", 4);
+out:
+	blob_buf_free(&bk);
+	return false;
+}
+
+#ifdef AGENT_ISLAND_PREVENTION
+static bool agent_has_active_backhaul(struct agent *a)
+{
+	return (agent_is_bsta_connected(a) || is_backhaul_type_eth());
+}
+#endif
+
 static bool may_enable_fhs(struct agent *a)
 {
 #ifdef AGENT_ISLAND_PREVENTION
 	if (a->cfg.island_prevention)
-		return agent_is_bsta_connected(a) ? true : false;
+		return agent_has_active_backhaul(a) ? true : false;
 #endif
 	return true;
 }
@@ -2962,36 +2999,6 @@ out:
 	return NULL;
 }
 
-static bool is_bsta_global_disable(void)
-{
-	struct blob_buf bk = { 0 };
-	char *type;
-	struct blob_attr *tb[1];
-	static const struct blobmsg_policy bk_attr[1] = {
-		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING }
-	};
-
-	blob_buf_init(&bk, 0);
-
-	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
-		goto out;
-	}
-
-	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
-
-	if (!tb[0])
-		goto out;
-
-	type = blobmsg_data(tb[0]);
-
-	blob_buf_free(&bk);
-	return !strncmp(type, "eth", 4);
-out:
-	blob_buf_free(&bk);
-	return false;
-}
-
 static void wifi_bsta_disconnect(struct agent *a, const char *ifname)
 {
 	char path[32];
@@ -3044,7 +3051,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	bool enabled = false;
 	char *ifname = bk->name;
 
-	if (is_bsta_global_disable()) {
+	if (is_backhaul_type_eth()) {
 		wifi_bsta_disconnect(a, ifname);
 		return;
 	}
@@ -3282,8 +3289,14 @@ static int agent_sent_req_btm(struct agent *a, struct netif_fh *fh,
 #define STA_DISCONNECT_TM 30
 static void agent_schedule_fh_disable(struct agent *a)
 {
+	trace("%s: --->\n", __func__);
+
 	struct netif_fh *fh;
 	struct sta *s;
+
+	if (agent_has_active_backhaul(a))
+		/* backhaul regained, don't send BTM */
+		return;
 
 	dbg("|%s:%d| will disable FHs in %d seconds\n",
 	    __func__, __LINE__, STA_DISCONNECT_TM + 2);
@@ -3317,8 +3330,14 @@ static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta
 
 static void agent_fh_disable_cb(struct uloop_timeout *t)
 {
+	trace("%s: --->\n", __func__);
+
 	struct agent *a = container_of(t, struct agent, fh_disable_timer);
 	struct netif_fh *fh;
+
+	if (agent_has_active_backhaul(a))
+		/* backhaul regained, don't disable FHs */
+		return;
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		agent_ap_set_state(a, fh, false);
@@ -3327,9 +3346,15 @@ static void agent_fh_disable_cb(struct uloop_timeout *t)
 
 static void agent_sta_disconnnect_cb(struct uloop_timeout *t)
 {
+	trace("%s: --->\n", __func__);
+
 	struct agent *a = container_of(t, struct agent, sta_disconnect_timer);
 	struct netif_fh *fh;
 	struct sta *s;
+
+	if (agent_has_active_backhaul(a))
+		/* backhaul regained, don't disconnect STAs */
+		return;
 
 	list_for_each_entry(fh, &a->fhlist, list) {
 		list_for_each_entry(s, &fh->stalist, list) {
@@ -3407,7 +3432,7 @@ static void agent_bh_lost_cb(struct uloop_timeout *t)
 	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
 		  __func__, __LINE__, c->bh_miss_tmo);
 
-	if (is_bsta_global_disable() && c->bh_miss_tmo) {
+	if (is_backhaul_type_eth() && c->bh_miss_tmo) {
 		/* additional time */
 		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 		return;
@@ -3785,7 +3810,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	agent_exec_platform_scripts(fmt);
 	timestamp_update(&a->connect_t);
 	/* TODO: eth always takes priority */
-	if (!is_bsta_global_disable())
+	if (!is_backhaul_type_eth())
 		agent_update_active_uplink(a, bk->name);
 	a->autocfg_interval = 5;
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
@@ -3831,7 +3856,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 	/* if scan event and eth backhaul is used - disconnect to prevent loop */
 	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
-			&& is_bsta_global_disable())
+			&& is_backhaul_type_eth())
 		wifi_bsta_disconnect(a, ifname);
 
 	/** if receive scan event from non-active link, while we are not trying
