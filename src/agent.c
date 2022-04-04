@@ -2735,10 +2735,10 @@ static bool agent_is_bsta_connected(struct agent *a)
 static bool may_enable_fhs(struct agent *a)
 {
 #ifdef AGENT_ISLAND_PREVENTION
-	return agent_is_bsta_connected(a) ? true : false;
-#else
-	return true;
+	if (a->cfg.island_prevention)
+		return agent_is_bsta_connected(a) ? true : false;
 #endif
+	return true;
 }
 
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
@@ -3348,7 +3348,7 @@ int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 	struct agent *a = container_of(obj, struct agent, obj);
 
 #ifdef AGENT_ISLAND_PREVENTION
-	if (isl_prev && !enable) {
+	if (isl_prev && a->cfg.island_prevention && !enable) {
 		/* schedule bringing down all STAs & FHs */
 		dbg("|%s:%d| island prevention: schedule FHs down\n",
 		    __func__, __LINE__);
