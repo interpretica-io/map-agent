@@ -87,14 +87,18 @@ static const struct blobmsg_policy assoc_control_params[_ASSOC_CONTROL_MAX] = {
 /* fh_toggle */
 enum {
 	TOGGLE_FH_ENABLE,   /* enable or disable */
+#ifdef AGENT_ISLAND_PREVENTION
 	TOGGLE_FH_ISL_PREV, /* remote island formation prevention */
+#endif
 	TOGGLE_FH_IFNAME,
 	_TOGGLE_FH_MAX,
 };
 
 static const struct blobmsg_policy toggle_fh_params[_TOGGLE_FH_MAX] = {
 	[TOGGLE_FH_ENABLE] = { .name = "enable", .type = BLOBMSG_TYPE_BOOL },
+#ifdef AGENT_ISLAND_PREVENTION
 	[TOGGLE_FH_ISL_PREV] = { .name = "prevent_island", .type = BLOBMSG_TYPE_BOOL },
+#endif
 	[TOGGLE_FH_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 };
 
@@ -394,8 +398,10 @@ static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
 
 	enable = blobmsg_get_bool(tb[TOGGLE_FH_ENABLE]);
 
+#ifdef AGENT_ISLAND_PREVENTION
 	if (tb[TOGGLE_FH_ISL_PREV])
 		isl_prev = blobmsg_get_bool(tb[TOGGLE_FH_ISL_PREV]);
+#endif
 
 	memset(ifname, '\0', sizeof(ifname));
 	if (tb[TOGGLE_FH_IFNAME])
