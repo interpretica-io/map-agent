@@ -1307,6 +1307,17 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 							  "multicast_to_unicast",
 							  multi_ap == 1 ? "0" : "1");
 		}
+
+		if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+					    "ifname", interface_name,
+					    "isolate", buf,
+					    sizeof(buf))) {
+			uci_set_wireless_interface_option(UCI_WIRELESS,
+							  UCI_WLAN_IFACE,
+							  "ifname",
+							  interface_name,
+							  "isolate", "0");
+		}
 	} while(0);
 
 	dbg("|%s:%d| Enabled interface %s\n", __func__, __LINE__,
