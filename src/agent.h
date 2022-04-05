@@ -281,7 +281,6 @@ struct netif_bk {
 	char ssid[33];
 	bool connected;
 	bool wps_active;
-	struct timespec connect_t;
 	struct netif_bkcfg *cfg;
 	/* enum netif_type iftype; */
 	struct list_head list;
@@ -664,6 +663,8 @@ struct agent {
 	bool connected;
 	struct timespec dynbh_last_start;
 	struct timespec dynbh_last_end;
+	struct timespec connect_t;
+	struct timespec disconnect_t;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

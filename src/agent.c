@@ -3035,6 +3035,7 @@ static int agent_handle_bh_lost(struct agent *a)
 		/* Trigger bh link loss timer */
 		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 
+	timestamp_update(&a->disconnect_t);
 	return 0;
 }
 
@@ -3751,24 +3752,24 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		return;
 	}
 
-	bk->connected = true;
-	a->connected = true;
 
 	if (!a->cntlr_select.local)
 		agent_disable_local_cntlr(a);
 
 	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
-	bssid_expired = timestamp_expired(&bk->connect_t, 60 * 1000);
+	bssid_expired = timestamp_expired(&a->disconnect_t,
+			(a->cfg.dbhcfg.bh_miss_tmo + 15) * 1000);
 	dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
 			" difftime exceeds 60s = %d\n", __func__, __LINE__,
 			MAC2STR(bssid),	MAC2STR(bk->wan_bssid), bssid_expired);
 
 
-	if (memcmp(bssid, bk->wan_bssid, 6) || bssid_expired) {
+	if (((!hwaddr_is_zero(bk->wan_bssid) && memcmp(bssid, bk->wan_bssid, 6)) ||
+	      bssid_expired) && !a->connected) {
 		dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
-				"setting radio states to ACTIVE\n",
-				__func__, __LINE__);
+		    "setting radio states to ACTIVE\n",
+		    __func__, __LINE__);
 		/** upon connecting to new network - allow radios to be
 		 * reconfigured
 		 */
@@ -3782,7 +3783,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	wifi_set_iface_bssid(bk, bssid);
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
-	timestamp_update(&bk->connect_t);
+	timestamp_update(&a->connect_t);
 	/* TODO: eth always takes priority */
 	if (!is_bsta_global_disable())
 		agent_update_active_uplink(a, bk->name);
@@ -3795,6 +3796,9 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	re = wifi_ifname_to_radio_element(a, bk->name);
 	if (re)
 		WARN_ON(wifi_ubus_radio_status(a, re->name, re));
+
+	bk->connected = true;
+	a->connected = true;
 }
 
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
@@ -3906,7 +3910,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			}
 		}
 		wifi_mod_bridge(a, ifname, "remove");
-		timestamp_update(&bk->connect_t);
 		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {
 		bk->wps_active = true;
