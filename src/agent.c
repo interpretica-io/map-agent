@@ -6069,19 +6069,16 @@ void run_agent(void)
 	uloop_run();
 
 /* out_and_exit: */
-	ubus_unregister_event_handler(ctx, &w->evh);
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
-	plugins_unload(&w->pluginlist);
-	agent_remove_object(w);
-	ubus_free(ctx);
-
-	uloop_done();
-
-	agent_config_clean(&w->cfg);
 	agent_free_radios(w);
+	agent_remove_object(w);
+	agent_config_clean(&w->cfg);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
 	netif_free_all(w);
+	ubus_unregister_event_handler(ctx, &w->evh);
+	plugins_unload(&w->pluginlist);
+	uloop_done();
 	free(w);
 }
 
@@ -6111,7 +6108,8 @@ void agent_free_radios(struct agent *a)
 		free_scanresults(re);
 
 		for (j = 0; j < re->num_supp_opclass; j++) {
-			free(re->supp_opclass[j].exclude_chanlist);
+			if (re->supp_opclass[j].num_exclude_channels > 0)
+				free(re->supp_opclass[j].exclude_chanlist);
 		}
 
 		re->num_supp_opclass = 0;

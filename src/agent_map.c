@@ -4787,6 +4787,7 @@ struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff 
 		return NULL;
 	}
 
+	cmdu_free(cmdu);
 	return t;
 }
 
@@ -4801,8 +4802,11 @@ int get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, i
 	offset = 1;
 	for (int i = 0; i < num_radio; i++) {
 		offset += 7; /* min_scan_interval */
-		if (i == ri)
-			return t->data[offset];
+		if (i == ri) {
+			int val = t->data[offset];
+			tlv_free_linear(t);
+			return val;
+		}
 		offset++; /* num_opclass */
 		num_opclass = t->data[offset];
 		offset++; /* classid */
@@ -4811,6 +4815,7 @@ int get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, i
 			offset += 2 + opclass_data->num_channel;
 		}
 	}
+	tlv_free_linear(t);
 	return 0;
 }
 
@@ -4853,8 +4858,10 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 		num_opclass = q_data[offset++];
 		op = (struct channel_scan_request_opclass *)&q_data[offset];
 
-		if (op->num_channel == 0)
+		if (op->num_channel == 0) {
+			tlv_free_linear(t);
 			return 1;
+		}
 
 		/* Update offset */
 		for (i = 0; i < num_opclass; i++) {
@@ -4894,6 +4901,7 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 						}
 					}
 				}
+				tlv_free_linear(t);
 				return 0;
 next_ch: // FIXME - refactor due to being ugly func
 	;
@@ -4908,6 +4916,7 @@ next_ch: // FIXME - refactor due to being ugly func
 		}
 	}
 
+	tlv_free_linear(t);
 	return true;
 }
 
