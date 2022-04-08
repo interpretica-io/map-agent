@@ -889,6 +889,23 @@ error:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_ap_caps_query(struct agent *a, uint8_t *origin)
+{
+	uint16_t mid = 0;
+	struct cmdu_buff *resp;
+
+	/* Allocate the cmdu_data structure */
+	resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_QUERY, &mid);
+	if (!resp) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_put_eom(resp);
+	return resp;
+}
+
 struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu)
 {
