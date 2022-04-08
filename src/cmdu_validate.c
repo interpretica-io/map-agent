@@ -349,6 +349,46 @@ static int check_autoconfig_freq_band_tlv(struct tlv *t)
 				sizeof(struct tlv_autoconfig_band));
 }
 
+/* Check AP Capability TLV */
+static int check_ap_capability_tlv(struct tlv *t)
+{
+	/* cap (1 byte) */
+	return check_serialized_tlv(t,
+				sizeof(struct tlv_ap_cap));
+}
+
+/* Check Profile-2 AP Capability TLV */
+static int check_profile2_ap_capability_tlv(struct tlv *t)
+{
+	/* reserved(2) + unit(1) + max_vids(1 byte) */
+	return check_serialized_tlv(t,
+				sizeof(struct tlv_profile2_ap_cap));
+}
+
+/* Check Metric Collection Interval TLV */
+static int check_metric_collection_interval_tlv(struct tlv *t)
+{
+	/* interval (4 bytes) */
+	return check_serialized_tlv(t,
+				sizeof(struct tlv_metric_collection_int));
+}
+
+/* Check APHTCapabilities TLV */
+static int check_ap_ht_capability_tlv(struct tlv *t)
+{
+	/* radio (6 bytes) + cap (1 byte) */
+	return check_serialized_tlv(t,
+				sizeof(struct tlv_ap_ht_cap));
+}
+
+/* Check APVHTCapabilities TLV */
+static int check_ap_vht_capability_tlv(struct tlv *t)
+{
+	/* radio (6) + rx (2) + tx (2) + cap (2 bytes) */
+	return check_serialized_tlv(t,
+				sizeof(struct tlv_ap_vht_cap));
+}
+
 /* Check Traffic Separation Policy TLV */
 static int check_traffic_separation_policy_tlv(struct tlv *t)
 {
@@ -389,6 +429,256 @@ static int check_traffic_separation_policy_tlv(struct tlv *t)
 			return -1;
 		offset += 2;
 	}
+
+	return 0;
+}
+
+/* AP Radio Basic Capabilities TLV */
+static int check_ap_radio_basic_caps_tlv(struct tlv *t)
+{
+	int i, offset = 0;
+	uint8_t num_opclass;
+	uint8_t *tv_data;
+	uint16_t tlv_len;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	/* at least 1 byte: num_ssid */
+	if (tlv_len < 1)
+		return -1;
+
+	tv_data = (uint8_t *)t->data;
+	if (!tv_data)
+		return -1;
+
+	/* radio (6 bytes) */
+	if (offset + 6 > tlv_len)
+		return -1;
+	offset += 6;
+
+	/* max_bssnum (1 byte) */
+	if (offset + 1 > tlv_len)
+		return -1;
+	offset += 1;
+
+	/* num_opclass (1 byte) */
+	if (offset + 1 > tlv_len)
+		return -1;
+	num_opclass = tv_data[offset++];
+
+	for (i = 0; i < num_opclass; i++) {
+		int num_nonop_channel;
+
+		/* classid (1 byte) */
+		if (offset + 1 > tlv_len)
+			return -1;
+		offset += 1;
+
+		/* max_txpower (1 byte) */
+		if (offset + 1 > tlv_len)
+			return -1;
+		offset += 1;
+
+		/* num_nonop_channel (1 byte) */
+		if (offset + 1 > tlv_len)
+			return -1;
+		num_nonop_channel = tv_data[offset++];
+
+		/* nonop_channel[] (num_nonop_channel bytes) */
+		if (offset + num_nonop_channel > tlv_len)
+			return -1;
+		offset += num_nonop_channel;
+	}
+
+	return 0;
+}
+
+/* Check AP HE Capabilities TLV */
+static int check_ap_he_capability_tlv(struct tlv *t)
+{
+	int offset = 0;
+	uint8_t len;
+	uint8_t *tv_data;
+	uint16_t tlv_len;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	/* at least 1 byte: num_ssid */
+	if (tlv_len < 1)
+		return -1;
+
+	tv_data = (uint8_t *)t->data;
+	if (!tv_data)
+		return -1;
+
+	/* radio (6 bytes) */
+	if (offset + 6 > tlv_len)
+		return -1;
+	offset += 6;
+
+	/* len (1 byte) */
+	if (offset + 1 > tlv_len)
+		return -1;
+	len = tv_data[offset++];
+
+	/* mcs[] (len bytes) */
+	if (offset + len > tlv_len)
+		return -1;
+	offset += len;
+
+	/* caps (2 bytes) */
+	if (offset + 2 > tlv_len)
+		return -1;
+
+	return 0;
+}
+
+/* Check Channel Scan Capability TLV */
+static int check_channel_scan_capability_tlv(struct tlv *t)
+{
+	int i, j, offset = 0;
+	uint8_t num_radio;
+	uint8_t *tv_data;
+	uint16_t tlv_len;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	/* at least 1 byte: num_ssid */
+	if (tlv_len < 1)
+		return -1;
+
+	tv_data = (uint8_t *)t->data;
+	if (!tv_data)
+		return -1;
+
+	/* num_radio (1 byte) */
+	if (offset + 1 > tlv_len)
+		return -1;
+	num_radio = tv_data[offset++];
+
+	for (i = 0; i < num_radio; i++) {
+		int num_opclass;
+
+		/* radio (6 bytes) */
+		if (offset + 6 > tlv_len)
+			return -1;
+		offset += 6;
+
+		/* cap (1) + min_scan_interval (4 bytes) */
+		if (offset + 5 > tlv_len)
+			return -1;
+		offset += 5;
+
+		/* num_opclass (1 byte) */
+		if (offset + 1 > tlv_len)
+			return -1;
+		num_opclass = tv_data[offset++];
+
+		for (j = 0; j < num_opclass; j++) {
+			int num_channel;
+
+			/* classid (1 byte) */
+			if (offset + 1 > tlv_len)
+				return -1;
+			offset += 1;
+
+			/* num_channel (1 byte) */
+			if (offset + 1 > tlv_len)
+				return -1;
+			num_channel = tv_data[offset++];
+
+			/* channel[] (num_channel) */
+			if (offset + num_channel > tlv_len)
+				return -1;
+			offset += num_channel;
+		} /* for j */
+	} /* for i */
+
+	return 0;
+}
+
+/* Check Channel Scan Capability TLV */
+static int check_cac_capability_tlv(struct tlv *t)
+{
+	int i, j, k, offset = 0;
+	uint8_t num_radio;
+	uint8_t *tv_data;
+	uint16_t tlv_len;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	/* at least 1 byte: num_ssid */
+	if (tlv_len < 1)
+		return -1;
+
+	tv_data = (uint8_t *)t->data;
+	if (!tv_data)
+		return -1;
+
+	/* country (2 bytes) */
+	if (offset + 2 > tlv_len)
+		return -1;
+	offset += 2;
+
+	/* num_radio (1 byte) */
+	if (offset + 1 > tlv_len)
+		return -1;
+	num_radio = tv_data[offset++];
+
+	for (i = 0; i < num_radio; i++) {
+		int num_cac;
+
+		/* radio (6 bytes) */
+		if (offset + 6 > tlv_len)
+			return -1;
+		offset += 6;
+
+		/* num_cac (1 byte) */
+		if (offset + 1 > tlv_len)
+			return -1;
+		num_cac = tv_data[offset++];
+
+		for (j = 0; j < num_cac; j++) {
+			int num_opclass;
+
+			/* supp_method (1) + duration (3 bytes) */
+			if (offset + 4 > tlv_len)
+				return -1;
+			offset += 4;
+
+			/* num_opclass (1 byte) */
+			if (offset + 1 > tlv_len)
+				return -1;
+			num_opclass = tv_data[offset++];
+
+			for (k = 0; k < num_opclass; k++) {
+				int num_channel;
+
+				/* classid (1 byte) */
+				if (offset + 1 > tlv_len)
+					return -1;
+				offset += 1;
+
+				/* num_channel (1 byte) */
+				if (offset + 1 > tlv_len)
+					return -1;
+				num_channel = tv_data[offset++];
+
+				/* channel[] (num_channel) */
+				if (offset + num_channel > tlv_len)
+					return -1;
+				offset += num_channel;
+			} /* for k */
+		} /* for j */
+	} /* for i */
 
 	return 0;
 }
@@ -672,6 +962,132 @@ bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	/* Parse SupportedRole TLV */
 	if (check_supported_role_tlv(tv[2][0]))
+		return false;
+
+	return true;
+}
+
+bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16])
+{
+	int ret = 0;
+	struct tlv_policy a_policy[] = {
+		[0] = {
+			.type = MAP_TLV_AP_CAPABILITY,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 1, /* caps */
+			.maxlen = 1,
+		},
+		[1] = {
+			.type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES,
+			.present = TLV_PRESENT_NUM,
+			.minlen = 8, /* radio + max_bssnum + num_opclass */
+		},
+		[2] = {
+			.type = MAP_TLV_AP_HT_CAPABILITIES,
+			.present = TLV_PRESENT_NUM,
+			.minlen = 7, /* radio + cap */
+			.maxlen = 7,
+		},
+		[3] = {
+			.type = MAP_TLV_AP_VHT_CAPABILITIES,
+			.present = TLV_PRESENT_NUM,
+			.minlen = 12, /* radio(6) + tx(2) + rx(2) + cap(2) */
+			.maxlen = 12,
+		},
+		[4] = {
+			.type = MAP_TLV_AP_HE_CAPABILITIES,
+			.present = TLV_PRESENT_NUM,
+			.minlen = 9, /* radio + len + cap */
+		},
+		[5] = {
+			.type = MAP_TLV_CHANNEL_SCAN_CAPABILITY,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 1, /* num_radio */
+		},
+		[6] = {
+			.type = MAP_TLV_CAC_CAPABILITY,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 3, /* country(2) + num_radio(1) */
+		},
+		[7] = {
+			.type = MAP_TLV_PROFILE2_AP_CAPABILITY,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 4, /* reserved(2) + unit(1) + max_vids(1) */
+			.maxlen = 4,
+		},
+		[8] = {
+			.type = MAP_TLV_METRIC_COLLECTION_INTERVAL,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 4, /* interval (4 bytes) */
+			.maxlen = 4,
+		}
+	};
+	int num = 0;
+
+	trace("%s |" MACFMT "|CMDU: ap caps report\n",
+			__func__, MAC2STR(cmdu->origin));
+
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 9);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return false;
+	}
+
+	if (!tv[0][0] || !tv[1][0] || !tv[5][0] || !tv[6][0] || !tv[7][0] || !tv[8][0]) {
+		dbg("%s: Missing one or more mandatory TLV!\n", __func__);
+		return false;
+	}
+
+	/* Parse one AP Capability TLV */
+	if (check_ap_capability_tlv(tv[0][0]))
+		return false;
+
+	/* Parse one or more AP Radio Basic Capabilities TLV */
+	num = 0;
+	while (tv[1][num]) {
+		if (check_ap_radio_basic_caps_tlv(tv[1][num]))
+			return false;
+		num++;
+	}
+
+	/* Parse zero or more AP HT Capabilities TLV */
+	num = 0;
+	while (tv[2][num]) {
+		if (check_ap_ht_capability_tlv(tv[2][num]))
+			return false;
+		num++;
+	}
+
+	/* Parse zero or more AP VHT Capabilities TLV */
+	num = 0;
+	while (tv[3][num]) {
+		if (check_ap_vht_capability_tlv(tv[3][num]))
+			return false;
+		num++;
+	}
+
+	/* Parse zero or more AP HE Capabilities TLV */
+	num = 0;
+	while (tv[4][num]) {
+		if (check_ap_he_capability_tlv(tv[4][num]))
+			return false;
+		num++;
+	}
+
+	/* Parse one Channel Scan Capabilities TLV */
+	if (check_channel_scan_capability_tlv(tv[5][0]))
+		return false;
+
+	/* Parse one CAC Capabilities TLV */
+	if (check_cac_capability_tlv(tv[6][0]))
+		return false;
+
+	/* Parse one Profile-2 AP Capabilities TLV */
+	if (check_profile2_ap_capability_tlv(tv[7][0]))
+		return false;
+
+	/* Parse one Metric Collection Interval TLV */
+	if (check_metric_collection_interval_tlv(tv[8][0]))
 		return false;
 
 	return true;

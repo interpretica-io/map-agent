@@ -2031,6 +2031,22 @@ int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 	return ret;
 }
 
+int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
+{
+	trace("%s: --->\n", __func__);
+
+	struct tlv *tv[9][16];
+
+	if (!validate_ap_caps_report(rx_cmdu, tv)) {
+		dbg("cmdu validation: [AP_CAPS_REPORT] failed\n");
+		return -1;
+	}
+
+	// TODO: use AP capability data
+
+	return 0;
+}
+
 uint8_t rssi_to_rcpi(int rssi)
 {
 	if (!rssi)
@@ -5611,7 +5627,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x00] = handle_1905_ack,
 	[0x01] = handle_ap_caps_query,
-	/* [0x02] = handle_ap_caps_report, */
+	[0x02] = handle_ap_caps_report,
 	[0x03] = handle_map_policy_config,
 	[0x04] = handle_channel_pref_query,
 	/* [0x05] = handle_channel_pref_report, */
