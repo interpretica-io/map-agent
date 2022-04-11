@@ -158,6 +158,7 @@ int set_sighandler(int sig, void (*handler)(int));
 int unset_sighandler(int sig);
 void do_daemonize(const char *pidfile);
 uint8_t wifi_band_to_ieee1905band(uint8_t band);
+int get_opclass_from_channel(uint32_t channel, uint32_t bandwidth);
 uint8_t get_device_num_from_name(char *device);
 
 bool is_local_cntlr_available(void);

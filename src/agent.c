@@ -1952,7 +1952,7 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 
 	radio->current_channel = atoi(chan);
 	radio->current_bandwidth = atoi(bw);
-	radio->current_opclass = get_op_class_frm_channel(radio->current_channel,
+	radio->current_opclass = get_opclass_from_channel(radio->current_channel,
 							  radio->current_bandwidth);
 
 	/* Finally send this to controller */

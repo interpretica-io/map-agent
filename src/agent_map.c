@@ -555,7 +555,7 @@ static int agent_req_add_neighbor(struct agent *a,
 
 	blobmsg_add_u32(&bb, "channel", fh->channel);
 
-	reg = get_op_class_frm_channel(fh->channel, fh->bandwidth);
+	reg = get_opclass_from_channel(fh->channel, fh->bandwidth);
 	blobmsg_add_u32(&bb, "reg", reg);
 
 	snprintf(binfo_str, sizeof(binfo_str), "%u", bssid_info);
