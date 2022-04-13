@@ -2982,7 +2982,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
 	char tsp[32] = {0};
-	int reserve_len = 256;
+	int reserve_len = 2048;
 
 	t = cmdu_reserve_tlv(cmdu, reserve_len);
 	if (!t)

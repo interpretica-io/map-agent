@@ -5024,7 +5024,16 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	time(&a->last_scan_time);
 
 	offset = 2;
-	/* Requested channel scan */
+
+	/* reset old scan values */
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *radio = &a->radios[i];
+
+		radio->scanned = 0;
+	}
+	a->ignore_scan_finished_event = 0;
+	a->status_code = CH_SCAN_STATUS_SUCCESS;
+
 	for (i = 0; i < query->num_radio; i++) {
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
@@ -5232,10 +5241,10 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	/* Check post scan actions */
 	handle_wifi_radio_scan_post_actions(agent, radio);
 
-	if (a->ignore_scan_finished_event) {
-		for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++)
-			a->radios[i].scanned = 0;
-		a->ignore_scan_finished_event--;
+	a->ignore_scan_finished_event--;
+
+	if (a->ignore_scan_finished_event > 0) {
+		dbg("|%s:%d| not all radios are done scanning yet (%d)\n", __func__, __LINE__, a->ignore_scan_finished_event);
 		return -1;
 	}
 

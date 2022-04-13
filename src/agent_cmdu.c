@@ -788,7 +788,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 
 
 	/* Allocate the cmdu */
-	cmdu_data = cmdu_alloc_frame(4800);
+	cmdu_data = cmdu_alloc_frame(0x10000);
 	if (!cmdu_data) {
 		trace("%s: -ENOMEM\n", __func__);
 		return NULL;
