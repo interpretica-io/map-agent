@@ -2015,6 +2015,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	}
 
 	if (ifname && band) {
+		uint8_t rcpi_threshold = 0, report_rcpi_threshold = 0;
+
 		n = get_agent_config_radio(a, ifname);
 		if (!n) {
 			n = calloc(1, sizeof(*n));
@@ -2028,10 +2030,15 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 
 		strncpy(n->name, ifname, 16);
 		n->name[15] = '\0';
-		if (band == 2)
+		if (band == 2) {
 			n->band = BAND_2;
-		else if (band == 5)
+			rcpi_threshold = 70;
+			report_rcpi_threshold = 80;
+		} else if (band == 5) {
 			n->band = BAND_5;
+			rcpi_threshold = 86;
+			report_rcpi_threshold = 96;
+		}
 		else
 			n->band = BAND_UNKNOWN;
 
@@ -2048,13 +2055,13 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		if (tb[WIFI_RADIO_RCPI_THRESHOLD])
 			n->rcpi_threshold = atoi(tb[WIFI_RADIO_RCPI_THRESHOLD]->v.string);
 		else
-			n->rcpi_threshold = 130;
+			n->rcpi_threshold = rcpi_threshold;
 
 		if (tb[WIFI_RADIO_REPORT_RCPI_THRESHOLD])
 			n->report_rcpi_threshold =
 				atoi(tb[WIFI_RADIO_REPORT_RCPI_THRESHOLD]->v.string);
 		else
-			n->report_rcpi_threshold = 130;
+			n->report_rcpi_threshold = report_rcpi_threshold;
 
 		if (tb[WIFI_RADIO_STEER_POLICY])
 			n->steer_policy = atoi(tb[WIFI_RADIO_STEER_POLICY]->v.string);
