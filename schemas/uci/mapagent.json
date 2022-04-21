@@ -1,7 +1,8 @@
 {
 	"mapagent": [
 	{
-	    "section": "mapagent",
+	    "section": "agent",
+	    "required": "yes",
 	    "description": "Mapagent daemon Configuration",
 	    "multi": false,
 	    "options": [
@@ -45,7 +46,7 @@
 		"type": "string",
 		"required": "no",
 		"default": "wl if brcm_setup is set, else wlan",
-		"description": "The interface names that will be created by mapagent are using the specified netdev"
+		"description": "The interface names that will be created by mapagent are using the specified netdev. Netdev supports a variety of formats, using % as an identifier"
 	    },
 	    {
 		"name": "controller_mac",
@@ -53,11 +54,40 @@
 		"required": "no",
 		"default": "",
 		"description": "Will be set at runtime by mapagent"
+	    },
+	    {
+		"name": "island_prevention",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Enable or disables the island prevention feature. Must additionally be compile-time selected"
+	    },
+	    {
+		"name": "vlan_segregation",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Enable or disable VLAN segregation. To be moved to mapcontroller configuration"
+	    },
+	    {
+		"name": "resend_num",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Number of retry attempts for CMDUs which expect a response if none is received"
+	    },
+	    {
+		"name": "dyn_cntlr_sync",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Allow map-agent to sync its local controller config (if any) using HLD messages"
 	    }
 	    ]
 	},
 	{
 	    "section": "controller_select",
+	    "required": "no",
 	    "description": "Configure controller selection parameters",
 	    "multi": false,
 	    "options": [
@@ -99,8 +129,9 @@
 	    ]
 	},
 	{
-	    "section": "wifi-radio",
-	    "description": "Represents a radio",
+	    "section": "radio",
+	    "required": "yes",
+	    "description": "Represents a radio. Also contains radio specific policies",
 	    "multi": true,
 	    "options":[
 	    {
@@ -130,11 +161,67 @@
 		"required": "no",
 		"default": false,
 		"description": "This radio will not be configured with fronthaul interfaces"
+	    },
+	    {
+		"name": "steer_policy",
+		"type": "unteger",
+		"required": "no",
+		"default": "0",
+		"description": "Steer policy to be used. 0 = Agent Initiated Steering Disallowed, 1 = Agent Initiated RCPI-based Steering Mandated, 2 = Agent Initiated RCPI-based Steering Allowed"
+	    },
+	    {
+		"name": "util_threshold",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Indicate utilization threshold used for agent-initiated steering"
+	    },
+	    {
+		"name": "rcpi_threshold",
+		"type": "integer",
+		"required": "no",
+		"default": "86",
+		"description": "Indicate RCPI threshold used for agent-initiated steering. Defaults to 86 for 5GHz and 70 for 2.4GHz"
+	    },
+	    {
+		"name": "report_rcpi_threshold",
+		"type": "integer",
+		"required": "no",
+		"default": "96",
+		"description": "RCPI threshold at which the agent will start sending unsolicited metric reporting to controller. 0 means do not report. Defaults to 96 for 5GHz and 80 for 2.4GHz"
+	    },
+	    {
+		"name": "include_sta_stats",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Include STA Traffic Stats TLV in AP Metrics Response"
+	    },
+	    {
+		"name": "include_sta_metric",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Include Associated STA Link Metrics TLV in AP Metrics Response"
+	    },
+	    {
+		"name": "rcpi_hysteresis_margin",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "STA Metrics Reporting RCPI Hysteresis Margin Override. This field is coded as an unsigned integer in units of decibels (dB)."
+	    },
+	    {
+		"name": "report_util_threshold",
+		"type": "integer",
+		"required": "no",
+		"default": "0",
+		"description": "Utilization threshold at which the agent will start sending unsolicited metric reporting to controller. 0 means do not report"
 	    }
 	    ]
 	},
 	{
-	    "section":"bk-iface",
+	    "section":"bsta",
 	    "description": "Represents a backhaul station interface",
 	    "required": "no",
 	    "multi": true,
@@ -201,11 +288,19 @@
 		"required":"no",
 		"default": null,
 		"description": "BSSID to which the connection occured"
+	    },
+	    {
+		"name":"enabled",
+		"type":"string",
+		"required":"no",
+		"default": null,
+		"description": "An option used by map-agent to maintain which backhaul STAs should be enabled upon dynamic backhaul link upgrade"
 	    }
 	    ]
 	},
 	{
-	    "section": "fh-iface",
+	    "section": "ap",
+	    "required": "no",
 	    "description": "An AP interface (front or backhaul)",
 	    "multi": true,
 	    "options": [
@@ -252,30 +347,24 @@
 		"description": "Encryption for the SSID"
 	    },
 	    {
-		"name": "multi_ap",
-		"type": "integer",
+		"name": "type",
+		"type": "string",
 		"required": "no",
 		"default": "",
-		"description": "The multi_ap option of the interface. 1(backhaul), 2(fronthaul) or 3(combined)"
+		"description": "Human readable interface type. Backhaul (multi_ap=1), fronthaul (multi_ap=2) or combined (multi_ap=3)"
 	    },
 	    {
-		"name": "disallow_bsta",
-		"type": "integer",
+		"name": "enabled",
+		"type": "boolean",
 		"required": "no",
-		"default": "0",
-		"description": "Whether to disallow an backhaul connections for certain profiles. 1(profile 1), 2(profile 2) 3 (both). NOT YET IMPLEMENTED"
-	    },
-	    {
-		"name": "vid",
-		"type": "integer",
-		"required": "no",
-		"default": "",
-		"description": "Vlan ID of this interface"
+		"default": true,
+		"description": "Whether the AP should be enabled. Enabled=0 maps to start_disabled=1 in wireless config"
 	    }
 	    ]
 	},
 	{
 	    "section": "policy",
+	    "required": "no",
 	    "description": "Policy configuration values as provided by mapcontroller",
 	    "multi": false,
 	    "options": [
@@ -325,6 +414,7 @@
 	},
 	{
 	    "section": "opclass",
+	    "required": "no",
 	    "description": "Channel preference for a certain operation class",
 	    "multi": true,
 	    "options": [
