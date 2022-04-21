@@ -1965,7 +1965,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	enum {
 		WIFI_RADIO_DEVICE,
 		WIFI_RADIO_BAND,
-		WIFI_RADIO_CONFIGURED,
 		WIFI_RADIO_ONBOARDED,
 		WIFI_RADIO_DEDICATED,
 		WIFI_RADIO_STEER_POLICY,
@@ -1981,7 +1980,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	const struct uci_parse_option opts[] = {
 		{ .name = "device", .type = UCI_TYPE_STRING },
 		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "configured", .type = UCI_TYPE_STRING },
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
 		{ .name = "steer_policy", .type = UCI_TYPE_STRING },
@@ -2036,11 +2034,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->band = BAND_5;
 		else
 			n->band = BAND_UNKNOWN;
-
-		if (tb[WIFI_RADIO_CONFIGURED]) {
-			n->configured = atoi(tb[WIFI_RADIO_CONFIGURED]->v.string) == 1 ?
-									true : false;
-		}
 
 		if (tb[WIFI_RADIO_ONBOARDED]) {
 			n->onboarded = atoi(tb[WIFI_RADIO_ONBOARDED]->v.string) == 1 ?
@@ -2114,9 +2107,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING },
-		{ .name = "disallow_bsta_p1", .type = UCI_TYPE_STRING },
-		{ .name = "disallow_bsta_p2", .type = UCI_TYPE_STRING }
+		{ .name = "encryption", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2184,14 +2175,6 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		encryption = tb[BK_ENCRYPTION]->v.string;
 		strncpy(bk->encryption, encryption, sizeof(bk->encryption) - 1);
 	}
-
-	if (tb[BK_DISALLOWED_BSTA_P1])
-		bk->disallowed_bsta_p1 =
-			atoi(tb[BK_DISALLOWED_BSTA_P1]->v.string);
-
-	if (tb[BK_DISALLOWED_BSTA_P2])
-		bk->disallowed_bsta_p2 =
-			atoi(tb[BK_DISALLOWED_BSTA_P2]->v.string);
 
 	return 0;
 }

@@ -121,8 +121,6 @@ struct netif_bkcfg {
 	bool enabled;
 	bool onboarded;
 	uint8_t priority;
-	bool disallowed_bsta_p1;
-	bool disallowed_bsta_p2;
 	/* TODO: others as needed */
 	struct list_head list;  /* link to next netif_bkcfg */
 };
@@ -165,7 +163,6 @@ enum runfreq {
 struct agent_config_radio {
 	char name[16];
 	uint8_t band;
-	bool configured;
 	bool onboarded;
 	bool dedicated_backhaul;
 	uint8_t steer_policy;

@@ -509,7 +509,6 @@ struct wifi_radio_element {
 	/** AP-Autoconfig */
 	enum autocfg_state state;
 	bool onboarded;
-	bool configured;
 	bool dedicated_backhaul;
 	uint16_t mid;
 	struct wsc_data autconfig;
