@@ -229,8 +229,14 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	uint16_t mid = 0;
 	struct tlv *tv[2][16] = {0};
 	struct tlv_policy a_policy[] = {
-		[0] = {.type = MAP_TLV_AP_METRIC_QUERY, .present = TLV_PRESENT_ONE },
-		[1] = {.type = MAP_TLV_AP_RADIO_IDENTIFIER, .present = TLV_PRESENT_MORE }
+		[0] = {
+			.type = MAP_TLV_AP_METRIC_QUERY,
+			.present = TLV_PRESENT_ONE
+		},
+		[1] = {
+			.type = MAP_TLV_AP_RADIO_IDENTIFIER,
+			.present = TLV_PRESENT_OPTIONAL_MORE
+		}
 	};
 
 	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 2);
@@ -471,7 +477,10 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	struct cmdu_buff *frm;
 	struct tlv *tv[1][16];
 	struct tlv_policy a_policy[] = {
-		[0] = { .type = MAP_TLV_STA_MAC_ADDRESS, .present = TLV_PRESENT_ONE }
+		[0] = {
+			.type = MAP_TLV_STA_MAC_ADDRESS,
+			.present = TLV_PRESENT_ONE
+		}
 	};
 
 	struct netif_fh *fh;

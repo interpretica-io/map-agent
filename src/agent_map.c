@@ -2219,13 +2219,34 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 	struct uci_package *pkg;
 	struct tlv *tv[7][16] = {0};
 	struct tlv_policy a_policy[] = {
-		[0] = { .type = MAP_TLV_STEERING_POLICY, .present = TLV_PRESENT_ONE },
-		[1] = { .type = MAP_TLV_METRIC_REPORTING_POLICY, .present = TLV_PRESENT_ONE },
-		[2] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS, .present = TLV_PRESENT_ONE },
-		[3] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY, .present = TLV_PRESENT_ONE },
-		[4] = { .type = MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY, .present = TLV_PRESENT_ONE },
-		[5] = { .type = MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY, .present = TLV_PRESENT_ONE },
-		[6] = { .type = MAP_TLV_BACKHAUL_BSS_CONFIG, .present = TLV_PRESENT_MORE },
+		[0] = {
+			.type = MAP_TLV_STEERING_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[1] = {
+			.type = MAP_TLV_METRIC_REPORTING_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[2] = {
+			.type = MAP_TLV_DEFAULT_8021Q_SETTINGS,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[3] = {
+			.type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[4] = {
+			.type = MAP_TLV_CHANNEL_SCAN_REPORTING_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[5] = {
+			.type = MAP_TLV_UNSUCCESS_ASSOCIATION_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[6] = {
+			.type = MAP_TLV_BACKHAUL_BSS_CONFIG,
+			.present = TLV_PRESENT_OPTIONAL_MORE
+		},
 	};
 
 	cmdu_parse_tlvs(cmdu, tv, a_policy, 7);
@@ -2918,8 +2939,14 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 	uint32_t pref_tlv_present = 0;
 	struct tlv *tv[2][16];
 	struct tlv_policy channel_policy[] = {
-		[0] = { .type = MAP_TLV_CHANNEL_PREFERENCE, .present = TLV_PRESENT_MORE },
-		[1] = { .type = MAP_TLV_TRANSMIT_POWER_LIMIT, .present = TLV_PRESENT_MORE }
+		[0] = {
+			.type = MAP_TLV_CHANNEL_PREFERENCE,
+			.present = TLV_PRESENT_OPTIONAL_MORE
+		},
+		[1] = {
+			.type = MAP_TLV_TRANSMIT_POWER_LIMIT,
+			.present = TLV_PRESENT_OPTIONAL_MORE
+		}
 	};
 
 	UNUSED(a);
@@ -4121,8 +4148,14 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 	int ret = 0;
 	struct tlv *tv[2][16];
 	struct tlv_policy steer_policy[] = {
-		[0] = { .type = MAP_TLV_STEERING_REQUEST, .present = TLV_PRESENT_ONE },
-		[1] = { .type = MAP_TLV_PROFILE2_STEERING_REQ, .present = TLV_PRESENT_ONE },
+		[0] = {
+			.type = MAP_TLV_STEERING_REQUEST,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[1] = {
+			.type = MAP_TLV_PROFILE2_STEERING_REQ,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
 	};
 
 	UNUSED(a);

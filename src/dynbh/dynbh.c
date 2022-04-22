@@ -400,10 +400,22 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 	char almac_str[18] = {0};
 	struct ethport *ap;
 	struct tlv_policy a_policy[] = {
-		[0] = { .type = TLV_TYPE_SUPPORTED_ROLE, .present = TLV_PRESENT_ONE },
-		[1] = { .type = MAP_TLV_SUPPORTED_SERVICE, .present = TLV_PRESENT_ONE },
-		[2] = { .type = MAP_TLV_MULTIAP_PROFILE, .present = TLV_PRESENT_ONE },
-		[3] = { .type = TLV_TYPE_SUPPORTED_FREQ_BAND, .present = TLV_PRESENT_ONE }
+		[0] = {
+			.type = TLV_TYPE_SUPPORTED_ROLE,
+			.present = TLV_PRESENT_ONE
+		},
+		[1] = {
+			.type = MAP_TLV_SUPPORTED_SERVICE,
+			.present = TLV_PRESENT_OPTIONAL_ONE
+		},
+		[2] = {
+			.type = MAP_TLV_MULTIAP_PROFILE,
+			.present = TLV_PRESENT_ONE
+		},
+		[3] = {
+			.type = TLV_TYPE_SUPPORTED_FREQ_BAND,
+			.present = TLV_PRESENT_ONE
+		}
 	};
 	struct tlv *tv[4][16] = {0};
 	bool has_cntlr = false;
