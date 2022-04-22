@@ -87,22 +87,22 @@ bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 					.present = TLV_PRESENT_ONE,
 			},
 			[1] = { .type = TLV_TYPE_DEVICE_BRIDGING_CAPABILITIES,
-					.present = TLV_PRESENT_MORE,
+					.present = TLV_PRESENT_OPTIONAL_MORE,
 			},
 			[2] = { .type = TLV_TYPE_NON_1905_NEIGHBOR_DEVICE_LIST,
-					.present = TLV_PRESENT_MORE,
+					.present = TLV_PRESENT_OPTIONAL_MORE,
 			},
 			[3] = { .type = TLV_TYPE_NEIGHBOR_DEVICE_LIST,
-					.present = TLV_PRESENT_MORE,
+					.present = TLV_PRESENT_OPTIONAL_MORE,
 			},
 			[4] = { .type = TLV_TYPE_POWER_OFF_INTERFACE,
-					.present = TLV_PRESENT_MORE,
+					.present = TLV_PRESENT_OPTIONAL_MORE,
 			},
 			[5] = { .type = TLV_TYPE_L2_NEIGHBOR_DEVICE,
-					.present = TLV_PRESENT_MORE,
+					.present = TLV_PRESENT_OPTIONAL_MORE,
 			},
 			[6] = { .type = MAP_TLV_SUPPORTED_SERVICE,
-					.present = TLV_PRESENT_ONE,
+					.present = TLV_PRESENT_OPTIONAL_ONE,
 					.minlen = 1, /* num of services */
 			},
 			[7] = { .type = MAP_TLV_AP_OPERATIONAL_BSS,
@@ -110,13 +110,13 @@ bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 					.minlen = 1, /* tlv_ap_oper_bss */
 			},
 			[8] = { .type = MAP_TLV_ASSOCIATED_CLIENTS,
-					.present = TLV_PRESENT_ONE,
+					.present = TLV_PRESENT_OPTIONAL_ONE,
 			},
 			[9] = { .type = MAP_TLV_MULTIAP_PROFILE,
 					.present = TLV_PRESENT_ONE,
 			},
 			[10] = { .type = TLV_TYPE_VENDOR_SPECIFIC,
-					 .present = TLV_PRESENT_MORE,
+					 .present = TLV_PRESENT_OPTIONAL_MORE,
 			}
 	};
 
@@ -438,11 +438,11 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
 	struct tlv_policy a_policy[] = {
 		[0] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS,
-				.present = TLV_PRESENT_ONE,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 3, /* tlv_default_8021q_settings */
 		},
 		[1] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
-				.present = TLV_PRESENT_ONE,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 1, /* tlv_traffic_sep_policy: num_ssid */
 		},
 		[2] = { .type = MAP_TLV_AP_RADIO_IDENTIFIER,
@@ -451,7 +451,7 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 				.maxlen = 6,
 		},
 		[3] = { .type = TLV_TYPE_WSC,
-				.present = TLV_PRESENT_NUM
+				.present = TLV_PRESENT_MORE,
 		}
 	};
 	int num = 0;
@@ -512,11 +512,11 @@ bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 				.maxlen = 1
 		},
 		[3] = { .type = MAP_TLV_SUPPORTED_SERVICE,
-				.present = TLV_PRESENT_ONE,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 1, /* num of services */
 		},
 		[4] = { .type = MAP_TLV_SEARCHED_SERVICE,
-				.present = TLV_PRESENT_ONE,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 1, /* num of services */
 		},
 		[5] = { .type = MAP_TLV_MULTIAP_PROFILE,
@@ -577,7 +577,7 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 				.maxlen = 1,
 		},
 		[1] = { .type = MAP_TLV_SUPPORTED_SERVICE,
-				.present = TLV_PRESENT_ONE,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 1, /* num of services */
 		},
 		[2] = { .type = MAP_TLV_MULTIAP_PROFILE,
