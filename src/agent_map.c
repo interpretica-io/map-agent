@@ -5276,8 +5276,20 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	radio_element->post_scan_action.opclass_preferences = false;
 }
 
+static void wifi_radio_request_scan_results(struct agent *a, const char *radio)
+{
+	struct wifi_radio_element *re;
+
+	re = wifi_radio_to_radio_element(a, radio);
+	if (!re)
+		return;
+
+	wifi_ubus_radio_scanresults(a, re->name, re);
+}
+
 static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *radio)
 {
+	wifi_radio_request_scan_results(a, radio);
 	handle_wifi_radio_scan_post_action_opclass(a, radio);
 }
 
@@ -5316,10 +5328,6 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	};
 	/* The response cmdu */
 	struct cmdu_buff *cmdu_data = NULL;
-	/* For parsing the ubus method scanresults */
-	char r_objname[32] = {0};
-	//const char *r_fmt = "wifi.radio.%s";
-	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 
 	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
 	if (!tv[0][0]) {
@@ -5330,17 +5338,22 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		dbg("Wrong received TLV type!\n");
 		return -1;
 	}
+
 	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
+
+	if (!query)
+		return -1;
 
 	/* Response only when all channels are scanned */
 	if (!all_channel_scanned(a, query)) {
 		dbg("Not all radios have been scanned.\n");
 		return -1;
 	}
+
 	dbg("All radios have been scanned! mid: %d\n", cmdu_get_mid(a->req_channel_scan_cmdu));
 	offset = sizeof(*query);
-	/* Parse channel scanresults */
+
 	for (i = 0; i < query->num_radio; i++) {
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
@@ -5350,16 +5363,10 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		if (!re)
 			continue;
 
-		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID)
-			continue;
-
 		ri = wifi_get_radio_index_by_mac(a, r->radio);
 
 		trace("...done scanning radio %s neighbors.\n",
 				wifi_get_radio_by_mac(a, r->radio));
-		ubus_call_object(a, r_wobj, "scanresults", parse_scanresults, &a->radios[ri]);
 		a->radios[ri].scanned = 0;
 
 		/* Update offset */

@@ -1794,3 +1794,28 @@ int wifi_ubus_radio_status(struct agent *a, const char *radio,
 
 	return ret;
 }
+
+int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
+			   struct wifi_radio_element *radio_element)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] radio status\n", radio);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(a->ubus_ctx, id, "scanresults", bb.head,
+			  parse_scanresults, radio_element,
+			  2 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
