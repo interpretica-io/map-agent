@@ -472,11 +472,11 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 	}
 
 	/* Parse Default 802.1Q Settings TLV */
-	if (check_default_11q_settings_tlv(tv[0][0]))
+	if (tv[0][0] && check_default_11q_settings_tlv(tv[0][0]))
 		return false;
 
 	/* Parse Traffic Separation Policy TLV */
-	if (check_traffic_separation_policy_tlv(tv[1][0]))
+	if (tv[1][0] && check_traffic_separation_policy_tlv(tv[1][0]))
 		return false;
 
 	/* Parse AP Radio Identifier TLV */
