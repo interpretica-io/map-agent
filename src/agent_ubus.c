@@ -1728,6 +1728,84 @@ int wifi_ubus_stop_cac(struct agent *agent, const char *radio)
 	return ret;
 }
 
+int wifi_ubus_del_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid)
+{
+	int ret = 0;
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!fh || !bssid)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(bssid, bssid_macstr);
+	blobmsg_add_string(&bb, "bssid", bssid_macstr);
+
+	dbg("|%s:%d| ubus call del_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "del_neighbor", bb.head,
+		NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for del_neighbor, ret = %d\n",
+			__func__, __LINE__, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+int wifi_ubus_add_neighbor(struct agent *a,
+		struct netif_fh *fh, struct nbr *nbr)
+{
+	int ret = 0;
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char binfo_str[12] = { 0 };
+
+	trace("agent: %s: --->\n", __func__);
+
+	if (!fh || !nbr)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	hwaddr_ntoa(nbr->bssid, bssid_macstr);
+	blobmsg_add_string(&bb, "bssid", bssid_macstr);
+
+	blobmsg_add_u32(&bb, "channel", nbr->channel);
+
+	snprintf(binfo_str, sizeof(binfo_str), "%u", nbr->bssid_info);
+	blobmsg_add_string(&bb, "bssid_info", binfo_str);
+
+	blobmsg_add_u32(&bb, "reg", nbr->reg);
+	blobmsg_add_u32(&bb, "phy", nbr->phy);
+
+	dbg("|%s:%d| ubus call add_neighbor on %s\n",
+		__func__, __LINE__, fh->name);
+
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "add_neighbor", bb.head,
+		NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for add_neighbor, ret = %d\n",
+			__func__, __LINE__, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+	return ret;
+}
+
+
 struct radio_status_ctx {
 	const char *radio;
 	struct wifi_radio_element *radio_element;
