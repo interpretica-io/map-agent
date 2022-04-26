@@ -219,6 +219,7 @@ struct wifi_caps_element {
 	uint8_t vht[6];
 	uint8_t he[8];
 	struct wifi_mcs mcs;
+	bool wmm;
 };
 
 #define TS_VID_INVALID 0x0FFF

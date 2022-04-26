@@ -6,6 +6,31 @@
 
 struct channel_response;
 
+/** enum bssid informatino field - bit-flags */
+enum bssid_information {
+	BSSID_INFO_REACHABILITY_B0,
+	BSSID_INFO_REACHABILITY_B1,
+	BSSID_INFO_SECURITY,
+	BSSID_INFO_KEY_SCOPE,
+
+	BSSID_INFO_CAP_SPECTRUM_MGMT,
+	BSSID_INFO_CAP_WMM,
+	BSSID_INFO_CAP_APSD,
+	BSSID_INFO_CAP_RADIO_MEAS,
+	BSSID_INFO_CAP_DELAYED_BA,
+	BSSID_INFO_CAP_IMMEDIATE_BA,
+
+	BSSID_INFO_MOBILITY_DOMAIN,
+	BSSID_INFO_HT,
+	BSSID_INFO_VHT,
+	BSSID_INFO_FMT,
+
+	BSSID_INFO_AFTER_LAST,
+	BSSID_INFO_MAX = BSSID_INFO_AFTER_LAST - 1
+};
+
+#define agent_bssid_info_set(b, f) ((b) |= (1 << (f)))
+
 uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type);
 
 extern bool is_cmdu_for_us(struct agent *a, uint16_t type);

@@ -5361,20 +5361,24 @@ static void parse_ap(struct ubus_request *req, int type,
 	if (!hwaddr_aton(bssid, fh->bssid))
 		return;
 
-	if (tb[2]) {
-		struct blob_attr *data[2];
-		static const struct blobmsg_policy cap_attr[2] = {
+	if (tb[2]) { /* capabilities */
+		struct blob_attr *data[3];
+		static const struct blobmsg_policy cap_attr[3] = {
 			[0] = { .name = "dot11n", .type = BLOBMSG_TYPE_TABLE },
-			[1] = { .name = "dot11ac", .type = BLOBMSG_TYPE_TABLE }
+			[1] = { .name = "dot11ac", .type = BLOBMSG_TYPE_TABLE },
+			[2] = { .name = "wmm", .type = BLOBMSG_TYPE_BOOL }
 		};
 
-		blobmsg_parse(cap_attr, 2, data, blobmsg_data(tb[2]),
+		blobmsg_parse(cap_attr, 3, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
 		if (data[0])
 			parse_dot11n(fh, data[0]);
 		if (data[1])
 			parse_dot11ac(fh, data[1]);
+		if (data[2])
+			fh->caps.wmm = blobmsg_get_bool(data[2]);
+
 	}
 
 	if (tb[3])

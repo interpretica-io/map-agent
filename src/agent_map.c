@@ -500,6 +500,55 @@ static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 	return NULL;
 }
 
+/* 9.4.2.37 - Neighbor Report El.: BSID Information field */
+static uint32_t get_basic_bssid_info(struct netif_fh *fh)
+{
+	trace("%s: --->\n", __func__);
+
+	uint32_t bssid_info = 0; /* IEEE 802.11-2016 9.4.2.37 */
+
+	/* AP Reachability: 3 - Reachable */
+	agent_bssid_info_set(bssid_info, BSSID_INFO_REACHABILITY_B0);
+	agent_bssid_info_set(bssid_info, BSSID_INFO_REACHABILITY_B1);
+
+	/* Security: 1 - AP supports same provisioning */
+	agent_bssid_info_set(bssid_info, BSSID_INFO_SECURITY);
+
+	/* Key Scope: 1 - AP has the same authenticator */
+	agent_bssid_info_set(bssid_info, BSSID_INFO_KEY_SCOPE);
+
+	/* Capabilities: Spectrum Management: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_SPECTRUM_MGMT);
+
+	/* Capabilities: QoS */
+	if (fh->caps.wmm) /* assuming same across whole mesh */
+		agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_WMM);
+
+	/* Capabilities: APSD: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_APSD);
+
+	/* Capabilities: Radio Measurement: 1 */
+	agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_RADIO_MEAS);
+
+	/* Capabilities: Delayed Block Ack: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_DELAYED_BA);
+
+	/* Capabilities: Immediate Block Ack: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_IMMEDIATE_BA);
+
+	/* Mobility Domain: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_MOBILITY_DOMAIN);
+
+	/* HT & VHT will be updated elsewhere - based on AP capability */
+
+	/* TODO: get AP capability */
+
+	/* Fine Timing Measurement Responder field: 0 */
+	// agent_bssid_info_set(bssid_info, BSSID_INFO_FMT);
+
+	return bssid_info;
+}
+
 static int neighbor_list_add(struct netif_fh *fh, struct nbr *nbr,
 				uint8_t *radio_mac)
 {
@@ -551,7 +600,8 @@ static int maybe_add_neighbor(struct agent *a,
 	/* add new neighbor to the nbrlist & fill in basic info */
 	memcpy(nbr.bssid, bssid, 6);
 
-	/* TODO: get bssid info */
+	/* basic bssid info - will get updated later from AP caps, etc */
+	nbr.bssid_info = get_basic_bssid_info(fh);
 
 	/* Reg/chan: only set for own radios; use radio scan for others */
 	r = wifi_get_radio_by_mac(a, radio_mac);
@@ -574,6 +624,21 @@ static int maybe_add_neighbor(struct agent *a,
 
 out:
 	return added;
+}
+
+static int agent_send_ap_caps_query(struct agent *a, uint8_t *origin)
+{
+	struct cmdu_buff *resp;
+
+	resp = agent_gen_ap_caps_query(a, origin);
+
+	if (!resp)
+		return -1;
+
+	agent_send_cmdu(a, resp);
+	cmdu_free(resp);
+
+	return 0;
 }
 
 int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
@@ -657,7 +722,8 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 		if (updated) {
 			/* At least one neighbor added for current fh */
 
-			/* TODO: update capability info */
+			/* Query sender for AP capability to update bssid_info */
+			agent_send_ap_caps_query(a, cmdu->origin);
 
 			/* TODO: query for phy, channel and reg domain here */
 		}
@@ -2035,14 +2101,78 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 
+	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[9][16];
+	int idx;
 
 	if (!validate_ap_caps_report(rx_cmdu, tv)) {
 		dbg("cmdu validation: [AP_CAPS_REPORT] failed\n");
 		return -1;
 	}
 
-	// TODO: use AP capability data
+	/* Zero or more AP TH capabilities (per radio) */
+	idx = 0;
+	while (tv[2][idx]) {
+		struct tlv_ap_ht_cap *tlv;
+		struct netif_fh *p = NULL;
+		struct neighbor *n;
+
+		tlv = (struct tlv_ap_ht_cap *)tv[2][idx]->data;
+		if (tlv == NULL)
+			return -1;
+
+		list_for_each_entry(p, &a->fhlist, list) {
+			bool found = false;
+
+			list_for_each_entry(n, &p->nbrlist, list) {
+				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+					found = true;
+					/* Set HT bit in bssid_info */
+					agent_bssid_info_set(n->nbr.bssid_info,
+							BSSID_INFO_HT);
+					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				}
+			}
+
+			if (found)
+				/* Sync nbrlist in fh & driver */
+				reschedule_nbrlist_update(p);
+		}
+
+		idx++;
+	}
+
+	/* Zero or more AP VTH capabilities (per radio) */
+	idx = 0;
+	while (tv[3][idx]) {
+		struct tlv_ap_vht_cap *tlv;
+		struct netif_fh *p = NULL;
+		struct neighbor *n;
+
+		tlv = (struct tlv_ap_vht_cap *)tv[3][idx]->data;
+		if (tlv == NULL)
+			return -1;
+
+		list_for_each_entry(p, &a->fhlist, list) {
+			bool found = false;
+
+			list_for_each_entry(n, &p->nbrlist, list) {
+				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+					found = true;
+					/* Set VHT bit in bssid_info */
+					agent_bssid_info_set(n->nbr.bssid_info,
+							BSSID_INFO_VHT);
+					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				}
+			}
+
+			if (found)
+				/* Sync nbrlist in fh & driver */
+				reschedule_nbrlist_update(p);
+		}
+
+		idx++;
+	}
 
 	return 0;
 }
