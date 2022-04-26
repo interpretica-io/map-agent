@@ -3979,14 +3979,17 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	if (!bk)
 		return;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (p->wps_active) {
-			int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
+	/* don't wait for other bands if creds are synced via AP-Autoconfig */
+	if (!a->cfg.eth_onboard) {
+		list_for_each_entry(p, &a->bklist, list) {
+			if (p->wps_active) {
+				int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
 
-			/* allow up to extra time for the other
-			 * band(s) to complete
-			 */
-			timeout = ONBOARDING_TIMER - (remaining == -1 ? 0 : remaining);
+				/* allow up to extra time for the other
+				* band(s) to complete
+				*/
+				timeout = ONBOARDING_TIMER - (remaining == -1 ? 0 : remaining);
+			}
 		}
 	}
 
@@ -5615,6 +5618,11 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
+
+	if (a->cfg.eth_onboard) {
+		/* re-sync any credentials passed with AP-Autoconfig */
+		agent_exec_platform_scripts("bsta_to_wireless");
+	}
 
 	agent_exec_platform_scripts("sync_credentials");
 	uci_reload_services("wireless");

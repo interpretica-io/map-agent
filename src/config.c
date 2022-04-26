@@ -1099,9 +1099,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	memcpy(ssid, out->ssid, out->ssidlen);
 	memcpy(network_key, out->key, out->keylen);
-#if 0
-	memcpy(bridge, exts->bridge, 15);
-#endif
 
 	dbg("Applying WSC configuration (%s):\n", interface_name);
 	dbg("  - SSID            : %s\n", ssid);
@@ -1290,6 +1287,27 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				interface_name, "wps_model_number", out->model_number);
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 				interface_name, "wps_serial_number", out->serial_number);
+	} else if (multi_ap == 0x02) {
+		if (cfg->eth_onboard) {
+			struct netif_bkcfg *bk;
+
+			list_for_each_entry(bk, &cfg->bklist, list) {
+				if (bk->band != out->band)
+					continue;
+
+				if (bk->onboarded)
+					continue;
+
+				wifi_apply_iface_cfg(bk->name, auth_type_str,
+						     ssid, network_key);
+				uci_set_wireless_interface_option("mapagent",
+								  "radio",
+								  "device",
+								  bk->device,
+								  "onboarded",
+								  "1");
+			}
+		}
 	}
 
 	do {
@@ -1795,6 +1813,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_RESEND_NUM,
 		A_DYN_CNTLR_SYNC,
 		A_ISL_PREV,
+		A_ETH_ONBOARD,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1804,13 +1823,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
 		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
 		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
-
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
+		{ .name = "eth_onboard", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1873,6 +1892,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->island_prevention = !!atoi(tb[A_ISL_PREV]->v.string);
 	else
 		a->island_prevention = true;
+
+	if (tb[A_ETH_ONBOARD])
+		a->eth_onboard = !!atoi(tb[A_ETH_ONBOARD]->v.string);
+	else
+		a->eth_onboard = false;
 
 	return 0;
 }
