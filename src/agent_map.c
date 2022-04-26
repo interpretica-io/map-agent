@@ -500,82 +500,80 @@ static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 	return NULL;
 }
 
-static int agent_req_del_neighbor(struct agent *a,
-		struct netif_fh *fh, uint8_t *bssid)
+static int neighbor_list_add(struct netif_fh *fh, struct nbr *nbr,
+				uint8_t *radio_mac)
 {
-	int ret = 0;
-	char bssid_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
+	struct neighbor *new;
 
-	trace("agent: %s: --->\n", __func__);
-
-	if (!fh || !bssid)
+	/* add new neighbor node */
+	new = malloc(sizeof(struct neighbor));
+	if (!new) {
+		warn("OOM: neighbor entry malloc failed!\n");
 		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(bssid, bssid_macstr);
-	blobmsg_add_string(&bb, "bssid", bssid_macstr);
-
-	dbg("|%s:%d| ubus call del_neighbor on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "del_neighbor", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for del_neighbor, ret = %d\n",
-			__func__, __LINE__, ret);
-		goto out;
 	}
+	memset(new, 0, sizeof(struct neighbor));
+	memcpy(new->nbr.bssid, nbr->bssid, 6);
+	new->nbr.bssid_info = nbr->bssid_info;
+	new->nbr.reg = nbr->reg;
+	new->nbr.channel = nbr->channel;
+	new->nbr.phy = nbr->phy;
+	timestamp_update(&new->tsp);
+	new->flags &= ~NBR_FLAG_DRV_UPDATED;
+	if (radio_mac)
+		memcpy(new->radio_mac, radio_mac, 6);
+	list_add(&new->list, &fh->nbrlist);
+	/* keep number of neighbors up to date */
+	fh->nbr_nr++;
 
-out:
-	blob_buf_free(&bb);
-	return ret;
+	return 0;
 }
 
-static int agent_req_add_neighbor(struct agent *a,
-		struct netif_fh *fh, uint8_t *bssid, uint32_t bssid_info)
+static int maybe_add_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid, uint8_t *radio_mac)
 {
-	int ret = 0;
-	char bssid_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	char binfo_str[12] = {0};
-	int reg;
+	dbg("|%s:%d| adding neighbor " MACFMT " for %s\n",
+	    __func__, __LINE__, MAC2STR(bssid), fh->name);
 
-	trace("agent: %s: --->\n", __func__);
+	struct nbr nbr = { 0 };
+	struct neighbor *n = NULL;
+	struct wifi_radio_element *r;
+	int added = 0;
 
-	if (!fh || !bssid)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(bssid, bssid_macstr);
-	blobmsg_add_string(&bb, "bssid", bssid_macstr);
-
-	blobmsg_add_u32(&bb, "channel", fh->channel);
-
-	reg = get_opclass_from_channel(fh->channel, fh->bandwidth);
-	blobmsg_add_u32(&bb, "reg", reg);
-
-	snprintf(binfo_str, sizeof(binfo_str), "%u", bssid_info);
-	blobmsg_add_string(&bb, "bssid_info", binfo_str);
-
-	dbg("|%s:%d| ubus call add_neighbor on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "add_neighbor", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for add_neighbor, ret = %d\n",
-			__func__, __LINE__, ret);
-		goto out;
+	list_for_each_entry(n, &fh->nbrlist, list) {
+		if (!memcmp(n->nbr.bssid, bssid, 6)) {
+			/* bss already on the nbrlist, refresh last seen */
+			timestamp_update(&n->tsp);
+			added = 0; /* none added */
+			goto out;
+		}
 	}
 
+	/* add new neighbor to the nbrlist & fill in basic info */
+	memcpy(nbr.bssid, bssid, 6);
+
+	/* TODO: get bssid info */
+
+	/* Reg/chan: only set for own radios; use radio scan for others */
+	r = wifi_get_radio_by_mac(a, radio_mac);
+	if (r) {
+		nbr.reg = r->current_opclass;
+		nbr.channel = r->current_channel;
+	} else {
+		nbr.reg = 0;
+		nbr.channel = 0;
+	}
+
+	/* TODO: obtain proper phy */
+	nbr.phy = 0;
+
+	/* Add to the nbrlist */
+	added = !!neighbor_list_add(fh, &nbr, radio_mac);
+
+	if (added)
+		reschedule_nbrlist_update(fh);
+
 out:
-	blob_buf_free(&bb);
-	return ret;
+	return added;
 }
 
 int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
@@ -594,6 +592,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 		struct tlv_ap_oper_bss *tlv;
 		uint8_t *tv_data;
 		uint16_t i, offset = 0;
+		int updated = 0;
 
 		tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
 		if (!tlv)
@@ -603,17 +602,13 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 		offset += 1; /* num_radio */
 
 		for (i = 0; i < tlv->num_radio; i++) {
-			struct wifi_radio_element *r;
 			uint8_t num_bss = 0;
+			uint8_t radio_id[6];
 			int j;
 
-			r = wifi_get_radio_by_mac(a, &tv_data[offset]);
-			if (r) {
-				/* don't add BSSes from own radio */
-				dbg("|%s:%d| skip adding BSS from own radio\n",
-				    __func__, __LINE__);
-				break; /* remaining data from same (own) node */
-			}
+			memcpy(radio_id, &tv_data[offset], 6);
+
+			/* TODO: revisit (BSSes from own radio) */
 
 			offset += 6; /* hw macaddr */
 
@@ -626,7 +621,6 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 				uint8_t bssid[6];
 				struct netif_fh *fh = NULL;
 				char ssid[33] = {0};
-				uint32_t bssid_info = 0; /* IEEE 802.11-2016 9.4.2.37 */
 
 				memcpy(bssid, &tv_data[offset], 6);
 
@@ -652,14 +646,20 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 					if (!strncmp(ssid, fh->ssid, len)) {
 						dbg("|%s:%d| add neighbor " MACFMT "\n",
 						    __func__, __LINE__, MAC2STR(bssid));
-						agent_req_del_neighbor(a, fh, bssid);
-						/* TODO: build bssid_info */
-						agent_req_add_neighbor(a, fh, bssid,
-								bssid_info);
+						updated += maybe_add_neighbor(a, fh,
+							bssid, radio_id);
 					}
 				}
 				/* TODO: add bh neighbors for bsta steering */
 			}
+		}
+
+		if (updated) {
+			/* At least one neighbor added for current fh */
+
+			/* TODO: update capability info */
+
+			/* TODO: query for phy, channel and reg domain here */
 		}
 	}
 

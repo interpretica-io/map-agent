@@ -4139,7 +4139,7 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 
 #if 0	// unused
 static int delete_neighbor_entry(struct netif_fh *vif, unsigned char *macaddr,
-					bool cntlr_cmd)
+					bool update_drv)
 {
 	struct neighbor *nbr, *tmp;
 	int delete_all = hwaddr_is_bcast(macaddr);
@@ -4153,7 +4153,7 @@ static int delete_neighbor_entry(struct netif_fh *vif, unsigned char *macaddr,
 			list_del(&nbr->list);
 			vif->nbr_nr--;
 			free(nbr);
-			if (cntlr_cmd)
+			if (update_drv)
 				wifi_del_neighbor(vif->name, macaddr);
 
 			if (!delete_all)
@@ -4163,7 +4163,6 @@ static int delete_neighbor_entry(struct netif_fh *vif, unsigned char *macaddr,
 
 	return 0;
 }
-#endif
 
 static void recalc_neighbors_for_all_stas(struct netif_fh *vif)
 {
@@ -4173,71 +4172,15 @@ static void recalc_neighbors_for_all_stas(struct netif_fh *vif)
 		recalc_desired_neighbors(s);
 	}
 }
-
-static int update_neighbor_entry(struct netif_fh *vif, struct nbr *nbr,
-					bool cntlr_cmd)
-{
-	struct neighbor *n, *new;
-
-	list_for_each_entry(n, &vif->nbrlist, list) {
-		if (!memcmp(n->nbr.bssid, nbr->bssid, 6)) {
-			n->nbr.bssid_info = nbr->bssid_info;
-			n->nbr.reg = nbr->reg;
-			n->nbr.channel = nbr->channel;
-			n->nbr.phy = nbr->phy;
-			timestamp_update(&n->tsp);
-
-			if (cntlr_cmd) {
-				/* Trust WiFi-Cntlr; update nbr in wifi driver
-				 * iff this update is due to cntlr CMD.
-				 */
-				n->flags |= NBR_FLAG_CNTLR_APPROVED;
-				dbg("[%s] Update (Cntlr approved) neighbor "
-						MACFMT " entry\n",
-						vif->name,
-						MAC2STR(nbr->bssid));
-				wifi_del_neighbor(vif->name, nbr->bssid);
-				wifi_add_neighbor(vif->name, *nbr);
-
-				/* XXX: this can be costly...
-				 * Don't call it unless any field changed.
-				 */
-				recalc_neighbors_for_all_stas(vif);
-			}
-			return 0;
-		}
-	}
-
-	/* add new neighbor node */
-	new = malloc(sizeof(struct neighbor));
-	if (!new) {
-		warn("OOM: neighbor entry malloc failed!\n");
-		return -1;
-	}
-	memset(new, 0, sizeof(struct neighbor));
-	memcpy(new->nbr.bssid, nbr->bssid, 6);
-	new->nbr.reg = nbr->reg;
-	new->nbr.channel = nbr->channel;
-	new->nbr.phy = nbr->phy;
-	timestamp_update(&new->tsp);
-	list_add(&new->list, &vif->nbrlist);
-
-	if (cntlr_cmd) {
-		new->flags |= NBR_FLAG_CNTLR_APPROVED;
-		info("[%s] Add (Cntlr approved) neighbor " MACFMT " entry\n",
-				vif->name, MAC2STR(nbr->bssid));
-		wifi_add_neighbor(vif->name, *nbr);
-		recalc_neighbors_for_all_stas(vif);
-	}
-	return 0;
-}
+#endif
 
 static void list_neighbors(struct ubus_request *req, int type,
 					struct blob_attr *msg)
 {
-	struct netif_fh *vif = (struct netif_fh *)req->priv;
+	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	struct json_object *json_msg;
 	struct json_object *nbr_array;
+	json_bool ret;
 	char *json_str;
 	const char *bssidstr;
 	int i = 0, len = 0;
@@ -4253,14 +4196,17 @@ static void list_neighbors(struct ubus_request *req, int type,
 	if (!json_object_is_type(json_msg, json_type_object))
 		goto out_json;
 
-	json_object_object_get_ex(json_msg, "neighbors", &nbr_array);
+	ret = json_object_object_get_ex(json_msg, "neighbors", &nbr_array);
+	if (!ret || !nbr_array || !json_object_is_type(nbr_array, json_type_array))
+		return;
 	len = json_object_array_length(nbr_array);
-	vif->nbr_nr = len;
 
 	for (i = 0; i < len; i++) {
 		struct nbr nbr;
 		struct json_object *nbr_obj, *nbr_obj_bssid, *nbr_obj_bssinfo;
 		struct json_object *nbr_obj_reg, *nbr_obj_ch, *nbr_obj_phy;
+		struct neighbor *n = NULL;
+		bool found = false;
 
 		memset(&nbr, 0, sizeof(struct nbr));
 
@@ -4279,15 +4225,26 @@ static void list_neighbors(struct ubus_request *req, int type,
 		nbr.phy = json_object_get_int(nbr_obj_phy);
 
 		dbg("%s: [%s] Neighbor: " MACFMT " (ch = %d phy = %d)\n",
-			__func__, vif->name, MAC2STR(nbr.bssid),
+			__func__, fh->name, MAC2STR(nbr.bssid),
 			nbr.channel, nbr.phy);
 
-		update_neighbor_entry(vif, &nbr, false);
-	}
+		list_for_each_entry(n, &fh->nbrlist, list) {
+			if (!memcmp(nbr.bssid, n->nbr.bssid, 6)) {
+				found = true;
+				break;
+			}
+		}
 
-	delete_expired_entries(vif, struct neighbor, &vif->nbrlist, list,
-				tsp, NBR_AGEOUT_INTERVAL, NULL,
-				vif->nbr_nr);
+		if (!found) {
+			struct agent *a = fh->agent;
+
+			/* Remove dead entry from driver list */
+			dbg("[%s] Delete neighbor "
+			    MACFMT " entry in driver\n",
+			    fh->name, MAC2STR(nbr.bssid));
+			wifi_ubus_del_neighbor(a, fh, nbr.bssid);
+		}
+	}
 
 out_json:
 	json_object_put(json_msg);
@@ -4295,6 +4252,47 @@ out_str:
 	free(json_str);
 }
 
+static void wifi_get_nbr_list(struct netif_fh *fh)
+{
+	struct agent *a = fh->agent;
+	struct blob_buf bb = {};
+	int ret;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "list_neighbor", bb.head,
+				list_neighbors, fh, 2 * 1000);
+	if (ret)
+		dbg("Failed to get neighbor list on %s\n", fh->name);
+
+	blob_buf_free(&bb);
+}
+
+static void sync_neighbor_lists(struct netif_fh *fh)
+{
+	struct agent *a = fh->agent;
+	struct neighbor *n;
+
+	/* Update new & changed nbr entries in driver */
+	list_for_each_entry(n, &fh->nbrlist, list) {
+
+		if (n->flags & NBR_FLAG_DRV_UPDATED)
+			continue;
+
+		/* update nbr in wifi driver */
+		dbg("[%s] Update neighbor "
+		    MACFMT " entry in driver\n",
+		    fh->name,
+		    MAC2STR(n->nbr.bssid));
+		wifi_ubus_del_neighbor(a, fh, n->nbr.bssid);
+		wifi_ubus_add_neighbor(a, fh, &n->nbr);
+		n->flags |= NBR_FLAG_DRV_UPDATED;
+	}
+
+	/* Trigger removal of dead entries from list in driver */
+	wifi_get_nbr_list(fh);
+}
+
+#if 0
 static int neighbor_scan(struct netif_fh *vif)
 {
 	struct agent *a = vif->agent;
@@ -4318,49 +4316,24 @@ static int neighbor_scan(struct netif_fh *vif)
 	blob_buf_free(&bb);
 	return ret;
 }
+#endif
 
 static void refresh_neighbor_list(struct uloop_timeout *t)
 {
-	struct netif_fh *vif = container_of(t, struct netif_fh, nbr_timer);
-	struct blob_buf bb = {};
-	int ret = 0;
-	struct agent *a = vif->agent;
+	struct netif_fh *fh = container_of(t, struct netif_fh, nbr_timer);
 
-	dbg("%s: vif = %s\n", __func__, vif->name);
+	trace("%s: fh = %s\n", __func__, fh->name);
 
-	/* do not trigger scan if nul or blank ssid */
-	if (!vif->ssid[0])
-		ret = wifi_get_ssid(vif->name, vif->ssid);
-	if (ret || !vif->ssid[0])
-		return;
+	/* First remove aged out entries from FH's nbrlist */
+	delete_expired_entries(fh, struct neighbor, &fh->nbrlist, list,
+				tsp, NBR_AGEOUT_INTERVAL, NULL,
+				fh->nbr_nr);
 
-	if (!(vif->nbr_scan++ % NBR_SCAN_CNT)) {
-		int interval = 15000;
+	/* Now update list in driver so that it matches FH's nbrlist */
+	sync_neighbor_lists(fh);
 
-		ret = neighbor_scan(vif);
-		if (ret) {
-			vif->nbr_scan--;
-			interval = 60000;
-			dbg("Scan failed! retry after 1 min\n");
-		} else {
-			dbg("Scan success! read results after 15 secs\n");
-		}
-
-		/* after interval, read results or trigger scan again */
-		uloop_timeout_set(&vif->nbr_timer, interval);
-		return;
-	}
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", vif->name); */
-	/* blobmsg_add_string(&bb, "ssid", vif->ssid); */
-	ret = ubus_invoke(a->ubus_ctx, vif->wifi, "list_neighbor", bb.head,
-				list_neighbors, vif, 2 * 1000);
-	if (ret)
-		dbg("Failed to get neighbors (ret = %d)\n", ret);
-
-	blob_buf_free(&bb);
-	uloop_timeout_set(&vif->nbr_timer, NBR_REFRESH_INTERVAL);
+	/* Check again in couple of minutes */
+	uloop_timeout_set(&fh->nbr_timer, NBR_REFRESH_INTERVAL);
 }
 
 static void list_stas(struct ubus_request *req, int type, struct blob_attr *msg)
@@ -4755,6 +4728,18 @@ static void free_scanresults(struct wifi_radio_element *re)
 	re->num_scanresult = 0;
 }
 
+#define ADD_NBR_TIMER 10
+void reschedule_nbrlist_update(struct netif_fh *fh)
+{
+	int elapsed = 0;
+	int remaining = uloop_timeout_remaining(&fh->nbr_timer);
+
+	if (remaining < ADD_NBR_TIMER)
+		elapsed = ADD_NBR_TIMER - (remaining == -1 ? 0 : remaining);
+
+	uloop_timeout_set(&fh->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
+}
+
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	int rem, i = 0; // i iterator through scanresults
@@ -4800,9 +4785,10 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 		}
 
 		// Now if the conditions are passed we can parse the object
-		int current_channel_of_scanres_el = blobmsg_get_u32(data[2]);
+		uint8_t curr_ch_of_scanres_el = (uint8_t)blobmsg_get_u32(data[2]);
 		struct wifi_scanres_channel_element *scanres_el;
-		scanres_el = wifi_get_scanres_ch_element(re, current_channel_of_scanres_el);
+
+		scanres_el = wifi_get_scanres_ch_element(re, curr_ch_of_scanres_el);
 		if (!scanres_el)
 			continue;
 		// if no neighbors, allocated
@@ -4824,17 +4810,21 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 				continue;
 		}
 		f = scanres_el->num_neighbors - 1; // fill index
-		// Fill in the neoghbour data
+		// Fill in the neighbour data
 		char bssid_string[18] = {0};
+		uint8_t bssid[6] = {0};
 
 		strncpy(scanres_el->nbrlist[f].ssid, blobmsg_data(data[0]),
 			sizeof(scanres_el->nbrlist->ssid) - 1);
 		strncpy(bssid_string, blobmsg_data(data[1]), sizeof(bssid_string) - 1);
-		hwaddr_aton(bssid_string, scanres_el->nbrlist[f].bssid);
-		scanres_el->nbrlist[f].rssi = blobmsg_get_u32(data[4]);
+		hwaddr_aton(bssid_string, bssid);
+		memcpy(scanres_el->nbrlist[f].bssid, bssid, 6);
+
 		scanres_el->nbrlist[f].bw = blobmsg_get_u32(data[3]);
-		scanres_el->nbrlist[f].utilization = blobmsg_get_u32(data[6]);
+		scanres_el->nbrlist[f].rssi = blobmsg_get_u32(data[4]);
 		scanres_el->nbrlist[f].num_stations = blobmsg_get_u32(data[5]);
+		scanres_el->nbrlist[f].utilization = blobmsg_get_u32(data[6]);
+
 		i++;
 	};
 }
@@ -5828,6 +5818,17 @@ void clear_stalist(struct netif_fh *p)
 	}
 }
 
+void clear_nbrlist(struct netif_fh *p)
+{
+	struct neighbor *n, *tmp;
+
+	list_for_each_entry_safe(n, tmp, &p->nbrlist, list) {
+		dbg("Delete NBR " MACFMT "\n", MAC2STR(n->nbr.bssid));
+		list_del(&n->list);
+		free(n);
+	}
+}
+
 void clear_fhlist(struct agent *a)
 {
 	struct netif_fh *p, *tmp;
@@ -5835,6 +5836,9 @@ void clear_fhlist(struct agent *a)
 	list_for_each_entry_safe(p, tmp,  &a->fhlist, list) {
 		/* clear stalist */
 		clear_stalist(p);
+
+		/* clear nbrlist */
+		clear_nbrlist(p);
 
 		/* TODO/revisit */
 		if (p->util_threshold_timer.cb)

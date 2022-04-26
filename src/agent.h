@@ -190,9 +190,10 @@ struct sta {
 
 struct neighbor {
 	struct nbr nbr;
-	struct timespec tsp;
+	struct timespec tsp;	/* last seen tsp */
+	uint8_t radio_mac[6];	/* Radio Unique Identifier */
 	struct list_head list;
-#define NBR_FLAG_CNTLR_APPROVED     0x1
+#define NBR_FLAG_DRV_UPDATED     0x1
 	uint32_t flags;
 };
 
@@ -726,6 +727,7 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch);
+void reschedule_nbrlist_update(struct netif_fh *fh);
 void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
