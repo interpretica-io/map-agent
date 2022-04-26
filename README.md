@@ -992,6 +992,68 @@ disabling all APs.
 If at any time link is re-established the following step will not be triggered
 and APs will be enabled.
 
+## Neighbor list
+Neighbor list (kept in driver) is being synchronized by agent based upon data
+received from topology response, AP capabilities report and radio scan results.
+
+### Algorithm
+Agent will parse topology response and based on that update localy stored nbr
+lists kept in agent's fronthaul (netif_fh) structures. Everytime the neighbor
+is spoted in results, its 'last seen' timestamp gets updated.
+There'll be check for outdated entries every 10 minutes or often - nbrs with
+timestamp older than 30 min will be removed from the list and the driver.
+If there's a new neighbor found in topology response it'll be added to the list.
+The list kept in agent will be periodically synchronized with the list that is
+stored in the driver.
+* AP capability query/report are used to get HT & VHT bits of bssid info.
+* Radio scan and scanresults will be used to update channel and opclass of the nbr.
+In case any of subdata (HT, VHT, channel, opclass, etc) has changed in localy
+stored list, driver entry will also get updated in a while (few seconds).
+
+```
+root@iopsys-ec6c9a52acb7:~# ubus call map.agent status
+    ...
+	"fronthaul": [
+		{
+			"name": "wl0.1",
+			"enabled": true,
+			"bssid": "3e:d4:37:6a:f4:c8",
+			"ssid": "MAP-44D4376AF4C0-BH-5GHz",
+			"channel": 36,
+			"load": 0,
+			"neighbor": [
+				{
+					"bssid": "7e:d4:37:6a:f7:d9",
+					"channel": 36
+				},
+				{
+					"bssid": "3e:d4:37:6a:f4:c8",
+					"channel": 36
+				}
+			],
+	...
+
+
+root@eagle-44D4376AF4C0:~# ubus call wifi.ap.wl0.1 list_neighbor
+{
+	"neighbors": [
+		{
+			"bssid": "3E:D4:37:6A:F4:C8",
+			"bss_info": 6319,
+			"regulatory": 128,
+			"channel": 36,
+			"phy": 0
+		},
+		{
+			"bssid": "7E:D4:37:6A:F7:D9",
+			"bss_info": 6319,
+			"regulatory": 128,
+			"channel": 36,
+			"phy": 0
+		}
+	]
+}
+```
 
 ## UBUS
 
