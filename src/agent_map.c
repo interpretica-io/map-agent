@@ -5287,9 +5287,86 @@ static void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 	wifi_ubus_radio_scanresults(a, re->name, re);
 }
 
+static void update_neighbor_channel(struct agent *a,
+		uint8_t *bssid, uint8_t channel, uint32_t bw)
+{
+	dbg("|%s:%d| updating reg for neighbor " MACFMT "\n",
+	    __func__, __LINE__, MAC2STR(bssid));
+
+	struct netif_fh *p = NULL;
+	struct neighbor *n = NULL;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		list_for_each_entry(n, &p->nbrlist, list) {
+			if (!memcmp(n->nbr.bssid, bssid, 6)) {
+
+				n->nbr.channel = channel;
+				n->nbr.reg = get_opclass_from_channel(
+						channel, bw);
+				/* refresh last seen */
+				timestamp_update(&n->tsp);
+
+				n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				reschedule_nbrlist_update(p);
+			}
+		}
+	}
+}
+
+static void update_neighbors_from_scanlist(struct agent *a,
+		struct wifi_radio_element *re)
+{
+	trace("%s --->\n", __func__);
+
+	struct wifi_scanres_element *srel;
+	struct wifi_scanres_channel_element *ch_scanlist;
+	int i, j, k;
+
+	if (WARN_ON(!re))
+		return;
+
+	/* Assuming scanlist already updated in parse_scanresults */
+	srel = re->scanlist;
+	if (!srel)
+		return;
+
+	for (i = 0; i < srel->num_opclass_scanned; i++) {
+		for (j = 0; j < srel->opclass_scanlist[i].num_channels_scanned; j++) {
+			ch_scanlist = &srel->opclass_scanlist[i].channel_scanlist[j];
+			for (k = 0; k < ch_scanlist->num_neighbors; k++) {
+				/* Update channel & reg of the neighbor in agent */
+				update_neighbor_channel(a,
+							ch_scanlist->nbrlist[k].bssid,
+							ch_scanlist->channel,
+							ch_scanlist->nbrlist[k].bw);
+			}
+		}
+	}
+}
+
+static void handle_wifi_radio_scan_post_action_scanres(struct agent *a,
+		const char *radio)
+{
+	trace("%s --->\n", __func__);
+
+	struct wifi_radio_element *re;
+
+	/* request scan results from the driver */
+	wifi_radio_request_scan_results(a, radio);
+
+	re = wifi_radio_to_radio_element(a, radio);
+	if (WARN_ON(!re))
+		return;
+
+	/* Use scan results to update neighbor data (channel & opclass) */
+	update_neighbors_from_scanlist(a, re);
+}
+
 static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *radio)
 {
-	wifi_radio_request_scan_results(a, radio);
+	trace("%s --->\n", __func__);
+
+	handle_wifi_radio_scan_post_action_scanres(a, radio);
 	handle_wifi_radio_scan_post_action_opclass(a, radio);
 }
 

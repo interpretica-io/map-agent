@@ -4586,6 +4586,7 @@ static void parse_radio(struct ubus_request *req, int type,
 						sizeof(struct wifi_scanres_channel_element));
 				if (!re->scanlist->opclass_scanlist[i].channel_scanlist) {
 					dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+					re->scanlist->opclass_scanlist[i].num_channels_scanned = 0;
 					return;
 				}
 				re->scanlist->opclass_scanlist[i].opclass = blobmsg_get_u32(data[0]);
