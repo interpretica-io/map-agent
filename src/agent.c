@@ -4741,6 +4741,30 @@ void reschedule_nbrlist_update(struct netif_fh *fh)
 	uloop_timeout_set(&fh->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
 }
 
+void free_scanresults_neighbors(struct wifi_radio_element *re)
+{
+	struct wifi_scanres_element *scanres_el;
+	int j;
+
+	scanres_el = re->scanlist;
+	if (!scanres_el)
+		return;
+
+	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
+		int k;
+		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
+
+		for (k = 0; k < opclass->num_channels_scanned; k++) {
+			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
+
+			if (ch_el->nbrlist)
+				free(ch_el->nbrlist);
+			ch_el->nbrlist = NULL;
+			ch_el->num_neighbors = 0;
+		}
+	}
+}
+
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	int rem, i = 0; // i iterator through scanresults
@@ -4758,6 +4782,9 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 	if (!tb[0])
 		fprintf(stderr, "%s | Scanresults not parsed.", __func__);
 	int num_sr = blobmsg_check_array(tb[0], BLOBMSG_TYPE_TABLE);
+
+	/* Always empty cashed list before applying new scan results */
+	free_scanresults_neighbors(re);
 
 	// Iterate through all access points (neighbors) from *scanresult*
 	blobmsg_for_each_attr(cur, tb[0], rem) {
@@ -4803,10 +4830,12 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 		else {
 			struct wifi_scanres_neighbor_element *nbr;
 
-			nbr = realloc(scanres_el->nbrlist, (scanres_el->num_neighbors + 1) * sizeof(*(scanres_el->nbrlist)));
+			nbr = (struct wifi_scanres_neighbor_element *)realloc(scanres_el->nbrlist,
+					(scanres_el->num_neighbors + 1) * sizeof(struct wifi_scanres_neighbor_element));
 			if (nbr) {
 				scanres_el->num_neighbors++;
 				scanres_el->nbrlist = nbr;
+warn("%s: num_neighbors [%d]\n", __func__, scanres_el->num_neighbors);
 			} else
 				continue;
 		}

@@ -4914,30 +4914,6 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
-void free_scanresults_neighbors(struct wifi_radio_element *re)
-{
-	struct wifi_scanres_element *scanres_el;
-	int j;
-
-	scanres_el = re->scanlist;
-	if (!scanres_el)
-		return;
-
-	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
-		int k;
-		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
-
-		for (k = 0; k < opclass->num_channels_scanned; k++) {
-			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
-
-			if (ch_el->nbrlist)
-				free(ch_el->nbrlist);
-			ch_el->nbrlist = NULL;
-			ch_el->num_neighbors = 0;
-		}
-	}
-}
-
 struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff *rx_cmdu)
 {
 	struct cmdu_buff *cmdu;
