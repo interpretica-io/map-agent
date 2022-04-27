@@ -318,6 +318,9 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	struct wps_credential wps = {0};
 	int ret;
 
+#ifdef EASYMESH_R2_CERT /* TODO: remove ifdef set supported auth types non-statically */
+	wps.auth_type = 0x0020;
+#endif
 	wps.band = radio->band;
 	memcpy(wps.macaddr, a->almac, 6);
 	strncpy(wps.manufacturer, radio->manufacturer, 64);
