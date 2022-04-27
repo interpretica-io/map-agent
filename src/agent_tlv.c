@@ -394,7 +394,8 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		memcpy(&t->data[offset], radio->macaddr, 6);	/* radio */
 		offset += 6;
 		t->data[offset++] = SCAN_CAP_IMPACT;	/* cap */
-		t->data[offset++] = 1;	/* minimum scan interval */
+		BUF_PUT_BE32(t->data[offset], 1);      /* minimum scan interval */
+		offset += 4;
 		t->data[offset++] = radio->num_supp_opclass;	/* number of op classes*/
 
 		for (j = 0; j < radio->num_supp_opclass; j++) {
@@ -3006,8 +3007,8 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	memcpy(ch->tsp, tsp, strlen(tsp));
 	t->data[offset++] = strlen(ch->tsp) + 1;		/* timestamp len */
 	memcpy(&t->data[offset], ch->tsp, strlen(ch->tsp));	/* timestamp */
-	t->data[offset++] = '\0';
 	offset += strlen(ch->tsp);
+	t->data[offset++] = '\0';
 	t->data[offset++] = ch->utilization;	/* utilization */
 	t->data[offset++] = ch->anpi;		/* noise */
 	/* num neighbors */
