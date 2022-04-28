@@ -1055,6 +1055,25 @@ root@eagle-44D4376AF4C0:~# ubus call wifi.ap.wl0.1 list_neighbor
 }
 ```
 
+## Eth Onboarding
+
+With the ethernet onboarding feature, backhaul STAs will be configured upon
+AP-Autoconfiguration completion based on the backhaul BSS credentials, if any.
+
+This means, if a device is connected to the mesh with ethernet backhaul, it
+will be able to transition to a wireless backhaul without triggering WPS.
+Additionally, any backhaul STA that does not successfully onboard via WPS will
+get configured regardless and that link may later be used upon dynamic backhaul
+link upgrade.
+
+This feature is enabled via configuration:
+
+```
+config agent 'agent'
+	option eth_onboard '1'
+
+```
+
 ## UBUS
 
 ```
