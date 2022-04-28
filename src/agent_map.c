@@ -4946,23 +4946,29 @@ struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff 
 	return t;
 }
 
-int get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, int ri)
+uint32_t get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, struct wifi_radio_element *re)
 {
 	trace("%s: --->\n", __func__);
 	struct tlv *t;
-	int num_opclass, num_radio, offset = 0;
+	int num_opclass, num_radio, offset = 0, i;
 
 	t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
+	if (!t)
+		return 0;
+
 	num_radio = t->data[offset];
 	offset = 1;
-	for (int i = 0; i < num_radio; i++) {
+	for (i = 0; i < num_radio; i++) {
+		uint8_t bssid[6] = {0};
+
+		memcpy(bssid, &t->data[offset], 6);
 		offset += 7; /* min_scan_interval */
-		if (i == ri) {
-			int val = t->data[offset];
+		if (!memcmp(bssid, re->macaddr, 6)) {
+			uint32_t val = BUF_GET_BE32(t->data[offset]);
 			tlv_free_linear(t);
 			return val;
 		}
-		offset++; /* num_opclass */
+		offset += 4; /* num_opclass */
 		num_opclass = t->data[offset];
 		offset++; /* classid */
 		for (int j = 0; j < num_opclass; j++) {
@@ -5015,7 +5021,7 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 
 		if (op->num_channel == 0) {
 			tlv_free_linear(t);
-			return 1;
+			return true;
 		}
 
 		/* Update offset */
@@ -5030,7 +5036,7 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 			int k;
 
 			cap_r = (struct channel_scan_capability_radio *)&cap[cap_offset];
-			cap_offset += 8;
+			cap_offset += 11;
 			cap_num_opclass = cap[cap_offset++];
 			if (ri != wifi_get_radio_index_by_mac(a, cap_r->radio)) {
 				/* Update cap_offset */
@@ -5057,7 +5063,7 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 					}
 				}
 				tlv_free_linear(t);
-				return 0;
+				return false;
 next_ch: // FIXME - refactor due to being ugly func
 	;
 			}
@@ -5078,17 +5084,22 @@ next_ch: // FIXME - refactor due to being ugly func
 bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channel_scan_request *query)
 {
 	/* TODO: I need the rx_cmdu only for the origin, I get it from somewhere else. */
-	int i, j, ri, num_opclass, offset;
+	int i, j, num_opclass, offset;
 	time_t now;
 	uint8_t *q_data = (uint8_t *)query;
 	time(&now);
 	offset = 2;
 	for (i = 0; i < query->num_radio; i++) {
 		struct channel_scan_request_radio *r = (struct channel_scan_request_radio *)&q_data[offset];
+		struct wifi_radio_element *re;
 
 		offset += 6;
-		ri = wifi_get_radio_index_by_mac(a, r->radio);
-		if (difftime(now, a->last_scan_time) < get_min_scan_interval_of_radio(a, rx_cmdu, ri))
+
+		re = wifi_get_radio_by_mac(a, r->radio);
+		if (!re)
+			return 1; /* TODO: not sure what is proper response here... */
+
+		if (difftime(now, a->last_scan_time) < get_min_scan_interval_of_radio(a, rx_cmdu, re))
 			return 1;
 		/* Update offset */
 		num_opclass = q_data[offset++];
