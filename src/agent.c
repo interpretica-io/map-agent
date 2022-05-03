@@ -5473,26 +5473,16 @@ int agent_init_interfaces(struct agent *a)
 		struct netif_fh *fn = NULL;
 		char r_objname[32] = {0};
 		char objname[32] = {0};
-
-		snprintf(objname, 31, "wifi.ap.%s", f->name);
-		wobj = ubus_get_object(a->ubus_ctx, objname);
-		if (wobj == WIFI_OBJECT_INVALID) {
-			dbg("%s not present! skipping '%s' from config\n",
-							objname, f->name);
-			continue;
-		}
+		struct subscribe_fr {
+			uint8_t type;
+			uint8_t stype;
+		} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
+		int num_subfr = ARRAY_SIZE(subfr);
+		int k;
 
 		radio_name = wifi_ifname_to_radio(a, f->name);
 		if (!radio_name)
 			continue;
-
-		snprintf(r_objname, 31, "wifi.radio.%s", radio_name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID) {
-			dbg("%s not present! skipping '%s' from config\n",
-						r_objname, f->name);
-			continue;
-		}
 
 		fn = netif_alloc_fh(f->name);
 		if (fn) {
@@ -5503,13 +5493,6 @@ int agent_init_interfaces(struct agent *a)
 			 */
 			// TODO: call unsubscribe_frame method on cleanup.
 
-			struct subscribe_fr {
-				uint8_t type;
-				uint8_t stype;
-			} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
-			int num_subfr = ARRAY_SIZE(subfr);
-			int k;
-
 			fn->wifi = wobj;
 			fn->radio = r_wobj;
 			fn->cfg = f;
@@ -5517,17 +5500,33 @@ int agent_init_interfaces(struct agent *a)
 			strncpy(fn->radio_name, radio_name, IFNAMSIZ-1);
 			fn->vid = TS_VID_INVALID;
 			list_add(&fn->list, &a->fhlist);
-
-			ubus_call_object(a, wobj, "status", parse_ap, fn);
-
-			for (k = 0; k < num_subfr; k++)
-				ubus_call_object_subscribe_unsubscribe(a, wobj,
-						"subscribe_frame", NULL, &subfr[k]);
-
-			ubus_call_object(a, wobj, "stats", parse_ap_stats, fn);
-
-			agent_get_assoclist(a, fn);
 		}
+
+		snprintf(r_objname, 31, "wifi.radio.%s", radio_name);
+		fn->radio = ubus_get_object(a->ubus_ctx, r_objname);
+		if (fn->radio == WIFI_OBJECT_INVALID) {
+			dbg("%s not present! skipping '%s' from config\n",
+						r_objname, f->name);
+			continue;
+		}
+
+		snprintf(objname, 31, "wifi.ap.%s", f->name);
+		fn->wifi = ubus_get_object(a->ubus_ctx, objname);
+		if (fn->wifi == WIFI_OBJECT_INVALID) {
+			dbg("%s not present! skipping '%s' from config\n",
+							objname, f->name);
+			continue;
+		}
+
+		ubus_call_object(a, fn->wifi, "status", parse_ap, fn);
+
+		for (k = 0; k < num_subfr; k++)
+			ubus_call_object_subscribe_unsubscribe(a, fn->wifi,
+					"subscribe_frame", NULL, &subfr[k]);
+
+		ubus_call_object(a, fn->wifi, "stats", parse_ap_stats, fn);
+
+		agent_get_assoclist(a, fn);
 	}
 
 	list_for_each_entry(b, &cfg->bklist, list) {
@@ -5540,12 +5539,20 @@ int agent_init_interfaces(struct agent *a)
 		char r_objname[32] = {0};
 		char objname[32] = {0};
 
-		snprintf(objname, 31, "wifi.backhaul.%s", b->name);
-		wobj = ubus_get_object(a->ubus_ctx, objname);
-		if (wobj == WIFI_OBJECT_INVALID) {
-			dbg("%s not present! skipping '%s' from config\n",
-							objname, b->name);
-			continue;
+		bn = find_bkhaul_by_ifname(a, b->name);
+		if (!bn) {
+			bn = netif_alloc_bk(b->name);
+			if (bn) {
+				if (a->cfg.ts_enabled) {
+					char tsfmt[64] = {0};
+					//FIXME: add primary VID
+					snprintf(tsfmt, sizeof(tsfmt), "ts create bh %s 1 2",
+						 b->name);
+					dbg("%s %d ts-fmt = %s\n", __func__, __LINE__, tsfmt);
+					agent_exec_platform_scripts(tsfmt);
+				}
+				list_add(&bn->list, &a->bklist);
+			}
 		}
 
 		radio_name = wifi_ifname_to_radio(a, b->name);
@@ -5560,21 +5567,12 @@ int agent_init_interfaces(struct agent *a)
 			continue;
 		}
 
-		bn = find_bkhaul_by_ifname(a, b->name);
-		if (!bn) {
-			bn = netif_alloc_bk(b->name);
-			if (bn) {
-
-				if (a->cfg.ts_enabled) {
-					char tsfmt[64] = {0};
-					//FIXME: add primary VID
-					snprintf(tsfmt, sizeof(tsfmt), "ts create bh %s 1 2",
-						 b->name);
-					dbg("%s %d ts-fmt = %s\n", __func__, __LINE__, tsfmt);
-					agent_exec_platform_scripts(tsfmt);
-				}
-				list_add(&bn->list, &a->bklist);
-			}
+		snprintf(objname, 31, "wifi.backhaul.%s", b->name);
+		wobj = ubus_get_object(a->ubus_ctx, objname);
+		if (wobj == WIFI_OBJECT_INVALID) {
+			dbg("%s not present! skipping '%s' from config\n",
+							objname, b->name);
+			continue;
 		}
 
 		if (bn) {
@@ -6392,7 +6390,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		char bssidstr[18] = {0};
 		void *tt;
 
-		if (!p->cfg || !p->cfg->enabled)
+		if (!p->cfg)
 			continue;
 
 		hwaddr_ntoa(p->bssid, bssidstr);
