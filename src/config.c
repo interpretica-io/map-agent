@@ -1259,7 +1259,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				"ifname", interface_name, "ieee80211w", "0");
 
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "disabled", (exts->enabled ? "0" : "1"));
+			interface_name, "start_disabled", (exts->enabled ? "0" : "1"));
 
 #ifdef EASYMESH_R2_CERT
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
