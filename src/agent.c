@@ -4336,7 +4336,7 @@ static void refresh_neighbor_list(struct uloop_timeout *t)
 	uloop_timeout_set(&fh->nbr_timer, NBR_REFRESH_INTERVAL);
 }
 
-static void list_stas(struct ubus_request *req, int type, struct blob_attr *msg)
+void list_stas(struct ubus_request *req, int type, struct blob_attr *msg)
 {
 	struct netif_fh *fh = (struct netif_fh *)req->priv;
 	struct json_object *json_msg;
@@ -4376,25 +4376,6 @@ out_json:
 	json_object_put(json_msg);
 out_str:
 	free(json_str);
-}
-
-static int agent_get_assoclist(struct agent *a, struct netif_fh *fh)
-{
-	struct blob_buf bb = {};
-	int ret;
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", fh->name); */
-	dbg("Calling 'assoclist' for ap = %s\n", fh->name);
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "assoclist", bb.head,
-					list_stas, fh, 2 * 1000);
-	if (ret) {
-		dbg("Failed to get assoclist (ret = %d)\n", ret);
-		blob_buf_free(&bb);
-		return -1;
-	}
-	blob_buf_free(&bb);
-	return 0;
 }
 
 static void update_wifi_repeater_oui0s(struct agent *a, uint8_t oui0)
@@ -4447,7 +4428,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 				vif->name, MAC2STR(vif->bssid),
 				vif->channel, vif->bssload);
 
-		agent_get_assoclist(a, vif);
+		wifi_ubus_assoclist(a, vif);
 	}
 
 	collect_wifi_repeaters_oui0(a, vif);
@@ -5511,7 +5492,7 @@ int agent_init_interfaces(struct agent *a)
 
 			ubus_call_object(a, wobj, "stats", parse_ap_stats, fn);
 
-			agent_get_assoclist(a, fn);
+			wifi_ubus_assoclist(a, fn);
 		}
 	}
 

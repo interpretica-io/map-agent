@@ -727,6 +727,7 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
 void free_scanresults_neighbors(struct wifi_radio_element *re);
 void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
+void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch);
 void reschedule_nbrlist_update(struct netif_fh *fh);

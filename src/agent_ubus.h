@@ -31,6 +31,7 @@ int wifi_ubus_start_cac(struct agent *agent, const char *radio, struct wifi_cac_
 int wifi_ubus_stop_cac(struct agent *agent, const char *radio);
 int wifi_ubus_del_neighbor(struct agent *a, struct netif_fh *fh, uint8_t *bssid);
 int wifi_ubus_add_neighbor(struct agent *a, struct netif_fh *fh, struct nbr *nbr);
+int wifi_ubus_assoclist(struct agent *a, struct netif_fh *fh);
 int wifi_ubus_radio_status(struct agent *a, const char *radio,
 			   struct wifi_radio_element *radio_element);
 int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
