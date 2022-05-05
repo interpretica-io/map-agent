@@ -1074,6 +1074,31 @@ config agent 'agent'
 
 ```
 
+## Misc
+
+### Netdev Format
+
+Some platforms require the base interface set to i.e. wl0_0, old format would
+always assume wl0 as base interface. New format allows adding a '%' identifier
+to the format which will explicitly be replaced with numerical values. This also
+allows a separator to be set from configuration and not be assumed
+(i.e. ".", "-", "_" etc.):
+* wl%_% - wl1_0 and wl0_0 as base interfaces
+* wl0_ - wl0 and wl1 as base interface, followed by wl0_1 and wl1_1
+* wl0 - wl0 and wl1 as base interface, followed by wl0.1 and wl1.1
+
+An example config:
+
+```
+config agent 'agent'
+       option enabled '1'
+       option debug '0'
+       option profile '2'
+       option brcm_setup '1'
+       option al_bridge 'br-lan'
+       option netdev 'wl%_%'
+```
+
 ## UBUS
 
 ```
