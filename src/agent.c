@@ -5081,21 +5081,6 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 	return n;
 }
 
-static void netif_free(struct netif_fh *n)
-{
-	list_del(&n->list);
-	free(n);
-	/* TODO? */
-}
-
-static void netif_free_all(struct agent *a)
-{
-	struct netif_fh *p, *tmp;
-
-	list_for_each_entry_safe(p, tmp, &a->fhlist, list)
-		netif_free(p);
-}
-
 /* get first ap on the radio */
 // TODO: fixme: get base interface based on macaddr instead?
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio)
@@ -5863,25 +5848,44 @@ void clear_nbrlist(struct netif_fh *p)
 	}
 }
 
+void clear_restrict_stalist(struct netif_fh *p)
+{
+	struct neighbor *n, *tmp;
+
+	list_for_each_entry_safe(n, tmp, &p->restrict_stalist, list) {
+		list_del(&n->list);
+		free(n);
+	}
+}
+
+static void netif_free(struct netif_fh *n)
+{
+	/* clear stalist */
+	clear_stalist(n);
+
+	/* clear nbrlist */
+	clear_nbrlist(n);
+
+	/* clear restricted sta list */
+	clear_restrict_stalist(n);
+
+	/* cancel timers */
+	uloop_timeout_cancel(&n->rdr_timer);
+	uloop_timeout_cancel(&n->nbr_timer);
+	uloop_timeout_cancel(&n->bss_timer);
+	uloop_timeout_cancel(&n->util_threshold_timer);
+	uloop_timeout_cancel(&n->una_sta_meas_timer);
+
+	list_del(&n->list);
+	free(n);
+}
+
 void clear_fhlist(struct agent *a)
 {
 	struct netif_fh *p, *tmp;
 
-	list_for_each_entry_safe(p, tmp,  &a->fhlist, list) {
-		/* clear stalist */
-		clear_stalist(p);
-
-		/* clear nbrlist */
-		clear_nbrlist(p);
-
-		/* TODO/revisit */
-		if (p->util_threshold_timer.cb)
-			uloop_timeout_cancel(&p->util_threshold_timer);
-		if (p->una_sta_meas_timer.cb)
-			uloop_timeout_cancel(&p->una_sta_meas_timer);
-
-		list_del(&p->list);
-		free(p);
+	list_for_each_entry_safe(p, tmp, &a->fhlist, list) {
+		netif_free(p);
 	}
 }
 
@@ -6145,7 +6149,6 @@ void run_agent(void)
 	agent_config_clean(&w->cfg);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
-	netif_free_all(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();
