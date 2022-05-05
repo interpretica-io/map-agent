@@ -5398,8 +5398,10 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	radio_element->post_scan_action.opclass_preferences = false;
 }
 
-static void wifi_radio_request_scan_results(struct agent *a, const char *radio)
+void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 {
+	trace("%s --->\n", __func__);
+
 	struct wifi_radio_element *re;
 
 	re = wifi_radio_to_radio_element(a, radio);

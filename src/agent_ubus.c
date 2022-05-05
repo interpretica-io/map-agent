@@ -1899,7 +1899,10 @@ int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
 	uint32_t id;
 	int ret;
 
-	trace("[%s] radio status\n", radio);
+	if (!radio || !strlen(radio))
+		return -1;
+
+	trace("[%s] radio scanresults\n", radio);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);

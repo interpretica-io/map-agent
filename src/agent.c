@@ -4816,7 +4816,6 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 			if (nbr) {
 				scanres_el->num_neighbors++;
 				scanres_el->nbrlist = nbr;
-warn("%s: num_neighbors [%d]\n", __func__, scanres_el->num_neighbors);
 			} else
 				continue;
 		}
@@ -5396,6 +5395,25 @@ static void parse_ap(struct ubus_request *req, int type,
 
 }
 
+void agent_init_interfaces_post_actions(struct agent *a)
+{
+	struct netif_fh *p = NULL;
+	int i;
+
+	list_for_each_entry(p, &a->fhlist, list) {
+		wifi_ubus_assoclist(a, p);
+		//wifi_radio_request_scan_results(a, p->radio_name);
+	}
+
+	/* request scan results from the driver */
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		struct wifi_radio_element *re = &a->radios[i];
+
+		if (re && re->name && strlen(re->name))
+			wifi_ubus_radio_scanresults(a, re->name, re);
+	}
+}
+
 /* Initialize netif_fh/bk structs from ubus wifi objects */
 int agent_init_interfaces(struct agent *a)
 {
@@ -5491,8 +5509,6 @@ int agent_init_interfaces(struct agent *a)
 						"subscribe_frame", NULL, &subfr[k]);
 
 			ubus_call_object(a, wobj, "stats", parse_ap_stats, fn);
-
-			wifi_ubus_assoclist(a, fn);
 		}
 	}
 
@@ -5574,6 +5590,9 @@ int agent_init_interfaces(struct agent *a)
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 
 	agent_config_reload(&a->cfg);
+
+	agent_init_interfaces_post_actions(a);
+
 	return 0;
 }
 
@@ -6083,9 +6102,6 @@ void run_agent(void)
 
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
 
-	agent_init_interfaces(w);
-	//agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
-
 	ubus_register_event_handler(ctx, &w->evh, "ethport");
 	ubus_register_event_handler(ctx, &w->evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->evh, "wps_credentials");
@@ -6105,6 +6121,10 @@ void run_agent(void)
 	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
 	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;
 	w->enable_fhs_scheduler.cb = agent_enable_fhs_cb;
+
+	agent_init_interfaces(w);
+	/* switch to the channel according to the prefrence */
+	//agent_switch_according_to_pref(w);
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
