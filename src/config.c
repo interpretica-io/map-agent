@@ -1300,9 +1300,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				if (bk->band != out->band)
 					continue;
 
-				if (bk->onboarded)
-					continue;
-
 				wifi_apply_iface_cfg(bk->name, auth_type_str,
 						     ssid, network_key);
 				uci_set_wireless_interface_option("mapagent",
