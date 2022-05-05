@@ -1293,7 +1293,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 				interface_name, "wps_serial_number", out->serial_number);
 
-		if (cfg->eth_onboard) {
+		if (cfg->eth_onboards_wifi_bhs) {
 			struct netif_bkcfg *bk;
 
 			list_for_each_entry(bk, &cfg->bklist, list) {
@@ -1834,7 +1834,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
-		{ .name = "eth_onboard", .type = UCI_TYPE_STRING },
+		{ .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -1899,9 +1899,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->island_prevention = true;
 
 	if (tb[A_ETH_ONBOARD])
-		a->eth_onboard = !!atoi(tb[A_ETH_ONBOARD]->v.string);
+		a->eth_onboards_wifi_bhs = !!atoi(tb[A_ETH_ONBOARD]->v.string);
 	else
-		a->eth_onboard = false;
+		a->eth_onboards_wifi_bhs = false;
 
 	return 0;
 }

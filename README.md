@@ -1055,7 +1055,7 @@ root@eagle-44D4376AF4C0:~# ubus call wifi.ap.wl0.1 list_neighbor
 }
 ```
 
-## Eth Onboarding
+## Eth Onboards WiFi Backhauls
 
 With the ethernet onboarding feature, backhaul STAs will be configured upon
 AP-Autoconfiguration completion based on the backhaul BSS credentials, if any.
@@ -1070,7 +1070,7 @@ This feature is enabled via configuration:
 
 ```
 config agent 'agent'
-	option eth_onboard '1'
+	option eth_onboards_wifi_bhs '1'
 
 ```
 

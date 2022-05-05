@@ -3980,7 +3980,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		return;
 
 	/* don't wait for other bands if creds are synced via AP-Autoconfig */
-	if (!a->cfg.eth_onboard) {
+	if (!a->cfg.eth_onboards_wifi_bhs) {
 		list_for_each_entry(p, &a->bklist, list) {
 			if (p->wps_active) {
 				int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
@@ -5628,7 +5628,7 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
 
-	if (a->cfg.eth_onboard) {
+	if (a->cfg.eth_onboards_wifi_bhs) {
 		/* re-sync any credentials passed with AP-Autoconfig */
 		agent_exec_platform_scripts("bsta_to_wireless");
 	}

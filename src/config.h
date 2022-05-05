@@ -199,7 +199,7 @@ struct agent_config {
 	char al_bridge[16];
 	char netdev[IFNAMSIZ];
 	bool island_prevention;
-	bool eth_onboard;
+	bool eth_onboards_wifi_bhs;
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
