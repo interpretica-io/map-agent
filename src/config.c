@@ -1292,7 +1292,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				interface_name, "wps_model_number", out->model_number);
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 				interface_name, "wps_serial_number", out->serial_number);
-	} else if (multi_ap == 0x02) {
+
 		if (cfg->eth_onboard) {
 			struct netif_bkcfg *bk;
 
