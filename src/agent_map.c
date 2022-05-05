@@ -603,14 +603,19 @@ static int maybe_add_neighbor(struct agent *a,
 	/* basic bssid info - will get updated later from AP caps, etc */
 	nbr.bssid_info = get_basic_bssid_info(fh);
 
-	/* Reg/chan: only set for own radios; use radio scan for others */
+	/* Opclass & channel */
 	r = wifi_get_radio_by_mac(a, radio_mac);
 	if (r) {
+		/* own radio */
 		nbr.reg = r->current_opclass;
 		nbr.channel = r->current_channel;
 	} else {
+		/* use scanresults if present; scan will also update */
 		nbr.reg = 0;
 		nbr.channel = 0;
+		r = wifi_radio_to_radio_element(a, fh->radio_name);
+		if (r)
+			update_neighbors_from_scanlist(a, r);
 	}
 
 	/* TODO: obtain proper phy */
@@ -5430,7 +5435,7 @@ static void update_neighbor_channel(struct agent *a,
 	}
 }
 
-static void update_neighbors_from_scanlist(struct agent *a,
+void update_neighbors_from_scanlist(struct agent *a,
 		struct wifi_radio_element *re)
 {
 	trace("%s --->\n", __func__);
