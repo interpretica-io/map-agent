@@ -5463,6 +5463,9 @@ static void update_neighbor_channel(struct agent *a,
 	struct netif_fh *p = NULL;
 	struct neighbor *n = NULL;
 
+	if (!channel || !bw)
+		return;
+
 	list_for_each_entry(p, &a->fhlist, list) {
 		list_for_each_entry(n, &p->nbrlist, list) {
 			if (!memcmp(n->nbr.bssid, bssid, 6)) {
