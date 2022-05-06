@@ -979,24 +979,24 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 		},
 		[1] = {
 			.type = MAP_TLV_AP_RADIO_BASIC_CAPABILITIES,
-			.present = TLV_PRESENT_NUM,
+			.present = TLV_PRESENT_MORE,
 			.minlen = 8, /* radio + max_bssnum + num_opclass */
 		},
 		[2] = {
 			.type = MAP_TLV_AP_HT_CAPABILITIES,
-			.present = TLV_PRESENT_NUM,
+			.present = TLV_PRESENT_OPTIONAL_MORE,
 			.minlen = 7, /* radio + cap */
 			.maxlen = 7,
 		},
 		[3] = {
 			.type = MAP_TLV_AP_VHT_CAPABILITIES,
-			.present = TLV_PRESENT_NUM,
+			.present = TLV_PRESENT_OPTIONAL_MORE,
 			.minlen = 12, /* radio(6) + tx(2) + rx(2) + cap(2) */
 			.maxlen = 12,
 		},
 		[4] = {
 			.type = MAP_TLV_AP_HE_CAPABILITIES,
-			.present = TLV_PRESENT_NUM,
+			.present = TLV_PRESENT_OPTIONAL_MORE,
 			.minlen = 9, /* radio + len + cap */
 		},
 		[5] = {

@@ -539,9 +539,7 @@ static uint32_t get_basic_bssid_info(struct netif_fh *fh)
 	/* Mobility Domain: 0 */
 	// agent_bssid_info_set(bssid_info, BSSID_INFO_MOBILITY_DOMAIN);
 
-	/* HT & VHT will be updated elsewhere - based on AP capability */
-
-	/* TODO: get AP capability */
+	/* HT & VHT will be updated based on AP capabilities exchange */
 
 	/* Fine Timing Measurement Responder field: 0 */
 	// agent_bssid_info_set(bssid_info, BSSID_INFO_FMT);
@@ -610,7 +608,9 @@ static int maybe_add_neighbor(struct agent *a,
 		nbr.reg = r->current_opclass;
 		nbr.channel = r->current_channel;
 	} else {
-		/* use scanresults if present; scan will also update */
+		/* use scanresults if present, each consecutive radio scan
+		 * will also cause update of reg & chan of neighbor list entries
+		 */
 		nbr.reg = 0;
 		nbr.channel = 0;
 		r = wifi_radio_to_radio_element(a, fh->radio_name);
@@ -618,8 +618,8 @@ static int maybe_add_neighbor(struct agent *a,
 			update_neighbors_from_scanlist(a, r);
 	}
 
-	/* TODO: obtain proper phy */
-	nbr.phy = 0;
+	/* Assume OFDM, will update to HT/VHT/HE based on AP caps */
+	nbr.phy = PHY_OFDM;
 
 	/* Add to the nbrlist */
 	added = !!neighbor_list_add(fh, &nbr, radio_mac);
@@ -2132,9 +2132,14 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 			list_for_each_entry(n, &p->nbrlist, list) {
 				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
 					found = true;
+
 					/* Set HT bit in bssid_info */
 					agent_bssid_info_set(n->nbr.bssid_info,
 							BSSID_INFO_HT);
+
+					/* Update phy type */
+					n->nbr.phy = PHY_HT;
+
 					n->flags &= ~NBR_FLAG_DRV_UPDATED;
 				}
 			}
@@ -2164,9 +2169,47 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 			list_for_each_entry(n, &p->nbrlist, list) {
 				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
 					found = true;
+
 					/* Set VHT bit in bssid_info */
 					agent_bssid_info_set(n->nbr.bssid_info,
 							BSSID_INFO_VHT);
+
+					/* Update phy type */
+					n->nbr.phy = PHY_VHT;
+
+					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				}
+			}
+
+			if (found)
+				/* Sync nbrlist in fh & driver */
+				reschedule_nbrlist_update(p);
+		}
+
+		idx++;
+	}
+
+	/* Zero or more AP HE capabilities (per radio) */
+	idx = 0;
+	while (tv[4][idx]) {
+		struct tlv_ap_he_cap *tlv;
+		struct netif_fh *p = NULL;
+		struct neighbor *n;
+
+		tlv = (struct tlv_ap_he_cap *)tv[4][idx]->data;
+		if (tlv == NULL)
+			return -1;
+
+		list_for_each_entry(p, &a->fhlist, list) {
+			bool found = false;
+
+			list_for_each_entry(n, &p->nbrlist, list) {
+				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+					found = true;
+
+					/* Update phy type */
+					n->nbr.phy = PHY_HE;
+
 					n->flags &= ~NBR_FLAG_DRV_UPDATED;
 				}
 			}
