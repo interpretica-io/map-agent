@@ -649,16 +649,19 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		for (j = 0; j < supp->num_supported_channels; j++) {
 			struct supp_channel *sch = supp->supp_chanlist + j;
 
-			t->data[offset++] = supp->id;				/* class id */
-			t->data[offset++] = 1;					/* num of channels */
-			t->data[offset++] = sch->channel;			/* channel */
-
 			channel_pref = sch->pref;
 			pref_reason = CHANNEL_PREF_REASON_UNSPEC;
 
 			if (channel_pref != 15)
 				pref_reason = CHANNEL_PREF_REASON_UNSPEC;
 			preference = (channel_pref << 4) & CHANNEL_PREF_MASK;
+
+			if (!preference)
+				continue;
+
+			t->data[offset++] = supp->id;				/* class id */
+			t->data[offset++] = 1;					/* num of channels */
+			t->data[offset++] = sch->channel;			/* channel */
 
 			if (sch->dfs) {
 				if (!strcmp(sch->dfs_state, "unavailable"))
@@ -691,11 +694,11 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_radio_oper_restrict(struct agent *a,
 		struct cmdu_buff *frm, int radio_index)
 {
-	int ret, offset = 0;
-	int i;
-	int num_restrict_opclass = 0;
+	int ret, offset = 0, opclass_num_offset;
+	int i, j;
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
+	int opclass_num = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -705,35 +708,29 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 
 	memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
 	offset += 6;
-	t->data[offset++] = num_restrict_opclass;
+	opclass_num_offset = offset;
+	t->data[offset++] = 0;
 
-	/*TODO API to get the restricted channels*/
+	/* TODO improve it if all channels in opclass not supported */
 	for (i = 0; i < radio->num_supp_opclass; i++) {
-#if 0
-		uint8_t *num_channels;
 		struct wifi_opclass_supported_element *supp =
 			radio->supp_opclass + i;
-
-		if (supp->id != radio->current_opclass)
-			continue;
-
-		t->data[offset++] = radio->current_opclass;	/* class id */
-		num_channels = &t->data[offset++];
-		*num_channels = 0;
 
 		for (j = 0; j < supp->num_supported_channels; j++) {
 			struct supp_channel *sch = supp->supp_chanlist + j;
 
-			if (sch->channel == radio->current_channel)
+			if (sch->pref)
 				continue;
 
-			t->data[offset++] = sch->channel;	/* channel */
-			t->data[offset++] = 0;	/* TODO dummy values; min_freq_sep */
-			(*num_channels)++;
+			t->data[offset++] = supp->id;
+			t->data[offset++] = 1;
+			t->data[offset++] = sch->channel;
+			t->data[offset++] = 0;
+			opclass_num++;
 		}
-#endif
 	}
 
+	t->data[opclass_num_offset] = opclass_num;
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
