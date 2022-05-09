@@ -5367,6 +5367,19 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 			break;
 		}
 
+		/* Lower layer expect control channel */
+		switch (cac_entry.opclass) {
+		case 128:
+		case 130:
+			cac_entry.channel -= 6;
+			break;
+		case 129:
+			cac_entry.channel -= 14;
+			break;
+		default:
+			break;
+		}
+
 		ret = wifi_ubus_start_cac(a->ubus_ctx, re->name, &cac_entry);
 		if (!ret)
 			break;
