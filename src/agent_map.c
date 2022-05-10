@@ -2837,8 +2837,21 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 					for (m = 0; m <	radio->supp_opclass[j].num_supported_channels; m++) {
 						uint8_t channel = op->chanlist[k];
 
-						//if (op.class_id == 128)
-						//	channel -= 6;
+						/*
+						 * TODO we should get few opclass and base on that get ctrl channel
+						 * Today recalc it and choose first ctrl channel.
+						 */
+						switch (op->class_id) {
+						case 128:
+						case 130:
+							channel -= 6;
+							break;
+						case 129:
+							channel -= 14;
+							break;
+						default:
+							break;
+						}
 
 						trace("|%s:%d|channel %d\n", __func__, __LINE__, channel);
 
