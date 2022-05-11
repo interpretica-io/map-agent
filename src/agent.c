@@ -4671,6 +4671,9 @@ struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_rad
 {
 	int i, j;
 
+	if (!re || !re->scanlist)
+		return NULL;
+
 	for (i = 0; i < re->scanlist->num_opclass_scanned; i++) {
 		for (j = 0; j < re->scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
 			if (re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel == ch && re->scanlist->opclass_scanlist[i].bandwidth == 20)
