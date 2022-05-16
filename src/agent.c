@@ -4378,34 +4378,6 @@ out_str:
 	free(json_str);
 }
 
-static void update_wifi_repeater_oui0s(struct agent *a, uint8_t oui0)
-{
-	int i;
-
-	if (a->cfg.ouis >= 32)
-		return;
-
-	for (i = 0; i < a->cfg.ouis; i++) {
-		if (a->cfg.oui0[i] == oui0)
-			return;
-	}
-
-	a->cfg.oui0[a->cfg.ouis++] = oui0;
-}
-
-static void collect_wifi_repeaters_oui0(struct agent *a, struct netif_fh *fh)
-{
-	struct sta *s;
-	struct neighbor *n;
-
-	list_for_each_entry(n, &fh->nbrlist, list) {
-		list_for_each_entry(s, &fh->stalist, list) {
-			if (!memcmp(&s->macaddr[1], &n->nbr.bssid[1], 5))
-				update_wifi_repeater_oui0s(a, s->macaddr[0]);
-		}
-	}
-}
-
 static void refresh_bssinfo(struct uloop_timeout *t)
 {
 	struct netif_fh *vif = container_of(t, struct netif_fh, bss_timer);
@@ -4430,8 +4402,6 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 
 		wifi_ubus_assoclist(a, vif);
 	}
-
-	collect_wifi_repeaters_oui0(a, vif);
 
 	uloop_timeout_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
 }

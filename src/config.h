@@ -186,9 +186,6 @@ struct agent_config {
 	struct list_head radiolist;
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
-	unsigned char mobility_domain[2];
-	unsigned char oui0[32];
-	int ouis;
 	uint8_t profile;
 	bool brcm_setup;
 	bool configured;
