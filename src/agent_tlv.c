@@ -317,10 +317,16 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	struct wsc_key *key;
 	struct wps_credential wps = {0};
 	int ret;
+	struct agent_config_radio *rcfg;
 
-#ifdef EASYMESH_R2_CERT /* TODO: remove ifdef set supported auth types non-statically */
-	wps.auth_type = 0x0020;
-#endif
+	rcfg = get_agent_config_radio(&a->cfg, radio->name);
+	if (!rcfg) {
+		dbg("|%s:%d| radio config not found for %s\n", __func__,
+		    __LINE__, radio->name);
+		return -1;
+	}
+
+	wps.auth_type = rcfg->encryption;
 	wps.band = radio->band;
 	memcpy(wps.macaddr, a->almac, 6);
 	strncpy(wps.manufacturer, radio->manufacturer, 64);

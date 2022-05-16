@@ -1991,6 +1991,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	enum {
 		WIFI_RADIO_DEVICE,
 		WIFI_RADIO_BAND,
+		WIFI_RADIO_ENCRYPTION,
 		WIFI_RADIO_ONBOARDED,
 		WIFI_RADIO_DEDICATED,
 		WIFI_RADIO_STEER_POLICY,
@@ -2006,6 +2007,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	const struct uci_parse_option opts[] = {
 		{ .name = "device", .type = UCI_TYPE_STRING },
 		{ .name = "band", .type = UCI_TYPE_STRING },
+		{ .name = "encryption", .type = UCI_TYPE_LIST },
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
 		{ .name = "steer_policy", .type = UCI_TYPE_STRING },
@@ -2073,6 +2075,24 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 									true : false;
 		}
 
+		if (tb[WIFI_RADIO_ENCRYPTION]) {
+			struct uci_element *xi;
+
+			uci_foreach_element(&tb[WIFI_RADIO_ENCRYPTION]->v.list, xi) {
+				if (!strcmp(xi->name, "sae-mixed")) {
+					n->encryption |= WPS_AUTH_WPA2PSK;
+					n->encryption |= WPS_AUTH_SAE;
+				} else if (!strcmp(xi->name, "sae")) {
+					n->encryption |= WPS_AUTH_SAE;
+				} else if (!strcmp(xi->name, "psk2")) {
+					n->encryption |= WPS_AUTH_WPA2PSK;
+				}
+			}
+		} else {
+			n->encryption |= WPS_AUTH_WPA2PSK;
+			n->encryption |= WPS_AUTH_SAE;
+		}
+
 		if (tb[WIFI_RADIO_DEDICATED]) {
 			n->dedicated_backhaul = atoi(tb[WIFI_RADIO_DEDICATED]->v.string) == 1 ?
 									true : false;
@@ -2110,7 +2130,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		if (tb[WIFI_RADIO_INCLUDE_STA_METRIC])
 			n->include_sta_metric =
 				atoi(tb[WIFI_RADIO_INCLUDE_STA_METRIC]->v.string);
-
 	}
 
 	return 0;

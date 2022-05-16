@@ -165,6 +165,7 @@ struct agent_config_radio {
 	uint8_t band;
 	bool onboarded;
 	bool dedicated_backhaul;
+	uint16_t encryption;
 	uint8_t steer_policy;
 	uint8_t util_threshold;
 	uint8_t rcpi_threshold;
