@@ -20,7 +20,7 @@
 #include <1905_tlvs.h>
 
 #include <easy/easy.h>
-#include <wifi.h>
+#include "wifidefs.h"
 #include <map_module.h>
 #include <map2.h>
 #include <i1905_wsc.h>

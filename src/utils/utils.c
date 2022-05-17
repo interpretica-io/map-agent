@@ -26,7 +26,7 @@
 #include <json-c/json.h>
 
 #include <easy/easy.h>
-#include <wifi.h>
+#include "wifi.h"
 
 #include <1905_tlvs.h>
 #include "debug.h"

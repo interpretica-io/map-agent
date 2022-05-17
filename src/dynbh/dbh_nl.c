@@ -43,7 +43,7 @@
 
 
 #include <easy/easy.h>
-#include <wifi.h>
+#include "wifidefs.h"
 
 #include "dynbh.h"
 #include "dbh_nl.h"

@@ -11,7 +11,7 @@
 #define AGENT_H
 
 #include <easy/easy.h>
-#include <wifi.h>
+#include "wifidefs.h"
 
 #include <timer_impl.h>
 #include <cmdu_ackq.h>

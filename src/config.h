@@ -12,7 +12,7 @@
 
 // TODO: try to get rid of these
 #include <easy/easy.h>
-#include <wifi.h>
+#include "wifidefs.h"
 
 #if 0
 enum steer_action {
