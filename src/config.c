@@ -1811,6 +1811,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_CNTLR_MAC,
 		A_AL_BRIDGE,
 		A_NETDEV,
+		A_IFPREFIX,
 		A_TS,
 		A_RESEND_NUM,
 		A_DYN_CNTLR_SYNC,
@@ -1827,6 +1828,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
+		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
 		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
@@ -1834,6 +1836,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
+	int prefix_idx = 0;
 
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
@@ -1866,10 +1869,15 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	} else /* Default to br-lan if non-specfied */
 		strncpy(a->al_bridge, "br-lan", sizeof(a->al_bridge) - 1);
 
-	if (tb[A_NETDEV]) {
-		const char *netdev;
+	if (tb[A_IFPREFIX])
+		prefix_idx = A_IFPREFIX;
+	else if (tb[A_NETDEV])
+		prefix_idx = A_NETDEV;
 
-		netdev = tb[A_NETDEV]->v.string;
+	if (prefix_idx) {
+		const char *netdev = NULL;
+
+		netdev = tb[prefix_idx]->v.string;
 		strncpy(a->netdev, netdev, sizeof(a->netdev) - 1);
 	} else { /* Default to wl/wlan if not specfied */
 		strncpy(a->netdev, (a->brcm_setup) ? "wl%." : "wlan%_",
