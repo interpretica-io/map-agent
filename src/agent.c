@@ -3931,7 +3931,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 			if (agent_get_backhaul_ifname(ul_ifname)) {
 				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
-					agent_exec_platform_scripts("unset_uplink");
+					agent_exec_platform_scripts("unset_uplink wifi");
 			}
 		}
 		wifi_mod_bridge(a, ifname, "remove");
