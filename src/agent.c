@@ -5058,35 +5058,75 @@ struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio)
 
 static void parse_dot11n(struct netif_fh *fh, struct blob_attr *arg)
 {
-	struct blob_attr *tb[3];
-	static const struct blobmsg_policy ap_attr[3] = {
-			[0] = { .name = "dot11n_sgi20", .type = BLOBMSG_TYPE_BOOL },
-			[1] = { .name = "dot11n_sgi40", .type = BLOBMSG_TYPE_BOOL },
-			[2] = { .name = "dot11n_40", .type = BLOBMSG_TYPE_BOOL }
+	int supp_mcs = 0;
+	struct blob_attr *tb[4];
+	static const struct blobmsg_policy ap_attr[4] = {
+		[0] = { .name = "dot11n_sgi20", .type = BLOBMSG_TYPE_BOOL },
+		[1] = { .name = "dot11n_sgi40", .type = BLOBMSG_TYPE_BOOL },
+		[2] = { .name = "dot11n_40", .type = BLOBMSG_TYPE_BOOL },
+		[3] = { .name = "dot11n_supp_max_mcs", .type = BLOBMSG_TYPE_INT32 }
 	};
 
-	blobmsg_parse(ap_attr, 3, tb, blobmsg_data(arg), blobmsg_data_len(arg));
+	blobmsg_parse(ap_attr, 4, tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
 	// TODO: cleaner way?
+	supp_mcs = blobmsg_get_u32(tb[3]);
+	supp_mcs = supp_mcs/8;
+	fh->caps.ht |= (supp_mcs & 0x3) << 6;
+	fh->caps.ht |= (supp_mcs & 0x3) << 4;
 	fh->caps.ht |= ((blobmsg_get_bool(tb[0]) ? 1 : 0) << 3);
 	fh->caps.ht |= ((blobmsg_get_bool(tb[1]) ? 1 : 0) << 2);
 	fh->caps.ht |= ((blobmsg_get_bool(tb[2]) ? 1 : 0) << 1);
 }
 
+#define VHT_CAP_MAX_MCS	8
+void parse_supp_mcs(uint8_t *supp_mcs, int mcs, int nss)
+{
+	int i;
+	int octel;
+	int shift;
+	uint8_t mask[4] = {0xfc, 0xf3, 0xcf, 0x3f};
+	int nss_cnt = min(nss, VHT_CAP_MAX_MCS);
+
+	for (i = 0; i < nss_cnt; i++) {
+		octel = (2 * i) / 8;
+		shift = (2 * i) % 8;
+
+		if (mcs == 9)
+			supp_mcs[octel] &= (mask[i%4] | (0x02 << shift));
+		else if (mcs == 8)
+			supp_mcs[octel] &= (mask[i%4] | (0x01 << shift));
+		else if (mcs == 7)
+			supp_mcs[octel] &= (mask[i%4] | (0x00 << shift));
+	}
+}
+
 static void parse_dot11ac(struct netif_fh *fh, struct blob_attr *arg)
 {
-	struct blob_attr *tb[6];
-	static const struct blobmsg_policy ap_attr[6] = {
+	struct blob_attr *tb[10];
+	int tx_mcs = 0, tx_nss = 0;
+	int rx_mcs = 0, rx_nss = 0;
+	uint8_t tx_supp_mcs[2] = {0xff, 0xff};
+	uint8_t rx_supp_mcs[2] = {0xff, 0xff};
+	static const struct blobmsg_policy ap_attr[10] = {
 		[0] = { .name = "dot11ac_sgi80", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "dot11ac_sgi160", .type = BLOBMSG_TYPE_BOOL },
 		[2] = { .name = "dot11ac_8080", .type = BLOBMSG_TYPE_BOOL },
 		[3] = { .name = "dot11ac_160", .type = BLOBMSG_TYPE_BOOL },
 		[4] = { .name = "dot11ac_su_beamformer", .type = BLOBMSG_TYPE_BOOL },
 		[5] = { .name = "dot11ac_mu_beamformer", .type = BLOBMSG_TYPE_BOOL },
+		[6] = { .name = "dot11ac_supp_max_rx_mcs", .type = BLOBMSG_TYPE_INT32 },
+		[7] = { .name = "dot11ac_supp_max_rx_nss", .type = BLOBMSG_TYPE_INT32 },
+		[8] = { .name = "dot11ac_supp_max_tx_mcs", .type = BLOBMSG_TYPE_INT32 },
+		[9] = { .name = "dot11ac_supp_max_tx_nss", .type = BLOBMSG_TYPE_INT32 },
 	};
 
-	blobmsg_parse(ap_attr, 6, tb, blobmsg_data(arg), blobmsg_data_len(arg));
+	blobmsg_parse(ap_attr, 10, tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
+	rx_mcs = blobmsg_get_u32(tb[6]);
+	rx_nss = blobmsg_get_u32(tb[7]);
+	tx_mcs = blobmsg_get_u32(tb[8]);
+	tx_nss = blobmsg_get_u32(tb[9]);
 	fh->caps.vht[4] |= ((blobmsg_get_bool(tb[0]) ? 1 : 0) << 1);
 	fh->caps.vht[4] |= ((blobmsg_get_bool(tb[1]) ? 1 : 0) << 0);
 	fh->caps.vht[5] |= ((blobmsg_get_bool(tb[2]) ? 1 : 0) << 7);
@@ -5094,12 +5134,13 @@ static void parse_dot11ac(struct netif_fh *fh, struct blob_attr *arg)
 	fh->caps.vht[5] |= ((blobmsg_get_bool(tb[4]) ? 1 : 0) << 5);
 	fh->caps.vht[5] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 4);
 
-	// Dummy rx/tx mcsmap data
-	memcpy(&fh->caps.mcs.vht_mcs_rxmap, "\xFA\xBC", 2);
-	memcpy(&fh->caps.mcs.vht_mcs_txmap, "\xE0\x01", 2);
+	fh->caps.vht[4] |= ((tx_nss - 1) & 0x07) << 5;
+	fh->caps.vht[4] |= ((rx_nss - 1) & 0x07) << 2;
 
-	fh->rx_spatial_streams = 0x08;
-	fh->tx_spatial_streams = 0x08;
+	parse_supp_mcs(tx_supp_mcs, tx_mcs, tx_nss);
+	memcpy(&fh->caps.vht[0], tx_supp_mcs, 2);
+	parse_supp_mcs(rx_supp_mcs, rx_mcs, rx_nss);
+	memcpy(&fh->caps.vht[2], rx_supp_mcs, 2);
 }
 
 static void parse_bk(struct ubus_request *req, int type,
