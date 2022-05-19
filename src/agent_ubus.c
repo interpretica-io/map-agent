@@ -321,68 +321,6 @@ int wifi_ubus_ap_set_state(struct agent *a, const char *name, bool up)
 	return ret;
 }
 
-int wifi_ubus_sta_disconnect(struct agent *a, const char *name, const char *sta_macstr)
-{
-	wifi_object_t wobj = WIFI_OBJECT_INVALID;
-	char objname[32] = {0};
-	struct blob_buf bb = {};
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-
-	snprintf(objname, 31, "wifi.ap.%s", name);
-	wobj = ubus_get_object(a->ubus_ctx, objname);
-
-	if (wobj == WIFI_OBJECT_INVALID)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	blobmsg_add_string(&bb, "sta", sta_macstr);
-
-	/* Disassociated due to BSS Transition Management */
-	blobmsg_add_u32(&bb, "reason", 12);
-
-	ret = ubus_invoke(a->ubus_ctx, wobj, "disconnect", bb.head,
-					NULL, NULL, 2 * 1000);
-
-	blob_buf_free(&bb);
-
-	return ret;
-}
-
-int wifi_ubus_sent_req_btm(struct agent *a, const char *name,
-		const char *client_macstr, uint8_t mode,
-		uint32_t disassoc_tmo, uint32_t bssterm_dur)
-{
-	wifi_object_t wobj = WIFI_OBJECT_INVALID;
-	char objname[32] = {0};
-	struct blob_buf bb = {};
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-
-	snprintf(objname, 31, "wifi.ap.%s", name);
-	wobj = ubus_get_object(a->ubus_ctx, objname);
-
-	if (wobj == WIFI_OBJECT_INVALID)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	blobmsg_add_string(&bb, "client", client_macstr);
-	blobmsg_add_u32(&bb, "mode", mode);
-	blobmsg_add_u32(&bb, "disassoc_tmo", disassoc_tmo);
-	blobmsg_add_u32(&bb, "bssterm_dur", bssterm_dur);
-
-	ret = ubus_invoke(a->ubus_ctx, wobj, "request_btm", bb.head,
-					NULL, NULL, 2 * 1000);
-
-	blob_buf_free(&bb);
-
-	return ret;
-}
-
 static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
 		      struct blob_attr *msg)
@@ -1958,6 +1896,143 @@ int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
 	ret = ubus_invoke(a->ubus_ctx, id, "scanresults", bb.head,
 			  parse_scanresults, radio_element,
 			  2 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_disconnect_sta(struct agent *agent, const char *ifname,
+			     uint8_t *macaddr, uint16_t reason)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	char macstr[18] = {};
+	uint32_t id;
+	int ret;
+
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	trace("[%s] disconnect sta " MACFMT "\n", ifname, macstr);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(agent->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Setup required params */
+	blobmsg_add_string(&bb, "sta", macstr);
+	blobmsg_add_u32(&bb, "reason", reason);
+
+	ret = ubus_invoke(agent->ubus_ctx, id, "disconnect", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_assoc_control(struct agent *agent, const char *ifname,
+			    uint8_t *macaddr, int enable)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	char macstr[18] = {};
+	uint32_t id;
+	int ret;
+	void *t;
+
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	trace("[%s] restrict sta " MACFMT " %s\n", ifname, macstr, enable ? "enable" : "disable");
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(agent->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Setup required params */
+	t = blobmsg_open_array(&bb, "client");
+	blobmsg_add_string(&bb, "", macstr);
+	blobmsg_close_array(&bb, t);
+	blobmsg_add_u32(&bb, "enable", enable);
+
+	ret = ubus_invoke(agent->ubus_ctx, id, "assoc_control", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_request_btm(struct agent *a, const char *name, uint8_t *macaddr,
+			  uint8_t mode, uint32_t disassoc_tmo, uint32_t bssterm_dur)
+{
+	wifi_object_t wobj = WIFI_OBJECT_INVALID;
+	char objname[32] = {0};
+	struct blob_buf bb = {};
+	char macstr[18] = {};
+	int ret = 0;
+
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	trace("[%s] sta %s request btm\n", name, macstr);
+
+	snprintf(objname, 31, "wifi.ap.%s", name);
+	wobj = ubus_get_object(a->ubus_ctx, objname);
+
+	if (wobj == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	blobmsg_add_string(&bb, "client", macstr);
+	blobmsg_add_u32(&bb, "mode", mode);
+	blobmsg_add_u32(&bb, "disassoc_tmo", disassoc_tmo);
+	blobmsg_add_u32(&bb, "bssterm_dur", bssterm_dur);
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, "request_btm", bb.head,
+					NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_request_transition(struct agent *a, const char *ifname, uint8_t *macaddr,
+				 uint8_t bss_num, uint8_t *bss, int timeout)
+{
+	wifi_object_t wobj = WIFI_OBJECT_INVALID;
+	char objname[32] = {0};
+	struct blob_buf bb = {};
+	char macstr[18] = {};
+	uint8_t *bssid;
+	int ret = 0;
+	void *t;
+	int i;
+
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	trace("[%s] sta %s request transition\n", ifname, macstr);
+
+	snprintf(objname, 31, "wifi.ap.%s", ifname);
+	wobj = ubus_get_object(a->ubus_ctx, objname);
+
+	if (wobj == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	blobmsg_add_string(&bb, "client", macstr);
+	t = blobmsg_open_array(&bb, "bssid");
+	for (i = 0; i < bss_num; i++) {
+		bssid = &bss[i * 6];
+		snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(bssid));
+		blobmsg_add_string(&bb, "", macstr);
+	}
+	blobmsg_close_array(&bb, t);
+	blobmsg_add_u32(&bb, "timeout", timeout);
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, "request_transition", bb.head,
+					NULL, NULL, 2 * 1000);
+
 	blob_buf_free(&bb);
 
 	return ret;

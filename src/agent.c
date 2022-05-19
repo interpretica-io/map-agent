@@ -1286,7 +1286,7 @@ static int steer_sta_legacy(struct sta *s)
 	s->legacy_steered = true;
 	s->ref++;
 	dbg("Try to Legacy Steer " MACFMT " ------>\n", MAC2STR(s->macaddr));
-	wifi_disconnect_sta(vif->name, s->macaddr, reason);
+	wifi_ubus_disconnect_sta(vif->agent, vif->name, s->macaddr, reason);
 	wifiagent_log_steer(vif->agent, s->macaddr, vif->name,
 					"steer_legacy", NULL);
 
@@ -1331,8 +1331,8 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1,
-						pref_bss->bssid, 0);
+		ret = wifi_ubus_request_transition(a, vif->name, s->macaddr, 1,
+						   pref_bss->bssid, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->name,
 					"steer_btmreq", pref_bss->bssid);
@@ -1353,7 +1353,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-			ret = wifi_req_bss_transition(vif->name,
+			ret = wifi_ubus_request_transition(a, vif->name,
 					s->macaddr, 1, pref_bss->bssid,	0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->name,
@@ -3263,15 +3263,12 @@ static void agent_enable_fronthauls(struct agent *a)
 static int agent_sent_req_btm(struct agent *a, struct netif_fh *fh,
 		struct sta *s, uint32_t tmo)
 {
-	char sta_macstr[18] = { 0 };
 	uint8_t mode = 0;
 	uint32_t tbtts = 0;
 	uint32_t dur = 0;
 
 	dbg("Calling wifi.ap.%s wifi_req_btm for sta " MACFMT "\n",
 			fh->name, MAC2STR(s->macaddr));
-
-	hwaddr_ntoa(s->macaddr, sta_macstr);
 
 	/* Inform remaining clients of imminent disassociation */
 	mode |= WIFI_BTMREQ_DISASSOC_IMM;
@@ -3290,7 +3287,7 @@ static int agent_sent_req_btm(struct agent *a, struct netif_fh *fh,
 	 */
 	dur = 1; /* away (min) */
 
-	if (wifi_ubus_sent_req_btm(a, fh->name, sta_macstr, mode, tbtts, dur)) {
+	if (wifi_ubus_request_btm(a, fh->name, s->macaddr, mode, tbtts, dur)) {
 		dbg("|%s:%d| failed to send wifi_req_btm\n", __func__, __LINE__);
 		return -1;
 	}
@@ -3326,18 +3323,10 @@ static void agent_schedule_fh_disable(struct agent *a)
 
 static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta *s)
 {
-	char sta_macstr[18] = { 0 };
-
 	dbg("Calling wifi.ap.%s disconnect for sta " MACFMT "\n",
 	    fh->name, MAC2STR(s->macaddr));
 
-	hwaddr_ntoa(s->macaddr, sta_macstr);
-	if (wifi_ubus_sta_disconnect(a, fh->name, sta_macstr)) {
-		dbg("|%s:%d| failed to disconnect\n", __func__, __LINE__);
-		return -1;
-	}
-
-	return 0;
+	return wifi_ubus_disconnect_sta(a, fh->name, s->macaddr, 12);
 }
 
 static void agent_fh_disable_cb(struct uloop_timeout *t)
@@ -6409,7 +6398,7 @@ static void wifi_sta_restrict_timeout(struct uloop_timeout *t)
 	struct restrict_sta_entry *s =
 		container_of(t, struct restrict_sta_entry, restrict_timer);
 
-	wifi_restrict_sta(s->fh_ifname, s->sta, 0);
+	wifi_ubus_assoc_control(s->vif->agent, s->fh_ifname, s->sta, 0);
 	list_del(&s->list);
 	free(s);
 }
@@ -6437,7 +6426,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			struct restrict_sta_entry *s, *tmp;
 			char stastr[18] = {0};
 
-			ret = wifi_restrict_sta(fh_ifname, sta, 0);
+			ret = wifi_ubus_assoc_control(a, fh_ifname, sta, 0);
 
 			list_for_each_entry_safe(s, tmp,
 					&p->restrict_stalist, list) {
@@ -6464,7 +6453,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 		 * If timeout is 0 or negetive, permanently add sta to the
 		 * ap's assoc control list by creating a config entry.
 		 */
-		ret = wifi_restrict_sta(fh_ifname, sta, 1);
+		ret = wifi_ubus_assoc_control(a, fh_ifname, sta, 1);
 
 		if (tmo > 0) {
 			struct restrict_sta_entry *s;
@@ -6535,7 +6524,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 		return steer_sta_legacy(s);
 	}
 
-	if (wifi_req_bss_transition(ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
+	if (wifi_ubus_request_transition(a, ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
 		dbg("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
 		return -1;
