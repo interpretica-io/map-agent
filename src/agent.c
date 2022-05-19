@@ -2630,31 +2630,22 @@ out_str:
 static void wifi_handle_radar_event_done(struct uloop_timeout *t)
 {
 	struct netif_fh *ifptr = container_of(t, struct netif_fh, rdr_timer);
-	unsigned char buf[64] = {0};
-	struct vendor_iereq *req = (struct vendor_iereq *)buf;
-	unsigned char ie_buf[] = {
-		0xdd, 0x03,
-		0x00, 0x22, 0x07,  /* oui */
-	};
+	char oui[] = "002207";
 
-	/* req->mask = 0xffffffff; */	/* FIXME */
-	memcpy(&req->ie, ie_buf, sizeof(ie_buf));
-	wifi_del_vendor_ie(ifptr->name, req);
+	wifi_ubus_del_vendor_ie(ifptr->agent, ifptr->name, 1, oui, NULL);
 }
 
 static int wifi_handle_radar_event(struct agent *a, char *ifname)
 {
 	struct netif_fh *ifptr;
 	bool ifready = false;
-	unsigned char buf[64] = {0};
-	struct vendor_iereq *req = (struct vendor_iereq *)buf;
 	int ret;
 	struct timeval now;
-	unsigned char ie_buf[] = {
-		0xdd, 0x0b,
-		0x00, 0x22, 0x07,  /* oui */
-		0xdd, 0x06,
-		0xaa, 0x04, 0x00, 0x00, 0x00, 0x00, /* data */
+	char oui[] = "002207";
+	char data[20]= "dd06aa04";
+	unsigned char buf[] = {
+			0xdd, 0x06,
+			0xaa, 0x04, 0x00, 0x00, 0x00, 0x00,
 	};
 
 	list_for_each_entry(ifptr, &a->fhlist, list) {
@@ -2667,12 +2658,11 @@ static int wifi_handle_radar_event(struct agent *a, char *ifname)
 		return -1;
 
 	if (!gettimeofday(&now, NULL))
-		memcpy(&ie_buf[9], (uint32_t *)&now.tv_sec, 4);
+		memcpy(&buf[4], (uint32_t *)&now.tv_sec, 4);
 
-	/* req->mask = 0xffffffff; */	/* FIXME */
-	memcpy(&req->ie, ie_buf, sizeof(ie_buf));
+	btostr(buf, 8, data);
 
-	ret = wifi_add_vendor_ie(ifname, req);
+	ret = wifi_ubus_add_vendor_ie(a, ifname, 1, oui, data);
 
 	ifptr->rdr_timer.cb = wifi_handle_radar_event_done;
 	uloop_timeout_set(&ifptr->rdr_timer, 1800 * 1000);  /* 30 mins */

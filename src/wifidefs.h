@@ -399,22 +399,6 @@ enum wifi_mfp_config {
 	WIFI_MFP_REQUIRED,
 };
 
-/** struct vendor_ie - vendor ie struct */
-struct vendor_ie {
-	struct {
-		__u8 eid;
-		__u8 len;
-	} ie_hdr;
-	__u8 oui[OUI_LEN];
-	__u8 data[];
-} __attribute__ ((packed));
-
-/** struct vendor_iereq - vendor specific ie request struct */
-struct vendor_iereq {
-	__u32 mgmt_subtype;  /**< bitmap of management frame subtypes */
-	struct vendor_ie ie; /**< vendor ie structure */
-};
-
 /*
  * struct nbr - 802.11k neighbor BSS
  */

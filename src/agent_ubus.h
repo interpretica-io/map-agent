@@ -40,4 +40,8 @@ int wifi_ubus_request_btm(struct agent *a, const char *name, uint8_t *macaddr,
 			  uint8_t mode, uint32_t disassoc_tmo, uint32_t bssterm_dur);
 int wifi_ubus_request_transition(struct agent *a, const char *ifname, uint8_t *macaddr,
 				 uint8_t bss_num, uint8_t *bss, int timeout);
+int wifi_ubus_add_vendor_ie(struct agent *a, const char *ifname, int mgmt,
+			    char *oui, char *data);
+int wifi_ubus_del_vendor_ie(struct agent *a, const char *ifname, int mgmt,
+			    char *oui, char *data);
 #endif /* AGENT_UBUS_H */

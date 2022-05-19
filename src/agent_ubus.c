@@ -2037,3 +2037,62 @@ int wifi_ubus_request_transition(struct agent *a, const char *ifname, uint8_t *m
 
 	return ret;
 }
+
+int wifi_ubus_add_vendor_ie(struct agent *a, const char *ifname, int mgmt,
+			    char *oui, char *data)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] add venddor ie\n", ifname);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Setup required params */
+	blobmsg_add_u32(&bb, "mgmt", mgmt);
+	blobmsg_add_string(&bb, "oui", oui);
+	blobmsg_add_string(&bb, "data", data);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "add_vendor_ie", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
+int wifi_ubus_del_vendor_ie(struct agent *a, const char *ifname, int mgmt,
+			    char *oui, char *data)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] del venddor ie\n", ifname);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	/* Setup required params */
+	blobmsg_add_u32(&bb, "mgmt", mgmt);
+	blobmsg_add_string(&bb, "oui", oui);
+	if (data)
+		blobmsg_add_string(&bb, "data", data);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "del_vendor_ie", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}
