@@ -3,6 +3,8 @@
 
 /* Temporary definition - remove it when goes to correct place */
 
+#define WIFI_NUM_ANTENNA        4
+
 /** enum wifi_band - frequency bands */
 enum wifi_band {
         BAND_2       = 1 << 0,        /**< 0x1 for 2.4Ghz band. */
@@ -52,6 +54,8 @@ enum wifi_bw {
 	BW8080 = 7,       /**< bandwidth = 80+80 Mhz */
 	BW_UNKNOWN,       /**< Unknown or Undefined */
 };
+
+
 
 struct wifi_rsne {
 	uint16_t wpa_versions;                /**< bitmap of WPA_VERSION* */
@@ -521,4 +525,16 @@ struct wifi_ap {
 	uint32_t assoclist_num;
 	void *assoclist;  /** list of struct wifi_sta or simply macaddresses */
 };
+
+/*
+ * struct wifi_monsta - monitored sta info
+ */
+struct wifi_monsta {
+        uint8_t macaddr[6];
+        int8_t rssi[WIFI_NUM_ANTENNA];   /**< latest rssi in dBm */
+        int8_t rssi_avg;                 /** < average rssi */
+        int last_seen;                   /** < last seen in seconds */
+        struct wifi_caps caps;           /**< capabilities */
+};
+
 #endif /* _WIFIDEFS_H_ */
