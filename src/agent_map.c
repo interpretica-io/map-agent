@@ -5163,7 +5163,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 		return -1;
 	}
 
-	if (WARN_ON(wifi_ubus_opclass_preferences(a, radio, opclass, &opclass_num))) {
+	if (WARN_ON(wifi_ubus_opclass_preferences(a->ubus_ctx, radio, opclass, &opclass_num))) {
 		free(opclass);
 		return -1;
 	}
@@ -5258,7 +5258,7 @@ void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 	if (!re)
 		return;
 
-	_wifi_ubus_radio_scanresults(a, re->name, re);
+	_wifi_ubus_radio_scanresults(a->ubus_ctx, re->name, re);
 }
 
 static void update_neighbor_channel(struct agent *a,
@@ -5495,7 +5495,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 			break;
 		}
 
-		ret = wifi_ubus_start_cac(a, re->name, &cac_entry);
+		ret = wifi_ubus_start_cac(a->ubus_ctx, re->name, &cac_entry);
 		if (!ret)
 			break;
 	}
@@ -5542,7 +5542,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 		cac_entry.opclass = cac_term->radio[i].opclass;
 
 		(void) cac_entry;
-		ret = wifi_ubus_stop_cac(a, re->name);
+		ret = wifi_ubus_stop_cac(a->ubus_ctx, re->name);
 		if (!ret)
 			break;
 	}

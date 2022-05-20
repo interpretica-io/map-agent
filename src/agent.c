@@ -646,7 +646,7 @@ struct wifi_bss *bss_from_scanresults(char *ifname, unsigned char *bssid,
 		return NULL;
 	}
 	bsss = (struct wifi_bss *)data;
-	if (wifi_ubus_radio_scanresults(a, ifname, bsss, &num) != 0) {
+	if (wifi_ubus_radio_scanresults(a->ubus_ctx, ifname, bsss, &num) != 0) {
 		dbg("error getting scanresults '%s'\n", ifname);
 		goto out_free;
 	}
@@ -1287,7 +1287,7 @@ static int steer_sta_legacy(struct sta *s)
 	s->legacy_steered = true;
 	s->ref++;
 	dbg("Try to Legacy Steer " MACFMT " ------>\n", MAC2STR(s->macaddr));
-	wifi_ubus_disconnect_sta(vif->agent, vif->name, s->macaddr, reason);
+	wifi_ubus_disconnect_sta(vif->agent->ubus_ctx, vif->name, s->macaddr, reason);
 	wifiagent_log_steer(vif->agent, s->macaddr, vif->name,
 					"steer_legacy", NULL);
 
@@ -1332,7 +1332,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_ubus_request_transition(a, vif->name, s->macaddr, 1,
+		ret = wifi_ubus_request_transition(a->ubus_ctx, vif->name, s->macaddr, 1,
 						   pref_bss->bssid, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->name,
@@ -1354,7 +1354,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-			ret = wifi_ubus_request_transition(a, vif->name,
+			ret = wifi_ubus_request_transition(a->ubus_ctx, vif->name,
 					s->macaddr, 1, pref_bss->bssid,	0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->name,
@@ -2633,7 +2633,7 @@ static void wifi_handle_radar_event_done(struct uloop_timeout *t)
 	struct netif_fh *ifptr = container_of(t, struct netif_fh, rdr_timer);
 	char oui[] = "002207";
 
-	wifi_ubus_del_vendor_ie(ifptr->agent, ifptr->name, 1, oui, NULL);
+	wifi_ubus_del_vendor_ie(ifptr->agent->ubus_ctx, ifptr->name, 1, oui, NULL);
 }
 
 static int wifi_handle_radar_event(struct agent *a, char *ifname)
@@ -2663,7 +2663,7 @@ static int wifi_handle_radar_event(struct agent *a, char *ifname)
 
 	btostr(buf, 8, data);
 
-	ret = wifi_ubus_add_vendor_ie(a, ifname, 1, oui, data);
+	ret = wifi_ubus_add_vendor_ie(a->ubus_ctx, ifname, 1, oui, data);
 
 	ifptr->rdr_timer.cb = wifi_handle_radar_event_done;
 	uloop_timeout_set(&ifptr->rdr_timer, 1800 * 1000);  /* 30 mins */
@@ -2928,7 +2928,7 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	if (!ret && !add) {
 		int rc;
 
-		rc = wifi_ubus_set_4addr(a, ifname, false);
+		rc = wifi_ubus_set_4addr(a->ubus_ctx, ifname, false);
 		dbg("|%s:%d| Disabled 4addr mode for %s (rc:%d)\n", __func__,
 				__LINE__, ifname, rc);
 	}
@@ -3059,7 +3059,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 		return;
 	}
 
-	wifi_ubus_get_4addr(a, ifname, &enabled);
+	wifi_ubus_get_4addr(a->ubus_ctx, ifname, &enabled);
 	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
 			ifname, (enabled ? "enabled" : "disabled"));
 
@@ -3227,7 +3227,7 @@ static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 		return 0;
 	}
 
-	if (wifi_ubus_ap_set_state(a, fh->name, up)) {
+	if (wifi_ubus_ap_set_state(a->ubus_ctx, fh->name, up)) {
 		dbg("|%s:%d| failed to set AP %s %s\n",
 		    __func__, __LINE__, fh->name, up ? "up" : "down");
 		return -1;
@@ -3819,7 +3819,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	/* Update radio channel/bw/opclass */
 	re = wifi_ifname_to_radio_element(a, bk->name);
 	if (re)
-		WARN_ON(wifi_ubus_radio_status(a, re->name, re));
+		WARN_ON(wifi_ubus_radio_status(a->ubus_ctx, re->name, re));
 
 	bk->connected = true;
 	a->connected = true;
@@ -4247,7 +4247,7 @@ static void list_neighbors(struct ubus_request *req, int type,
 			dbg("[%s] Delete neighbor "
 			    MACFMT " entry in driver\n",
 			    fh->name, MAC2STR(nbr.bssid));
-			wifi_ubus_del_neighbor(a, fh, nbr.bssid);
+			wifi_ubus_del_neighbor(a->ubus_ctx, fh, nbr.bssid);
 		}
 	}
 
@@ -4288,8 +4288,8 @@ static void sync_neighbor_lists(struct netif_fh *fh)
 		    MACFMT " entry in driver\n",
 		    fh->name,
 		    MAC2STR(n->nbr.bssid));
-		wifi_ubus_del_neighbor(a, fh, n->nbr.bssid);
-		wifi_ubus_add_neighbor(a, fh, &n->nbr);
+		wifi_ubus_del_neighbor(a->ubus_ctx, fh, n->nbr.bssid);
+		wifi_ubus_add_neighbor(a->ubus_ctx, fh, &n->nbr);
 		n->flags |= NBR_FLAG_DRV_UPDATED;
 	}
 
@@ -4392,7 +4392,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 
 	dbg("%s: vif = %s\n", __func__, vif->name);
 	memset(&ap, 0, sizeof(struct wifi_ap));
-	if (!wifi_ubus_ap_status(a, vif->name, &ap)) {
+	if (!wifi_ubus_ap_status(a->ubus_ctx, vif->name, &ap)) {
 		vif->channel = b->channel;
 		memcpy(vif->bssid, b->bssid, 6);
 		memcpy(vif->ssid, b->ssid, 32);
@@ -4405,7 +4405,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 				vif->name, MAC2STR(vif->bssid),
 				vif->channel, vif->bssload);
 
-		wifi_ubus_assoclist(a, vif);
+		wifi_ubus_assoclist(a->ubus_ctx, vif);
 	}
 
 	uloop_timeout_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
@@ -5556,7 +5556,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	int i;
 
 	list_for_each_entry(p, &a->fhlist, list) {
-		wifi_ubus_assoclist(a, p);
+		wifi_ubus_assoclist(a->ubus_ctx, p);
 		//wifi_radio_request_scan_results(a, p->radio_name);
 	}
 
@@ -5565,7 +5565,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 		struct wifi_radio_element *re = &a->radios[i];
 
 		if (re && re->name[0] != '\0' && strlen(re->name))
-			_wifi_ubus_radio_scanresults(a, re->name, re);
+			_wifi_ubus_radio_scanresults(a->ubus_ctx, re->name, re);
 	}
 }
 
@@ -6389,7 +6389,7 @@ static void wifi_sta_restrict_timeout(struct uloop_timeout *t)
 	struct restrict_sta_entry *s =
 		container_of(t, struct restrict_sta_entry, restrict_timer);
 
-	wifi_ubus_assoc_control(s->vif->agent, s->fh_ifname, s->sta, 0);
+	wifi_ubus_assoc_control(s->vif->agent->ubus_ctx, s->fh_ifname, s->sta, 0);
 	list_del(&s->list);
 	free(s);
 }
@@ -6417,7 +6417,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			struct restrict_sta_entry *s, *tmp;
 			char stastr[18] = {0};
 
-			ret = wifi_ubus_assoc_control(a, fh_ifname, sta, 0);
+			ret = wifi_ubus_assoc_control(a->ubus_ctx, fh_ifname, sta, 0);
 
 			list_for_each_entry_safe(s, tmp,
 					&p->restrict_stalist, list) {
@@ -6444,7 +6444,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 		 * If timeout is 0 or negetive, permanently add sta to the
 		 * ap's assoc control list by creating a config entry.
 		 */
-		ret = wifi_ubus_assoc_control(a, fh_ifname, sta, 1);
+		ret = wifi_ubus_assoc_control(a->ubus_ctx, fh_ifname, sta, 1);
 
 		if (tmo > 0) {
 			struct restrict_sta_entry *s;
@@ -6515,7 +6515,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 		return steer_sta_legacy(s);
 	}
 
-	if (wifi_ubus_request_transition(a, ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
+	if (wifi_ubus_request_transition(a->ubus_ctx, ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
 		dbg("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
 		return -1;
