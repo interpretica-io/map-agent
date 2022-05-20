@@ -4391,7 +4391,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 
 	dbg("%s: vif = %s\n", __func__, vif->name);
 	memset(&ap, 0, sizeof(struct wifi_ap));
-	if (!wifi_ap_info(vif->name, &ap)) {	/* TODO: use ubus method */
+	if (!wifi_ubus_ap_status(a, vif->name, &ap)) {
 		vif->channel = b->channel;
 		memcpy(vif->bssid, b->bssid, 6);
 		memcpy(vif->ssid, b->ssid, 32);

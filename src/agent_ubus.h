@@ -46,4 +46,5 @@ int wifi_ubus_del_vendor_ie(struct agent *a, const char *ifname, int mgmt,
 			    char *oui, char *data);
 int wifi_ubus_get_4addr(struct agent *a, const char *ifname, bool *enable);
 int wifi_ubus_set_4addr(struct agent *a, const char *ifname, bool enable);
+int wifi_ubus_ap_status(struct agent *a, const char *ifname, struct wifi_ap *ap);
 #endif /* AGENT_UBUS_H */
