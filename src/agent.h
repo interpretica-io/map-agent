@@ -218,7 +218,7 @@ struct wifi_mcs {
 struct wifi_caps_element {
 	uint8_t ht;
 	uint8_t vht[6];
-	uint8_t he[8];
+	uint8_t he[15];		/* 1 (supp-mcs-len), 12 (Tx Rx mcs), 2 (others) */
 	struct wifi_mcs mcs;
 	bool wmm;
 };
