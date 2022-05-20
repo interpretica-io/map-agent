@@ -30,7 +30,7 @@ int wifi_ubus_add_neighbor(struct agent *a, struct netif_fh *fh, struct nbr *nbr
 int wifi_ubus_assoclist(struct agent *a, struct netif_fh *fh);
 int wifi_ubus_radio_status(struct agent *a, const char *radio,
 			   struct wifi_radio_element *radio_element);
-int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
+int _wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
 			   struct wifi_radio_element *radio_element);
 int wifi_ubus_disconnect_sta(struct agent *agent, const char *ifname,
 			     uint8_t *macaddr, uint16_t reason);
@@ -47,4 +47,6 @@ int wifi_ubus_del_vendor_ie(struct agent *a, const char *ifname, int mgmt,
 int wifi_ubus_get_4addr(struct agent *a, const char *ifname, bool *enable);
 int wifi_ubus_set_4addr(struct agent *a, const char *ifname, bool enable);
 int wifi_ubus_ap_status(struct agent *a, const char *ifname, struct wifi_ap *ap);
+int wifi_ubus_radio_scanresults(struct agent *a, const char *radio,
+				struct wifi_bss *bss, int *num);
 #endif /* AGENT_UBUS_H */

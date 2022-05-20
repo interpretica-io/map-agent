@@ -632,6 +632,7 @@ static int match_bssid(void *priv, struct list_head *a, struct list_head *b)
 struct wifi_bss *bss_from_scanresults(char *ifname, unsigned char *bssid,
 					struct wifi_bss *out)
 {
+	struct agent *a = this_agent;
 	struct wifi_bss *bsss;
 	char *data;
 	/* void *a; */
@@ -645,7 +646,7 @@ struct wifi_bss *bss_from_scanresults(char *ifname, unsigned char *bssid,
 		return NULL;
 	}
 	bsss = (struct wifi_bss *)data;
-	if (wifi_get_scan_results(ifname, bsss, &num) != 0) {
+	if (wifi_ubus_radio_scanresults(a, ifname, bsss, &num) != 0) {
 		dbg("error getting scanresults '%s'\n", ifname);
 		goto out_free;
 	}
@@ -5564,7 +5565,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 		struct wifi_radio_element *re = &a->radios[i];
 
 		if (re && re->name[0] != '\0' && strlen(re->name))
-			wifi_ubus_radio_scanresults(a, re->name, re);
+			_wifi_ubus_radio_scanresults(a, re->name, re);
 	}
 }
 

@@ -5258,7 +5258,7 @@ void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 	if (!re)
 		return;
 
-	wifi_ubus_radio_scanresults(a, re->name, re);
+	_wifi_ubus_radio_scanresults(a, re->name, re);
 }
 
 static void update_neighbor_channel(struct agent *a,
