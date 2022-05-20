@@ -21,6 +21,21 @@ enum wifi_cac_method {
 	WIFI_CAC_TIME_SLICED,
 };
 
+enum wifi_phytype {
+        PHY_DSSS   = 2,
+        PHY_OFDM   = 4,
+        PHY_HRDSSS = 5,
+        PHY_ERP    = 6,
+        PHY_HT     = 7,
+        PHY_DMG    = 8,
+        PHY_VHT    = 9,
+        PHY_TVHT   = 10,
+        PHY_S1G    = 11,
+        PHY_CDMG   = 12,
+        PHY_CMMG   = 13,
+        PHY_HE     = 14,
+};
+
 /** enum wifi_bss_mode - wifi bss operational mode */
 enum wifi_bss_mode {
 	WIFI_ADHOC,           /**< Adhoc (or IBSS) mode of operation */
