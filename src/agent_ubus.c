@@ -2096,3 +2096,84 @@ int wifi_ubus_del_vendor_ie(struct agent *a, const char *ifname, int mgmt,
 
 	return ret;
 }
+
+struct sta_4addr_ctx {
+	bool enable;
+	int status;
+};
+
+static void wifi_ubus_get_4addr_cb(struct ubus_request *req,
+				   int type,
+				   struct blob_attr *msg)
+{
+	struct sta_4addr_ctx *ctx = req->priv;
+        static const struct blobmsg_policy sta_4addr_policy[] = {
+                [0] = { .name = "status", .type = BLOBMSG_TYPE_INT32 },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(sta_4addr_policy)];
+
+	blobmsg_parse(sta_4addr_policy, ARRAY_SIZE(sta_4addr_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	ctx->enable = blobmsg_get_u32(tb[0]);
+	ctx->status = 0;
+}
+
+int wifi_ubus_get_4addr(struct agent *a, const char *ifname, bool *enable)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	struct sta_4addr_ctx ctx = {};
+	int ret;
+
+	trace("[%s] get 4addr\n", ifname);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from backhaul name */
+	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	ret = ubus_invoke(a->ubus_ctx, id, "4addr", bb.head,
+			  wifi_ubus_get_4addr_cb, &ctx, 1 * 1000);
+	blob_buf_free(&bb);
+
+	if (ret || ctx.status)
+		return -1;
+
+	*enable = ctx.enable;
+	return ret;
+}
+
+int wifi_ubus_set_4addr(struct agent *a, const char *ifname, bool enable)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] set 4addr %d\n", ifname, enable);
+
+	blob_buf_init(&bb, 0);
+
+	/* Get id from backhaul name */
+	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	id = ubus_get_object(a->ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
+		return -1;
+
+	blobmsg_add_u32(&bb, "enable", enable);
+
+	ret = ubus_invoke(a->ubus_ctx, id, "4addr", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+	return ret;
+}

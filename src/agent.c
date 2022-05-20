@@ -2927,7 +2927,7 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	if (!ret && !add) {
 		int rc;
 
-		rc = wifi_set_4addr(ifname, false);
+		rc = wifi_ubus_set_4addr(a, ifname, false);
 		dbg("|%s:%d| Disabled 4addr mode for %s (rc:%d)\n", __func__,
 				__LINE__, ifname, rc);
 	}
@@ -3058,7 +3058,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 		return;
 	}
 
-	wifi_get_4addr(ifname, &enabled);
+	wifi_ubus_get_4addr(a, ifname, &enabled);
 	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
 			ifname, (enabled ? "enabled" : "disabled"));
 
