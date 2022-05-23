@@ -4247,7 +4247,7 @@ static void list_neighbors(struct ubus_request *req, int type,
 			dbg("[%s] Delete neighbor "
 			    MACFMT " entry in driver\n",
 			    fh->name, MAC2STR(nbr.bssid));
-			wifi_ubus_del_neighbor(a->ubus_ctx, fh, nbr.bssid);
+			wifi_ubus_del_neighbor(a->ubus_ctx, fh->name, nbr.bssid);
 		}
 	}
 
@@ -4288,8 +4288,8 @@ static void sync_neighbor_lists(struct netif_fh *fh)
 		    MACFMT " entry in driver\n",
 		    fh->name,
 		    MAC2STR(n->nbr.bssid));
-		wifi_ubus_del_neighbor(a->ubus_ctx, fh, n->nbr.bssid);
-		wifi_ubus_add_neighbor(a->ubus_ctx, fh, &n->nbr);
+		wifi_ubus_del_neighbor(a->ubus_ctx, fh->name, n->nbr.bssid);
+		wifi_ubus_add_neighbor(a->ubus_ctx, fh->name, &n->nbr);
 		n->flags |= NBR_FLAG_DRV_UPDATED;
 	}
 

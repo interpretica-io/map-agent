@@ -1688,80 +1688,66 @@ int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
 	return ret;
 }
 
-int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx,
-		struct netif_fh *fh, uint8_t *bssid)
+int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *bssid)
 {
+	struct blob_buf bb = {};
+	char bssidstr[18] = {};
+	char name[256] = {};
+	uint32_t id;
 	int ret = 0;
-	char bssid_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
 
-	trace("agent: %s: --->\n", __func__);
+	hwaddr_ntoa(bssid, bssidstr);
+	trace("[%s] del neighbor %s\n", ifname, bssidstr);
 
-	if (!fh || !bssid)
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
 		return -1;
 
 	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(bssid, bssid_macstr);
-	blobmsg_add_string(&bb, "bssid", bssid_macstr);
-
-	dbg("|%s:%d| ubus call del_neighbor on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(ubus_ctx, fh->wifi, "del_neighbor", bb.head,
-		NULL, NULL, 2 * 1000);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for del_neighbor, ret = %d\n",
-			__func__, __LINE__, ret);
-		goto out;
-	}
-
-out:
+	blobmsg_add_string(&bb, "bssid", bssidstr);
+	ret = ubus_invoke(ubus_ctx, id, "del_neighbor", bb.head,
+			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
+
+	trace("[%s] del neighbor %s ret %d\n", ifname, bssidstr, ret);
 	return ret;
 }
 
-int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx,
-		struct netif_fh *fh, struct nbr *nbr)
+int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
+			   struct nbr *nbr)
 {
+	struct blob_buf bb = {};
+	char bssidstr[18] = {};
+	char bssid_infostr[12] = {};
+	char name[256] = {};
+	uint32_t id;
 	int ret = 0;
-	char bssid_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	char binfo_str[12] = { 0 };
 
-	trace("agent: %s: --->\n", __func__);
+	hwaddr_ntoa(nbr->bssid, bssidstr);
+	snprintf(bssid_infostr, sizeof(bssid_infostr), "%u", nbr->bssid_info);
 
-	if (!fh || !nbr)
+	trace("[%s]: add neighbor %s channel %d bssidinfo %s\n",
+	      ifname, bssidstr, nbr->channel, bssid_infostr);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	id = ubus_get_object(ubus_ctx, name);
+	if (id == WIFI_OBJECT_INVALID)
 		return -1;
 
 	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(nbr->bssid, bssid_macstr);
-	blobmsg_add_string(&bb, "bssid", bssid_macstr);
-
+	blobmsg_add_string(&bb, "bssid", bssidstr);
 	blobmsg_add_u32(&bb, "channel", nbr->channel);
-
-	snprintf(binfo_str, sizeof(binfo_str), "%u", nbr->bssid_info);
-	blobmsg_add_string(&bb, "bssid_info", binfo_str);
-
+	blobmsg_add_string(&bb, "bssid_info", bssid_infostr);
 	blobmsg_add_u32(&bb, "reg", nbr->reg);
 	blobmsg_add_u32(&bb, "phy", nbr->phy);
-
-	dbg("|%s:%d| ubus call add_neighbor on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(ubus_ctx, fh->wifi, "add_neighbor", bb.head,
-		NULL, NULL, 2 * 1000);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for add_neighbor, ret = %d\n",
-			__func__, __LINE__, ret);
-		goto out;
-	}
-
-out:
+	ret = ubus_invoke(ubus_ctx, id, "add_neighbor", bb.head,
+			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
+
+	trace("[%s] add neighbor %s ret %d\n", ifname, bssidstr, ret);
 	return ret;
 }
 
