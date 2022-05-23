@@ -30,6 +30,8 @@ int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 			     uint8_t *macaddr, uint16_t reason);
 int wifi_ubus_assoc_control(struct ubus_context *ubus_ctx, const char *ifname,
 			    uint8_t *macaddr, int enable);
+#define wifi_ubus_restrict_sta wifi_ubus_assoc_control
+
 #if 0
 int wifi_ubus_assoclist(struct ubus_context *ubus_ctx, struct netif_fh *fh);
 int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
