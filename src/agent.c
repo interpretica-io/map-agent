@@ -4394,18 +4394,16 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 {
 	struct netif_fh *vif = container_of(t, struct netif_fh, bss_timer);
 	struct agent *a = vif->agent;
-	struct wifi_ap ap;
-	struct wifi_bss *b = &ap.bss;
+	struct wifi_ap_status ap_status = {};
 
 	dbg("%s: vif = %s\n", __func__, vif->name);
-	memset(&ap, 0, sizeof(struct wifi_ap));
-	if (!wifi_ubus_ap_status(a->ubus_ctx, vif->name, &ap)) {
-		vif->channel = b->channel;
-		memcpy(vif->bssid, b->bssid, 6);
-		memcpy(vif->ssid, b->ssid, 32);
+	if (!wifi_ubus_ap_status(a->ubus_ctx, vif->name, &ap_status)) {
+		vif->channel = ap_status.channel;
+		memcpy(vif->bssid, ap_status.bssid, 6);
+		memcpy(vif->ssid, ap_status.ssid, 32);
 		/* others.. */
-		if (b->load.utilization != 0xff)
-			vif->bssload = b->load.utilization;
+		if (ap_status.utilization != 0xff)
+			vif->bssload = ap_status.utilization;
 
 		dbg("ap: %s   bssid: " MACFMT
 				"  channel: %d   bssload: %d\n",

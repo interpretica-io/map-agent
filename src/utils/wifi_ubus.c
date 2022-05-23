@@ -773,10 +773,9 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	return ret;
 }
 
-#if 0
 struct ap_status_ctx {
 	const char *ifname;
-	struct wifi_ap *ap;
+	struct wifi_ap_status *ap_status;
 	int status;
 };
 
@@ -803,25 +802,25 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 	}
 
 	/* Copy required data to ctx here */
-	ctx->ap->bss.channel = blobmsg_get_u32(tb[0]);
-	strncpy((char *) &ctx->ap->bss.ssid[0], blobmsg_get_string(tb[2]), sizeof(ctx->ap->bss.ssid));
-	if (hwaddr_aton(blobmsg_get_string(tb[1]), ctx->ap->bss.bssid) == NULL) {
+	ctx->ap_status->channel = blobmsg_get_u32(tb[0]);
+	strncpy((char *) &ctx->ap_status->ssid[0], blobmsg_get_string(tb[2]), sizeof(ctx->ap_status->ssid));
+	if (hwaddr_aton(blobmsg_get_string(tb[1]), ctx->ap_status->bssid) == NULL) {
 		ctx->status = -1;
 		return;
 	}
 
 	if (tb[3])
-		ctx->ap->bss.load.utilization = blobmsg_get_u32(tb[3]);
+		ctx->ap_status->utilization = blobmsg_get_u32(tb[3]);
 
 	ctx->status = 0;
 }
 
 int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
-			struct wifi_ap *ap)
+			struct wifi_ap_status *ap_status)
 {
 	struct ap_status_ctx ctx = {
 		.ifname = ifname,
-		.ap = ap,
+		.ap_status = ap_status,
 		.status = -1,
 	};
 	struct blob_buf bb = {};
@@ -833,8 +832,8 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-	id = ubus_get_object(ubus_ctx, name);
-	if (id == WIFI_OBJECT_INVALID)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	blob_buf_init(&bb, 0);
@@ -850,6 +849,7 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
 	return ret;
 }
 
+#if 0
 struct radio_scanresults_ctx {
 	const char *radio;
 	struct wifi_bss *bss;

@@ -55,6 +55,13 @@ struct wifi_radio_status {
 	uint8_t bandwidth;
 };
 
+struct wifi_ap_status {
+	uint8_t ssid[33];
+	uint8_t bssid[6];
+	uint8_t channel;
+	uint8_t utilization;
+};
+
 /** BTM Request mode */
 enum {
         WIFI_BTMREQ_PREF_INC     = 1 << 0,
