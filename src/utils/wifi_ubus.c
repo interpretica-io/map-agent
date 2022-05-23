@@ -23,15 +23,14 @@
 #include <map_module.h>
 #include <map2.h>
 
-#include "utils/utils.h"
-#include "utils/debug.h"
+#include "utils.h"
+#include "debug.h"
 
 int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, const char *ssid)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
 	int ret;
 
 	trace("[%s] scan request\n", radio);
@@ -40,8 +39,8 @@ int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, c
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-        status = ubus_lookup_id(ubus_ctx, name, &id);
-        if (status != UBUS_STATUS_OK)
+        ret = ubus_lookup_id(ubus_ctx, name, &id);
+        if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	/* Add ssid if requested */
@@ -61,14 +60,13 @@ int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *ifname, bo
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
 	int ret;
 
 	trace("[%s] ap set state %s", ifname, up ? "up" : "down");
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-        status = ubus_lookup_id(ubus_ctx, name, &id);
-        if (status != UBUS_STATUS_OK)
+        ret = ubus_lookup_id(ubus_ctx, name, &id);
+        if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	blob_buf_init(&bb, 0);
@@ -84,7 +82,6 @@ int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio, struct
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
 	int ret;
 
 	dbg("[%s] start_cac %d/%d method %d\n", radio, cac_entry->channel,
@@ -94,8 +91,8 @@ int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio, struct
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-	status = ubus_lookup_id(ubus_ctx, name, &id);
-	if (status != UBUS_STATUS_OK)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	/* Setup required params */
@@ -118,7 +115,6 @@ int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
 	int ret;
 
 	dbg("[%s] stop_cac\n", radio);
@@ -127,8 +123,8 @@ int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-	status = ubus_lookup_id(ubus_ctx, name, &id);
-	if (status != UBUS_STATUS_OK)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	ret = ubus_invoke(ubus_ctx, id, "stop_cac", bb.head, NULL, NULL, 3 * 1000);
@@ -146,16 +142,15 @@ int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, ui
 	char bssidstr[18] = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
-	int ret = 0;
+	int ret;
 
 	hwaddr_ntoa(bssid, bssidstr);
 	trace("[%s] del neighbor %s\n", ifname, bssidstr);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-	status = ubus_lookup_id(ubus_ctx, name, &id);
-	if (status != UBUS_STATUS_OK)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	blob_buf_init(&bb, 0);
@@ -176,7 +171,6 @@ int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 	char bssid_infostr[12] = {};
 	char name[256] = {};
 	uint32_t id;
-	int status;
 	int ret = 0;
 
 	hwaddr_ntoa(nbr->bssid, bssidstr);
@@ -187,8 +181,8 @@ int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-	status = ubus_lookup_id(ubus_ctx, name, &id);
-	if (status != UBUS_STATUS_OK)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	blob_buf_init(&bb, 0);

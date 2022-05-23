@@ -8,7 +8,7 @@
 #ifndef WIFI_UBUS_H
 #define WIFI_UBUS_H
 
-#include <wifidefs.h>
+#include "../wifidefs.h"
 
 /* Simple set methods */
 int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, const char *ssid);
