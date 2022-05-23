@@ -3278,7 +3278,7 @@ static int agent_sent_req_btm(struct agent *a, struct netif_fh *fh,
 	 */
 	dur = 1; /* away (min) */
 
-	if (wifi_ubus_request_btm(a, fh->name, s->macaddr, mode, tbtts, dur)) {
+	if (wifi_ubus_request_btm(a->ubus_ctx, fh->name, s->macaddr, mode, tbtts, dur)) {
 		dbg("|%s:%d| failed to send wifi_req_btm\n", __func__, __LINE__);
 		return -1;
 	}
@@ -3317,7 +3317,7 @@ static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta
 	dbg("Calling wifi.ap.%s disconnect for sta " MACFMT "\n",
 	    fh->name, MAC2STR(s->macaddr));
 
-	return wifi_ubus_disconnect_sta(a, fh->name, s->macaddr, 12);
+	return wifi_ubus_disconnect_sta(a->ubus_ctx, fh->name, s->macaddr, 12);
 }
 
 static void agent_fh_disable_cb(struct uloop_timeout *t)

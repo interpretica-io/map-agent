@@ -23,6 +23,15 @@ enum wifi_cac_method {
 	WIFI_CAC_TIME_SLICED,
 };
 
+/** BTM Request mode */
+enum {
+        WIFI_BTMREQ_PREF_INC     = 1 << 0,
+        WIFI_BTMREQ_ABRIDGED     = 1 << 1,
+        WIFI_BTMREQ_DISASSOC_IMM = 1 << 2,
+        WIFI_BTMREQ_BSSTERM_INC  = 1 << 3,
+        WIFI_BTMREQ_ESSTERM_IMM  = 1 << 4,
+};
+
 enum wifi_phytype {
         PHY_DSSS   = 2,
         PHY_OFDM   = 4,
