@@ -316,25 +316,6 @@ enum {
 	WIFI_IFACE_BK,
 };
 
-struct supp_channel {
-	uint8_t channel;
-	uint8_t pref;
-	uint8_t dfs;
-	char dfs_state[32];
-	uint32_t cac_time;
-	uint32_t nop_time;
-};
-
-struct wifi_opclass_supported_element {
-	uint8_t id;                     /* class number */
-	int8_t max_txpower;
-	uint32_t bandwidth;
-	uint32_t num_exclude_channels;
-	uint8_t *exclude_chanlist;      /* list of non-operable channels */
-	uint32_t num_supported_channels;
-	struct supp_channel supp_chanlist[64];         /*list of supporting channels for each class*/
-};
-
 struct wifi_opclass_current_element {
 	timestamp_t tsp;
 	uint8_t id;
@@ -460,13 +441,6 @@ struct wsc_data {
 enum autocfg_state {
 	AUTOCFG_HEARTBEAT,
 	AUTOCFG_ACTIVE
-};
-
-struct wifi_cac_entry {
-	int channel;
-	int bw;
-	int opclass;
-	enum wifi_cac_method method;
 };
 
 struct wifi_radio_element {

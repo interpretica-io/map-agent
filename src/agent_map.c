@@ -49,6 +49,7 @@
 #include <map_module.h>
 
 //#include "map_module.h"
+#include "utils/wifi_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"

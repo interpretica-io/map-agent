@@ -7,6 +7,7 @@ OBJS = \
 	utils/debug.o \
 	utils/liblist.o \
 	utils/utils.o \
+	utils/wifi_ubus.o \
 
 AGENT_OBJS = \
 	steer_rules.o \

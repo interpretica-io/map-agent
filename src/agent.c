@@ -46,6 +46,7 @@
 #include <map_module.h>
 #include <map2.h>
 
+#include "utils/wifi_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
@@ -3818,8 +3819,14 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	/* Update radio channel/bw/opclass */
 	re = wifi_ifname_to_radio_element(a, bk->name);
-	if (re)
-		WARN_ON(wifi_ubus_radio_status(a->ubus_ctx, re->name, re));
+	if (re) {
+		struct wifi_radio_status status = {};
+		if (wifi_ubus_radio_status(a->ubus_ctx, re->name, &status)) {
+			re->current_opclass = status.opclass;
+			re->current_channel = status.channel;
+			re->current_bandwidth = status.bandwidth;
+		}
+	}
 
 	bk->connected = true;
 	a->connected = true;
