@@ -23,6 +23,4 @@ int wifi_ubus_scan_req(struct agent *agent, const char *radio, const char *ssid)
 int wifi_ubus_assoclist(struct ubus_context *ubus_ctx, struct netif_fh *fh);
 int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
 			   struct wifi_radio_element *radio_element);
-int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
-				struct wifi_bss *bss, int *num);
 #endif /* AGENT_UBUS_H */

@@ -849,7 +849,6 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
 	return ret;
 }
 
-#if 0
 struct radio_scanresults_ctx {
 	const char *radio;
 	struct wifi_bss *bss;
@@ -959,8 +958,8 @@ int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-	id = ubus_get_object(ubus_ctx, name);
-	if (id == WIFI_OBJECT_INVALID)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		return -1;
 
 	blob_buf_init(&bb, 0);
@@ -979,4 +978,3 @@ int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio
 
 	return ret;
 }
-#endif
