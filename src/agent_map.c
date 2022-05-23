@@ -20,7 +20,7 @@
 #include <pthread.h>
 
 #define AGENT_WIFI_IFACE_MAX_NUM 8
-#define BSTA_STEER_TIMEOUT (7 * 1000)
+#define BSTA_STEER_TIMEOUT 7
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
