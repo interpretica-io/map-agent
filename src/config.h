@@ -190,7 +190,6 @@ struct agent_config {
 	uint8_t profile;
 	bool brcm_setup;
 	bool configured;
-	bool ts_enabled;
 	bool dyn_cntlr_sync;
 	int resend_num;
 	uint8_t cntlr_almac[6];

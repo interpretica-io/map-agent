@@ -127,9 +127,16 @@ out:
 	bk->bsta_steer.cmdu = NULL;
 }
 
+static pthread_t nl_thread;
+
 static void agent_sighandler(int sig)
 {
-	uloop_end();
+	pthread_t self = pthread_self();
+
+	if (nl_thread == self)
+		ts_need_reconfig = true;
+	else
+		uloop_end();
 }
 
 int agent_exec_platform_scripts(char *arg)
@@ -2948,14 +2955,14 @@ static void agent_detect_loop(struct agent *a, int secs)
 /* Check if Primary VLAN is set on bSTA in assoc IE */
 static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 {
+#if 0 /* Not used at present */
 	char buf[64] = {0};
-
 	if (Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts primary get %s", ifname)) {
 		err("|%s:%d| Unable to fetch Primary VID info from system",
 		    __func__, __LINE__);
 	}
 
-	if (atoi(buf) && a && a->cfg.ts_enabled) {
+	if (atoi(buf) && a) {
 		if (!(a->cfg.pcfg)) {
 			a->cfg.pcfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
 			if (!(a->cfg.pcfg)) {
@@ -2964,10 +2971,14 @@ static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 				return;
 			}
 		}
+
+		pthread_mutex_lock(&a->nl_mutex);
 		a->cfg.pcfg->pvid = atoi(buf);
-		a->ts.requested = 1;
-		agent_apply_traffic_separation(a);
+		pthread_mutex_unlock(&a->nl_mutex);
+
+		/* TODO save pvid in the config file */
 	}
+#endif
 }
 
 char *agent_get_backhaul_ifname(char *ifname)
@@ -3611,37 +3622,6 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 		hwaddr_aton(mac, a->almac);
 		dbg("almac = " MACFMT "\n", MAC2STR(a->almac));
 	}
-
-
-	if (tb[1] && a->cfg.ts_enabled) {
-		struct blob_attr *cur;
-		int rem;
-
-		blobmsg_for_each_attr(cur, tb[1], rem) {
-			struct blob_attr *data[1];
-			static const struct blobmsg_policy intf_attrs[1] = {
-				[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING }
-			};
-			char *ifname;
-			char fmt[64] = {0};
-
-			if (blobmsg_type(cur) != BLOBMSG_TYPE_TABLE)
-				continue;
-
-			blobmsg_parse(intf_attrs, 1, data, blobmsg_data(cur),
-					blobmsg_data_len(cur));
-
-			if (!data[0])
-				continue;
-
-			ifname = blobmsg_get_string(data[0]);
-			if (!ifname)
-				continue;
-
-			snprintf(fmt, sizeof(fmt), "ts multicast %s", ifname);
-			agent_exec_platform_scripts(fmt);
-		}
-	}
 }
 
 static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
@@ -3949,7 +3929,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 {
 	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
 			key[65] = {0};
-	uint16_t vlan = 0;
+	//uint16_t vlan = 0;
 	struct blob_attr *tb[5];
 	struct wifi_radio_element *radio;
 	struct agent *a = (struct agent *) c;
@@ -3972,9 +3952,6 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	strncpy(encryption, blobmsg_data(tb[1]), sizeof(encryption) - 1);
 	strncpy(ssid, blobmsg_data(tb[2]), sizeof(ssid) - 1);
 	strncpy(key, blobmsg_data(tb[3]), sizeof(key) - 1);
-	if (tb[4])
-		vlan = (uint16_t) blobmsg_get_u16(tb[4]);
-
 	bk = find_bkhaul_by_ifname(a, ifname);
 	if (!bk)
 		return;
@@ -4009,7 +3986,12 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 
 	uloop_timeout_set(&a->onboarding_scheduler, timeout * 1000);
 
-	if (vlan && bk->agent && bk->agent->cfg.ts_enabled) {
+#if 0 /* Not used at present */
+	vlan = 0;
+	if (tb[4])
+		vlan = (uint16_t) blobmsg_get_u16(tb[4]);
+
+	if (vlan && bk->agent) {
 		if (!(a->cfg.pcfg)) {
 			a->cfg.pcfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
 			if (!(a->cfg.pcfg)) {
@@ -4018,10 +4000,13 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 				return;
 			}
 		}
+		pthread_mutex_lock(&a->nl_mutex);
 		bk->agent->cfg.pcfg->pvid = vlan;
-		bk->agent->ts.requested = 1;
+		pthread_mutex_unlock(&a->nl_mutex);
+
 		agent_apply_traffic_separation(bk->agent);
 	}
+#endif
 }
 
 static void agent_event_handler(struct ubus_context *ctx,
@@ -4859,6 +4844,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		/* clears radio apcfg states */
 		agent_free_radios(a);
 		clear_fhlist(a);
+		clear_bklist(a);
 		a->num_radios = len;
 	}
 
@@ -5496,8 +5482,10 @@ int agent_init_interfaces(struct agent *a)
 			fn->cfg = f;
 			fn->agent = a;
 			strncpy(fn->radio_name, radio_name, IFNAMSIZ-1);
-			fn->vid = TS_VID_INVALID;
+
+			pthread_mutex_lock(&a->nl_mutex);
 			list_add(&fn->list, &a->fhlist);
+			pthread_mutex_unlock(&a->nl_mutex);
 		}
 
 		snprintf(r_objname, 31, "wifi.radio.%s", radio_name);
@@ -5535,19 +5523,14 @@ int agent_init_interfaces(struct agent *a)
 		char r_objname[32] = {0};
 		char objname[32] = {0};
 
+
 		bn = find_bkhaul_by_ifname(a, b->name);
 		if (!bn) {
 			bn = netif_alloc_bk(b->name);
 			if (bn) {
-				if (a->cfg.ts_enabled) {
-					char tsfmt[64] = {0};
-					//FIXME: add primary VID
-					snprintf(tsfmt, sizeof(tsfmt), "ts create bh %s 1 2",
-						 b->name);
-					dbg("%s %d ts-fmt = %s\n", __func__, __LINE__, tsfmt);
-					agent_exec_platform_scripts(tsfmt);
-				}
+				pthread_mutex_lock(&a->nl_mutex);
 				list_add(&bn->list, &a->bklist);
+				pthread_mutex_unlock(&a->nl_mutex);
 			}
 		}
 
@@ -5576,7 +5559,6 @@ int agent_init_interfaces(struct agent *a)
 			bn->radio = r_wobj;
 			bn->cfg = b;
 			bn->agent = a;
-			bn->vid = TS_VID_INVALID;
 
 			ubus_call_object(a, wobj, "status", parse_bk, bn);
 			if (bn->connected)
@@ -5604,7 +5586,7 @@ int agent_init_interfaces(struct agent *a)
 	agent_config_reload(&a->cfg);
 
 	agent_init_interfaces_post_actions(a);
-
+	agent_apply_traffic_separation(a);
 	return 0;
 }
 
@@ -5619,17 +5601,12 @@ static void agent_enable_fhs_cb(struct uloop_timeout *t)
 
 static void agent_init_ifaces_cb(struct uloop_timeout *t)
 {
-	trace("%s: --->\n", __func__);
-
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
 
 	if (!a)
 		return;
 
 	agent_init_interfaces(a);
-
-	if (a->cfg.ts_enabled && a->ts.requested)
-		agent_apply_traffic_separation(a);
 }
 
 
@@ -5647,11 +5624,6 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 
 	agent_exec_platform_scripts("sync_credentials");
 	uci_reload_services("wireless");
-
-	if (a->cfg.ts_enabled && a->ts.requested) {
-		agent_apply_traffic_separation(a);
-	} else if (a->cfg.ts_enabled && a->ts.active)
-		agent_disable_traffic_separation(a);
 }
 
 /* send the steering compled message this function also resets the value of
@@ -5870,7 +5842,7 @@ void clear_restrict_stalist(struct netif_fh *p)
 	}
 }
 
-static void netif_free(struct netif_fh *n)
+static void netif_free(struct agent *a, struct netif_fh *n)
 {
 	/* clear stalist */
 	clear_stalist(n);
@@ -5888,7 +5860,10 @@ static void netif_free(struct netif_fh *n)
 	uloop_timeout_cancel(&n->util_threshold_timer);
 	uloop_timeout_cancel(&n->una_sta_meas_timer);
 
+	pthread_mutex_lock(&a->nl_mutex);
 	list_del(&n->list);
+	pthread_mutex_unlock(&a->nl_mutex);
+
 	free(n);
 }
 
@@ -5897,9 +5872,22 @@ void clear_fhlist(struct agent *a)
 	struct netif_fh *p, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &a->fhlist, list) {
-		netif_free(p);
+		netif_free(a, p);
 	}
 }
+
+void clear_bklist(struct agent *a)
+{
+	struct netif_bk *p, *tmp;
+
+	list_for_each_entry_safe(p, tmp,  &a->bklist, list) {
+		pthread_mutex_lock(&a->nl_mutex);
+		list_del(&p->list);
+		pthread_mutex_unlock(&a->nl_mutex);
+		free(p);
+	}
+}
+
 
 int agent_map_sub_cb(void *bus, void *priv, void *data)
 {
@@ -6059,7 +6047,6 @@ void run_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
-	pthread_t tid[1];
 
 	set_sighandler(SIGHUP, agent_sighandler);
 	set_sighandler(SIGPIPE, SIG_IGN);
@@ -6071,6 +6058,7 @@ void run_agent(void)
 	this_agent = w;
 	dbg("Starting wifi_agent... (&agent = %p)\n", w);
 
+	pthread_mutex_init(&w->nl_mutex, NULL);
 	agent_init_defaults(w);
 
 	cmdu_ackq_init(&w->cmdu_ack_q);
@@ -6097,22 +6085,25 @@ void run_agent(void)
 
 	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
+
 	if (w->cfg.brcm_setup) {
 		int ret;
 
-		/* TODO: memory management of thread on cleaup */
-		ret = pthread_create(&(tid[0]), NULL, (void *)&nl_loop, w);
+		ret = pthread_create(&w->nl_thread, NULL, (void *)&nl_loop, w);
 		if (ret) {
 			fprintf(stderr, "Failed to create thread\n");
+			free(w);
 			return;
 		}
 
-		pthread_detach(tid[0]);
+		nl_thread = w->nl_thread;
 	}
 
 	//agent_config_dump(&w->cfg);
 
 	get_registered_steer_rules();	/* TODO: return rule list and improve */
+
+	//agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
 
 	ubus_register_event_handler(ctx, &w->evh, "ethport");
 	ubus_register_event_handler(ctx, &w->evh, "wifi.*");
@@ -6149,19 +6140,26 @@ void run_agent(void)
 
 	agent_subscribe_for_cmdus(w);
 
-	/* TODO: can probably be removed */
-	if (w->cfg.ts_enabled)
-		agent_exec_platform_scripts("ts multicast lei_lan");
-
 	uloop_run();
 
 /* out_and_exit: */
+	if (w->cfg.brcm_setup) {
+		void *res;
+
+		pthread_cancel(w->nl_thread);
+		pthread_join(w->nl_thread, &res);
+		if (res != PTHREAD_CANCELED)
+			warn("Fail to cancel nl thread\n");
+	}
+
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_radios(w);
 	agent_remove_object(w);
 	agent_config_clean(&w->cfg);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
+	clear_bklist(w);
+	pthread_mutex_destroy(&w->nl_mutex);
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();

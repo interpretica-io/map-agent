@@ -903,14 +903,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	if (memcmp(aladdr_origin, a->almac, 6) && a->cfg.ts_enabled) {
-		char cmd[64] = {0};
-
-		snprintf(cmd, sizeof(cmd), "ts unicast " MACFMT " %s",
-				MAC2STR(aladdr_origin), "lei_lan");
-		agent_exec_platform_scripts(cmd);
-	}
-
 	/* Discard autoconfig search in case it's been sent by ourself */
 	for (i = 0; i < a->num_radios; i++) {
 		if (a->radios[i].mid == cmdu_get_mid(rx_cmdu)) {
@@ -1425,63 +1417,13 @@ static inline bool is_vid_valid(unsigned int vid)
 	return (vid < TS_VID_INVALID) && (vid > 0);
 }
 
-static void agent_ts_setup_eths(struct agent *a,  struct agent_config *cfg,
-		struct policy_cfg *c)
-{
-	struct netif_fh *fh = NULL;
-	char cmd[128] = {0};
-	char vids[64] = {0};
-	char *vids_buf = vids;
-	int vids_len = sizeof(vids) - 1;
-	int len;
-
-	bool have_vids = false;
-	/* secondary networks vlan id's*/
-	list_for_each_entry(fh, &a->fhlist, list) {
-		char vid_str[8] = {0};
-
-		if (!is_vid_valid(fh->vid))
-			continue;
-		if (fh->vid == c->pvid)
-			continue;
-
-		/* TODO keep table of secondary vids from config */
-
-		snprintf(vid_str, sizeof(vid_str) - 1, " %u ", fh->vid);
-		if (strstr(vids, vid_str))
-			continue;
-
-		len = snprintf(vids_buf, vids_len, "%s", vid_str);
-		if (len < 0) {
-			err("Fail to add secondary vlan id");
-			break;
-		}
-
-		vids_buf += len;
-		vids_len -= len;
-
-		have_vids = true;
-	}
-
-	if (!have_vids)
-		return;
-
-	snprintf(cmd, sizeof(cmd), "ts create eths %u %s %s",
-		 c->pvid, cfg->al_bridge, vids);
-	agent_exec_platform_scripts(cmd);
-}
-
 /* Set up Traffic Separation rules */
 int agent_apply_traffic_separation(struct agent *a)
 {
-	trace("%s: --->\n", __func__);
 	struct agent_config *cfg;
 	struct policy_cfg *c;
-	struct netif_fh *fh;
-	struct netif_bk *bk;
-	bool diff = false;
-	char cmd[128] = {0};
-	bool dhcp_reload = false;
+
+	trace("%s: --->\n", __func__);
 
 	if (!a)
 		return -1;
@@ -1498,179 +1440,16 @@ int agent_apply_traffic_separation(struct agent *a)
 		return -1;
 	}
 
-	/* Fronthaul */
-	list_for_each_entry(fh, &a->fhlist, list) {
-		if (fh->cfg->multi_ap == 2) {
-			/* FH BSS */
-			unsigned int new_vid =
-				fh->cfg->vid ? fh->cfg->vid : c->pvid;
-			if (fh->vid == new_vid)		/* no change */
-				continue;
-			diff = true;
-
-			if (is_vid_valid(fh->vid)) {
-				/* existing vlan has changed */
-				/* TODO: less interruption if vlan filters are
-				 * just modified instead of recreated */
-				snprintf(cmd, sizeof(cmd), "ts delete %s",
-					 fh->name);
-				agent_exec_platform_scripts(cmd);
-				trace("%s: VID changed for FH BSS: %s\n",
-				      __func__, cmd);
-			}
-
-			snprintf(cmd, sizeof(cmd), "ts create fh %s %u %s",
-				 fh->name, new_vid, cfg->al_bridge);
-			agent_exec_platform_scripts(cmd);
-
-			if (is_local_cntlr_running() && new_vid != c->pvid) {
-				snprintf(cmd, sizeof(cmd), "ts create dhcp %u", new_vid);
-				agent_exec_platform_scripts(cmd);
-				dhcp_reload = true;
-			}
-
-			fh->vid = new_vid;
-		} else if (fh->cfg->multi_ap == 3) {
-			// TODO: Mixed FH/BH
-		}
-	}
-
-	/* Backhaul */
-	// TODO: Profile needs to be for BH, not Agent - for now always assume 2
-	list_for_each_entry(bk, &a->bklist, list) {
-		/* BH STA */
-		if (bk->vid == c->pvid)		/* no change */
-			continue;
-		diff = true;
-
-		if (is_vid_valid(bk->vid)) {
-			/* existing vlan has changed */
-			/* TODO: less interruption if vlan filters are
-			 * just modified instead of recreated */
-			snprintf(cmd, sizeof(cmd), "ts delete %s",
-				 bk->name);
-			agent_exec_platform_scripts(cmd);
-			trace("%s: VID changed for BH STA: %s\n", __func__, cmd);
-		}
-
-		snprintf(cmd, sizeof(cmd), "ts create bh %s %u %s %s",
-			 bk->name, c->pvid, "2", cfg->al_bridge);
-//			 cfg->profile == MULTIAP_PROFILE_2 ? "2" : "1");
-		agent_exec_platform_scripts(cmd);
-		bk->vid = c->pvid;
-		trace("%s: applying TS for BH STA: %s\n", __func__, cmd);
-	}
-
-	list_for_each_entry(fh, &a->fhlist, list) {
-		if (fh->cfg->multi_ap == 1) {
-			/* BH BSS */
-			if (fh->vid == c->pvid)		/* no change */
-				continue;
-			diff = true;
-
-			if (is_vid_valid(fh->vid)) {
-				/* existing vlan has changed */
-				/* TODO: less interruption if vlan filters are
-				 * just modified instead of recreated */
-				snprintf(cmd, sizeof(cmd), "ts delete %s",
-					 fh->name);
-				agent_exec_platform_scripts(cmd);
-				trace("%s: VID changed for BH BSS: %s\n",
-				      __func__, cmd);
-			}
-
-			snprintf(cmd, sizeof(cmd), "ts create bh %s %u %s",
-				 fh->name, c->pvid, "2");
-			agent_exec_platform_scripts(cmd);
-			fh->vid = c->pvid;
-			trace("%s: applying TS for BH BSS: %s\n", __func__, cmd);
-		} else if (fh->cfg->multi_ap == 3) {
-			// TODO: Mixed FH/BH
-		}
-	}
-
-	if (!diff && a->ts.active)
+	if (c->pvid == 0)
 		return 0;
 
-	/* Logical Ethernet Interface */
-	/* Note: setup of LEI is already handled by init script */
-	snprintf(cmd, sizeof(cmd), "ts create lei %u %u %s %s",
-		 c->pvid, c->pcp_default, cfg->al_bridge, "br-lan");
-	agent_exec_platform_scripts(cmd);
-
-	agent_ts_setup_eths(a, cfg, c);
-
-	a->ts.active = true;
-
-	snprintf(cmd, sizeof(cmd), "ts reload %s" , dhcp_reload ? "1" : "");
-	agent_exec_platform_scripts(cmd);
-
-#if 0	// Not needed for now, maybe never?
-	if (cfg->brcm_setup) {
-		/* special case to handle wds interface */
-		int i, num, max = 32;
-		char if_list[max][16];
-
-		if (br_get_iflist(cfg->al_bridge, &num, if_list)) {
-			trace("Failed to check bridge affiliation\n");
-			return -1;
-		}
-		max = (num < max) ? num : max;
-		for (i = 0; i < max; i++) {
-			if (strstr(if_list[i], "wds") &&
-			    !strstr(if_list[i], "vlan")) {
-				/* trigger nl hook */
-				trace("%s: applying TS for %s\n", __func__,
-				      if_list[i]);
-				br_delif(cfg->al_bridge, if_list[i]);
-			}
-		}
-	}
-#endif
-
-	return 0;
-}
-
-int agent_disable_traffic_separation(struct agent *a)
-{
-	trace("%s: --->\n", __func__);
-	struct netif_fh *fh = NULL;
-	struct netif_bk *bk = NULL;
-	char cmd[64] = {0};
-
-	/* go through all (fh) SSIDs and remove any vid found */
-	/* remove all existing vlans */
-
-	/* TODO: remove dual bridge */
-
-	/* Fronthaul */
-	list_for_each_entry(fh, &a->fhlist, list) {
-		if (is_vid_valid(fh->vid)) {
-			snprintf(cmd, sizeof(cmd), "ts delete %s", fh->name);
-			agent_exec_platform_scripts(cmd);
-			fh->vid = TS_VID_INVALID;
-		}
+	if (!is_vid_valid(c->pvid)) {
+		warn("Invalid primary vlan id %u", c->pvid);
+		return -1;
 	}
 
-	/* Backhaul */
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (is_vid_valid(bk->vid)) {
-			snprintf(cmd, sizeof(cmd), "ts delete %s", bk->name);
-			agent_exec_platform_scripts(cmd);
-			bk->vid = TS_VID_INVALID;
-		}
-	}
-
-	/* Ethernet */
-	/* We might end without lei interface connected to br-map
-	 * bridge. Enabling / disabling TS should be addressed
-	 * properly , for now don't delete LEI */
-#if 0
-	snprintf(cmd, sizeof(cmd), "ts delete %s", VLAN_IFACE);
-	agent_exec_platform_scripts(cmd);
-#endif
-
-	a->ts.active = false;
+	dbg("wakeup nl_thread\n");
+	pthread_kill(a->nl_thread, SIGHUP);
 
 	return 0;
 }
@@ -1818,19 +1597,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 	if (tv[1][0]) {
 		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *) tv[1][0]->data;
 
-		agent_fill_traffic_sep_policy(a, tlv);
-
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 
-		if (a->cfg.ts_enabled && tlv->num_ssid > 0)
-			a->ts.requested = true;
-		else
-			a->ts.requested = false;
-
-		dbg("|%s:%d| TS status:\n", __func__, __LINE__);
-		dbg("\tenabled: %d\n", a->cfg.ts_enabled);
-		dbg("\trequested: %d\n", a->ts.requested);
-		dbg("\tactive: %d\n", a->ts.active);
+		agent_fill_traffic_sep_policy(a, tlv);
 	}
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
@@ -2482,19 +2251,8 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 		struct tlv_traffic_sep_policy *p =
 			(struct tlv_traffic_sep_policy *)tv[3][0]->data;
 
-		agent_fill_traffic_sep_policy(a, p);
-
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
-
-		if (a->cfg.ts_enabled && p->num_ssid > 0)
-			a->ts.requested = true;
-		else
-			a->ts.requested = false;
-
-		dbg("|%s:%d| TS status:\n", __func__, __LINE__);
-		dbg("\tenabled: %d\n", a->cfg.ts_enabled);
-		dbg("\trequested: %d\n", a->ts.requested);
-		dbg("\tactive: %d\n", a->ts.active);
+		agent_fill_traffic_sep_policy(a, p);
 	}
 
 	if (tv[4][0]) {
@@ -2533,10 +2291,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 
 	agent_process_policy_config(a);
 
-	if (a->cfg.ts_enabled && a->ts.requested) {
-		agent_apply_traffic_separation(a);
-	} else if (a->cfg.ts_enabled && a->ts.active)
-		agent_disable_traffic_separation(a);
+	agent_apply_traffic_separation(a);
 
 	return 0;
 }

@@ -1812,7 +1812,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_AL_BRIDGE,
 		A_NETDEV,
 		A_IFPREFIX,
-		A_TS,
 		A_RESEND_NUM,
 		A_DYN_CNTLR_SYNC,
 		A_ISL_PREV,
@@ -1829,7 +1828,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
 		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
-		{ .name = "vlan_segregation", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
@@ -1883,9 +1881,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		strncpy(a->netdev, (a->brcm_setup) ? "wl%." : "wlan%_",
 				sizeof(a->netdev) - 1);
 	}
-
-	if (tb[A_TS])
-		a->ts_enabled = atoi(tb[A_TS]->v.string);
 
 	if (tb[A_RESEND_NUM]) {
 		const char *val = tb[A_RESEND_NUM]->v.string;
@@ -2991,8 +2986,6 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
 	INIT_LIST_HEAD(&cfg->radiolist);
-
-	cfg->ts_enabled = 0;
 
 	agent_config_prepare(cfg);
 	agent_config_reload(cfg);

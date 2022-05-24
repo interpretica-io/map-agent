@@ -3,4 +3,6 @@
 
 int nl_loop(void);
 
+extern bool ts_need_reconfig;
+
 #endif /* MAPAGENT_NL_H */

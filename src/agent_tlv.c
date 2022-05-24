@@ -2282,6 +2282,8 @@ int agent_fill_8021q_setting(struct agent *a,
 		uci_save(ctx, pkg);
 	}
 
+	dbg("Received Primary VID %u\n", BUF_GET_BE16(p->pvid));
+
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pvid=%d",
 			pkg->e.name, s->e.name,

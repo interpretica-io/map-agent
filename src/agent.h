@@ -16,6 +16,7 @@
 #include <timer_impl.h>
 #include <cmdu_ackq.h>
 #include <map_module.h>
+#include <linux/if_bridge.h>
 
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
@@ -268,9 +269,6 @@ struct netif_fh {
 
 	/* previous channel utilization threshold value */
 	uint8_t prev_util;
-
-	/* traffic separation */
-	unsigned int vid;
 };
 
 /* backhaul wifi (sta) interface */
@@ -295,9 +293,6 @@ struct netif_bk {
 		struct cmdu_buff *cmdu;
 	} bsta_steer;
 	struct uloop_timeout connect_timer;
-
-	/* traffic separation */
-	unsigned int vid;
 };
 
 #if 0
@@ -649,13 +644,9 @@ struct agent {
 	struct uloop_timeout fh_disable_timer;
 #endif /* AGENT_ISLAND_PREVENTION */
 
-	/* traffic separation */
-	struct {
-//		bool enabled;		// config option to enable/disable feature
-		bool requested;		// triggered by condition according to spec
-//		bool setup;		// TS subsystem separation prepared
-		bool active;		// current status
-	} ts;
+	/* traffic separation and netlink events */
+	pthread_t nl_thread;
+	pthread_mutex_t nl_mutex;
 
 	/* dynamic backhaul */
 	struct uloop_timeout upgrade_backhaul_scheduler;
@@ -735,6 +726,7 @@ void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void clear_fhlist(struct agent *a);
+void clear_bklist(struct agent *a);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
 int agent_switch_according_to_pref(struct agent *a);
