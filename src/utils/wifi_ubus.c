@@ -33,25 +33,24 @@ int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, c
 	uint32_t id;
 	int ret;
 
-	trace("[%s] scan request\n", radio);
-
-	blob_buf_init(&bb, 0);
+	trace("[%s] %s called\n", radio, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
         ret = ubus_lookup_id(ubus_ctx, name, &id);
         if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
+	blob_buf_init(&bb, 0);
 	/* Add ssid if requested */
 	if (ssid)
 		blobmsg_add_string(&bb, "ssid", ssid);
 
 	ret = ubus_invoke(ubus_ctx, id, "scan", bb.head, NULL, NULL, 3 * 1000);
-	if (ret)
-		dbg("scan (radio %s ssid %s) failed (ret = %d)\n", radio, ssid?: "any", ret);
-
 	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", radio, __func__, ret);
 	return ret;
 }
 
@@ -62,18 +61,20 @@ int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *ifname, bo
 	uint32_t id;
 	int ret;
 
-	trace("[%s] ap set state %s", ifname, up ? "up" : "down");
+	trace("[%s] %s %s", ifname, __func__, up ? "up" : "down");
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
         ret = ubus_lookup_id(ubus_ctx, name, &id);
         if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, up ? "up" : "down",
 			  bb.head, NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -84,29 +85,26 @@ int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio, struct
 	uint32_t id;
 	int ret;
 
-	dbg("[%s] start_cac %d/%d method %d\n", radio, cac_entry->channel,
+	trace("[%s] %s %d/%d method %d\n", radio, __func__, cac_entry->channel,
 	    cac_entry->bw, cac_entry->method);
-
-	blob_buf_init(&bb, 0);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	/* Setup required params */
+	blob_buf_init(&bb, 0);
 	blobmsg_add_u32(&bb, "channel", cac_entry->channel);
 	blobmsg_add_u32(&bb, "bandwidth", cac_entry->bw);
 	blobmsg_add_u32(&bb, "method", cac_entry->method);
 
 	ret = ubus_invoke(ubus_ctx, id, "start_cac", bb.head, NULL, NULL, 3 * 1000);
-	if (ret)
-		warn("[%s] start_cac %d/%d method %d failed\n", radio,
-		     cac_entry->channel, cac_entry->bw, cac_entry->method);
-
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", radio, __func__, ret);
 	return ret;
 }
 
@@ -117,22 +115,20 @@ int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
 	uint32_t id;
 	int ret;
 
-	dbg("[%s] stop_cac\n", radio);
-
-	blob_buf_init(&bb, 0);
+	trace("[%s] %s\n", radio, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
+	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "stop_cac", bb.head, NULL, NULL, 3 * 1000);
-	if (ret)
-		warn("[%s] stop_cac failed\n", radio);
-
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", radio, __func__, ret);
 	return ret;
 }
 
@@ -145,13 +141,13 @@ int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, ui
 	int ret;
 
 	hwaddr_ntoa(bssid, bssidstr);
-	trace("[%s] del neighbor %s\n", ifname, bssidstr);
+	trace("[%s] %s %s\n", ifname, __func__, bssidstr);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "bssid", bssidstr);
@@ -159,7 +155,8 @@ int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, ui
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
-	trace("[%s] del neighbor %s ret %d\n", ifname, bssidstr, ret);
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -176,14 +173,14 @@ int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 	hwaddr_ntoa(nbr->bssid, bssidstr);
 	snprintf(bssid_infostr, sizeof(bssid_infostr), "%u", nbr->bssid_info);
 
-	trace("[%s]: add neighbor %s channel %d bssidinfo %s\n",
-	      ifname, bssidstr, nbr->channel, bssid_infostr);
+	trace("[%s]: %s %s channel %d bssidinfo %s\n",
+	      ifname, __func__, bssidstr, nbr->channel, bssid_infostr);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "bssid", bssidstr);
@@ -195,7 +192,8 @@ int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
-	trace("[%s] add neighbor %s ret %d\n", ifname, bssidstr, ret);
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -238,7 +236,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 	int rem;
 	int i, j;
 
-	trace("[%s] opclass preferences cb (max %d)\n", ctx->radio, ctx->max);
+	trace("[%s] %s (max %d)\n", ctx->radio, __func__, ctx->max);
 
 	/* Prepare result buffer */
 	memset(ctx->opclass, 0, sizeof(*ctx->opclass) * ctx->max);
@@ -279,7 +277,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 		if (WARN_ON(i >= len))
 			break;
 
-		trace("[%s] opclass %u txpower %u bandwidth %u\n", ctx->radio, blobmsg_get_u32(attr_data[0]),
+		trace("[%s] %s %u txpower %u bandwidth %u\n", ctx->radio, __func__, blobmsg_get_u32(attr_data[0]),
 		      blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
 
 		ctx->opclass[i].id = (uint8_t) blobmsg_get_u32(attr_data[0]);
@@ -313,8 +311,9 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 				continue;
 
 			score = opclass_preferences_recalc_score(blobmsg_get_u32(chan_data[1]));
-			trace("[%s] opclass chan %u score %u (%u) dfs %u dfs_state %s\n",
+			trace("[%s] %s chan %u score %u (%u) dfs %u dfs_state %s\n",
 			      ctx->radio,
+			      __func__,
 			      chan_data[0] ? blobmsg_get_u32(chan_data[0]) : 0,
 			      chan_data[1] ? blobmsg_get_u32(chan_data[1]) : 0,
 			      score,
@@ -359,47 +358,26 @@ int wifi_ubus_opclass_preferences(struct ubus_context *ubus_ctx, const char *rad
 	uint32_t id;
 	int ret;
 
-	trace("[%s] opclass preferences, max %d\n", radio, *num);
+	trace("[%s] %s, max %d\n", radio, __func__, *num);
 	*num = 0;
-
-	blob_buf_init(&bb, 0);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
+	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "opclass_preferences", bb.head,
 			  wifi_ubus_opclass_preferences_cb, &ctx,
 			  2 * 1000);
 
 	blob_buf_free(&bb);
 
-	trace("[%s] opclass preferences ret %d num %d\n", radio, ret, *num);
+out:
+	trace("[%s] %s ret %d num %d\n", radio, __func__, ret, *num);
 	return ret;
 }
-
-#if 0
-int wifi_ubus_assoclist(struct ubus_context *ubus_ctx, struct netif_fh *fh)
-{
-	struct blob_buf bb = {};
-	int ret;
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", fh->name); */
-	dbg("Calling 'assoclist' for ap = %s\n", fh->name);
-	ret = ubus_invoke(ubus_ctx, fh->wifi, "assoclist", bb.head,
-					list_stas, fh, 2 * 1000);
-	if (ret) {
-		dbg("Failed to get assoclist (ret = %d)\n", ret);
-		blob_buf_free(&bb);
-		return -1;
-	}
-	blob_buf_free(&bb);
-	return 0;
-}
-#endif
 
 struct radio_status_ctx {
 	const char *radio;
@@ -447,13 +425,13 @@ int wifi_ubus_radio_status(struct ubus_context *ubus_ctx, const char *radio,
 	uint32_t id;
 	int ret;
 
-	trace("[%s] radio status\n", radio);
+	trace("[%s] %s\n", radio, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "status", bb.head,
@@ -461,42 +439,13 @@ int wifi_ubus_radio_status(struct ubus_context *ubus_ctx, const char *radio,
 			  2 * 1000);
 	blob_buf_free(&bb);
 
-	trace("[%s] radio status ret %d ctx status %d\n", radio, ret, ctx.status);
 	if (ctx.status)
 		ret = ctx.status;
 
+out:
+	trace("[%s] %s ret %d ctx status %d\n", radio, __func__, ret);
 	return ret;
 }
-
-#if 0
-int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
-			   struct wifi_radio_element *radio_element)
-{
-	struct blob_buf bb = {};
-	char name[256] = {};
-	uint32_t id;
-	int ret;
-
-	if (!radio || !strlen(radio))
-		return -1;
-
-	trace("[%s] radio scanresults\n", radio);
-
-	/* Get id from radio name */
-	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-	id = ubus_get_object(ubus_ctx, name);
-	if (id == WIFI_OBJECT_INVALID)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-	ret = ubus_invoke(ubus_ctx, id, "scanresults", bb.head,
-			  parse_scanresults, radio_element,
-			  2 * 1000);
-	blob_buf_free(&bb);
-
-	return ret;
-}
-#endif
 
 int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 			     uint8_t *macaddr, uint16_t reason)
@@ -508,16 +457,15 @@ int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	int ret;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
-	trace("[%s] disconnect sta " MACFMT "\n", ifname, macstr);
-
-	blob_buf_init(&bb, 0);
+	trace("[%s] %s " MACFMT "\n", ifname, __func__, macstr);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
+	blob_buf_init(&bb, 0);
 	/* Setup required params */
 	blobmsg_add_string(&bb, "sta", macstr);
 	blobmsg_add_u32(&bb, "reason", reason);
@@ -525,6 +473,8 @@ int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	ret = ubus_invoke(ubus_ctx, id, "disconnect", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -541,15 +491,14 @@ int wifi_ubus_assoc_control(struct ubus_context *ubus_ctx, const char *ifname,
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
 	trace("[%s] restrict sta " MACFMT " %s\n", ifname, macstr, enable ? "enable" : "disable");
 
-	blob_buf_init(&bb, 0);
-
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	/* Setup required params */
+	blob_buf_init(&bb, 0);
 	t = blobmsg_open_array(&bb, "client");
 	blobmsg_add_string(&bb, "", macstr);
 	blobmsg_close_array(&bb, t);
@@ -558,6 +507,8 @@ int wifi_ubus_assoc_control(struct ubus_context *ubus_ctx, const char *ifname,
 	ret = ubus_invoke(ubus_ctx, id, "assoc_control", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -572,12 +523,12 @@ int wifi_ubus_request_btm(struct ubus_context *ubus_ctx, const char *ifname, uin
 	int ret;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
-	trace("[%s] sta %s request btm\n", name, macstr);
+	trace("[%s] %s sta %s\n", name, __func__, macstr);
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "client", macstr);
@@ -589,6 +540,8 @@ int wifi_ubus_request_btm(struct ubus_context *ubus_ctx, const char *ifname, uin
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -605,12 +558,12 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	int i;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
-	trace("[%s] sta %s request transition\n", ifname, macstr);
+	trace("[%s] %s %s\n", ifname, __func__, macstr);
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "client", macstr);
@@ -627,6 +580,8 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -638,13 +593,13 @@ int wifi_ubus_add_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, i
 	uint32_t id;
 	int ret;
 
-	trace("[%s] add venddor ie\n", ifname);
+	trace("[%s] %s\n", ifname, __func__);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	/* Setup required params */
 	blob_buf_init(&bb, 0);
@@ -655,6 +610,8 @@ int wifi_ubus_add_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, i
 	ret = ubus_invoke(ubus_ctx, id, "add_vendor_ie", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -666,14 +623,13 @@ int wifi_ubus_del_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, i
 	uint32_t id;
 	int ret;
 
-	trace("[%s] del venddor ie\n", ifname);
-
+	trace("[%s] %s\n", ifname, __func__);
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	/* Setup required params */
 	blob_buf_init(&bb, 0);
@@ -685,6 +641,8 @@ int wifi_ubus_del_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, i
 	ret = ubus_invoke(ubus_ctx, id, "del_vendor_ie", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -723,13 +681,13 @@ int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	struct sta_4addr_ctx ctx = {};
 	int ret;
 
-	trace("[%s] get 4addr\n", ifname);
+	trace("[%s] %s\n", ifname, __func__);
 
 	/* Get id from backhaul name */
 	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "4addr", bb.head,
@@ -737,9 +695,12 @@ int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	blob_buf_free(&bb);
 
 	if (ret || ctx.status)
-		return -1;
+		goto out;
 
 	*enable = ctx.enable;
+
+out:
+	trace("[%s] %s ret %d enable %d\n", ifname, __func__, ret, *enable);
 	return ret;
 }
 
@@ -750,13 +711,13 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	uint32_t id;
 	int ret;
 
-	trace("[%s] set 4addr %d\n", ifname, enable);
+	trace("[%s] %s %d\n", ifname, __func__, enable);
 
 	/* Get id from backhaul name */
 	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	blobmsg_add_u32(&bb, "enable", enable);
@@ -764,6 +725,8 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	ret = ubus_invoke(ubus_ctx, id, "4addr", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -822,13 +785,13 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
 	uint32_t id;
 	int ret;
 
-	trace("[%s] ap status\n", ifname);
+	trace("[%s] %s\n", ifname, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "status", bb.head,
@@ -836,10 +799,11 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname,
 			  2 * 1000);
 	blob_buf_free(&bb);
 
-	trace("[%s] ap status ret %d ctx status %d\n", ifname, ret, ctx.status);
 	if (ctx.status)
 		ret = ctx.status;
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
 
@@ -948,13 +912,13 @@ int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio
 	uint32_t id;
 	int ret;
 
-	trace("[%s] radio scanresults\n", radio);
+	trace("[%s] %s\n", radio, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
-		return -1;
+		goto out;
 
 	blob_buf_init(&bb, 0);
 	ret = ubus_invoke(ubus_ctx, id, "scanresults", bb.head,
@@ -962,13 +926,12 @@ int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio
 			  2 * 1000);
 	blob_buf_free(&bb);
 
-	trace("[%s] radio scanresults ret %d ctx status %d num %d (%d)\n",
-	      radio, ret, ctx.status, ctx.num, ctx.max);
-
 	if (ctx.status)
 		ret = ctx.status;
 
 	*num = ctx.num;
 
+out:
+	trace("[%s] %s ret %d num %d max %d\n", radio, __func__, ret, *num, ctx.max);
 	return ret;
 }
