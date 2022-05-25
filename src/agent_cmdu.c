@@ -48,83 +48,6 @@
 #include "cmdu_validate.h"
 
 
-static void buildcmdu_cb(struct ubus_request *req,
-			  int type, struct blob_attr *msg)
-{
-	struct cmdu_buff **buff = (struct cmdu_buff **) req->priv;
-	struct blob_attr *tb[2];
-	static const struct blobmsg_policy ev_attr[2] = {
-		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
-		[1] = { .name = "data", .type = BLOBMSG_TYPE_STRING }
-	};
-	uint16_t cmdu_type = 0, mid = 0;
-	char *data;
-	uint8_t origin[6] = { 0 };
-	uint8_t *tlv;
-	uint32_t b_len;
-
-	if (!msg)
-		return;
-
-	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1])
-		return;
-
-	cmdu_type = blobmsg_get_u32(tb[0]);
-	data = blobmsg_get_string(tb[1]);
-	if (!data)
-		return;
-
-	dbg("|%s:%d| type = %u data = %s \n", __func__, __LINE__,
-			cmdu_type, data);
-
-	b_len = (strlen(data)/2) - 3;
-
-	tlv = (uint8_t *) calloc(1, b_len);
-	if (!tlv)
-		return;
-
-	strtob(data, b_len, tlv);
-
-	*buff = cmdu_alloc_custom(cmdu_type, &mid, NULL, origin,
-			tlv, b_len);
-	free(tlv);
-}
-
-struct cmdu_buff *buildcmdu(struct agent *a, uint16_t msg_type)
-{
-	struct blob_buf b = { 0 };
-	int ret = 0;
-	uint32_t id;
-	struct cmdu_buff *buff = NULL;
-
-	dbg("|%s:%d| Entry\n", __func__, __LINE__);
-
-	memset(&b, 0, sizeof(struct blob_buf));
-	blob_buf_init(&b, 0);
-
-	blobmsg_add_u32(&b, "type", (uint32_t)msg_type);
-
-	if (ubus_lookup_id(a->ubus_ctx, "ieee1905", &id)) {
-		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);
-		goto out;
-	}
-
-	/* TODO: move to utils/1905_ubus.c */
-	ret = ubus_invoke(a->ubus_ctx, id, "buildcmdu",
-			b.head, buildcmdu_cb,
-			&buff, 5000);
-	if (ret) {
-		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|",
-					__func__, __LINE__);
-		goto out;
-	}
-out:
-	blob_buf_free(&b);
-	return buff;
-}
-
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		struct wifi_radio_element *radio, uint8_t profile)
 {
@@ -1135,7 +1058,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	int ret;
 
 	/* query i1905d base CMDU */
-	resp = buildcmdu(a, CMDU_TYPE_TOPOLOGY_RESPONSE);
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_TOPOLOGY_RESPONSE);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_TOPOLOGY_RESPONSE);

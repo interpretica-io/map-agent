@@ -8,8 +8,10 @@
 #ifndef IEEE1905_UBUS_H
 #define IEEE1905_UBUS_H
 
+struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
+			  uint16_t msg_type);
 int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
-				struct cmdu_buff *cmdu, uint16_t *msgid);
+			  struct cmdu_buff *cmdu, uint16_t *msgid);
 
 #endif /* IEEE1905_UBUS_H */
 
