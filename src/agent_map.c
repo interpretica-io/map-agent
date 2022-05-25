@@ -5782,40 +5782,6 @@ int agent_handle_map_cmd(struct agent *a, char *data, int len)
 	return 0;
 }
 
-static void send_cmdu_cb(struct ubus_request *req,
-				int type, struct blob_attr *msg)
-{
-	struct json_object *jobj = NULL;
-	struct json_object *tmp;
-	uint16_t *mid;
-	char *str;
-
-	if (!msg || !req->priv) {
-		fprintf(stderr, "%s:Message recieved is NULL\n", __func__);
-		return;
-	}
-
-	mid = (uint16_t *)req->priv;
-
-	str = (char *)blobmsg_format_json_indent(msg, true, -1);
-
-	if (str) {
-		jobj = json_tokener_parse(str);
-		free(str);
-	}
-
-	if (jobj == NULL)
-		return;
-
-	if (json_object_object_get_ex(jobj, "mid", &tmp)) {
-		*mid = json_object_get_int(tmp);
-		fprintf(stdout, "%s:%d agent map-mid:%d\n", __func__, __LINE__, *mid);
-	}
-
-	json_object_put(jobj);
-}
-
-
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len)
 {
@@ -5875,74 +5841,6 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	return ret;
 }
 
-int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu)
-{
-	struct blob_buf b = { 0 };
-	char dst_addr[18] = { 0 };
-	uint16_t msgid = 0;
-	int ret;
-	uint32_t id;
-
-
-	trace("|%s:%d| Entry\n", __func__, __LINE__);
-
-	memset(&b, 0, sizeof(struct blob_buf));
-	blob_buf_init(&b, 0);
-
-	blobmsg_add_u32(&b, "type", cmdu_get_type(cmdu));
-
-	hwaddr_ntoa(cmdu->origin, dst_addr);
-
-	blobmsg_add_string(&b, "dst", dst_addr);
-	blobmsg_add_u32(&b, "mid", (uint32_t)cmdu_get_mid(cmdu));
-
-	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|\n", __func__, __LINE__,
-			cmdu_get_type(cmdu),
-			"TODO", dst_addr, cmdu_get_mid(cmdu), cmdu->datalen);
-	if (cmdu->datalen) {
-		char *tlv_str = NULL;
-		uint16_t len = 0;
-
-		//char tlv_str[1500] = {0};
-
-		len = (cmdu->datalen * 2) + 1;
-
-		tlv_str = (char *)calloc(1, len);
-		if (!tlv_str)
-			goto out;
-		btostr(cmdu->data, cmdu->datalen, tlv_str);
-
-		tlv_str[len-1] = '\0';
-
-		blobmsg_add_string(&b, "data", tlv_str);
-		trace("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
-		free(tlv_str);
-	}
-
-
-	if (ubus_lookup_id(a->ubus_ctx, "ieee1905", &id)) {
-		trace("[%s:%d] not present ieee1905", __func__, __LINE__);
-		goto out;
-	}
-
-	/* TODO: move to utils/1905_ubus.c */
-	ret = ubus_invoke(a->ubus_ctx, id, "cmdu", b.head, send_cmdu_cb,
-			&msgid, UBUS_TIMEOUT);
-	if (ret) {
-		trace("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
-					__func__, __LINE__, ret);
-		goto out;
-	}
-
-	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
-	blob_buf_free(&b);
-	return msgid;
-
-out:
-	blob_buf_free(&b);
-	return -1;
-}
-
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 {
 	uint16_t resp_type;
@@ -5963,13 +5861,11 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 
 	trace("%s: ---> cookie %p\n", __func__, cookie);
 
-	ret = agent_send_cmdu_ubus(a, cmdu);
-	if (ret < 0) {
+	ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid);
+	if (ret) {
 		err("fail to send cmdu %04x over ubus\n", cmdu_get_type(cmdu));
 		goto error;
 	}
-
-	msgid = ret;
 
 	old_mid = cmdu_get_mid(cmdu);
 	if (old_mid == 0)

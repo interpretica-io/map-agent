@@ -47,6 +47,7 @@
 #include <map2.h>
 
 #include "utils/wifi_ubus.h"
+#include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
@@ -6184,14 +6185,16 @@ static int agent_ackq_timeout_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
 	struct agent *a = container_of(q, struct agent, cmdu_ack_q);
 	struct cmdu_buff *cmdu = (struct cmdu_buff *) e->cookie;
 	int ret;
+	uint16_t msgid;
 
 	trace("%s: ---> cmdu = %04x to "MACFMT" \n", __func__,
 		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
 
 	if (e->resend_cnt-- > 0) {
-		ret = agent_send_cmdu_ubus(a, cmdu);
-		if (ret < 0)
+		ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid);
+		if (ret)
 			err("%s fail to send cmdu\n", __func__);
+		dbg("%s CMDU sent, msgid = %d\n", __func__, msgid);
 		return CMDU_ACKQ_TMO_REARM;
 	}
 
