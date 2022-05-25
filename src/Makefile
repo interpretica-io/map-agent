@@ -8,6 +8,7 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 	utils/wifi_ubus.o \
+	utils/1905_ubus.o \
 
 AGENT_OBJS = \
 	steer_rules.o \

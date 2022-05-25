@@ -50,6 +50,7 @@
 
 //#include "map_module.h"
 #include "utils/wifi_ubus.h"
+#include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
@@ -5924,6 +5925,7 @@ int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu)
 		goto out;
 	}
 
+	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(a->ubus_ctx, id, "cmdu", b.head, send_cmdu_cb,
 			&msgid, UBUS_TIMEOUT);
 	if (ret) {

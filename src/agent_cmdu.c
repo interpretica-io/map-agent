@@ -35,6 +35,7 @@
 
 #include <uci.h>
 
+#include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
@@ -110,6 +111,7 @@ struct cmdu_buff *buildcmdu(struct agent *a, uint16_t msg_type)
 		goto out;
 	}
 
+	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(a->ubus_ctx, id, "buildcmdu",
 			b.head, buildcmdu_cb,
 			&buff, 5000);
