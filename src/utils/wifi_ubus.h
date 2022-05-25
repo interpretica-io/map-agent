@@ -32,11 +32,6 @@ int wifi_ubus_assoc_control(struct ubus_context *ubus_ctx, const char *ifname,
 			    uint8_t *macaddr, int enable);
 #define wifi_ubus_restrict_sta wifi_ubus_assoc_control
 
-#if 0
-int wifi_ubus_assoclist(struct ubus_context *ubus_ctx, struct netif_fh *fh);
-int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
-			   struct wifi_radio_element *radio_element);
-#endif
 int wifi_ubus_request_btm(struct ubus_context *ubus_ctx, const char *name, uint8_t *macaddr,
 			  uint8_t mode, uint32_t disassoc_tmo, uint32_t bssterm_dur);
 int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
@@ -51,5 +46,10 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname, struct wifi_ap_status *ap_status);
 int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
 				struct wifi_bss *bss, int *num);
+
+int wifi_ubus_monitor_add(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr);
+int wifi_ubus_monitor_del(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr);
+int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
+			  uint8_t *macaddr, struct wifi_monsta *monsta);
 
 #endif /* WIFI_UBUS_H */

@@ -1,9 +1,7 @@
 /*
- * agent_ubus.c - provides 'agent' object
+ * wifi_ubus.c - wifimngr ubus interface
  *
- * Copyright (C) 2020 IOPSYS Software Solutions AB. All rights reserved.
- *
- * Author: anjan.chanda@iopsys.eu
+ * Copyright (C) 2022 IOPSYS Software Solutions AB. All rights reserved.
  *
  */
 
@@ -15,8 +13,6 @@
 #include <libubox/utils.h>
 #include <libubus.h>
 #include <uci.h>
-
-#include <cmdu.h>
 
 #include <easy/easy.h>
 #include "../wifidefs.h"
@@ -195,6 +191,150 @@ int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
+}
+
+static int wifi_ubus_monitor_add_del(struct ubus_context *ubus_ctx, const char *ifname,
+				     uint8_t *macaddr, bool add)
+{
+	struct blob_buf bb = {};
+	char macaddrstr[18] = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	hwaddr_ntoa(macaddr, macaddrstr);
+	trace("[%s] %s %s %s\n", ifname, __func__, macaddrstr, add ? "add" : "del");
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "sta", macaddrstr);
+	ret = ubus_invoke(ubus_ctx, id, add ? "monitor_add" : "monitor_del",
+			  bb.head, NULL, NULL, 2 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
+
+int wifi_ubus_monitor_add(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr)
+{
+	return wifi_ubus_monitor_add_del(ubus_ctx, ifname, macaddr, true);
+}
+
+int wifi_ubus_monitor_del(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr)
+{
+	return wifi_ubus_monitor_add_del(ubus_ctx, ifname, macaddr, false);
+}
+
+struct monitor_get_ctx {
+	struct wifi_monsta *monsta;
+	int status;
+};
+
+static void wifi_ubus_monitor_get_cb(struct ubus_request *req,
+				     int type,
+				     struct blob_attr *msg)
+{
+	struct monitor_get_ctx *ctx = req->priv;
+        static const struct blobmsg_policy monitor_get_policy[] = {
+                [0] = { .name = "sta", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(monitor_get_policy)];
+	static const struct blobmsg_policy attr_policy[] = {
+		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "seen", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "rssi_avg", .type = BLOBMSG_TYPE_INT32 },
+		[3] = { .name = "rssi", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *attr_data[ARRAY_SIZE(attr_policy)];
+	static struct blobmsg_policy rssi_policy[] = {
+		{ .type = BLOBMSG_TYPE_INT32 },
+		{ .type = BLOBMSG_TYPE_INT32 },
+		{ .type = BLOBMSG_TYPE_INT32 },
+		{ .type = BLOBMSG_TYPE_INT32 },
+	};
+	struct blob_attr *rssi[ARRAY_SIZE(rssi_policy)];
+	struct wifi_monsta *monsta;
+
+	blobmsg_parse(monitor_get_policy, ARRAY_SIZE(monitor_get_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	blobmsg_parse(attr_policy, ARRAY_SIZE(attr_policy),
+		      attr_data, blobmsg_data(tb[0]), blobmsg_data_len(tb[0]));
+
+	if (!attr_data[0] || !attr_data[1] || !attr_data[2] || !attr_data[3]) {
+		ctx->status = -1;
+		return;
+	}
+
+	monsta = ctx->monsta;
+
+	hwaddr_aton(blobmsg_get_string(attr_data[0]), monsta->macaddr);
+	monsta->last_seen = blobmsg_get_u32(attr_data[1]);
+	monsta->rssi_avg = blobmsg_get_u32(attr_data[2]);
+
+	blobmsg_parse_array(rssi_policy, ARRAY_SIZE(rssi_policy), rssi,
+			    blobmsg_data(attr_data[3]), blobmsg_data_len(attr_data[3]));
+
+	if (!rssi[0] || !rssi[1] || !rssi[2] || !rssi[3]) {
+		ctx->status = -1;
+		return;
+	}
+
+	monsta->rssi[0] = blobmsg_get_u32(rssi[0]);
+	monsta->rssi[1] = blobmsg_get_u32(rssi[1]);
+	monsta->rssi[2] = blobmsg_get_u32(rssi[2]);
+	monsta->rssi[3] = blobmsg_get_u32(rssi[3]);
+
+	ctx->status = 0;
+}
+
+int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
+			  uint8_t *macaddr, struct wifi_monsta *monsta)
+{
+	struct blob_buf bb = {};
+	struct monitor_get_ctx ctx = {
+		.monsta = monsta,
+		.status = -1,
+	};
+	char macaddrstr[18] = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	hwaddr_ntoa(macaddr, macaddrstr);
+	trace("[%s] %s %s %s\n", ifname, __func__, macaddrstr);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "sta", macaddrstr);
+	ret = ubus_invoke(ubus_ctx, id, "monitor_get", bb.head,
+			  wifi_ubus_monitor_get_cb, &ctx, 2 * 1000);
+	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+
 }
 
 /* opclass preferences context */

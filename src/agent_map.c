@@ -3205,162 +3205,32 @@ static int agent_set_sta_resp(struct agent *a, struct netif_fh *fh,
 	return 0;
 }
 
-static void wifi_monitor_get_cb(struct ubus_request *req, int type,
-						struct blob_attr *msg)
-{
-	trace("agent: %s: --->\n", __func__);
-	struct wifi_monsta *monsta = (struct wifi_monsta *)req->priv;
-	struct json_object *json_msg;
-	struct json_object *sta_obj;
-	struct json_object *sta_obj_macaddr;
-	struct json_object *sta_obj_seen;
-	struct json_object *sta_obj_rssi_avg;
-	struct json_object *sta_array;
-	struct json_object *rssi_obj;
-	char *json_str;
-	const char *macstr;
-	int i = 0, len = 0;
-
-	json_str = blobmsg_format_json(msg, true);
-	if (!json_str)
-		return;
-
-	json_msg = json_tokener_parse(json_str);
-	if (!json_msg)
-		goto out_str;
-
-	if (!json_object_is_type(json_msg, json_type_object))
-		goto out_json;
-
-	json_object_object_get_ex(json_msg, "sta", &sta_obj);
-
-	json_object_object_get_ex(sta_obj, "macaddr", &sta_obj_macaddr);
-	json_object_object_get_ex(sta_obj, "seen", &sta_obj_seen);
-	json_object_object_get_ex(sta_obj, "rssi_avg", &sta_obj_rssi_avg);
-
-
-	macstr = json_object_get_string(sta_obj_macaddr);
-	hwaddr_aton(macstr, monsta->macaddr);
-	monsta->last_seen = json_object_get_int(sta_obj_seen);
-	monsta->rssi_avg = json_object_get_int(sta_obj_rssi_avg);
-
-	json_object_object_get_ex(sta_obj, "rssi", &sta_array);
-	len = json_object_array_length(sta_array);
-
-	for (i = 0; i < len; i++) {
-		rssi_obj = json_object_array_get_idx(sta_array, i);
-		monsta->rssi[i] = json_object_get_int(rssi_obj);
-	}
-
-out_json:
-	json_object_put(json_msg);
-out_str:
-	free(json_str);
-}
-
-static int agent_sent_request_monitor_adddel(struct agent *a,
-	struct netif_fh *fh, uint8_t *sta_addr, bool add)
-{
-	char client_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	char objname[32] = {0};
-	uint32_t id;
-	int ret = 0;
-
-	trace("agent: %s: --->\n", __func__);
-
-	if (!sta_addr)
-		return -1;
-
-	blob_buf_init(&bb, 0);
-
-	snprintf(objname, 31, "wifi.ap.%s", fh->name);
-	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
-		trace("[%s:%d] id not present\n", __func__, __LINE__);
-		goto out;
-	}
-
-	hwaddr_ntoa(sta_addr, client_macstr);
-	blobmsg_add_string(&bb, "sta", client_macstr);
-
-	dbg("|%s:%d| ubus call monitor_%s " MACFMT " on %s\n",
-	    __func__, __LINE__, add ? "add" : "del",
-	    MAC2STR(sta_addr), fh->name);
-
-	if (add)
-		ret = ubus_invoke(a->ubus_ctx, id, "monitor_add", bb.head,
-			NULL, NULL, UBUS_TIMEOUT);
-	else
-		ret = ubus_invoke(a->ubus_ctx, id, "monitor_del", bb.head,
-			NULL, NULL, UBUS_TIMEOUT);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
-			__func__, __LINE__, objname, ret);
-		goto out;
-	}
-
-out:
-	blob_buf_free(&bb);
-	return ret;
-}
-
 static int agent_sent_request_monitor_add(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return agent_sent_request_monitor_adddel(a, fh, sta_addr, true);
+	return wifi_ubus_monitor_add(a->ubus_ctx, fh->name, sta_addr);
 }
 
 static int agent_sent_request_monitor_del(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return agent_sent_request_monitor_adddel(a, fh, sta_addr, false);
+	return wifi_ubus_monitor_del(a->ubus_ctx, fh->name, sta_addr);
 }
 
 static int agent_sent_request_monitor_get(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr, int8_t *rssi)
 {
-	char client_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	char objname[32] = {0};
-	struct wifi_monsta monsta;
-	uint32_t id;
-	int ret = 0;
+	struct wifi_monsta monsta = {};
+	int ret;
 
 	trace("agent: %s: --->\n", __func__);
 
-	if (!sta_addr)
-		return -1;
+	ret = wifi_ubus_monitor_get(a->ubus_ctx, fh->name, sta_addr, &monsta);
+	if (!ret)
+		*rssi = monsta.rssi[0];
 
-	blob_buf_init(&bb, 0);
-
-	snprintf(objname, 31, "wifi.ap.%s", fh->name);
-	if (ubus_lookup_id(a->ubus_ctx, objname, &id)) {
-		trace("[%s:%d] id not present\n", __func__, __LINE__);
-		goto out;
-	}
-
-	hwaddr_ntoa(sta_addr, client_macstr);
-	blobmsg_add_string(&bb, "sta", client_macstr);
-
-	dbg("|%s:%d| ubus call monitor_get on %s\n",
-		__func__, __LINE__, fh->name);
-
-	ret = ubus_invoke(a->ubus_ctx, id, "monitor_get", bb.head,
-			wifi_monitor_get_cb, &monsta, UBUS_TIMEOUT);
-
-	if (ret) {
-		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
-			__func__, __LINE__, objname, ret);
-		goto out;
-	}
-
-	*rssi = monsta.rssi[0];
-
-out:
-	blob_buf_free(&bb);
 	return ret;
 }
 
