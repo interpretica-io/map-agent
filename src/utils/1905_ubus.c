@@ -22,10 +22,14 @@
 #include "utils.h"
 #include "debug.h"
 
+struct buildcmdu_ctx {
+	struct cmdu_buff *buff;
+	int status;
+};
+
 static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 			  int type, struct blob_attr *msg)
 {
-	struct cmdu_buff **buff = (struct cmdu_buff **) req->priv;
 	struct blob_attr *tb[2];
 	static const struct blobmsg_policy ev_attr[2] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT32 },
@@ -36,9 +40,22 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 	uint8_t origin[6] = { 0 };
 	uint8_t *tlv;
 	uint32_t b_len;
+	struct buildcmdu_ctx *ctx = req->priv;
+	struct cmdu_buff **buff = NULL;
 
-	if (!msg)
+	if (!ctx) {
+		err("%s: No priv\n", __func__);
 		return;
+	}
+
+	buff = &ctx->buff;
+
+	if (!msg) {
+		err("%s: Message NULL\n", __func__);
+		ctx->status = -1;
+		return;
+	}
+
 
 	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
 
@@ -47,8 +64,11 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 
 	cmdu_type = blobmsg_get_u32(tb[0]);
 	data = blobmsg_get_string(tb[1]);
-	if (!data)
+	if (!data) {
+		err("%s: No data\n", __func__);
+		ctx->status = -1;
 		return;
+	}
 
 	dbg("|%s:%d| type = %u data = %s\n", __func__, __LINE__,
 			cmdu_type, data);
@@ -56,14 +76,25 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 	b_len = (strlen(data)/2) - 3;
 
 	tlv = (uint8_t *) calloc(1, b_len);
-	if (!tlv)
+	if (!tlv) {
+		err("%s: No memory\n", __func__);
+		ctx->status = -1;
 		return;
+	}
 
 	strtob(data, b_len, tlv);
 
 	*buff = cmdu_alloc_custom(cmdu_type, &mid, NULL, origin,
 			tlv, b_len);
 	free(tlv);
+
+	if (!*buff) {
+		err("%s: Couldn't allocate cmdu buff\n", __func__);
+		ctx->status = -1;
+		return;
+	}
+
+	ctx->status = 0;
 }
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
@@ -72,7 +103,11 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	struct blob_buf b = { 0 };
 	int ret = 0;
 	uint32_t id;
-	struct cmdu_buff *buff = NULL;
+	struct buildcmdu_ctx ctx = {
+		.buff = NULL,
+		.status = -1,
+	};
+
 
 	dbg("|%s:%d| Entry\n", __func__, __LINE__);
 
@@ -89,7 +124,11 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(ubus_ctx, id, "buildcmdu",
 			b.head, ieee1905_ubus_buildcmdu_cb,
-			&buff, 5000);
+			&ctx, 5000);
+
+	if (ctx.status)
+		ret = ctx.status;
+
 	if (ret) {
 		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|",
 					__func__, __LINE__);
@@ -97,25 +136,32 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	}
 out:
 	blob_buf_free(&b);
-	return buff;
+	return ctx.buff;
 }
+
+struct send_cmdu_ctx {
+	uint16_t mid;
+	int status;
+};
 
 static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 			  int type, struct blob_attr *msg)
 {
 	struct json_object *jobj = NULL;
 	struct json_object *tmp;
-	uint16_t *mid;
 	char *str;
+	struct send_cmdu_ctx *ctx = req->priv;
 
-	if (!msg || !req->priv) {
-		err("%s: Message recieved is NULL\n", __func__);
+	if (!ctx) {
+		err("%s: Missing UBUS request priv\n", __func__);
 		return;
 	}
 
-	mid = (uint16_t *)req->priv;
-
-	trace("[%s] mid: %d\n", __func__, *mid);
+	if (!msg) {
+		err("%s: Message recieved is NULL\n", __func__);
+		ctx->status = -1;
+		return;
+	}
 
 	str = (char *)blobmsg_format_json_indent(msg, true, -1);
 
@@ -124,15 +170,18 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 		free(str);
 	}
 
-	if (jobj == NULL)
+	if (jobj == NULL) {
+		ctx->status = -1;
 		return;
+	}
 
 	if (json_object_object_get_ex(jobj, "mid", &tmp)) {
-		*mid = json_object_get_int(tmp);
-		dbg("[%s:%d] agent map-mid:%d\n", __func__, __LINE__, *mid);
+		ctx->mid = json_object_get_int(tmp);
+		dbg("[%s:%d] agent map-mid:%d\n", __func__, __LINE__, ctx->mid);
 	}
 
 	json_object_put(jobj);
+	ctx->status = 0;
 }
 
 int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
@@ -141,6 +190,10 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	struct blob_buf bb = {};
 	char dst_addr[18] = {};
 	uint32_t id;
+	struct send_cmdu_ctx ctx = {
+		.mid = 0,
+		.status = -1,
+	};
 	int ret;
 
 	ret = ubus_lookup_id(ubus_ctx, "ieee1905", &id);
@@ -182,8 +235,11 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	}
 
 	ret = ubus_invoke(ubus_ctx, id, "cmdu", bb.head,
-			ieee1905_ubus_send_cmdu_cb, msgid, 2 * 1000);
+			ieee1905_ubus_send_cmdu_cb, &ctx, 2 * 1000);
 	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
 
 	if (ret) {
 		trace("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
@@ -191,6 +247,7 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 		goto out;
 	}
 
+	*msgid = ctx.mid;
 	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
 
 out:
