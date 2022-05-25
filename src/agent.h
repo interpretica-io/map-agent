@@ -23,6 +23,7 @@
 
 
 #define MAPAGENT_OBJECT		"map.agent"
+#define MAPAGENT_DBG_OBJECT	"map.agent.dbg"
 #define MAP_UPLINK_PATH 	"/tmp/multiap.backhaul"
 
 #define MAX_STA 32
@@ -616,6 +617,9 @@ struct agent {
 	struct ubus_event_handler evh;
 	struct ubus_event_handler ieee1905_evh;
 	struct ubus_object obj;
+
+	/* ubus debug object */
+	struct ubus_object obj_dbg;
 
 	/* STA Metrics Reporting RCPI Threshold timer */
 	struct uloop_timeout rcpi_threshold_timer;

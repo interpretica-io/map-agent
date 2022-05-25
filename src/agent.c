@@ -54,6 +54,7 @@
 #include "config.h"
 #include "agent.h"
 #include "agent_ubus.h"
+#include "agent_ubus_dbg.h"
 #include "agent_map.h"
 #include "plugin.h"
 #include "agent_cmdu.h"
@@ -6295,6 +6296,7 @@ void run_agent(void)
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
+	agent_publish_dbg_object(w, MAPAGENT_DBG_OBJECT);
 	agent_load_plugins(w);
 
 	//run_agent(w);
@@ -6315,6 +6317,7 @@ void run_agent(void)
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_radios(w);
 	agent_remove_object(w);
+	agent_remove_dbg_object(w);
 	agent_config_clean(&w->cfg);
 	agent_free_cntlr_sync(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);

@@ -1248,63 +1248,6 @@ error:
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
-enum {
-	PREF_CHANNELS_RADIO,
-	PREF_CHANNELS_MODE,
-	_PREF_CHANNELS_MAX
-};
-
-static const struct blobmsg_policy pref_channels_params[_PREF_CHANNELS_MAX] = {
-	[PREF_CHANNELS_RADIO] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
-	[PREF_CHANNELS_MODE] = { .name = "mode", .type = BLOBMSG_TYPE_INT32 },
-};
-
-/* i.e.
- * ubus call map.agent pref_channels '{"radio":"wl0"}'
- * ubus call map.agent pref_channels '{"radio":"wl0", "mode":1}'
- * TODO remove this code - today for testing only
- */
-static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
-			 struct ubus_request_data *req, const char *method,
-			 struct blob_attr *msg)
-{
-	struct blob_attr *tb[_PREF_CHANNELS_MAX];
-	struct agent *a = container_of(obj, struct agent, obj);
-	const char *radio;
-	int mode = 0;
-
-	blobmsg_parse(pref_channels_params, _PREF_CHANNELS_MAX, tb,
-			blob_data(msg), blob_len(msg));
-
-	if (!tb[PREF_CHANNELS_RADIO])
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	if (tb[PREF_CHANNELS_MODE])
-		mode = blobmsg_get_u32(tb[PREF_CHANNELS_MODE]);
-
-	radio = blobmsg_data(tb[PREF_CHANNELS_RADIO]);
-
-	switch (mode) {
-	/* Play with scan and get fresh results after scan */
-	case 0:
-		agent_set_post_scan_action_pref(a, radio, true);
-		if (wifi_ubus_scan_req(a, radio, NULL))
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		break;
-
-	/* Run direct call - could be old score */
-	case 1:
-		if (wifi_radio_update_opclass_preferences(a, radio, true))
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		break;
-	default:
-		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
-
-
-	return UBUS_STATUS_OK;
-}
-
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1328,7 +1271,6 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("info", agent_info),
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),
-		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 		UBUS_METHOD_NOARG("sync", sync_dyn_controller_config),
 #endif

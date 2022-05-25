@@ -12,6 +12,7 @@ OBJS = \
 AGENT_OBJS = \
 	steer_rules.o \
 	agent_ubus.o \
+	agent_ubus_dbg.o \
 	agent.o \
 	agent_map.o \
 	agent_tlv.o \
