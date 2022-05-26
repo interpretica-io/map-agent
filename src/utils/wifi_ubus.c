@@ -358,6 +358,10 @@ static uint8_t opclass_preferences_recalc_score(uint32_t score)
 	else
 		pref = (score * 15) / 100;
 
+	/* preference = 0 - only when not supported by HW */
+	if (!pref && score)
+		pref = 1;
+
 	return pref;
 }
 
