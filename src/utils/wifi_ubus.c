@@ -991,11 +991,11 @@ static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
                 };
                 struct blob_attr *bss_tb[ARRAY_SIZE(bss_policy)];
 
-		if (num >= ctx->max)
+		if (WARN_ON(num >= ctx->max))
 			break;
 
 		blobmsg_parse(bss_policy, ARRAY_SIZE(bss_policy), bss_tb,
-			      blob_data(cur), blob_len(cur));
+			      blobmsg_data(cur), blobmsg_data_len(cur));
 
 		if (!bss_tb[0] || !bss_tb[1] || !bss_tb[2] || !bss_tb[3] || !bss_tb[4] || !bss_tb[5] || !bss_tb[6])
 			continue;

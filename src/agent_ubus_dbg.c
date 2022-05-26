@@ -135,11 +135,92 @@ static int dbg_wifi_ap_status(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
+enum {
+	DBG_WIFI_RADIO_SCANRESULTS_RADIO,
+	_DBG_WIFI_RADIO_SCANRESULTS_MAX
+};
+
+static const struct blobmsg_policy dbg_wifi_radio_scanresults_params[_DBG_WIFI_RADIO_SCANRESULTS_MAX] = {
+	[DBG_WIFI_RADIO_SCANRESULTS_RADIO] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
+};
+static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
+				      struct ubus_request_data *req, const char *method,
+				      struct blob_attr *msg)
+{
+	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
+	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct wifi_bss bss[128];
+	char bssidstr[18] = {};
+	int bss_num = ARRAY_SIZE(bss);
+	struct blob_buf bb = {};
+	const char *radio;
+	int bandwidth;
+	void *t, *a;
+	int i, ret;
+
+	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX, tb,
+		      blob_data(msg), blob_len(msg));
+
+	if (!tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
+
+	ret = wifi_ubus_radio_scanresults(agent->ubus_ctx, radio, bss, &bss_num);
+	if (ret)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	blob_buf_init(&bb, 0);
+
+	a = blobmsg_open_array(&bb, "accesspoints");
+	for (i = 0; i < bss_num; i++) {
+		hwaddr_ntoa(bss[i].bssid, bssidstr);
+
+		switch (bss[i].curr_bw) {
+		case BW20:
+			bandwidth = 20;
+			break;
+		case BW40:
+			bandwidth = 40;
+			break;
+		case BW80:
+			bandwidth = 80;
+			break;
+		case BW160:
+			bandwidth = 160;
+			break;
+		case BW8080:
+			bandwidth = 8080;
+			break;
+		default:
+			bandwidth = 20;
+			break;
+		}
+
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "ssid", (char *) bss[i].ssid);
+		blobmsg_add_string(&bb, "bssid", bssidstr);
+		blobmsg_add_u32(&bb, "channel", bss[i].channel);
+		blobmsg_add_u32(&bb, "bandwidth", bandwidth);
+		blobmsg_add_u32(&bb, "rssi", bss[i].rssi);
+		blobmsg_add_u32(&bb, "load_stas", bss[i].load.sta_count);
+		blobmsg_add_u32(&bb, "load_utilization", bss[i].load.utilization);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_dbg_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
 		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
 		UBUS_METHOD("wifi_ap_status", dbg_wifi_ap_status, dbg_wifi_ap_status_params),
+		UBUS_METHOD("wifi_radio_scanresults", dbg_wifi_radio_scanresults, dbg_wifi_radio_scanresults_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;
