@@ -3334,41 +3334,12 @@ int agent_send_request_transition(void *agent, uint8_t *client_sta,
 	struct netif_fh *fh, uint8_t *bssid, uint32_t timeout)
 {
 	struct agent *a = (struct agent *) agent;
-	char client_macstr[18] = { 0 };
-	char bssid_str[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	int ret = 0;
-	void *tbl;
 
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta || !bssid)
 		return -1;
 
-	blob_buf_init(&bb, 0);
-
-	hwaddr_ntoa(client_sta, client_macstr);
-	blobmsg_add_string(&bb, "client", client_macstr);
-
-	hwaddr_ntoa(bssid, bssid_str);
-	tbl = blobmsg_open_array(&bb, "bssid");
-	blobmsg_add_string(&bb, NULL, bssid_str);
-	blobmsg_close_table(&bb, tbl);
-
-	if (timeout) {
-		//fill the timeout
-	}
-
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "request_transition", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-	if (ret) {
-		trace("|%s:%d| ubus call failed for |wifi.ap. send|\n",
-			__func__, __LINE__);
-		goto out;
-	}
-
-out:
-	blob_buf_free(&bb);
-	return ret;
+	return wifi_ubus_request_transition(a->ubus_ctx, fh->name, client_sta, 1, bssid, timeout);
 }
 
 /*TODO: 11.4 Multi-AP Agent determination of target BSS
