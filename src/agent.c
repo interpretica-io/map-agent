@@ -5667,10 +5667,12 @@ int agent_init_interfaces(struct agent *a)
 				pthread_mutex_unlock(&a->nl_mutex);
 				bn->cfg = b;
 				bn->agent = a;
+				memset(bn->bssid, 0, 6);
 			}
 		} else {
 			bn->cfg = b;
 			bn->agent = a;
+			memset(bn->bssid, 0, 6);
 		}
 
 		radio_name = wifi_ifname_to_radio(a, b->name);
