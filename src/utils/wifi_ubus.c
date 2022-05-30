@@ -1108,3 +1108,85 @@ out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
+
+struct ap_assoclist_ctx {
+	const char *ifname;
+	uint8_t *sta;
+	int num;
+	int max;
+	int status;
+};
+
+static void wifi_ubus_ap_assoclist_cb(struct ubus_request *req,
+				      int type,
+				      struct blob_attr *msg)
+{
+	struct ap_assoclist_ctx *ctx = req->priv;
+	static const struct blobmsg_policy assoclist_policy[] = {
+		[0] = { .name="assoclist", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(assoclist_policy)];
+	struct blob_attr *cur;
+	int num = 0;
+	int rem;
+
+	blobmsg_parse(assoclist_policy, ARRAY_SIZE(assoclist_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+		static const struct blobmsg_policy attr_policy[] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING},
+		};
+		struct blob_attr *attr_data[ARRAY_SIZE(attr_policy)];
+
+		blobmsg_parse(attr_policy, ARRAY_SIZE(attr_policy),
+			      attr_data, blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!attr_data[0])
+			continue;
+
+		if (WARN_ON(num >= ctx->max))
+			break;
+
+		hwaddr_aton(blobmsg_get_string(attr_data[0]), &ctx->sta[num * 6]);
+		num++;
+	}
+
+	ctx->num = num;
+	ctx->status = 0;
+}
+
+int wifi_ubus_ap_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
+			   uint8_t *sta, int *num)
+{
+	char name[256] = {};
+	struct ap_assoclist_ctx ctx = {
+		.ifname = ifname,
+		.sta = sta,
+		.num = 0,
+		.max = *num,
+		.status = -1
+	};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] %s\n", ifname, __func__);
+
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	ret = ubus_invoke(ubus_ctx, id, "assoclist", NULL,
+			  wifi_ubus_ap_assoclist_cb, &ctx, 2 * 1000);
+
+	*num = ctx.num;
+out:
+	trace("[%s] %s ret %d num %d\n", ifname, __func__, ret, *num);
+	return ret;
+}

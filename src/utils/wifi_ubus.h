@@ -54,4 +54,6 @@ int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
 
 int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 			  int channel, int bandwidth, int count);
+int wifi_ubus_ap_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
+			   uint8_t *sta, int *num);
 #endif /* WIFI_UBUS_H */

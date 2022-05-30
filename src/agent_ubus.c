@@ -1359,28 +1359,6 @@ int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 }
 
 
-/*****************************************************************************
- *              Lower layer UBUS calls - wifimngr interface                  *
- *****************************************************************************/
-int wifi_ubus_assoclist(struct ubus_context *ubus_ctx, struct netif_fh *fh)
-{
-	struct blob_buf bb = {};
-	int ret;
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", fh->name); */
-	dbg("Calling 'assoclist' for ap = %s\n", fh->name);
-	ret = ubus_invoke(ubus_ctx, fh->wifi, "assoclist", bb.head,
-					list_stas, fh, 2 * 1000);
-	if (ret) {
-		dbg("Failed to get assoclist (ret = %d)\n", ret);
-		blob_buf_free(&bb);
-		return -1;
-	}
-	blob_buf_free(&bb);
-	return 0;
-}
-
 int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
 			   struct wifi_radio_element *radio_element)
 {

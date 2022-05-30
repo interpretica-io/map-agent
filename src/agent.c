@@ -4350,53 +4350,14 @@ static void refresh_neighbor_list(struct uloop_timeout *t)
 	uloop_timeout_set(&fh->nbr_timer, NBR_REFRESH_INTERVAL);
 }
 
-void list_stas(struct ubus_request *req, int type, struct blob_attr *msg)
-{
-	struct netif_fh *fh = (struct netif_fh *)req->priv;
-	struct json_object *json_msg;
-	struct json_object *sta_array;
-	char *json_str;
-	const char *macstr;
-	int i = 0, len = 0;
-
-	json_str = blobmsg_format_json(msg, true);
-	if (!json_str)
-		return;
-
-	json_msg = json_tokener_parse(json_str);
-	if (!json_msg)
-		goto out_str;
-
-	if (!json_object_is_type(json_msg, json_type_object))
-		goto out_json;
-
-	json_object_object_get_ex(json_msg, "assoclist", &sta_array);
-	len = json_object_array_length(sta_array);
-
-	for (i = 0; i < len; i++) {
-		struct json_object *sta_obj, *sta_obj_macaddr;
-		unsigned char macaddr[6] = {0};
-
-		sta_obj = json_object_array_get_idx(sta_array, i);
-		json_object_object_get_ex(sta_obj, "macaddr", &sta_obj_macaddr);
-		macstr = json_object_get_string(sta_obj_macaddr);
-		hwaddr_aton(macstr, macaddr);
-		dbg("%s: sta: %s\n", __func__, macstr);
-
-		wifi_add_sta(fh->agent, fh->name, macaddr);
-	}
-
-out_json:
-	json_object_put(json_msg);
-out_str:
-	free(json_str);
-}
-
 static void refresh_bssinfo(struct uloop_timeout *t)
 {
 	struct netif_fh *vif = container_of(t, struct netif_fh, bss_timer);
 	struct agent *a = vif->agent;
 	struct wifi_ap_status ap_status = {};
+	uint8_t sta[128 * 6] = {};
+	int num_sta = 128;
+	int i;
 
 	dbg("%s: vif = %s\n", __func__, vif->name);
 	if (!wifi_ubus_ap_status(a->ubus_ctx, vif->name, &ap_status)) {
@@ -4412,7 +4373,10 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 				vif->name, MAC2STR(vif->bssid),
 				vif->channel, vif->bssload);
 
-		wifi_ubus_assoclist(a->ubus_ctx, vif);
+		if (!wifi_ubus_ap_assoclist(a->ubus_ctx, vif->name, sta, &num_sta)) {
+			for (i = 0; i < num_sta; i++)
+				wifi_add_sta(a, vif->name, &sta[i * 6]);
+		}
 	}
 
 	uloop_timeout_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
@@ -5460,11 +5424,16 @@ static void parse_ap(struct ubus_request *req, int type,
 void agent_init_interfaces_post_actions(struct agent *a)
 {
 	struct netif_fh *p = NULL;
+	uint8_t sta[128 * 6] = {};
+	int num_sta = 128;
 	int i;
 
 	list_for_each_entry(p, &a->fhlist, list) {
-		wifi_ubus_assoclist(a->ubus_ctx, p);
-		//wifi_radio_request_scan_results(a, p->radio_name);
+		if (wifi_ubus_ap_assoclist(a->ubus_ctx, p->name, sta, &num_sta))
+			continue;
+
+		for (i = 0; i < num_sta; i++)
+			wifi_add_sta(a, p->name, &sta[i * 6]);
 	}
 
 	/* request scan results from the driver */
