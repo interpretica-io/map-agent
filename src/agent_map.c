@@ -3450,35 +3450,17 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 			    uint8_t enable)
 {
 	struct agent *a = (struct agent *) agent;
-	char client_macstr[18] = { 0 };
-	struct blob_buf bb = { 0 };
-	int ret = 0, i = 0;
-	void *tbl;
+	int ret = 0;
+	int i;
 
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta)
 		return -1;
 
-	blob_buf_init(&bb, 0);
-
-	tbl = blobmsg_open_array(&bb, "client");
 	for (i = 0; i < count_sta; i++) {
-		hwaddr_ntoa(client_sta[i], client_macstr);
-		trace("agent: stalist: " MACFMT "\n",
-			MAC2STR(client_sta[i]));
-		blobmsg_add_string(&bb, NULL, client_macstr);
-	}
-	blobmsg_close_array(&bb, tbl);
-	blobmsg_add_u32(&bb, "enable", enable);
-	trace("Enable value is %d\n", enable);
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "assoc_control", bb.head,
-		NULL, NULL, UBUS_TIMEOUT);
-	if (ret) {
-		trace("[%s:%d] ubus call failed for assoc_control",
-			__func__, __LINE__);
+		ret |= wifi_ubus_assoc_control(a->ubus_ctx, fh->name, client_sta[i], enable);
 	}
 
-	blob_buf_free(&bb);
 	return ret;
 }
 
