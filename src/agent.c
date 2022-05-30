@@ -5663,7 +5663,12 @@ int agent_init_interfaces(struct agent *a)
 				pthread_mutex_lock(&a->nl_mutex);
 				list_add(&bn->list, &a->bklist);
 				pthread_mutex_unlock(&a->nl_mutex);
+				bn->cfg = b;
+				bn->agent = a;
 			}
+		} else {
+			bn->cfg = b;
+			bn->agent = a;
 		}
 
 		radio_name = wifi_ifname_to_radio(a, b->name);
@@ -5689,8 +5694,6 @@ int agent_init_interfaces(struct agent *a)
 		if (bn) {
 			bn->wifi = wobj;
 			bn->radio = r_wobj;
-			bn->cfg = b;
-			bn->agent = a;
 
 			ubus_call_object(a, wobj, "status", parse_bk, bn);
 			if (bn->connected)
