@@ -166,5 +166,6 @@ bool is_local_cntlr_running(void);
 
 int writeto_configfile(const char *filename, void *in, size_t len);
 int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen);
+int c2f(int chan);
 
 #endif /* UTILS_H */

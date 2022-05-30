@@ -1079,3 +1079,32 @@ out:
 	trace("[%s] %s ret %d num %d max %d\n", radio, __func__, ret, *num, ctx.max);
 	return ret;
 }
+
+int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
+			  int channel, int bandwidth, int count)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] %s chan %d bw %d\n", ifname, __func__, channel, bandwidth);
+
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+
+	blobmsg_add_u32(&bb, "freq", c2f(channel));
+	blobmsg_add_u32(&bb, "bw", bandwidth);
+	blobmsg_add_u32(&bb, "count", count);
+	ret = ubus_invoke(ubus_ctx, id, "chan_switch", bb.head,
+			  NULL, NULL, 2 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}

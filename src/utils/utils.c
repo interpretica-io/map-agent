@@ -31,6 +31,20 @@
 #include <1905_tlvs.h>
 #include "debug.h"
 
+int c2f(int chan)
+{
+	int freq = 0;
+
+	if (chan >= 1 && chan <= 13)
+		freq = 2407 + chan * 5;
+	if (chan == 14)
+		freq = 2484;
+	if (chan >= 36)
+		freq = 5000 + chan * 5;
+
+	return freq;
+}
+
 static int hex2num(char c)
 {
 	if (c >= '0' && c <= '9')

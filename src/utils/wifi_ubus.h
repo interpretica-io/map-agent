@@ -52,4 +52,6 @@ int wifi_ubus_monitor_del(struct ubus_context *ubus_ctx, const char *ifname, uin
 int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
 			  uint8_t *macaddr, struct wifi_monsta *monsta);
 
+int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
+			  int channel, int bandwidth, int count);
 #endif /* WIFI_UBUS_H */

@@ -215,12 +215,60 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 	return UBUS_STATUS_OK;
 }
 
+enum {
+	DBG_WIFI_CHAN_SWITCH_IFNAME,
+	DBG_WIFI_CHAN_SWITCH_CHAN,
+	DBG_WIFI_CHAN_SWITCH_BW,
+	DBG_WIFI_CHAN_SWITCH_COUNT,
+	_DBG_WIFI_CHAN_SWITCH_MAX
+};
+
+static const struct blobmsg_policy dbg_wifi_chan_switch_params[_DBG_WIFI_CHAN_SWITCH_MAX] = {
+	[DBG_WIFI_CHAN_SWITCH_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+	[DBG_WIFI_CHAN_SWITCH_CHAN] = { .name = "channel", .type = BLOBMSG_TYPE_INT32},
+	[DBG_WIFI_CHAN_SWITCH_BW] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32},
+	[DBG_WIFI_CHAN_SWITCH_COUNT] = { .name = "count", .type = BLOBMSG_TYPE_INT32},
+};
+
+static int dbg_wifi_chan_switch(struct ubus_context *ctx, struct ubus_object *obj,
+				struct ubus_request_data *req, const char *method,
+				struct blob_attr *msg)
+{
+	struct blob_attr *tb[_DBG_WIFI_CHAN_SWITCH_MAX];
+	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	const char *ifname;
+	int channel, bw;
+	int count = 5;
+
+	blobmsg_parse(dbg_wifi_chan_switch_params, _DBG_WIFI_CHAN_SWITCH_MAX, tb,
+		      blob_data(msg), blob_len(msg));
+
+	if (!tb[DBG_WIFI_CHAN_SWITCH_IFNAME])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (!tb[DBG_WIFI_CHAN_SWITCH_CHAN])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (!tb[DBG_WIFI_CHAN_SWITCH_BW])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (tb[DBG_WIFI_CHAN_SWITCH_COUNT])
+		count = blobmsg_get_u32(tb[DBG_WIFI_CHAN_SWITCH_COUNT]);
+
+	ifname = blobmsg_get_string(tb[DBG_WIFI_AP_STATUS_IFNAME]);
+	channel = blobmsg_get_u32(tb[DBG_WIFI_CHAN_SWITCH_CHAN]);
+	bw = blobmsg_get_u32(tb[DBG_WIFI_CHAN_SWITCH_BW]);
+
+	return wifi_ubus_chan_switch(a->ubus_ctx, ifname, channel, bw, count);
+}
+
 int agent_publish_dbg_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
 		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
 		UBUS_METHOD("wifi_ap_status", dbg_wifi_ap_status, dbg_wifi_ap_status_params),
 		UBUS_METHOD("wifi_radio_scanresults", dbg_wifi_radio_scanresults, dbg_wifi_radio_scanresults_params),
+		UBUS_METHOD("wifi_chan_switch", dbg_wifi_chan_switch, dbg_wifi_chan_switch_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

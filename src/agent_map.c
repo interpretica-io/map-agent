@@ -2441,20 +2441,6 @@ int agent_fill_radio_max_preference(void *agent,
 	return 0;
 }
 
-static int c2f(int chan)
-{
-	int freq = 0;
-
-	if (chan >= 1 && chan <= 13)
-		freq = 2407 + chan * 5;
-	if (chan == 14)
-		freq = 2484;
-	if (chan >= 36)
-		freq = 5000 + chan * 5;
-
-	return freq;
-}
-
 int get_op_class_bw(int op_class)
 {
 	switch (op_class) {
@@ -2582,9 +2568,7 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 
 int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int opclass)
 {
-	struct blob_buf bb = {};
 	int ret;
-	int freq = 0;
 	int bandwidth = 0;
 	struct netif_fh *p = NULL;
 	int found = 0;
@@ -2619,25 +2603,11 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (found != 1)
 		return -1;
 
-	freq = c2f(channel);
 	bandwidth = get_op_class_bw(opclass);
 	trace("|%s %d|  channel %d bandwidth %d\n",
 		__func__, __LINE__, channel, bandwidth);
 
-	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "count", 5);
-	blobmsg_add_u32(&bb, "freq", freq);
-	blobmsg_add_u32(&bb, "bw", bandwidth);
-
-	ret = ubus_invoke(a->ubus_ctx, p->wifi, "chan_switch", bb.head,
-		NULL, NULL, 1000);
-	if (ret) {
-		dbg("Failed to do the channel switch (ret = %d)\n", ret);
-		blob_buf_free(&bb);
-		return -1;
-	}
-	blob_buf_free(&bb);
-	return 0;
+	return wifi_ubus_chan_switch(a->ubus_ctx, p->name, channel, bandwidth, 5);
 }
 
 int agent_config_channel_preference(struct agent *a,
