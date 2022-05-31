@@ -5016,6 +5016,8 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 
 	snprintf(n->name, 15, "%s", ifname);
 	n->connect_timer.cb = bsta_steer_cb;
+	n->wifi = WIFI_OBJECT_INVALID;
+	n->radio = WIFI_OBJECT_INVALID;
 
 	return n;
 }
