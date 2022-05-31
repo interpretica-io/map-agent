@@ -11,7 +11,8 @@
 #include "../wifidefs.h"
 
 /* Simple set methods */
-int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, const char *ssid);
+int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio,
+			     const char *ssid, int channel, int opclass);
 int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *name, bool up);
 
 int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio, struct wifi_cac_entry *cac_entry);

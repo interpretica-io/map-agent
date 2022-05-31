@@ -22,14 +22,16 @@
 #include "utils.h"
 #include "debug.h"
 
-int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, const char *ssid)
+int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio,
+			     const char *ssid, int channel, int opclass)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s called\n", radio, __func__);
+	trace("[%s] %s ssid %s channel %d opclass %d\n", radio, __func__,
+	      ssid?:"*", channel, opclass);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
@@ -41,6 +43,10 @@ int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio, c
 	/* Add ssid if requested */
 	if (ssid)
 		blobmsg_add_string(&bb, "ssid", ssid);
+	if (channel)
+		blobmsg_add_u32(&bb, "channel", channel);
+	if (opclass)
+		blobmsg_add_u32(&bb, "opclass", opclass);
 
 	ret = ubus_invoke(ubus_ctx, id, "scan", bb.head, NULL, NULL, 3 * 1000);
 	blob_buf_free(&bb);

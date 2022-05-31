@@ -1350,10 +1350,10 @@ int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 	int i;
 
 	if (radio)
-		return wifi_ubus_scan_radio_req(a->ubus_ctx, radio, ssid);
+		return wifi_ubus_scan_radio_req(a->ubus_ctx, radio, ssid, 0, 0);
 
 	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
-		res |= wifi_ubus_scan_radio_req(a->ubus_ctx, a->radios[i].name, ssid);
+		res |= wifi_ubus_scan_radio_req(a->ubus_ctx, a->radios[i].name, ssid, 0, 0);
 
 	return res;
 }
