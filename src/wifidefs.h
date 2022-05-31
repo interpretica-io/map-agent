@@ -585,4 +585,17 @@ struct wifi_monsta {
         struct wifi_caps caps;           /**< capabilities */
 };
 
+struct wifi_request_neighbor_param {
+	uint8_t *sta_addr;
+	uint8_t opclass;
+	uint8_t channel;
+	uint8_t *bssid;
+	uint8_t reporting_detail;
+	uint8_t ssid_len;
+	char *ssid;
+	uint8_t num_report;
+	uint8_t *report;
+	uint8_t num_element;
+	uint8_t *element;
+};
 #endif /* _WIFIDEFS_H_ */

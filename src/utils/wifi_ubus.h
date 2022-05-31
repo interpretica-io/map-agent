@@ -56,4 +56,6 @@ int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 			  int channel, int bandwidth, int count);
 int wifi_ubus_ap_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
 			   uint8_t *sta, int *num);
+int wifi_ubus_request_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
+			       struct wifi_request_neighbor_param *param);
 #endif /* WIFI_UBUS_H */

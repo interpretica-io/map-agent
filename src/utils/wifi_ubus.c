@@ -1190,3 +1190,123 @@ out:
 	trace("[%s] %s ret %d num %d\n", ifname, __func__, ret, *num);
 	return ret;
 }
+
+int wifi_ubus_request_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
+			       struct wifi_request_neighbor_param *param)
+{
+	char client_macstr[18] = { 0 };
+	char bssid_macstr[18] = { 0 };
+	struct blob_buf bb = { 0 };
+	char objname[32] = {0};
+	char ssid_str[33] = {0};
+	uint32_t id;
+	uint8_t *pos;
+	int i, j, ret = -1;
+
+	trace("[%s]: %s\n", ifname, __func__);
+
+	blob_buf_init(&bb, 0);
+
+	if (!param->sta_addr)
+		goto out;
+
+	snprintf(objname, 31, "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, objname, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	hwaddr_ntoa(param->sta_addr, client_macstr);
+	blobmsg_add_string(&bb, "client", client_macstr);
+
+	if (param->opclass)
+		blobmsg_add_u32(&bb, "opclass", param->opclass);
+
+	if (param->channel)
+		blobmsg_add_u32(&bb, "channel", param->channel);
+
+	if (param->bssid) {
+		hwaddr_ntoa(param->bssid, bssid_macstr);
+		blobmsg_add_string(&bb, "bssid", bssid_macstr);
+	}
+
+	/* TODO: revisit */
+	/* Set mode to PASSIVE/100ms explicitly */
+	blobmsg_add_string(&bb, "mode", "passive");
+	blobmsg_add_u32(&bb, "duration", 100);
+
+	if (param->reporting_detail)
+		blobmsg_add_u32(&bb, "reporting_detail", param->reporting_detail);
+
+	if (param->ssid_len && param->ssid) {
+		if (param->ssid_len > 32) {
+			trace("[%s:%d] ssid too long\n", __func__, __LINE__);
+			goto out;
+		}
+		snprintf(ssid_str, 33, "%s", param->ssid);
+		blobmsg_add_string(&bb, "ssid", ssid_str);
+	}
+
+	/* If the value of the Number of AP Channel Reports field (h)
+	 * in the query is greater than zero and the value of the
+	 * Channel Number field in the query is 255, then h AP Channel
+	 * Report subelements shall be included in the 802.11 Beacon
+	 * request, each containing the specified Operating Class and
+	 * Channel List.
+	 */
+	if (param->num_report && param->channel == 255) {
+		void *aa, *t, *b;
+
+		dbg("|%s:%d| adding AP Channel Reports\n",
+				__func__, __LINE__);
+
+		aa = blobmsg_open_array(&bb, "channel_report");
+		pos = param->report;
+		for (i = 0; i < param->num_report; i++) {
+			struct ap_channel_report *rep =
+					(struct ap_channel_report *) pos;
+
+			t = blobmsg_open_table(&bb, "");
+			blobmsg_add_u32(&bb, "opclass", rep->opclass);
+			b = blobmsg_open_array(&bb, "channels");
+			for (j = 0; j < (rep->len - 1); j++)
+				blobmsg_add_u32(&bb, NULL, rep->channel[j]);
+			blobmsg_close_array(&bb, b);
+			blobmsg_close_table(&bb, t);
+			pos += 1 + rep->len;
+		}
+		blobmsg_close_array(&bb, aa);
+	}
+
+	if (param->num_element) {
+		void *c;
+
+		dbg("|%s:%d| adding Element IDs\n",
+				__func__, __LINE__);
+
+		c = blobmsg_open_array(&bb, "request_element");
+		pos = param->element;
+		for (i = 0; i < param->num_element; i++) {
+			blobmsg_add_u32(&bb, NULL, *pos);
+			pos += 1;
+		}
+		blobmsg_close_array(&bb, c);
+	}
+
+	dbg("|%s:%d| ubus call request_neighbor on %s\n",
+		__func__, __LINE__, ifname);
+
+	ret = ubus_invoke(ubus_ctx, id, "request_neighbor", bb.head,
+		NULL, NULL, 2 * 1000);
+
+	if (ret) {
+		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
+			__func__, __LINE__, objname, ret);
+		goto out;
+	}
+
+out:
+	blob_buf_free(&bb);
+
+	trace("[%s]: %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
