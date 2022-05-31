@@ -10,7 +10,6 @@
 
 #include "../wifidefs.h"
 
-/* Simple set methods */
 int wifi_ubus_scan_radio_req(struct ubus_context *ubus_ctx, const char *radio,
 			     const char *ssid, int channel, int opclass);
 int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *name, bool up);
@@ -19,9 +18,9 @@ int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio, struct
 int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio);
 int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *bssid);
 int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname, struct nbr *nbr);
+int wifi_ubus_list_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
+			    struct nbr *nbr, int *nbr_num);
 
-
-/* Get */
 int wifi_ubus_opclass_preferences(struct ubus_context *ubus_ctx, const char *radio,
 				  struct wifi_opclass_supported_element *opclass,
 				  int *num);

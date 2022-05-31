@@ -3889,140 +3889,15 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 	free(tlv);
 }
 
-#if 0	// unused
-static int delete_neighbor_entry(struct netif_fh *vif, unsigned char *macaddr,
-					bool update_drv)
-{
-	struct neighbor *nbr, *tmp;
-	int delete_all = hwaddr_is_bcast(macaddr);
-
-	/* delete all entries if macaddr passed is broadcast addr */
-	list_for_each_entry_safe(nbr, tmp, &vif->nbrlist, list) {
-		if (delete_all || !memcmp(nbr->nbr.bssid, macaddr, 6)) {
-			dbg("%s: [%s] Delete neighbor " MACFMT " entry\n",
-				__func__, vif->name, MAC2STR(nbr->nbr.bssid));
-
-			list_del(&nbr->list);
-			vif->nbr_nr--;
-			free(nbr);
-			if (update_drv)
-				wifi_del_neighbor(vif->name, macaddr);
-
-			if (!delete_all)
-				return 0;
-		}
-	}
-
-	return 0;
-}
-
-static void recalc_neighbors_for_all_stas(struct netif_fh *vif)
-{
-	struct sta *s;
-
-	list_for_each_entry(s, &vif->stalist, list) {
-		recalc_desired_neighbors(s);
-	}
-}
-#endif
-
-static void list_neighbors(struct ubus_request *req, int type,
-					struct blob_attr *msg)
-{
-	struct netif_fh *fh = (struct netif_fh *)req->priv;
-	struct json_object *json_msg;
-	struct json_object *nbr_array;
-	json_bool ret;
-	char *json_str;
-	const char *bssidstr;
-	int i = 0, len = 0;
-
-	json_str = blobmsg_format_json(msg, true);
-	if (!json_str)
-		return;
-
-	json_msg = json_tokener_parse(json_str);
-	if (!json_msg)
-		goto out_str;
-
-	if (!json_object_is_type(json_msg, json_type_object))
-		goto out_json;
-
-	ret = json_object_object_get_ex(json_msg, "neighbors", &nbr_array);
-	if (!ret || !nbr_array || !json_object_is_type(nbr_array, json_type_array))
-		return;
-	len = json_object_array_length(nbr_array);
-
-	for (i = 0; i < len; i++) {
-		struct nbr nbr;
-		struct json_object *nbr_obj, *nbr_obj_bssid, *nbr_obj_bssinfo;
-		struct json_object *nbr_obj_reg, *nbr_obj_ch, *nbr_obj_phy;
-		struct neighbor *n = NULL;
-		bool found = false;
-
-		memset(&nbr, 0, sizeof(struct nbr));
-
-		nbr_obj = json_object_array_get_idx(nbr_array, i);
-		json_object_object_get_ex(nbr_obj, "bssid", &nbr_obj_bssid);
-		json_object_object_get_ex(nbr_obj, "bss_info", &nbr_obj_bssinfo);
-		json_object_object_get_ex(nbr_obj, "regulatory", &nbr_obj_reg);
-		json_object_object_get_ex(nbr_obj, "channel", &nbr_obj_ch);
-		json_object_object_get_ex(nbr_obj, "phy", &nbr_obj_phy);
-
-		bssidstr = json_object_get_string(nbr_obj_bssid);
-		hwaddr_aton(bssidstr, nbr.bssid);
-		nbr.bssid_info = json_object_get_int(nbr_obj_bssinfo);
-		nbr.reg = json_object_get_int(nbr_obj_reg);
-		nbr.channel = json_object_get_int(nbr_obj_ch);
-		nbr.phy = json_object_get_int(nbr_obj_phy);
-
-		dbg("%s: [%s] Neighbor: " MACFMT " (ch = %d phy = %d)\n",
-			__func__, fh->name, MAC2STR(nbr.bssid),
-			nbr.channel, nbr.phy);
-
-		list_for_each_entry(n, &fh->nbrlist, list) {
-			if (!memcmp(nbr.bssid, n->nbr.bssid, 6)) {
-				found = true;
-				break;
-			}
-		}
-
-		if (!found) {
-			struct agent *a = fh->agent;
-
-			/* Remove dead entry from driver list */
-			dbg("[%s] Delete neighbor "
-			    MACFMT " entry in driver\n",
-			    fh->name, MAC2STR(nbr.bssid));
-			wifi_ubus_del_neighbor(a->ubus_ctx, fh->name, nbr.bssid);
-		}
-	}
-
-out_json:
-	json_object_put(json_msg);
-out_str:
-	free(json_str);
-}
-
-static void wifi_get_nbr_list(struct netif_fh *fh)
-{
-	struct agent *a = fh->agent;
-	struct blob_buf bb = {};
-	int ret;
-
-	blob_buf_init(&bb, 0);
-	ret = ubus_invoke(a->ubus_ctx, fh->wifi, "list_neighbor", bb.head,
-				list_neighbors, fh, 2 * 1000);
-	if (ret)
-		dbg("Failed to get neighbor list on %s\n", fh->name);
-
-	blob_buf_free(&bb);
-}
-
 static void sync_neighbor_lists(struct netif_fh *fh)
 {
 	struct agent *a = fh->agent;
+	struct nbr nbr[64] = {};
+	int nbr_num = 64;
 	struct neighbor *n;
+	bool found;
+	int ret;
+	int i;
 
 	/* Update new & changed nbr entries in driver */
 	list_for_each_entry(n, &fh->nbrlist, list) {
@@ -4041,34 +3916,28 @@ static void sync_neighbor_lists(struct netif_fh *fh)
 	}
 
 	/* Trigger removal of dead entries from list in driver */
-	wifi_get_nbr_list(fh);
-}
-
-#if 0
-static int neighbor_scan(struct netif_fh *vif)
-{
-	struct agent *a = vif->agent;
-	struct blob_buf bb = {};
-	int ret = 0;
-
-	dbg("[%s] SCAN network for '%s' ====>\n", vif->name, vif->ssid);
-
-	blob_buf_init(&bb, 0);
-	if (!vif->ssid[0])
-		ret = wifi_get_ssid(vif->name, vif->ssid);
-
-	if (!ret && vif->ssid)
-		blobmsg_add_string(&bb, "ssid", vif->ssid);
-
-	ret = ubus_invoke(a->ubus_ctx, vif->radio, "scan", bb.head,
-				NULL, NULL, 3 * 1000);
+	ret = wifi_ubus_list_neighbor(a->ubus_ctx, fh->name, nbr, &nbr_num);
 	if (ret)
-		dbg("scan failed (ret = %d)\n", ret);
+		return;
 
-	blob_buf_free(&bb);
-	return ret;
+	for (i = 0; i < nbr_num; i++) {
+		found = false;
+		list_for_each_entry(n, &fh->nbrlist, list) {
+			if (!memcmp(nbr[i].bssid, n->nbr.bssid, 6)) {
+				found = true;
+				break;
+			}
+		}
+
+		if (!found) {
+			/* Remove dead entry from driver list */
+			dbg("[%s] Delete neighbor "
+			    MACFMT " entry in driver\n",
+			    fh->name, MAC2STR(nbr[i].bssid));
+			wifi_ubus_del_neighbor(a->ubus_ctx, fh->name, nbr[i].bssid);
+		}
+	}
 }
-#endif
 
 static void refresh_neighbor_list(struct uloop_timeout *t)
 {

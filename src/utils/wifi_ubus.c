@@ -199,6 +199,107 @@ out:
 	return ret;
 }
 
+struct list_neighbor_ctx {
+	struct nbr *nbr;
+	int num;
+	int max;
+	int status;
+};
+
+static void wifi_ubus_list_neighbor_cb(struct ubus_request *req,
+				       int type,
+				       struct blob_attr *msg)
+{
+	struct list_neighbor_ctx *ctx = req->priv;
+        static const struct blobmsg_policy list_neighbor_policy[] = {
+                [0] = { .name = "neighbors", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(list_neighbor_policy)];
+	struct blob_attr *cur;
+	struct nbr *nbr;
+	int num, rem;
+
+	ctx->num = 0;
+	num = 0;
+
+	blobmsg_parse(list_neighbor_policy, ARRAY_SIZE(list_neighbor_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+		static const struct blobmsg_policy neighbor_policy[] = {
+			[0] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "bss_info", .type = BLOBMSG_TYPE_INT32 },
+			[2] = { .name = "regulatory", .type = BLOBMSG_TYPE_INT32 },
+			[3] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+			[4] = { .name = "phy", .type = BLOBMSG_TYPE_INT32 },
+		};
+		struct blob_attr *neighbor_tb[ARRAY_SIZE(neighbor_policy)];
+
+		if (WARN_ON(num >= ctx->max))
+			break;
+
+		blobmsg_parse(neighbor_policy, ARRAY_SIZE(neighbor_policy), neighbor_tb,
+			      blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!neighbor_tb[0] || !neighbor_tb[1] || !neighbor_tb[2] || !neighbor_tb[3] || !neighbor_tb[4])
+			continue;
+
+		nbr = &ctx->nbr[num];
+
+		hwaddr_aton(blobmsg_get_string(neighbor_tb[0]), nbr->bssid);
+		nbr->bssid_info = blobmsg_get_u32(neighbor_tb[1]);
+		nbr->reg = blobmsg_get_u32(neighbor_tb[2]);
+		nbr->channel = blobmsg_get_u32(neighbor_tb[3]);
+		nbr->phy = blobmsg_get_u32(neighbor_tb[4]);
+
+		num++;
+	}
+
+	ctx->status = 0;
+	ctx->num = num;
+}
+
+int wifi_ubus_list_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
+			    struct nbr *nbr, int *nbr_num)
+{
+	struct blob_buf bb = {};
+	struct list_neighbor_ctx ctx = {
+		.nbr = nbr,
+		.max = *nbr_num,
+		.num = 0,
+		.status = -1,
+	};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s]: %s\n", ifname, __func__);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ubus_ctx, id, "list_neighbor", bb.head,
+			  wifi_ubus_list_neighbor_cb, &ctx, 2 * 1000);
+	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
+
+	*nbr_num = ctx.num;
+out:
+	trace("[%s]: %s ret %d num %d\n", ifname, __func__, ret, *nbr_num);
+	return ret;
+}
+
 static int wifi_ubus_monitor_add_del(struct ubus_context *ubus_ctx, const char *ifname,
 				     uint8_t *macaddr, bool add)
 {
@@ -249,7 +350,7 @@ static void wifi_ubus_monitor_get_cb(struct ubus_request *req,
 {
 	struct monitor_get_ctx *ctx = req->priv;
         static const struct blobmsg_policy monitor_get_policy[] = {
-                [0] = { .name = "sta", .type = BLOBMSG_TYPE_STRING },
+                [0] = { .name = "sta", .type = BLOBMSG_TYPE_TABLE },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(monitor_get_policy)];
 	static const struct blobmsg_policy attr_policy[] = {
@@ -1170,6 +1271,7 @@ static void wifi_ubus_ap_assoclist_cb(struct ubus_request *req,
 int wifi_ubus_ap_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
 			   uint8_t *sta, int *num)
 {
+	struct blob_buf bb = { 0 };
 	char name[256] = {};
 	struct ap_assoclist_ctx ctx = {
 		.ifname = ifname,
@@ -1188,8 +1290,10 @@ int wifi_ubus_ap_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
 	if (ret != UBUS_STATUS_OK)
 		goto out;
 
-	ret = ubus_invoke(ubus_ctx, id, "assoclist", NULL,
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ubus_ctx, id, "assoclist", bb.head,
 			  wifi_ubus_ap_assoclist_cb, &ctx, 2 * 1000);
+	blob_buf_free(&bb);
 
 	*num = ctx.num;
 out:

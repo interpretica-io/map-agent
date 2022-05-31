@@ -314,6 +314,62 @@ static int dbg_wifi_ap_assoclist(struct ubus_context *ctx, struct ubus_object *o
 	return UBUS_STATUS_OK;
 }
 
+enum {
+	DBG_WIFI_LIST_NEIGHBOR_IFNAME,
+	_DBG_WIFI_LIST_NEIGHBOR_MAX
+};
+
+static const struct blobmsg_policy dbg_wifi_list_neighbor_params[_DBG_WIFI_LIST_NEIGHBOR_MAX] = {
+	[DBG_WIFI_LIST_NEIGHBOR_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+};
+
+static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *obj,
+				 struct ubus_request_data *req, const char *method,
+				 struct blob_attr *msg)
+{
+	struct blob_buf bb = {};
+	struct blob_attr *tb[_DBG_WIFI_LIST_NEIGHBOR_MAX];
+	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct nbr nbr[64] = {};
+	int num_nbr = ARRAY_SIZE(nbr);
+	const char *ifname;
+	void *a, *t;
+	int ret, i;
+
+	blobmsg_parse(dbg_wifi_list_neighbor_params, _DBG_WIFI_LIST_NEIGHBOR_MAX, tb,
+		      blob_data(msg), blob_len(msg));
+
+	if (!tb[DBG_WIFI_LIST_NEIGHBOR_IFNAME])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	ifname = blobmsg_get_string(tb[DBG_WIFI_LIST_NEIGHBOR_IFNAME]);
+
+	ret = wifi_ubus_list_neighbor(agent->ubus_ctx, ifname, nbr, &num_nbr);
+	if (ret)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	blob_buf_init(&bb, 0);
+	a = blobmsg_open_array(&bb, "neighbors");
+	for (i = 0; i < num_nbr; i++) {
+		char bssid_str[18] = {};
+
+		hwaddr_ntoa(nbr[i].bssid, bssid_str);
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "bssid", bssid_str);
+		blobmsg_add_u32(&bb, "bssid_info", nbr[i].bssid_info);
+		blobmsg_add_u32(&bb, "regulatory", nbr[i].reg);
+		blobmsg_add_u32(&bb, "channel", nbr[i].channel);
+		blobmsg_add_u32(&bb, "phy", nbr[i].phy);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_dbg_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -322,6 +378,7 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 		UBUS_METHOD("wifi_radio_scanresults", dbg_wifi_radio_scanresults, dbg_wifi_radio_scanresults_params),
 		UBUS_METHOD("wifi_chan_switch", dbg_wifi_chan_switch, dbg_wifi_chan_switch_params),
 		UBUS_METHOD("wifi_ap_assoclist", dbg_wifi_ap_assoclist, dbg_wifi_ap_assoclist_params),
+		UBUS_METHOD("wifi_list_neighbor", dbg_wifi_list_neighbor, dbg_wifi_list_neighbor_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;
