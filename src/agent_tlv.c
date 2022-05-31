@@ -1467,11 +1467,13 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 	int offset = 0;
 	struct tlv *t;
 	struct tlv_assoc_sta_link_metrics *data;
+	struct timespec curr_ts;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
 		return -1;
 
+	timestamp_update(&curr_ts);
 	t->type = MAP_TLV_ASSOCIATED_STA_LINK_METRICS;
 	data = (struct tlv_assoc_sta_link_metrics *) t->data;
 	memcpy(data->macaddr, s->macaddr, 6);
@@ -1483,7 +1485,8 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 			(struct assoc_sta_link_metrics_bss *)&t->data[offset];
 
 		memcpy(b->bssid, bssid, 6);
-		BUF_PUT_BE32(b->time_delta, s->connected_ms);
+		BUF_PUT_BE32(b->time_delta,
+				timestamp_diff_ms(curr_ts, s->last_update));
 		BUF_PUT_BE32(b->dl_thput, s->rx_thput);
 		BUF_PUT_BE32(b->ul_thput, s->tx_thput);
 		b->ul_rcpi = rssi_to_rcpi(s->rssi[0]);

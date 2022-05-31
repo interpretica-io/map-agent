@@ -138,6 +138,7 @@ struct sta {
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[4];                    /** rssi of last received pkt */
 	uint64_t connected_ms;          /** number of msecs connected */
+	struct timespec last_update;
 	uint32_t tx_rate;
 	uint32_t rx_rate;
 	uint64_t tx_bytes;

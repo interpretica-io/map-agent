@@ -793,6 +793,7 @@ static int update_sta_entry(struct netif_fh *vif, struct sta *e)
 			/* dbg("%s: update STA " MACFMT " entry\n", __func__,
 			 *	MAC2STR(s->macaddr));
 			 */
+			timestamp_update(&s->last_update);
 			s->rssi[0] = e->rssi[0];
 			s->rssi[1] = e->rssi[1];
 			s->rssi[2] = e->rssi[2];
@@ -1700,6 +1701,7 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	new->sta_bcn_req_timer.cb = wifi_sta_bcn_req;
 	new->sta_steer_timer.cb = wifi_sta_steer_timeout;
 	new->sta_finalize_timer.cb = wifi_sta_finalize;
+	timestamp_update(&new->last_update);
 	INIT_LIST_HEAD(&new->sta_nbrlist);
 	INIT_LIST_HEAD(&new->pref_nbrlist);
 	recalc_desired_neighbors(new);
