@@ -170,7 +170,6 @@ struct sta {
 	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
 	bool supports_bcnreport;            /** supports 11K beacon reporting */
 	struct uloop_timeout sta_timer;     /** periodic run */
-	struct uloop_timeout sta_nbr_timer; /** periodic get neighbor list */
 	struct uloop_timeout sta_bcn_req_timer; /** enqueue bcn requests */
 	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */
 	struct list_head pref_nbrlist;      /** neighbors arranged by preference */

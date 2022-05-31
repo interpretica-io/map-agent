@@ -932,111 +932,6 @@ out_str:
 	free(json_str);
 }
 
-static int update_sta_neighbor_entry(struct sta *s, struct sta_nbr *nbr)
-{
-	struct sta_neighbor *n, *new;
-
-	list_for_each_entry(n, &s->sta_nbrlist, list) {
-		if (!memcmp(n->nbr.bssid, nbr->bssid, 6)) {
-			dbg("%s: update STA neighbor " MACFMT " entry\n",
-					__func__, MAC2STR(nbr->bssid));
-			n->nbr.rssi = nbr->rssi;
-			n->nbr.rsni = nbr->rsni;
-			timestamp_update(&n->tsp);
-			/* n->sta_nbr_valid = true; */
-			return 0;
-		}
-	}
-
-	/* add new STA neighbor */
-	new = malloc(sizeof(struct sta_neighbor));
-	if (!new) {
-		warn("OOM: neighbor entry malloc failed!\n");
-		return -1;
-	}
-	memset(new, 0, sizeof(struct sta_neighbor));
-	memcpy(new->nbr.bssid, nbr->bssid, 6);
-	new->nbr.rssi = nbr->rssi;
-	new->nbr.rsni = nbr->rsni;
-	timestamp_update(&new->tsp);
-	/* new->sta_nbr_valid = true; */
-	list_add(&new->list, &s->sta_nbrlist);
-
-	dbg("%s: Add STA neighbor " MACFMT " entry\n",
-			__func__, MAC2STR(nbr->bssid));
-	return 0;
-}
-
-static void list_sta_neighbors(struct ubus_request *req, int type,
-		struct blob_attr *msg)
-{
-	struct sta *s = (struct sta *)req->priv;
-	struct json_object *json_msg;
-	struct json_object *nbr_array;
-	char *json_str;
-	const char *bssidstr;
-	int i = 0, len = 0;
-
-	json_str = blobmsg_format_json(msg, true);
-	if (!json_str)
-		return;
-
-	json_msg = json_tokener_parse(json_str);
-	if (!json_msg)
-		goto out_str;
-
-	if (!json_object_is_type(json_msg, json_type_object))
-		goto out_json;
-
-	json_object_object_get_ex(json_msg, "neighbors", &nbr_array);
-	len = json_object_array_length(nbr_array);
-	s->sta_nbr_nr = len;
-
-	/* In case we missed the "beacon_report" event for this sta,
-	 * we still set the capability if sta's nbr table has atleast
-	 * one entry.
-	 */
-	if (!s->supports_bcnreport && s->sta_nbr_nr)
-		s->supports_bcnreport = true;
-
-	dbg("Beacon report from " MACFMT " contains %d Neighbors\n",
-				MAC2STR(s->macaddr), s->sta_nbr_nr);
-
-	for (i = 0; i < len; i++) {
-		struct sta_nbr nbr;
-		struct json_object *nbr_obj, *nbr_obj_bssid;
-		struct json_object *nbr_obj_rssi, *nbr_obj_rsni;
-
-		memset(&nbr, 0, sizeof(struct sta_nbr));
-
-		nbr_obj = json_object_array_get_idx(nbr_array, i);
-		json_object_object_get_ex(nbr_obj, "bssid", &nbr_obj_bssid);
-		json_object_object_get_ex(nbr_obj, "rssi", &nbr_obj_rssi);
-		json_object_object_get_ex(nbr_obj, "rsni", &nbr_obj_rsni);
-
-		bssidstr = json_object_get_string(nbr_obj_bssid);
-		hwaddr_aton(bssidstr, nbr.bssid);
-		nbr.rssi = json_object_get_int(nbr_obj_rssi);
-		nbr.rsni = json_object_get_int(nbr_obj_rsni);
-
-		dbg("%s: STA Neighbor: " MACFMT " (rssi = %d rsni = %d)\n",
-			__func__, MAC2STR(nbr.bssid), nbr.rssi, nbr.rsni);
-
-		update_sta_neighbor_entry(s, &nbr);
-	}
-
-	delete_expired_entries(NULL, struct sta_neighbor, &s->sta_nbrlist, list,
-				tsp, STA_NBR_AGEOUT_INTERVAL, NULL,
-				s->sta_nbr_nr);
-
-	recalc_desired_neighbors(s);
-
-out_json:
-	json_object_put(json_msg);
-out_str:
-	free(json_str);
-}
-
 static int agent_req_beacon_metrics(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr, uint8_t opclass,
 	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
@@ -1094,66 +989,6 @@ static void wifi_sta_bcn_req(struct uloop_timeout *t)
 		uloop_timeout_set(&s->sta_bcn_req_timer, 3 * 1000);
 }
 
-static void wifi_sta_get_nbr_list(struct uloop_timeout *t)
-{
-	struct sta *s = container_of(t, struct sta, sta_nbr_timer);
-	struct netif_fh *vif = s->vif;
-	struct blob_buf bb = {};
-	char macstr[18] = {0};
-	struct agent *a = vif->agent;
-	int ret;
-
-	/* if (strcmp(vif->name, s->vif_name))
-	 *	err(stderr, "%s: vif changed under the hood!\n", __func__);
-	 */
-
-	/* dbg("%s: vif = %s STA = " MACFMT "\n", __func__, vif->name,
-	 *		MAC2STR(s->macaddr));
-	 */
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", vif->name); */
-	/* blobmsg_add_string(&bb, "ssid", vif->ssid); */
-	hwaddr_ntoa(s->macaddr, macstr);
-	blobmsg_add_string(&bb, "client", macstr);
-	ret = ubus_invoke(a->ubus_ctx, vif->wifi, "list_neighbor", bb.head,
-				list_sta_neighbors, s, 2 * 1000);
-	if (ret) {
-		/* s->sta_nbr_valid = false; */
-		dbg("Failed to get Beacon Report from " MACFMT " (ret = %d)\n",
-				ret, MAC2STR(s->macaddr));
-	}
-
-	blob_buf_free(&bb);
-}
-
-#if 0
-static void refresh_sta_neighbor_list(struct netif_fh *vif, struct sta *s)
-{
-	struct agent *a = vif->agent;
-	struct blob_buf bb = {};
-	char macstr[18] = {0};
-	int ret;
-
-	trace("Req Beacon report from " MACFMT "\n", MAC2STR(s->macaddr));
-
-	blob_buf_init(&bb, 0);
-	/* blobmsg_add_string(&bb, "vif", vif->name); */
-	/* blobmsg_add_string(&bb, "ssid", vif->ssid); */
-	hwaddr_ntoa(s->macaddr, macstr);
-	blobmsg_add_string(&bb, "client", macstr);
-	ret = ubus_invoke(a->ubus_ctx, vif->wifi, "request_neighbor", bb.head,
-				NULL, NULL, 2 * 1000);
-	if (ret) {
-		trace("Req Beacon report failed (ret = %d)\n", ret);
-		/* s->sta_nbr_valid = 0; */
-	}
-
-	blob_buf_free(&bb);
-	uloop_timeout_set(&s->sta_nbr_timer, STA_NBR_LIST_INTERVAL);
-}
-#endif
-
 static void wifi_sta_finalize(struct uloop_timeout *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_finalize_timer);
@@ -1170,7 +1005,6 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 				dbg("Finalize STA " MACFMT "\n",
 						MAC2STR(s->macaddr));
 				uloop_timeout_cancel(&s->sta_timer);
-				uloop_timeout_cancel(&s->sta_nbr_timer);
 				uloop_timeout_cancel(&s->sta_bcn_req_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
 				list_del(&s->list);
@@ -1606,7 +1440,6 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	new->vif = ifptr;
 	new->ref++;
 	new->sta_timer.cb = wifi_sta_periodic_run;
-	new->sta_nbr_timer.cb = wifi_sta_get_nbr_list;
 	new->sta_bcn_req_timer.cb = wifi_sta_bcn_req;
 	new->sta_steer_timer.cb = wifi_sta_steer_timeout;
 	new->sta_finalize_timer.cb = wifi_sta_finalize;
@@ -1659,7 +1492,6 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 							MAC2STR(macaddr));
 				uloop_timeout_cancel(&s->sta_finalize_timer);
 				uloop_timeout_cancel(&s->sta_steer_timer);
-				uloop_timeout_cancel(&s->sta_nbr_timer);
 				uloop_timeout_cancel(&s->sta_bcn_req_timer);
 				uloop_timeout_cancel(&s->sta_timer);
 				list_del(&s->list);
@@ -5753,7 +5585,6 @@ void clear_stalist(struct netif_fh *p)
 		uloop_timeout_cancel(&s->sta_finalize_timer);
 		uloop_timeout_cancel(&s->sta_steer_timer);
 		uloop_timeout_cancel(&s->sta_bcn_req_timer);
-		uloop_timeout_cancel(&s->sta_nbr_timer);
 		uloop_timeout_cancel(&s->sta_timer);
 		list_del(&s->list);
 		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
