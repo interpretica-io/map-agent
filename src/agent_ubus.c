@@ -28,6 +28,7 @@
 #include <cntlrsync.h>
 #endif
 
+#include "wifi.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/wifi_ubus.h"
@@ -1343,21 +1344,6 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
 	blob_buf_free(&b);
 }
-
-int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
-{
-	int res = 0;
-	int i;
-
-	if (radio)
-		return wifi_ubus_scan_radio_req(a->ubus_ctx, radio, ssid, 0, 0);
-
-	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
-		res |= wifi_ubus_scan_radio_req(a->ubus_ctx, a->radios[i].name, ssid, 0, 0);
-
-	return res;
-}
-
 
 int _wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
 			   struct wifi_radio_element *radio_element)

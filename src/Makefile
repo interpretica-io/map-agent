@@ -11,6 +11,7 @@ OBJS = \
 	utils/1905_ubus.o \
 
 AGENT_OBJS = \
+	wifi.o \
 	steer_rules.o \
 	agent_ubus.o \
 	agent_ubus_dbg.o \

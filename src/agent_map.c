@@ -61,6 +61,7 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 
+#include "wifi.h"
 #include "agent_ubus.h"
 #include "agent_map.h"
 #include "cmdu_validate.h"
@@ -2474,6 +2475,39 @@ int get_op_class_bw(int op_class)
 	}
 }
 
+enum wifi_bw get_op_class_wifi_bw(int op_class)
+{
+	switch (op_class) {
+
+	case 115:
+	case 118:
+	case 121:
+	case 125:
+	case 81:
+	case 82:
+	case 124:
+		return BW20;
+	case 116:
+	case 119:
+	case 122:
+	case 117:
+	case 120:
+	case 123:
+	case 83:
+	case 84:
+	case 126:
+	case 127:
+		return BW40;
+	case 128:
+	case 130:
+		return BW80;
+	case 129:
+		return BW160;
+	default:
+		return BW20;
+	}
+}
+
 int agent_set_channel_preference_to_default(struct wifi_radio_element *radio)
 {
 	int l = 0;
@@ -2569,7 +2603,7 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int opclass)
 {
 	int ret;
-	int bandwidth = 0;
+	struct chan_switch_param param = {};
 	struct netif_fh *p = NULL;
 	int found = 0;
 	const char *radio_name = NULL;
@@ -2603,11 +2637,14 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (found != 1)
 		return -1;
 
-	bandwidth = get_op_class_bw(opclass);
-	trace("|%s %d|  channel %d bandwidth %d\n",
-		__func__, __LINE__, channel, bandwidth);
+	param.bandwidth = get_op_class_bw(opclass);
+	param.freq = c2f(channel);
+	param.count = 5;
 
-	return wifi_ubus_chan_switch(a->ubus_ctx, p->name, channel, bandwidth, 5);
+	trace("|%s %d|  channel %d bandwidth %d\n",
+		__func__, __LINE__, channel, param.bandwidth);
+
+	return wifi_chan_switch(p->name, &param);
 }
 
 int agent_config_channel_preference(struct agent *a,
@@ -3193,14 +3230,14 @@ static int agent_sent_request_monitor_add(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return wifi_ubus_monitor_add(a->ubus_ctx, fh->name, sta_addr);
+	return wifi_monitor_sta_add(fh->name, sta_addr);
 }
 
 static int agent_sent_request_monitor_del(struct agent *a,
 	struct netif_fh *fh, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return wifi_ubus_monitor_del(a->ubus_ctx, fh->name, sta_addr);
+	return wifi_monitor_sta_del(fh->name, sta_addr);
 }
 
 static int agent_sent_request_monitor_get(struct agent *a,
@@ -3211,7 +3248,7 @@ static int agent_sent_request_monitor_get(struct agent *a,
 
 	trace("agent: %s: --->\n", __func__);
 
-	ret = wifi_ubus_monitor_get(a->ubus_ctx, fh->name, sta_addr, &monsta);
+	ret = wifi_get_monitor_sta(fh->name, sta_addr, &monsta);
 	if (!ret)
 		*rssi = monsta.rssi[0];
 
@@ -3333,13 +3370,11 @@ out:
 int agent_send_request_transition(void *agent, uint8_t *client_sta,
 	struct netif_fh *fh, uint8_t *bssid, uint32_t timeout)
 {
-	struct agent *a = (struct agent *) agent;
-
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta || !bssid)
 		return -1;
 
-	return wifi_ubus_request_transition(a->ubus_ctx, fh->name, client_sta, 1, bssid, timeout);
+	return wifi_req_bss_transition(fh->name, client_sta, 1, bssid, timeout);
 }
 
 /*TODO: 11.4 Multi-AP Agent determination of target BSS
@@ -3390,7 +3425,6 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 			    uint8_t client_sta[][6], struct netif_fh *fh,
 			    uint8_t enable)
 {
-	struct agent *a = (struct agent *) agent;
 	int ret = 0;
 	int i;
 
@@ -3399,7 +3433,7 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 		return -1;
 
 	for (i = 0; i < count_sta; i++) {
-		ret |= wifi_ubus_assoc_control(a->ubus_ctx, fh->name, client_sta[i], enable);
+		ret |= wifi_restrict_sta(fh->name, client_sta[i], enable);
 	}
 
 	return ret;
@@ -4971,7 +5005,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 		return -1;
 	}
 
-	if (WARN_ON(wifi_ubus_opclass_preferences(a->ubus_ctx, radio, opclass, &opclass_num))) {
+	if (WARN_ON(wifi_opclass_preferences(radio, opclass, &opclass_num))) {
 		free(opclass);
 		return -1;
 	}
@@ -5261,9 +5295,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 	};
 	struct tlv *tv[ARRAY_SIZE(cac_req_policy)][16];
 	struct tlv_cac_request *cac_request;
-	struct wifi_cac_entry cac_entry = {};
 	struct wifi_radio_element *re;
-	uint8_t cac_method;
 	int ret = -1;
 	int i;
 
@@ -5281,42 +5313,49 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 		return -1;
 
 	for (i = 0; i < cac_request->num_radio; i++) {
+		enum wifi_cac_method method;
+		enum wifi_bw bw;
+		int cac_method;
+		int opclass;
+		int channel;
+
 		re = wifi_radio_id_to_radio_element(a, cac_request->radio[i].radio);
 		if (WARN_ON(!re))
 			continue;
 
-		cac_entry.channel = cac_request->radio[i].channel;
-		cac_entry.bw = get_op_class_bw(cac_request->radio[i].opclass);
-		cac_entry.opclass = cac_request->radio[i].opclass;
+		channel = cac_request->radio[i].channel;
+		bw = get_op_class_wifi_bw(cac_request->radio[i].opclass);
+		opclass = cac_request->radio[i].opclass;
 		cac_method = (cac_request->radio[i].mode & CAC_REQUEST_METHOD) >> 5;
 		switch (cac_method) {
 		case 0:
-			cac_entry.method = WIFI_CAC_CONTINUOUS;
+			method = WIFI_CAC_CONTINUOUS;
 			break;
 		case 1:
-			cac_entry.method = WIFI_CAC_DEDICATED;
+			method = WIFI_CAC_DEDICATED;
 			break;
 		case 2:
-			cac_entry.method = WIFI_CAC_MIMO_REDUCED;
+			method = WIFI_CAC_MIMO_REDUCED;
 			break;
 		default:
+			method = WIFI_CAC_MIMO_REDUCED;
 			break;
 		}
 
 		/* Lower layer expect control channel */
-		switch (cac_entry.opclass) {
+		switch (opclass) {
 		case 128:
 		case 130:
-			cac_entry.channel -= 6;
+			channel -= 6;
 			break;
 		case 129:
-			cac_entry.channel -= 14;
+			channel -= 14;
 			break;
 		default:
 			break;
 		}
 
-		ret = wifi_ubus_start_cac(a->ubus_ctx, re->name, &cac_entry);
+		ret = wifi_start_cac(re->name, channel, bw, method);
 		if (!ret)
 			break;
 	}
@@ -5335,7 +5374,6 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 	};
 	struct tlv *tv[ARRAY_SIZE(cac_term_policy)][16];
 	struct tlv_cac_termination *cac_term;
-	struct wifi_cac_entry cac_entry = {};
 	struct wifi_radio_element *re;
 	int ret = -1;
 	int i;
@@ -5358,12 +5396,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 		if (WARN_ON(!re))
 			continue;
 
-		cac_entry.channel = cac_term->radio[i].channel;
-		cac_entry.bw = get_op_class_bw(cac_term->radio[i].opclass);
-		cac_entry.opclass = cac_term->radio[i].opclass;
-
-		(void) cac_entry;
-		ret = wifi_ubus_stop_cac(a->ubus_ctx, re->name);
+		ret = wifi_stop_cac(re->name);
 		if (!ret)
 			break;
 	}

@@ -18,7 +18,7 @@
 #include <1905_tlvs.h>
 
 #include <easy/easy.h>
-#include "wifidefs.h"
+#include "wifi.h"
 #include <map_module.h>
 #include <map2.h>
 #include <i1905_wsc.h>
@@ -37,6 +37,24 @@
 #define OBJECT_INVALID	((uint32_t)-1)
 
 #ifndef MAP_AGENT_DISABLE_UBUS_DBG
+
+static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
+{
+	struct scan_param param = {};
+	int res = 0;
+	int i;
+
+	if (ssid)
+		strncpy(param.ssid, ssid, sizeof(param.ssid));
+
+	if (radio)
+		return wifi_scan(radio, &param);
+
+	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
+		res |= wifi_scan(a->radios[i].name, &param);
+
+	return res;
+}
 
 enum {
 	PREF_CHANNELS_RADIO,
@@ -103,8 +121,7 @@ static int dbg_wifi_ap_status(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct blob_attr *msg)
 {
 	struct blob_attr *tb[_DBG_WIFI_AP_STATUS_MAX];
-	struct agent *a = container_of(obj, struct agent, obj_dbg);
-	struct wifi_ap_status status = {};
+	struct wifi_ap_status ap_status = {};
 	char bssidstr[18] = {};
 	struct blob_buf bb = {};
 	const char *ifname;
@@ -118,16 +135,16 @@ static int dbg_wifi_ap_status(struct ubus_context *ctx, struct ubus_object *obj,
 
 	ifname = blobmsg_get_string(tb[DBG_WIFI_AP_STATUS_IFNAME]);
 
-	ret = wifi_ubus_ap_status(a->ubus_ctx, ifname, &status);
+	ret = wifi_ap_status(ifname, &ap_status);
 	if (ret)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	blob_buf_init(&bb, 0);
-	hwaddr_ntoa(status.bssid, bssidstr);
-	blobmsg_add_string(&bb, "ssid", (char *) status.ssid);
+	hwaddr_ntoa(ap_status.ap.bss.bssid, bssidstr);
+	blobmsg_add_string(&bb, "ssid", (char *) ap_status.ap.bss.ssid);
 	blobmsg_add_string(&bb, "bssid", bssidstr);
-	blobmsg_add_u32(&bb, "channel", status.channel);
-	blobmsg_add_u32(&bb, "utilization", status.utilization);
+	blobmsg_add_u32(&bb, "channel", ap_status.ap.bss.channel);
+	blobmsg_add_u32(&bb, "utilization", ap_status.ap.bss.load.utilization);
 
         ubus_send_reply(ctx, req, bb.head);
         blob_buf_free(&bb);
@@ -148,7 +165,6 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 				      struct blob_attr *msg)
 {
 	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
-	struct agent *agent = container_of(obj, struct agent, obj_dbg);
 	struct wifi_bss bss[128];
 	char bssidstr[18] = {};
 	int bss_num = ARRAY_SIZE(bss);
@@ -166,7 +182,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 
 	radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
 
-	ret = wifi_ubus_radio_scanresults(agent->ubus_ctx, radio, bss, &bss_num);
+	ret = wifi_get_scan_results(radio, bss, &bss_num);
 	if (ret)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
@@ -235,7 +251,7 @@ static int dbg_wifi_chan_switch(struct ubus_context *ctx, struct ubus_object *ob
 				struct blob_attr *msg)
 {
 	struct blob_attr *tb[_DBG_WIFI_CHAN_SWITCH_MAX];
-	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct chan_switch_param param = {};
 	const char *ifname;
 	int channel, bw;
 	int count = 5;
@@ -259,7 +275,11 @@ static int dbg_wifi_chan_switch(struct ubus_context *ctx, struct ubus_object *ob
 	channel = blobmsg_get_u32(tb[DBG_WIFI_CHAN_SWITCH_CHAN]);
 	bw = blobmsg_get_u32(tb[DBG_WIFI_CHAN_SWITCH_BW]);
 
-	return wifi_ubus_chan_switch(a->ubus_ctx, ifname, channel, bw, count);
+	param.freq = c2f(channel);
+	param.bandwidth = bw;
+	param.count = count;
+
+	return wifi_chan_switch(ifname, &param);
 }
 
 enum {
@@ -277,7 +297,6 @@ static int dbg_wifi_ap_assoclist(struct ubus_context *ctx, struct ubus_object *o
 {
 	struct blob_buf bb = {};
 	struct blob_attr *tb[_DBG_WIFI_AP_ASSOCLIST_MAX];
-	struct agent *agent = container_of(obj, struct agent, obj_dbg);
 	uint8_t sta[128 * 6] = {};
 	int num_sta = 128;
 	const char *ifname;
@@ -292,7 +311,7 @@ static int dbg_wifi_ap_assoclist(struct ubus_context *ctx, struct ubus_object *o
 
 	ifname = blobmsg_get_string(tb[DBG_WIFI_AP_ASSOCLIST_IFNAME]);
 
-	ret = wifi_ubus_ap_assoclist(agent->ubus_ctx, ifname, sta, &num_sta);
+	ret = wifi_get_assoclist(ifname, sta, &num_sta);
 	if (ret)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
@@ -329,7 +348,6 @@ static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *
 {
 	struct blob_buf bb = {};
 	struct blob_attr *tb[_DBG_WIFI_LIST_NEIGHBOR_MAX];
-	struct agent *agent = container_of(obj, struct agent, obj_dbg);
 	struct nbr nbr[64] = {};
 	int num_nbr = ARRAY_SIZE(nbr);
 	const char *ifname;
@@ -344,7 +362,7 @@ static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *
 
 	ifname = blobmsg_get_string(tb[DBG_WIFI_LIST_NEIGHBOR_IFNAME]);
 
-	ret = wifi_ubus_list_neighbor(agent->ubus_ctx, ifname, nbr, &num_nbr);
+	ret = wifi_get_neighbor_list(ifname, nbr, &num_nbr);
 	if (ret)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
@@ -370,15 +388,80 @@ static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *
 	return UBUS_STATUS_OK;
 }
 
+enum {
+	DBG_WIFI_GET_STATION_IFNAME,
+	DBG_WIFI_GET_STATION_ADDR,
+	_DBG_WIFI_GET_STATION_MAX
+};
+
+static const struct blobmsg_policy dbg_wifi_get_station_params[_DBG_WIFI_GET_STATION_MAX] = {
+	[DBG_WIFI_GET_STATION_IFNAME] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+	[DBG_WIFI_GET_STATION_ADDR] = { .name = "sta", .type = BLOBMSG_TYPE_STRING },
+};
+
+static int dbg_wifi_get_station(struct ubus_context *ctx, struct ubus_object *obj,
+				struct ubus_request_data *req, const char *method,
+				struct blob_attr *msg)
+{
+	struct blob_buf bb = {};
+	struct blob_attr *tb[_DBG_WIFI_GET_STATION_MAX];
+	struct wifi_sta stas[64] = {};
+	int num_stas = ARRAY_SIZE(stas);
+	const char *ifname;
+	const char *sta_str = NULL;
+	uint8_t sta[6];
+	void *a, *t, *aa;
+	int ret, i, j;
+
+	blobmsg_parse(dbg_wifi_get_station_params, _DBG_WIFI_GET_STATION_MAX, tb,
+		      blob_data(msg), blob_len(msg));
+
+	if (!tb[DBG_WIFI_GET_STATION_IFNAME])
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	ifname = blobmsg_get_string(tb[DBG_WIFI_GET_STATION_IFNAME]);
+
+	if (tb[DBG_WIFI_GET_STATION_ADDR]) {
+		sta_str = blobmsg_get_string(tb[DBG_WIFI_GET_STATION_ADDR]);
+		hwaddr_aton(sta_str, sta);
+	}
+
+	ret = wifi_get_stations(ifname, stas, &num_stas);
+	if (ret)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	blob_buf_init(&bb, 0);
+	a = blobmsg_open_array(&bb, "stations");
+	for (i = 0; i < num_stas; i++) {
+		char mac_str[18] = {};
+
+		hwaddr_ntoa(stas[i].macaddr, mac_str);
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "macaddr", mac_str);
+		aa = blobmsg_open_array(&bb, "rssi_per_antenna");
+		for (j = 0; j < ARRAY_SIZE(stas[i].rssi); j++)
+			blobmsg_add_u32(&bb, "", stas[i].rssi[j]);
+		blobmsg_close_array(&bb, aa);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_dbg_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
 		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
-		UBUS_METHOD("wifi_ap_status", dbg_wifi_ap_status, dbg_wifi_ap_status_params),
+		UBUS_METHOD("wifi_ap_info", dbg_wifi_ap_status, dbg_wifi_ap_status_params),
 		UBUS_METHOD("wifi_radio_scanresults", dbg_wifi_radio_scanresults, dbg_wifi_radio_scanresults_params),
 		UBUS_METHOD("wifi_chan_switch", dbg_wifi_chan_switch, dbg_wifi_chan_switch_params),
 		UBUS_METHOD("wifi_ap_assoclist", dbg_wifi_ap_assoclist, dbg_wifi_ap_assoclist_params),
 		UBUS_METHOD("wifi_list_neighbor", dbg_wifi_list_neighbor, dbg_wifi_list_neighbor_params),
+		UBUS_METHOD("wifi_get_station", dbg_wifi_get_station, dbg_wifi_get_station_params),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

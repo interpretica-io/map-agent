@@ -211,19 +211,6 @@ typedef uint32_t wifi_object_t;
 
 #define WIFI_OBJECT_INVALID	((uint32_t)-1)
 
-struct wifi_mcs {
-	uint16_t vht_mcs_rxmap;
-	uint16_t vht_mcs_txmap;
-};
-
-struct wifi_caps_element {
-	uint8_t ht;
-	uint8_t vht[6];
-	uint8_t he[15];		/* 1 (supp-mcs-len), 12 (Tx Rx mcs), 2 (others) */
-	struct wifi_mcs mcs;
-	bool wmm;
-};
-
 #define TS_VID_INVALID 0x0FFF
 
 /* fronthaul wifi (ap) interface */
