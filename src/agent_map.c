@@ -4593,8 +4593,8 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 			goto error;
 		}
 
-		if (a->sync_config_req)
-			free(a->sync_config_req);
+		/* free old data if any */
+		agent_free_cntlr_sync(a);
 
 		a->sync_config_reqsize = sync_config_reqsize;
 		a->sync_config_req = sync_config_req;

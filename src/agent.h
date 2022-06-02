@@ -726,6 +726,7 @@ void reschedule_nbrlist_update(struct netif_fh *fh);
 void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
+void agent_free_cntlr_sync(struct agent *a);
 void clear_fhlist(struct agent *a);
 void clear_bklist(struct agent *a);
 int agent_init_interfaces(struct agent *a);

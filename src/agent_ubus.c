@@ -982,8 +982,7 @@ static int sync_dyn_controller_config(struct ubus_context *ctx, struct ubus_obje
 		return ret;
 	}
 
-	if (a->sync_config_req)
-		free(a->sync_config_req);
+	agent_free_cntlr_sync(a);
 
 	a->sync_config_reqsize = sync_config_reqsize;
 	a->sync_config_req = sync_config_req;

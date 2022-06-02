@@ -6297,6 +6297,7 @@ void run_agent(void)
 	agent_free_radios(w);
 	agent_remove_object(w);
 	agent_config_clean(&w->cfg);
+	agent_free_cntlr_sync(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
 	clear_bklist(w);
@@ -6354,6 +6355,19 @@ void agent_free_radios(struct agent *a)
 	}
 	a->num_radios = 0;
 	memset(&a->radios, 0, sizeof(a->radios));
+}
+
+void agent_free_cntlr_sync(struct agent *a)
+{
+	if (a->sync_config_req)
+		free(a->sync_config_req);
+
+	if (a->privkey) {
+		struct wsc_key *k = (struct wsc_key *) a->privkey;
+
+		free(k->key);
+		free(k);
+	}
 }
 
 static void wifi_sta_restrict_timeout(struct uloop_timeout *t)
