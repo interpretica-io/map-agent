@@ -584,6 +584,8 @@ int config_add_default_agent_iface(const char *config, const char *type,
 		set_value(ctx, pkg, section, "band", "5", UCI_TYPE_STRING);
 	if (band == BAND_2)
 		set_value(ctx, pkg, section, "band", "2", UCI_TYPE_STRING);
+	if (band == BAND_6)
+		set_value(ctx, pkg, section, "band", "6", UCI_TYPE_STRING);
 
 	uci_commit(ctx, &pkg, false);
 
@@ -1094,6 +1096,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		strcpy(band_str, "5");
 	else if (out->band == BAND_2)
 		strcpy(band_str, "2");
+	else if (out->band == BAND_6)
+		strcpy(band_str, "6");
 	else /* TODO: 60 */
 		return M2_PROCESS_ERROR;
 
@@ -2039,7 +2043,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 
 	if (tb[WIFI_RADIO_BAND]) {
 		band = atoi(tb[WIFI_RADIO_BAND]->v.string);
-		if (band != 2 && band != 5) {
+		if (band != 2 && band != 5 && band != 6) {
 			warn("Incorrect band '%d' in config\n", band);
 			return -1;
 		}
@@ -2067,6 +2071,11 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			report_rcpi_threshold = 80;
 		} else if (band == 5) {
 			n->band = BAND_5;
+			rcpi_threshold = 86;
+			report_rcpi_threshold = 96;
+		} else if (band == 6) {
+			/* TODO check/set this */
+			n->band = BAND_6;
 			rcpi_threshold = 86;
 			report_rcpi_threshold = 96;
 		}
@@ -2208,6 +2217,8 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 			bk->band = BAND_2;
 		else if (band == 5)
 			bk->band = BAND_5;
+		else if (band == 6)
+			bk->band = BAND_6;
 	}
 
 	if (tb[BK_SSID]) {
@@ -2309,6 +2320,8 @@ static int agent_config_get_ap(struct agent_config *a,
 			fh->band = BAND_2;
 		else if (band == 5)
 			fh->band = BAND_5;
+		else if (band == 6)
+			fh->band = BAND_6;
 	}
 
 	if (tb[FH_STEER]) {
@@ -2573,6 +2586,8 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 		set_value(ctx, pkg, s, "band", "2", UCI_TYPE_STRING);
 	else if (band == BAND_5)
 		set_value(ctx, pkg, s, "band", "5", UCI_TYPE_STRING);
+	else if (band == BAND_6)
+		set_value(ctx, pkg, s, "band", "6", UCI_TYPE_STRING);
 
 	//TODO: read from ieee1905 uci config and add he
 
@@ -2602,6 +2617,8 @@ int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx
 		set_value(ctx, pkg, s, "band", "2", UCI_TYPE_STRING);
 	else if (band == BAND_5)
 		set_value(ctx, pkg, s, "band", "5", UCI_TYPE_STRING);
+	else if (band == BAND_6)
+		set_value(ctx, pkg, s, "band", "6", UCI_TYPE_STRING);
 
 	set_value(ctx, pkg, s, "ifname", ifname, UCI_TYPE_STRING);
 	uci_commit(ctx, &pkg, false);
@@ -2650,6 +2667,8 @@ static void wifi_radio_status_cb(struct ubus_request *req, int type,
 		*band = BAND_5;
 	else if (!strncmp(band_str, "2.4GHz", sizeof(band_str)))
 		*band = BAND_2;
+	else if (!strncmp(band_str, "6GHz", sizeof(band_str)))
+		*band = BAND_6;
 	else
 		*band = BAND_UNKNOWN;
 }
@@ -2858,7 +2877,7 @@ int agent_init_wsc_attributes(struct agent *a)
 				freqband = BAND_5;
 			else if (atoi(band) == 2)
 				freqband = BAND_2;
-			else if (atoi(band) == 2)
+			else if (atoi(band) == 6)
 				freqband = BAND_6;
 			else
 				continue;
