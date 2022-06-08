@@ -3418,6 +3418,37 @@ int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 	return 0;
 }
 
+static void agent_bh_fallback_cb(struct uloop_timeout *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = container_of(t, struct agent, bh_fallback_timer);
+	struct agent_config *cfg;
+	struct dyn_bh_cfg *c;
+
+	if (!a)
+		return;
+
+	cfg = &a->cfg;
+	if (!cfg) {
+		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		return;
+	}
+
+	c = &cfg->dbhcfg;
+	if (!c) {
+		err("%s:%d - missing dynamic backhaul configuration!\n",
+		    __func__, __LINE__);
+		return;
+	}
+
+	dbg("|%s:%d| backhaul fallback link loss timeout: %d sec\n",
+		  __func__, __LINE__, c->bh_fallback_tmo);
+
+	agent_exec_platform_scripts("bsta_clear_all_bssid");
+	agent_config_reload(&a->cfg);
+}
+
 static void agent_bh_lost_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
@@ -3459,6 +3490,9 @@ static void agent_bh_lost_cb(struct uloop_timeout *t)
 
 	agent_exec_platform_scripts("bsta_enable_all");
 	agent_config_reload(&a->cfg);
+	if (uloop_timeout_remaining(&a->bh_fallback_timer) == -1)
+		uloop_timeout_set(&a->bh_fallback_timer,
+				  (c->bh_fallback_tmo - c->bh_miss_tmo) * 1000);
 }
 
 static void agent_trigger_bsta_sync(struct uloop_timeout *t)
@@ -3886,6 +3920,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
 
 		uloop_timeout_cancel(&a->bh_lost_timer);
+		uloop_timeout_cancel(&a->bh_fallback_timer);
 #ifdef AGENT_ISLAND_PREVENTION
 		if (a->cfg.island_prevention) {
 			uloop_timeout_cancel(&a->sta_disconnect_timer);
@@ -5304,6 +5339,7 @@ static void parse_bk(struct ubus_request *req, int type,
 			wifi_bsta_connect(a, bk, bssid);
 			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler, 0);
 			uloop_timeout_cancel(&a->bh_lost_timer);
+			uloop_timeout_cancel(&a->bh_fallback_timer);
 		}
 	} else {
 		bk->connected = false;
@@ -6259,6 +6295,7 @@ void run_agent(void)
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
 	w->bh_lost_timer.cb = agent_bh_lost_cb;
+	w->bh_fallback_timer.cb = agent_bh_fallback_cb;
 #ifdef AGENT_ISLAND_PREVENTION
 	w->sta_disconnect_timer.cb = agent_sta_disconnnect_cb;
 	w->fh_disable_timer.cb = agent_fh_disable_cb;

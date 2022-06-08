@@ -640,6 +640,7 @@ struct agent {
 	struct uloop_timeout rcpi_threshold_timer;
 
 	struct uloop_timeout bh_lost_timer;
+	struct uloop_timeout bh_fallback_timer;
 #ifdef AGENT_ISLAND_PREVENTION
 	struct uloop_timeout sta_disconnect_timer;
 	struct uloop_timeout fh_disable_timer;

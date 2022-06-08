@@ -1055,6 +1055,7 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&bb, "last_attempt_end", timestamp_diff_ms(now, a->dynbh_last_end));
 	blobmsg_close_table(&bb, t);
 	blobmsg_add_u32(&bb, "bh_lost_timer", uloop_timeout_remaining(&a->bh_lost_timer));
+	blobmsg_add_u32(&bb, "bh_fallback_timer", uloop_timeout_remaining(&a->bh_fallback_timer));
 #ifdef AGENT_ISLAND_PREVENTION
 	blobmsg_add_u32(&bb, "sta_disconnect_timer", uloop_timeout_remaining(&a->sta_disconnect_timer));
 	blobmsg_add_u32(&bb, "fh_disable_timer", uloop_timeout_remaining(&a->fh_disable_timer));

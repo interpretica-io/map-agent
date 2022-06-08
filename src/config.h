@@ -150,6 +150,7 @@ struct ctrl_select_cfg {
 
 struct dyn_bh_cfg {
 	uint16_t bh_miss_tmo; /* Time interval (sec) between bh lost and recovery actions. */
+	uint16_t bh_fallback_tmo; /* Time interval (sec) between bh lost and fallback recovery actions. */
 };
 
 enum runfreq {
