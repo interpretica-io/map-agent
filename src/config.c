@@ -1968,19 +1968,19 @@ static int agent_config_get_controller_select(struct agent_config *a,
 }
 
 #define DEFAULT_BH_MISS_TMO 60
-#define DEFAULT_BH_FALLBACK_TMO (60 * 30) /* 30 minutes */
+#define DEFAULT_BH_RECONF_TMO (60 * 30) /* 30 minutes */
 static void agent_config_get_dynamic_backhaul(struct agent_config *cfg,
 				       struct uci_section *s)
 {
 	enum {
 		DYN_BH_MISS_TMO,
-		DYN_BH_FALLBACK_TMO,
+		DYN_BH_RECONF_TMO,
 		NUM_DYN_BH_POLICIES,
 	};
 
 	const struct uci_parse_option opts[] = {
 		{ .name = "missing_bh_timer", .type = UCI_TYPE_STRING },
-		{ .name = "bh_fallback_timer", .type = UCI_TYPE_STRING },
+		{ .name = "missing_bh_reconfig_timer", .type = UCI_TYPE_STRING },
 	};
 
 	struct uci_option *tb[NUM_DYN_BH_POLICIES];
@@ -1994,10 +1994,10 @@ static void agent_config_get_dynamic_backhaul(struct agent_config *cfg,
 	else
 		cfg->dbhcfg.bh_miss_tmo = DEFAULT_BH_MISS_TMO;
 
-	if (tb[DYN_BH_FALLBACK_TMO])
-		cfg->dbhcfg.bh_fallback_tmo = atoi(tb[DYN_BH_FALLBACK_TMO]->v.string);
+	if (tb[DYN_BH_RECONF_TMO])
+		cfg->dbhcfg.bh_reconf_tmo = atoi(tb[DYN_BH_RECONF_TMO]->v.string);
 	else
-		cfg->dbhcfg.bh_fallback_tmo = DEFAULT_BH_FALLBACK_TMO;
+		cfg->dbhcfg.bh_reconf_tmo = DEFAULT_BH_RECONF_TMO;
 }
 
 static int agent_config_get_wifi_radio(struct agent_config *a,

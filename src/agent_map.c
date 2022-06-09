@@ -60,6 +60,7 @@
 #include "agent_ubus.h"
 #include "agent_map.h"
 #include "cmdu_validate.h"
+#include "backhaul.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -685,7 +686,6 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 			memcpy(&num_bss, &tv_data[offset], 1);
 
 			offset += 1; /* num_bss */
-
 			for (j = 0; j < num_bss; j++) {
 				uint8_t ssidlen = 0, len = 0;
 				uint8_t bssid[6];
@@ -711,15 +711,19 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 				offset += ssidlen; /* ssid */
 
 				list_for_each_entry(fh, &a->fhlist, list) {
-					len = (strlen(fh->ssid) > len ?
+					uint8_t maxlen = 0;
+
+					maxlen = (strlen(fh->ssid) > len ?
 						   strlen(fh->ssid) : len);
-					if (!strncmp(ssid, fh->ssid, len)) {
+					if (!strncmp(ssid, fh->ssid, maxlen)) {
 						dbg("|%s:%d| add neighbor " MACFMT "\n",
 						    __func__, __LINE__, MAC2STR(bssid));
 						updated += maybe_add_neighbor(a, fh,
 							bssid, radio_id);
 					}
 				}
+
+				backhaul_mod_blacklist(a, cmdu->dev_ifname, ssid, len, bssid);
 				/* TODO: add bh neighbors for bsta steering */
 			}
 		}

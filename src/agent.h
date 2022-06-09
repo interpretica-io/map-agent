@@ -63,7 +63,7 @@ struct sta_channel_report {
 };
 
 #define MAX_UNASSOC_STAMACS 10
-	struct unassoc_sta_metric {
+struct unassoc_sta_metric {
 	uint8_t channel;
 	uint8_t num_sta;
 	struct {
@@ -294,6 +294,10 @@ struct netif_bk {
 		struct cmdu_buff *cmdu;
 	} bsta_steer;
 	struct uloop_timeout connect_timer;
+
+#define BSTA_BLACKLIST_MAX_NUM 16
+	int num_blacklist_bssids;
+	uint8_t blacklist_bssid[16][6];
 };
 
 #if 0
@@ -640,7 +644,7 @@ struct agent {
 	struct uloop_timeout rcpi_threshold_timer;
 
 	struct uloop_timeout bh_lost_timer;
-	struct uloop_timeout bh_fallback_timer;
+	struct uloop_timeout bh_reconf_timer;
 #ifdef AGENT_ISLAND_PREVENTION
 	struct uloop_timeout sta_disconnect_timer;
 	struct uloop_timeout fh_disable_timer;

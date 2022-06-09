@@ -1055,13 +1055,54 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 	blobmsg_add_u32(&bb, "last_attempt_end", timestamp_diff_ms(now, a->dynbh_last_end));
 	blobmsg_close_table(&bb, t);
 	blobmsg_add_u32(&bb, "bh_lost_timer", uloop_timeout_remaining(&a->bh_lost_timer));
-	blobmsg_add_u32(&bb, "bh_fallback_timer", uloop_timeout_remaining(&a->bh_fallback_timer));
+	blobmsg_add_u32(&bb, "bh_reconf_timer", uloop_timeout_remaining(&a->bh_reconf_timer));
 #ifdef AGENT_ISLAND_PREVENTION
 	blobmsg_add_u32(&bb, "sta_disconnect_timer", uloop_timeout_remaining(&a->sta_disconnect_timer));
 	blobmsg_add_u32(&bb, "fh_disable_timer", uloop_timeout_remaining(&a->fh_disable_timer));
 #endif /* AGENT_ISLAND_PREVENTION */
 	blobmsg_add_u32(&bb, "disable_unconnected_bstas_scheduler", uloop_timeout_remaining(&a->disable_unconnected_bstas_scheduler));
 	blobmsg_add_u32(&bb, "onboarding_scheduler", uloop_timeout_remaining(&a->onboarding_scheduler));
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
+static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	struct blob_buf bb;
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct netif_bk *bk;
+	void *t;
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+
+	t = blobmsg_open_array(&bb, "backhauls");
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		void *tt, *ttt;
+		char mac[18] = {0};
+		int i;
+
+		tt = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "ifname", bk->name);
+		hwaddr_ntoa(bk->bssid, mac);
+		blobmsg_add_string(&bb, "macaddr", mac);
+		blobmsg_add_u32(&bb, "num_blacklist_bssids", bk->num_blacklist_bssids);
+		ttt = blobmsg_open_array(&bb, "blacklist_bssid");
+		for (i = 0; i < bk->num_blacklist_bssids; i++) {
+			hwaddr_ntoa(bk->blacklist_bssid[i], mac);
+			blobmsg_add_string(&bb, "", mac);
+		}
+		blobmsg_close_array(&bb, ttt);
+		blobmsg_close_table(&bb, tt);
+	}
+
+	blobmsg_close_array(&bb, t);
+
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
@@ -1376,6 +1417,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 #endif
 		UBUS_METHOD_NOARG("timers", agent_timers),
 		UBUS_METHOD_NOARG("dynamic_backhaul_upgrade", agent_trigger_dynamic_upgrade),
+		UBUS_METHOD_NOARG("backhaul_blacklist", agent_backhaul_blacklist),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

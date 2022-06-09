@@ -58,6 +58,7 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "nl.h"
+#include "backhaul.h"
 
 #define map_plugin	"ieee1905.map"
 
@@ -3418,11 +3419,11 @@ int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 	return 0;
 }
 
-static void agent_bh_fallback_cb(struct uloop_timeout *t)
+static void agent_bh_reconf_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
 
-	struct agent *a = container_of(t, struct agent, bh_fallback_timer);
+	struct agent *a = container_of(t, struct agent, bh_reconf_timer);
 	struct agent_config *cfg;
 	struct dyn_bh_cfg *c;
 
@@ -3443,7 +3444,7 @@ static void agent_bh_fallback_cb(struct uloop_timeout *t)
 	}
 
 	dbg("|%s:%d| backhaul fallback link loss timeout: %d sec\n",
-		  __func__, __LINE__, c->bh_fallback_tmo);
+		  __func__, __LINE__, c->bh_reconf_tmo);
 
 	agent_exec_platform_scripts("bsta_clear_all_bssid");
 	agent_config_reload(&a->cfg);
@@ -3490,9 +3491,9 @@ static void agent_bh_lost_cb(struct uloop_timeout *t)
 
 	agent_exec_platform_scripts("bsta_enable_all");
 	agent_config_reload(&a->cfg);
-	if (uloop_timeout_remaining(&a->bh_fallback_timer) == -1)
-		uloop_timeout_set(&a->bh_fallback_timer,
-				  (c->bh_fallback_tmo - c->bh_miss_tmo) * 1000);
+	if (uloop_timeout_remaining(&a->bh_reconf_timer) == -1)
+		uloop_timeout_set(&a->bh_reconf_timer,
+				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
 }
 
 static void agent_trigger_bsta_sync(struct uloop_timeout *t)
@@ -3793,7 +3794,6 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		return;
 	}
 
-
 	if (!a->cntlr_select.local)
 		agent_disable_local_cntlr(a);
 
@@ -3821,9 +3821,14 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	agent_enable_fronthauls(a);
 
 	memcpy(bk->wan_bssid, bssid, 6);
+
+	/* assign bssid to configs */
 	wifi_set_iface_bssid(bk, bssid);
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
+
+	backhaul_blacklist_clear(a);
+
 	timestamp_update(&a->connect_t);
 	/* TODO: eth always takes priority */
 	if (!is_backhaul_type_eth())
@@ -3920,7 +3925,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
 
 		uloop_timeout_cancel(&a->bh_lost_timer);
-		uloop_timeout_cancel(&a->bh_fallback_timer);
+		uloop_timeout_cancel(&a->bh_reconf_timer);
 #ifdef AGENT_ISLAND_PREVENTION
 		if (a->cfg.island_prevention) {
 			uloop_timeout_cancel(&a->sta_disconnect_timer);
@@ -5339,7 +5344,7 @@ static void parse_bk(struct ubus_request *req, int type,
 			wifi_bsta_connect(a, bk, bssid);
 			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler, 0);
 			uloop_timeout_cancel(&a->bh_lost_timer);
-			uloop_timeout_cancel(&a->bh_fallback_timer);
+			uloop_timeout_cancel(&a->bh_reconf_timer);
 		}
 	} else {
 		bk->connected = false;
@@ -6295,7 +6300,7 @@ void run_agent(void)
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
 	w->bh_lost_timer.cb = agent_bh_lost_cb;
-	w->bh_fallback_timer.cb = agent_bh_fallback_cb;
+	w->bh_reconf_timer.cb = agent_bh_reconf_cb;
 #ifdef AGENT_ISLAND_PREVENTION
 	w->sta_disconnect_timer.cb = agent_sta_disconnnect_cb;
 	w->fh_disable_timer.cb = agent_fh_disable_cb;
