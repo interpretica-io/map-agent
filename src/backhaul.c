@@ -147,9 +147,14 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 	downstream = !!strncmp(bk_ifname, port, 16);
 
 	list_for_each_entry(bk, &a->bklist, list) {
-		char *bk_ssid = bk->cfg->ssid;
+		char *bk_ssid;
 		uint8_t maxlen = 0;
 		bool modified;
+
+		if (!bk->cfg)
+			continue;
+
+		bk_ssid = bk->cfg->ssid
 
 		maxlen = (strlen(bk_ssid) > ssidlen ?
 			  strlen(bk_ssid) : ssidlen);
