@@ -106,26 +106,23 @@ bool backhaul_blacklist_del(struct agent *a, struct netif_bk *bk,
 			      uint8_t *bssid)
 {
 	bool rc = false;
+	int i;
 
 	if (!backhaul_blacklist_contains(a, bk, bssid))
 		return false;
 
-	list_for_each_entry(bk, &a->bklist, list) {
-		int i;
+	for (i = 0; i < bk->num_blacklist_bssids; i++) {
+		int j;
 
-		for (i = 0; i < bk->num_blacklist_bssids; i++) {
-			int j;
+		if (memcmp(bssid, bk->blacklist_bssid[i], 6))
+			continue;
 
-			if (memcmp(bssid, bk->blacklist_bssid[i], 6))
-				continue;
+		for (j = i; j < bk->num_blacklist_bssids - 1; j++)
+			memcpy(bk->blacklist_bssid[j], bk->blacklist_bssid[(j + 1)], 6);
 
-			for (j = i; j < bk->num_blacklist_bssids - 1; j++)
-				memcpy(bk->blacklist_bssid[j], bk->blacklist_bssid[(j + 1)], 6);
-
-			bk->num_blacklist_bssids--;
-			rc = true;
-			break;
-		}
+		bk->num_blacklist_bssids--;
+		rc = true;
+		break;
 	}
 
 	return rc;
