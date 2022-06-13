@@ -28,6 +28,7 @@
 #include <easy/easy.h>
 #include <wifi.h>
 
+#include <1905_tlvs.h>
 #include "debug.h"
 
 static int hex2num(char c)
@@ -448,13 +449,16 @@ uint8_t wifi_band_to_ieee1905band(uint8_t band)
 
 	switch (band) {
 	case BAND_2:
-		ieee1905band = 0x00;
+		ieee1905band = IEEE80211_FREQUENCY_BAND_2_4_GHZ;
 		break;
 	case BAND_5:
-		ieee1905band = 0x01;
+		ieee1905band = IEEE80211_FREQUENCY_BAND_5_GHZ;
 		break;
 	case BAND_60:
-		ieee1905band = 0x02;
+		ieee1905band = IEEE80211_FREQUENCY_BAND_60_GHZ;
+		break;
+	case BAND_6:
+		ieee1905band = IEEE80211_FREQUENCY_BAND_6_GHZ;
 		break;
 	default:
 		break;

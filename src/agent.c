@@ -4455,6 +4455,8 @@ static void parse_radio(struct ubus_request *req, int type,
 			re->band = BAND_2;
 		else if (!strncmp(band, "5GHz", strlen("5GHz")))
 			re->band = BAND_5;
+		else if (!strncmp(band, "6GHz", strlen("6GHz")))
+			re->band = BAND_6;
 		else
 			re->band = BAND_UNKNOWN;
 	}
