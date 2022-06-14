@@ -1071,7 +1071,56 @@ This feature is enabled via configuration:
 ```
 config agent 'agent'
 	option eth_onboards_wifi_bhs '1'
+```
 
+## Fallback Backhaul Timer
+
+When a connection is made, the BSSID of the upstream interface is written to
+the wireless and supplicant configuration. This makes sure that the topology
+does not change unexpectedly during run-time.
+
+However, when the upstream device is powered off or removed from the network
+the downstream device will be unable to connect to the mesh. To resolve this
+a fallback timer has been introduced which will clean the BSSIDs written to
+backhaul stations and allow the device to connect to any upstream
+broadcasting the same credentials.
+
+config dynamic_backhaul
+	option bh_fallback_timer '120' # time after connection loss at which BSSIDs will be cleaned
+					# defaults to 30 minutes
+
+
+## Backhaul Blacklist Loop Prevention
+
+When connecting the network in a daisy chain, and the connection drops
+on i.e. the first hop, the mesh may form a loop, as the first hop may connect
+to any of the downstream devices, as they are all broadcasting the same
+credentials.
+
+To prevent this topology response, multiap.backhaul file and wpa_supplicant
+bssid_ignore features are leveraged.
+
+### Algorithm
+
+Rough pseudo-code describing algorithm.
+
+```
+topo_res_handler(cmdu)
+	update = false
+	downstream = (cmdu.src_port != /tmp/multiap.backhaul.src_port)
+	for each bss in cmdu.bsss do
+		bk = backhaul_ssid_configuration(bss.ssid)
+		if bk != NULL then
+			if downstream then
+				update |= bk_blacklist_add(bss.bssid)
+			else
+				update |= bk_blacklist_del(bss.bssid)
+			fi
+		fi
+	done
+
+	if update = true then
+		trigger_supplicant_update()
 ```
 
 ## Misc

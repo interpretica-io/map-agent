@@ -82,8 +82,37 @@
 		"required": "no",
 		"default": false,
 		"description": "Allow map-agent to sync its local controller config (if any) using HLD messages"
+	    },
+	    {
+		"name": "eth_onboards_wifi_bhs",
+		"type": "boolean",
+		"required": "no",
+		"default": false,
+		"description": "Automatically configure backhaul stations based on received bBSS credentials upon AP-Autoconfiguration"
 	    }
 	    ]
+	},
+	{
+		"section": "dynamic_backhaul",
+		"required": "no",
+		"description": "",
+		"multi": false,
+		"options": [
+		{
+		    "name": "missing_bh_timer",
+		    "type": "integer",
+		    "required": "no",
+		    "default": "60",
+		    "description": "Time after lost backhaul connection at which agent will start scanning on all backhaul stations"
+		},
+		{
+		    "name": "missing_bh_reconfig_timer",
+		    "type": "integer",
+		    "required": "no",
+		    "default": "1800",
+		    "description": "Time after lost backhaul connection at which agent will allow backhaul stations to find a new bBSS to connect to, clearing previously set BSSID options from configurations"
+		}
+		]
 	},
 	{
 	    "section": "controller_select",
