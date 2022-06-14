@@ -95,7 +95,7 @@
 	{
 		"section": "dynamic_backhaul",
 		"required": "no",
-		"description": "",
+		"description": "Options to manage dynamic backhaul functionality",
 		"multi": false,
 		"options": [
 		{
