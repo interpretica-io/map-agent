@@ -7,10 +7,10 @@ OBJS = \
 	utils/debug.o \
 	utils/liblist.o \
 	utils/utils.o \
-	utils/wifi_ubus.o \
 	utils/1905_ubus.o \
 
 AGENT_OBJS = \
+	wifi_ubus.o \
 	wifi.o \
 	steer_rules.o \
 	agent_ubus.o \

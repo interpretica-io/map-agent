@@ -15,7 +15,7 @@
 #include <uci.h>
 
 #include <easy/easy.h>
-#include "../wifi.h"
+#include "wifi.h"
 #include <map_module.h>
 #include <map2.h>
 

@@ -26,7 +26,6 @@
 
 #include "utils/utils.h"
 #include "utils/debug.h"
-#include "utils/wifi_ubus.h"
 #include "config.h"
 #include "agent.h"
 #include "agent_map.h"

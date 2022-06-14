@@ -9,7 +9,7 @@
 
 #include <easy/easy.h>
 #include "wifi.h"
-#include "utils/wifi_ubus.h"
+#include "wifi_ubus.h"
 
 int wifi_add_neighbor(const char *ifname, struct nbr *nbr)
 {
