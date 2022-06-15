@@ -2352,6 +2352,7 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			struct uci_element *e1;
 			struct uci_section *s = uci_to_section(e);
 			char section_ssid[32] = {0};
+			uint8_t maxlen = 0;
 
 			if (strcmp(s->type, "ap") &&
 					strcmp(s->type, "bsta"))
@@ -2369,7 +2370,11 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			if (e1->type == UCI_TYPE_OPTION)
 				strncpy(section_ssid, ptr.o->v.string, 31);
 
-			if (strncmp(section_ssid, ssid, ssid_len))
+
+			maxlen = (strlen(section_ssid) > ssid_len ?
+					strlen(section_ssid) : ssid_len);
+
+			if (strncmp(section_ssid, ssid, maxlen))
 				continue;
 
 			memset(buf, 0, sizeof(buf));
