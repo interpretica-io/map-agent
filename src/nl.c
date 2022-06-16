@@ -457,6 +457,7 @@ static int nl_main_cb(struct nl_msg *msg, void *arg)
 	struct nlmsghdr *nlh = nlmsg_hdr(msg);
 	struct agent *a = (struct agent *) arg;
 	const char *bridge = a->cfg.al_bridge;
+	bool brcm_setup = a->cfg.brcm_setup;
 
 	switch (nlh->nlmsg_type) {
 	case RTM_GETLINK:
@@ -486,6 +487,9 @@ static int nl_main_cb(struct nl_msg *msg, void *arg)
 				break;
 */
 			ts_check_ifi(ifi, ifname);
+
+			if (!brcm_setup)
+				break;
 
 			if (!strstr(ifname, "wds"))
 				break;

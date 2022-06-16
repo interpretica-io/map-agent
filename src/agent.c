@@ -6229,6 +6229,8 @@ void run_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
+	int ret;
+	void *res;
 
 	set_sighandler(SIGHUP, agent_sighandler);
 	set_sighandler(SIGPIPE, SIG_IGN);
@@ -6268,18 +6270,15 @@ void run_agent(void)
 	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 
-	if (w->cfg.brcm_setup) {
-		int ret;
 
-		ret = pthread_create(&w->nl_thread, NULL, (void *)&nl_loop, w);
-		if (ret) {
-			fprintf(stderr, "Failed to create thread\n");
-			free(w);
-			return;
-		}
-
-		nl_thread = w->nl_thread;
+	ret = pthread_create(&w->nl_thread, NULL, (void *)&nl_loop, w);
+	if (ret) {
+		fprintf(stderr, "Failed to create thread\n");
+		free(w);
+		return;
 	}
+
+	nl_thread = w->nl_thread;
 
 	//agent_config_dump(&w->cfg);
 
@@ -6326,14 +6325,10 @@ void run_agent(void)
 	uloop_run();
 
 /* out_and_exit: */
-	if (w->cfg.brcm_setup) {
-		void *res;
-
-		pthread_cancel(w->nl_thread);
-		pthread_join(w->nl_thread, &res);
-		if (res != PTHREAD_CANCELED)
-			warn("Fail to cancel nl thread\n");
-	}
+	pthread_cancel(w->nl_thread);
+	pthread_join(w->nl_thread, &res);
+	if (res != PTHREAD_CANCELED)
+		warn("Fail to cancel nl thread\n");
 
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_radios(w);
