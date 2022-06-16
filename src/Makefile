@@ -1,6 +1,7 @@
 EXECS = mapagent dynbh/dynbhd
 CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
+CFLAGS += -I/usr/include/libnl3
 
 OBJS = \
 	utils/debug.o \

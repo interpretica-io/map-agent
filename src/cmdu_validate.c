@@ -216,7 +216,7 @@ static int validate_wsc_m2(uint8_t *m2, uint16_t m2_size)
 	data = m2;
 	m2_end = m2 + m2_size;
 
-	while (abs(data - m2) < m2_size - 4) {
+	while (labs(data - m2) < m2_size - 4) {
 		uint16_t attr_type;
 		uint16_t attr_len;
 

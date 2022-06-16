@@ -3114,7 +3114,7 @@ int config_calc_ifname(struct agent_config *cfg,
 	posX = strstr(cfg->netdev, "%");
 
 	if (posX) {
-		strncpy(fmt, cfg->netdev, abs(cfg->netdev - posX));
+		strncpy(fmt, cfg->netdev, labs(cfg->netdev - posX));
 		strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
 	} else {
 		/* legacy: option netdev 'wl' (or 'wlan') */

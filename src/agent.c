@@ -100,9 +100,9 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 
 	hwaddr_ntoa(bk->bsta_steer.prev_bssid, bssidstr);
 
-	strncat(fmt, "set_network ", sizeof(fmt) - strlen(fmt));
-	strncat(fmt, bk->name, sizeof(fmt) - strlen(fmt));
-	strncat(fmt, " 0 ", sizeof(fmt) - strlen(fmt));
+	strncat(fmt, "set_network ", sizeof(fmt) - strlen(fmt) - 1);
+	strncat(fmt, bk->name, sizeof(fmt) - strlen(fmt) - 1);
+	strncat(fmt, " 0 ", sizeof(fmt) - strlen(fmt) - 1);
 	strncpy(fmt, bssidstr, sizeof(fmt) - strlen(fmt));
 	fmt[63] = '\0';
 
@@ -156,8 +156,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 
 	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
 		for (j = 0; j < WIFI_IFACE_MAX_NUM; j++) {
-			if (a->ifs[i].iface[j].name &&
-				a->ifs[i].iface[j].name[0] != '\0' &&
+			if (a->ifs[i].iface[j].name[0] != '\0' &&
 				!strncmp(a->ifs[i].iface[j].name, ifname, 15)) {
 
 				ret = a->ifs[i].radio;
@@ -181,8 +180,7 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		return NULL;
 
 	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		if (a->radios[i].name &&
-			a->radios[i].name[0] != '\0' &&
+		if (a->radios[i].name[0] != '\0' &&
 			!strncmp(a->radios[i].name, radio, 15)) {
 
 			return &a->radios[i];
@@ -4419,7 +4417,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 		memcpy(vif->bssid, b->bssid, 6);
 		memcpy(vif->ssid, b->ssid, 32);
 		/* others.. */
-		if (b->load.utilization != -1)
+		if (b->load.utilization != 0xff)
 			vif->bssload = b->load.utilization;
 
 		dbg("ap: %s   bssid: " MACFMT
@@ -5588,7 +5586,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
 		struct wifi_radio_element *re = &a->radios[i];
 
-		if (re && re->name && strlen(re->name))
+		if (re && re->name[0] != '\0' && strlen(re->name))
 			wifi_ubus_radio_scanresults(a, re->name, re);
 	}
 }

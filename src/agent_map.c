@@ -1290,7 +1290,7 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 	p = msg;
 	msg_end = msg + msglen;
 
-	while (abs(p - msg) < msglen - 4) {
+	while (labs(p - msg) < msglen - 4) {
 		uint16_t attr_type;
 		uint16_t attr_len;
 
@@ -4429,7 +4429,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 
 	query = (struct tlv_beacon_metrics_query *) tv[0][0]->data;
 
-	if (query->bssid && !is_wildcard_bssid(query->bssid)) {
+	if (!is_wildcard_bssid(query->bssid)) {
 		trace("[%s:%d] checking bssid specified in query\n",
 				__func__, __LINE__);
 		fh = wifi_get_netif_by_bssid(a, query->bssid);
