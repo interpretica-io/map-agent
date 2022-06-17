@@ -24,7 +24,9 @@
 #include <map_module.h>
 #include <map2.h>
 #include <i1905_wsc.h>
+#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
+#endif
 
 #include "utils/utils.h"
 #include "utils/debug.h"

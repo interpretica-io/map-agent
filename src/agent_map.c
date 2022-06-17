@@ -36,7 +36,9 @@
 #include <uci.h>
 
 #include <i1905_wsc.h>
+#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
+#endif
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <cmdu_ackq.h>
