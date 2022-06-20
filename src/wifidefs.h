@@ -1233,67 +1233,6 @@ struct wifi_opclass {
 	struct wifi_opchannel opchannel;
 };
 
-/* Extra - try to remove it ... */
-struct supp_channel {
-	uint8_t channel;
-	uint8_t pref;
-	uint8_t dfs;
-	char dfs_state[32];
-	uint32_t cac_time;
-	uint32_t nop_time;
-};
-
-struct wifi_opclass_supported_element {
-	uint8_t id;                     /* class number */
-	int8_t max_txpower;
-	uint32_t bandwidth;
-	uint32_t num_exclude_channels;
-	uint8_t *exclude_chanlist;      /* list of non-operable channels */
-	uint32_t num_supported_channels;
-	struct supp_channel supp_chanlist[64];         /*list of supporting channels for each class*/
-};
-
-struct wifi_radio_status {
-	struct wifi_radio info;
-
-	uint8_t opclass;
-	uint8_t channel;
-	uint8_t bandwidth;
-};
-
-struct wifi_request_neighbor_param {
-	uint8_t opclass;
-	uint8_t channel;
-	uint8_t *bssid;
-	uint8_t reporting_detail;
-	uint8_t ssid_len;
-	char *ssid;
-	uint8_t num_report;
-	uint8_t *report;
-	uint8_t num_element;
-	uint8_t *element;
-};
-
-/* TODO try to use wifi_caps and bitmap */
-struct wifi_mcs {
-	uint16_t vht_mcs_rxmap;
-	uint16_t vht_mcs_txmap;
-};
-
-struct wifi_caps_element {
-	uint8_t ht;
-	uint8_t vht[6];
-	uint8_t he[15];		/* 1 (supp-mcs-len), 12 (Tx Rx mcs), 2 (others) */
-	struct wifi_mcs mcs;
-	bool wmm;
-};
-
-struct wifi_ap_status {
-	struct wifi_ap ap;
-
-	/* TODO check if we can use ap.caps */
-	struct wifi_caps_element caps;
-};
 
 #ifdef __cplusplus
 }
