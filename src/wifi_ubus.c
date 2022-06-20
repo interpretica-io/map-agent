@@ -19,8 +19,8 @@
 #include <map_module.h>
 #include <map2.h>
 
-#include "utils.h"
-#include "debug.h"
+#include "utils/utils.h"
+#include "utils/debug.h"
 
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 		   struct scan_param *param)
@@ -1075,12 +1075,11 @@ static void parse_dot11ac_mcs(uint8_t *supp_mcs, int mcs, int nss)
 
 static void parse_dot11ac(struct blob_attr *arg, struct wifi_caps_element *caps)
 {
-	struct blob_attr *tb[10];
 	int tx_mcs = 0, tx_nss = 0;
 	int rx_mcs = 0, rx_nss = 0;
 	uint8_t tx_supp_mcs[2] = {0xff, 0xff};
 	uint8_t rx_supp_mcs[2] = {0xff, 0xff};
-	static const struct blobmsg_policy ap_attr[10] = {
+	static const struct blobmsg_policy attr[] = {
 		[0] = { .name = "dot11ac_sgi80", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "dot11ac_sgi160", .type = BLOBMSG_TYPE_BOOL },
 		[2] = { .name = "dot11ac_8080", .type = BLOBMSG_TYPE_BOOL },
@@ -1092,8 +1091,9 @@ static void parse_dot11ac(struct blob_attr *arg, struct wifi_caps_element *caps)
 		[8] = { .name = "dot11ac_supp_max_tx_mcs", .type = BLOBMSG_TYPE_INT32 },
 		[9] = { .name = "dot11ac_supp_max_tx_nss", .type = BLOBMSG_TYPE_INT32 },
 	};
+	struct blob_attr *tb[ARRAY_SIZE(attr)];
 
-	blobmsg_parse(ap_attr, 10, tb, blobmsg_data(arg), blobmsg_data_len(arg));
+	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
 	rx_mcs = blobmsg_get_u32(tb[6]);
 	rx_nss = blobmsg_get_u32(tb[7]);
@@ -1150,8 +1150,7 @@ static void parse_dot11ax(struct blob_attr *arg, struct wifi_caps_element *caps)
 	int max_tx_nss = 0;
 	int mcs_len = 0;
 	int offset = 0;
-	struct blob_attr *tb[26];
-	static const struct blobmsg_policy ap_attr[26] = {
+	static const struct blobmsg_policy attr[26] = {
 		[0] = { .name = "dot11ax_5g_160_and_8080", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "dot11ax_5g_160", .type = BLOBMSG_TYPE_BOOL },
 		[2] = { .name = "dot11ax_su_beamformer", .type = BLOBMSG_TYPE_BOOL },
@@ -1162,8 +1161,8 @@ static void parse_dot11ax(struct blob_attr *arg, struct wifi_caps_element *caps)
 		[7] = { .name = "dot11ax_supp_max_rx_nss_20", .type = BLOBMSG_TYPE_INT32 },
 		[8] = { .name = "dot11ax_supp_max_tx_mcs_20", .type = BLOBMSG_TYPE_INT32 },
 		[9] = { .name = "dot11ax_supp_max_tx_nss_20", .type = BLOBMSG_TYPE_INT32 },
-		[10] = { .name = "dot11ax_supp_max_rx_mcs_40", .type = BLOBMSG_TYPE_INT32 },
-		[11] = { .name = "dot11ax_supp_max_rx_nss_40", .type = BLOBMSG_TYPE_INT32 },
+		[10] = { .name = "dot11ax_supp_max_rx_nss_40", .type = BLOBMSG_TYPE_INT32 },
+		[11] = { .name = "dot11ax_supp_max_rx_mcs_40", .type = BLOBMSG_TYPE_INT32 },
 		[12] = { .name = "dot11ax_supp_max_tx_mcs_40", .type = BLOBMSG_TYPE_INT32 },
 		[13] = { .name = "dot11ax_supp_max_tx_nss_40", .type = BLOBMSG_TYPE_INT32 },
 		[14] = { .name = "dot11ax_supp_max_rx_mcs_80", .type = BLOBMSG_TYPE_INT32 },
@@ -1172,24 +1171,25 @@ static void parse_dot11ax(struct blob_attr *arg, struct wifi_caps_element *caps)
 		[17] = { .name = "dot11ax_supp_max_tx_nss_80", .type = BLOBMSG_TYPE_INT32 },
 		[18] = { .name = "dot11ax_supp_max_rx_mcs_160", .type = BLOBMSG_TYPE_INT32 },
 		[19] = { .name = "dot11ax_supp_max_rx_nss_160", .type = BLOBMSG_TYPE_INT32 },
-		[20] = { .name = "dot11ax_supp_max_tx_mcs_160", .type = BLOBMSG_TYPE_INT32 },
-		[21] = { .name = "dot11ax_supp_max_tx_nss_160", .type = BLOBMSG_TYPE_INT32 },
+		[20] = { .name = "dot11ax_supp_max_tx_nss_160", .type = BLOBMSG_TYPE_INT32 },
+		[21] = { .name = "dot11ax_supp_max_tx_mcs_160", .type = BLOBMSG_TYPE_INT32 },
 		[22] = { .name = "dot11ax_supp_max_rx_mcs_8080", .type = BLOBMSG_TYPE_INT32 },
 		[23] = { .name = "dot11ax_supp_max_rx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
 		[24] = { .name = "dot11ax_supp_max_tx_mcs_8080", .type = BLOBMSG_TYPE_INT32 },
 		[25] = { .name = "dot11ax_supp_max_tx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
 	};
+	struct blob_attr *tb[ARRAY_SIZE(attr)];
 
-	blobmsg_parse(ap_attr, 26, tb, blobmsg_data(arg), blobmsg_data_len(arg));
+	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
 	if (tb[6])
 		parse_dot11ax_mcs(caps->he, &mcs_len,
 				blobmsg_get_u32(tb[6]),
 				blobmsg_get_u32(tb[7]), &max_rx_nss);
-	else if (tb[10])
+	else if (tb[11])
 		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[10]),
-				blobmsg_get_u32(tb[11]), &max_rx_nss);
+				blobmsg_get_u32(tb[11]),
+				blobmsg_get_u32(tb[10]), &max_rx_nss);
 	else if (tb[14])
 		parse_dot11ax_mcs(caps->he, &mcs_len,
 				blobmsg_get_u32(tb[14]),
@@ -1213,10 +1213,10 @@ static void parse_dot11ax(struct blob_attr *arg, struct wifi_caps_element *caps)
 				blobmsg_get_u32(tb[18]),
 				blobmsg_get_u32(tb[19]), &max_rx_nss);
 
-	if (tb[20])
+	if (tb[21])
 		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[20]),
-				blobmsg_get_u32(tb[21]), &max_tx_nss);
+				blobmsg_get_u32(tb[21]),
+				blobmsg_get_u32(tb[20]), &max_tx_nss);
 
 	if (tb[22])
 		parse_dot11ax_mcs(caps->he, &mcs_len,
