@@ -111,7 +111,6 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 
 	dbg("|%s:%d| Entry\n", __func__, __LINE__);
 
-	memset(&b, 0, sizeof(struct blob_buf));
 	blob_buf_init(&b, 0);
 
 	blobmsg_add_u32(&b, "type", (uint32_t)msg_type);
@@ -124,7 +123,7 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(ubus_ctx, id, "buildcmdu",
 			b.head, ieee1905_ubus_buildcmdu_cb,
-			&ctx, 5000);
+			&ctx, 2000);
 
 	if (ctx.status)
 		ret = ctx.status;
@@ -148,9 +147,9 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 			  int type, struct blob_attr *msg)
 {
 	struct json_object *jobj = NULL;
-	struct json_object *tmp;
 	char *str;
 	struct send_cmdu_ctx *ctx = req->priv;
+	int mid;
 
 	if (!ctx) {
 		err("%s: Missing UBUS request priv\n", __func__);
@@ -175,10 +174,11 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 		return;
 	}
 
-	if (json_object_object_get_ex(jobj, "mid", &tmp)) {
-		ctx->mid = json_object_get_int(tmp);
-		dbg("[%s:%d] agent map-mid:%d\n", __func__, __LINE__, ctx->mid);
-	}
+	mid = json_get_int(jobj, "mid");
+	dbg("[%s:%d] agent map-mid:%d\n", __func__, __LINE__, mid);
+
+	if (mid > 0)
+		ctx->mid = (uint16_t)mid;
 
 	json_object_put(jobj);
 	ctx->status = 0;
@@ -194,11 +194,11 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 		.mid = 0,
 		.status = -1,
 	};
-	int ret;
+	int ret = 0;
 
 	ret = ubus_lookup_id(ubus_ctx, "ieee1905", &id);
 	if (ret != UBUS_STATUS_OK)
-		goto out;
+		return -1;
 
 	blob_buf_init(&bb, 0);
 
@@ -236,7 +236,6 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 
 	ret = ubus_invoke(ubus_ctx, id, "cmdu", bb.head,
 			ieee1905_ubus_send_cmdu_cb, &ctx, 2 * 1000);
-	blob_buf_free(&bb);
 
 	if (ctx.status)
 		ret = ctx.status;
@@ -251,6 +250,7 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
 
 out:
+	blob_buf_free(&bb);
 	trace("%s ret %d\n", __func__, ret);
 	return ret;
 }
