@@ -3990,7 +3990,7 @@ static void free_scanresults(struct wifi_radio_element *re)
 	int j;
 
 	/* return if no scanresults to free */
-	if (re->num_scanresult == 0)
+	if (!re || !re->scanlist || re->num_scanresult == 0)
 		return;
 
 	scanres_el = re->scanlist;

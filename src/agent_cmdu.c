@@ -757,6 +757,11 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 		offset += sizeof(*op);
 		/* Success scan */
 		if (a->status_code == CH_SCAN_STATUS_SUCCESS) {
+			if (!(radio + radio_index) || !radio[radio_index].scanlist) {
+				dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
+				goto error;
+			}
+
 			/* All channels scan */
 			if (r->num_opclass == 0 || op->num_channel == 0) {
 				for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
@@ -809,7 +814,7 @@ found:
 	cmdu_put_eom(cmdu_data);
 	return cmdu_data;
 error:
-	dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
 	cmdu_free(cmdu_data);
 	return NULL;
 }
