@@ -3986,6 +3986,8 @@ struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_rad
 
 static void free_scanresults(struct wifi_radio_element *re)
 {
+	trace("agent: %s: --->\n", __func__);
+
 	struct wifi_scanres_element *scanres_el;
 	int j;
 
@@ -3996,19 +3998,31 @@ static void free_scanresults(struct wifi_radio_element *re)
 	scanres_el = re->scanlist;
 	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
 		int k;
-		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
+		struct wifi_scanres_opclass_element *opclass;
+
+		opclass = &scanres_el->opclass_scanlist[j];
+		if (!opclass)
+			continue;
 
 		for (k = 0; k < opclass->num_channels_scanned; k++) {
-			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
+			struct wifi_scanres_channel_element *ch_el;
+
+			ch_el = &opclass->channel_scanlist[k];
+			if (!ch_el)
+				continue;
 
 			free(ch_el->nbrlist);
+			ch_el->nbrlist = NULL;
 		}
 
 		free(opclass->channel_scanlist);
+		opclass->channel_scanlist = NULL;
 	}
 
 	free(scanres_el->opclass_scanlist);
+	scanres_el->opclass_scanlist = NULL;
 	free(scanres_el);
+	scanres_el = NULL;
 	re->num_scanresult = 0;
 }
 
@@ -4139,6 +4153,74 @@ void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg
 
 		i++;
 	};
+}
+
+static int init_scanlist(struct agent *a, const char *radio)
+{
+	trace("agent: %s: --->\n", __func__);
+
+	struct wifi_radio_element *re;
+	int i, j;
+	int num_channels_scanned;
+
+	re = wifi_radio_to_radio_element(a, radio);
+	if (WARN_ON(!re))
+		return -1;
+
+	if (WARN_ON(!re->supp_opclass))
+		return -1;
+
+	if (re->num_scanresult)
+		free_scanresults(re);
+
+	re->num_scanresult = 1;
+	re->scanlist = calloc(re->num_scanresult, sizeof(*re->scanlist));
+	if (!re->scanlist) {
+		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+		re->num_scanresult = 0;
+		return -1;
+	}
+
+	re->scanlist->opclass_scanlist =
+		calloc(re->num_supp_opclass,
+			sizeof(struct wifi_scanres_opclass_element));
+
+	if (!re->scanlist->opclass_scanlist) {
+		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+		goto error;
+	}
+
+	re->scanlist->num_opclass_scanned = 0;
+	for (i = 0; i < re->num_supp_opclass; i++) {
+		re->scanlist->opclass_scanlist[i].opclass =
+				re->supp_opclass[i].id;
+		re->scanlist->opclass_scanlist[i].bandwidth =
+				re->supp_opclass[i].bandwidth;
+		num_channels_scanned = re->supp_opclass[i].num_supported_channels;
+		re->scanlist->opclass_scanlist[i].num_channels_scanned =
+				num_channels_scanned;
+
+		re->scanlist->opclass_scanlist[i].channel_scanlist =
+			calloc(num_channels_scanned,
+				sizeof(struct wifi_scanres_channel_element));
+
+		if (!re->scanlist->opclass_scanlist[i].channel_scanlist) {
+			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+			goto error;
+		}
+		re->scanlist->num_opclass_scanned++;
+
+		for (j = 0; j < num_channels_scanned; j++) {
+			re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel =
+					re->supp_opclass[i].supp_chanlist[j].channel;
+		}
+	}
+
+	return 0;
+
+error:
+	free_scanresults(re);
+	return -1;
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
@@ -4273,6 +4355,10 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		/* Get fresh opclass preferences after scan */
 		wifi_radio_update_opclass_preferences(a, radio_name, 1);
 		agent_set_post_scan_action_pref(a, radio_name, true);
+
+		/* Allocate radio_element's scanlist */
+		/* TODO: allocate scanlist dynamically based on scan requests */
+		init_scanlist(a, radio_name);
 
 		// ubus call wifi.radio.wl0 scan
 		//ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[i]);
