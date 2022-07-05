@@ -2355,12 +2355,10 @@ out:
 	return false;
 }
 
-#ifdef AGENT_ISLAND_PREVENTION
 static bool agent_has_active_backhaul(struct agent *a)
 {
 	return (agent_is_bsta_connected(a) || is_backhaul_type_eth());
 }
-#endif
 
 static bool may_enable_fhs(struct agent *a)
 {
@@ -2368,7 +2366,7 @@ static bool may_enable_fhs(struct agent *a)
 	if (a->cfg.island_prevention)
 		return agent_has_active_backhaul(a) ? true : false;
 #endif
-	return true;
+	return agent_has_active_backhaul(a) ? true : false;
 }
 
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
@@ -4956,6 +4954,12 @@ static void parse_ap(struct ubus_request *req, int type,
 
 	if (tb[8])
 		fh->nbr_sta = blobmsg_get_u32(tb[8]);
+
+
+	if (!fh->enabled && may_enable_fhs(fh->agent))
+		/* Enable fronthauls */
+		uloop_timeout_set(&fh->agent->enable_fhs_scheduler,
+				  (IFACE_TIMEOUT + 1) * 1000);
 
 }
 
