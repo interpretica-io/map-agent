@@ -41,7 +41,7 @@ enum steer_action {
 /* defined in main.c */
 extern int verbose;
 
-struct iop_ext;
+struct wsc_ext;
 struct wifi_radio_element;
 
 struct steer_policy {
@@ -284,7 +284,7 @@ void clean_fh(struct netif_fhcfg *p);
 int clean_all_fh(struct agent_config *cfg);
 
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded, struct iop_ext *exts);
+		struct wps_credential *out, bool onboarded, struct wsc_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int config_calc_ifname(struct agent_config *cfg, uint8_t dev_num,
 		uint8_t index, char *ifname);

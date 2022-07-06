@@ -1280,11 +1280,52 @@ struct netif_fh *wifi_get_first_available_map(struct agent *a, char *device, cha
 	return NULL;
 }
 
-int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
+int agent_free_wsc_vendor_ies(struct list_head *vendor_ies)
+{
+	struct wsc_vendor_ie *ext = NULL, *tmp = NULL;
+
+	list_for_each_entry_safe(ext, tmp, vendor_ies, list) {
+		if (ext->len)
+			free(ext->payload);
+		list_del(&ext->list);
+		free(ext);
+	}
+
+	return 0;
+}
+
+int agent_add_wsc_exts(struct wsc_ext *exts, uint8_t *oui, uint8_t subelem,
+			    uint8_t len, uint8_t *payload)
+{
+	struct wsc_vendor_ie *ext;
+
+	ext = calloc(1, sizeof(*exts));
+	if (!ext)
+		return -1;
+
+	if (len && payload) {
+		ext->payload = calloc(1, len);
+		if (!ext->payload) {
+			free(ext);
+			return -1;
+		}
+		memcpy(ext->payload, payload, len);
+		ext->len = len;
+	}
+
+	memcpy(ext->oui, oui, 3);
+	ext->attr = subelem;
+	list_add(&ext->list, &exts->vendor_ies);
+	return 0;
+}
+
+int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 {
 	uint8_t *p;
 	uint8_t *msg_end;
 #define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
+
+	INIT_LIST_HEAD(&exts->vendor_ies);
 
 	if (!msg || msglen == 0 || !exts)
 		return -1;
@@ -1312,29 +1353,33 @@ int wsc_get_iop_ext(uint8_t *msg, uint16_t msglen, struct iop_ext *exts)
 
 			/* May be one or more subelements (Section 12 of WSC spec) */
 			end_of_ext = p + attr_len;
-			memcpy(id, p, sizeof(id));
-			p += 3;
-			attr_len -= 3;
 
-			if (id[0] == IOP_VENDOR_ID_1 &&
-					id[1] == IOP_VENDOR_ID_2 &&
-					id[2] == IOP_VENDOR_ID_3) {
+			while (p < end_of_ext) {
+				memcpy(id, p, sizeof(id));
+				p += 3;
+				attr_len -= 3;
 
-				while (p < end_of_ext) {
-					memcpy(&subelem, p, 1);
-					p += 1;
-					attr_len -= 1;
+				memcpy(&subelem, p, 1);
+				p += 1;
+				attr_len -= 1;
 
-					memcpy(&len, p, 1);
-					p += 1;
-					attr_len -= 1;
+				memcpy(&len, p, 1);
+				p += 1;
+				attr_len -= 1;
+
+				agent_add_wsc_exts(exts, (uint8_t *)id, subelem, len, p);
+
+				if (id[0] == IOP_VENDOR_ID_1 &&
+				    id[1] == IOP_VENDOR_ID_2 &&
+				    id[2] == IOP_VENDOR_ID_3) {
 
 					if (subelem == ATTR_ENABLED)
 						memcpy(&exts->enabled, p, len);
 
-					p += len;
-					attr_len -= len;
 				}
+
+				p += len;
+				attr_len -= len;
 			}
 		}
 
@@ -1513,7 +1558,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		char ifname[IFNAMSIZ] = {0};
 		uint8_t *ext = NULL;
 		uint16_t extlen = 0;
-		struct iop_ext exts = {
+		struct wsc_ext exts = {
 			.enabled = true
 		};
 		struct netif_fh *fh;
@@ -1548,7 +1593,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			return -1;
 		}
 #ifndef EASYMESH_R2_CERT
-		ret = wsc_get_iop_ext(ext, extlen, &exts);
+		ret = wsc_get_exts(ext, extlen, &exts);
 		if (ret) {
 			err("Failed to process IOPSYS vendor ext for interface "\
 					MACFMT "!\n", MAC2STR(bssid));
@@ -1573,6 +1618,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"teardown bit set");
 			free(ext);
+			agent_free_wsc_vendor_ies(&exts.vendor_ies);
 			goto teardown;
 		}
 
@@ -1586,6 +1632,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 apply failure");
 			free(ext);
+			agent_free_wsc_vendor_ies(&exts.vendor_ies);
 			goto teardown;
 		}
 
@@ -1593,6 +1640,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			fh->torndown = false;
 
 		free(ext);
+		agent_free_wsc_vendor_ies(&exts.vendor_ies);
 		num++;
 	}
 

@@ -65,6 +65,14 @@
 #define UCI_AGENT "mapagent"
 #define UCI_POLICY "policy"
 
+static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
+				struct uci_section *s, const char *optname,
+				int add, void *val, int len);
+
+int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
+		struct uci_section *s, const char *option,
+		enum uci_option_type type);
+
 char *replace_char(char *str, char find, char replace)
 {
 	char *current_pos = strchr(str, find);
@@ -1074,7 +1082,7 @@ static char *get_separator(char *netdev)
 
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded, struct iop_ext *exts)
+		struct wps_credential *out, bool onboarded, struct wsc_ext *exts)
 {
 	bool ret;
 	char auth_type_str[20] = {0};
@@ -1084,6 +1092,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	char band_str[2] = {0};
 	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
 	int mfp = 0;
+	struct wsc_vendor_ie *ext;
 	/* step past br- prefix if present*/
 
 	bridge = cfg->al_bridge;
@@ -1169,6 +1178,54 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				interface_name,
 				"disallow_bsta", disallow_str);
 	}
+
+	do {
+		struct uci_context *ctx = NULL;
+		struct uci_package *pkg;
+		struct uci_section *section;
+
+		pkg = uci_load_pkg(&ctx, "mapagent");
+		if (!pkg)
+			break;
+
+		section = config_get_section(ctx, pkg, UCI_FH_AGENT, "ifname",
+				interface_name);
+		if (!section) {
+			uci_free_context(ctx);
+			break;
+		}
+
+		del_value_list(ctx, pkg, section, "vendor_ie", UCI_TYPE_LIST);
+		uci_commit(ctx, &pkg, false);
+		uci_free_context(ctx);
+
+		list_for_each_entry(ext, &exts->vendor_ies, list) {
+			char *buf, *p;
+			int len = (3 * 2) /* oui */ +
+				  (1 * 2) /* attr */ +
+				  (1 * 2) /* len */ +
+				  (ext->len * 2) /* payload */ +
+				  1 /* '\0' */;
+
+			buf = p = calloc(1, len);
+			if (!buf)
+				continue;
+
+			btostr((uint8_t *)ext->oui, 3, p);
+			p+= 3 * 2; /* oui */
+			btostr(&ext->attr, 1, p);
+			p+= 1 * 2; /* attr */
+			btostr(&ext->len, 1, p);
+			p+= 1 * 2; /* len */
+			btostr(ext->payload, ext->len, p);
+
+			config_update2(UCI_AGENT, cfg, UCI_FH_AGENT, "ifname",
+				       interface_name, "vendor_ie", true, buf,
+				       10);
+			free(buf);
+		}
+
+	} while(0);
 
 	// Set uci in wireless
 	ret = uci_check_wifi_iface(UCI_WIRELESS, interface_name,
