@@ -1299,7 +1299,7 @@ int agent_add_wsc_exts(struct wsc_ext *exts, uint8_t *oui, uint8_t subelem,
 {
 	struct wsc_vendor_ie *ext;
 
-	ext = calloc(1, sizeof(*exts));
+	ext = calloc(1, sizeof(*ext));
 	if (!ext)
 		return -1;
 
