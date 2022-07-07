@@ -443,17 +443,11 @@ struct wifi_unassoc_sta_element {
 	struct wifi_sta_measurement meas;
 };
 
-struct wsc_vendor_ie {
-	uint8_t oui[3];
-	uint8_t attr;
-	uint8_t len;
-	uint8_t *payload;
-	struct list_head list;
-};
-
 struct wsc_ext {
 	bool enabled;
-	struct list_head vendor_ies;
+#define VEN_IES_MAX 16
+	uint8_t num_ven_ies;
+	struct wsc_vendor_ie ven_ies[VEN_IES_MAX];
 };
 
 struct wsc_data {

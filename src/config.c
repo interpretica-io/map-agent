@@ -1092,7 +1092,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	char band_str[2] = {0};
 	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
 	int mfp = 0;
-	struct wsc_vendor_ie *ext;
 	/* step past br- prefix if present*/
 
 	bridge = cfg->al_bridge;
@@ -1183,6 +1182,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		struct uci_context *ctx = NULL;
 		struct uci_package *pkg;
 		struct uci_section *section;
+		int i;
 
 		pkg = uci_load_pkg(&ctx, "mapagent");
 		if (!pkg)
@@ -1199,10 +1199,10 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uci_commit(ctx, &pkg, false);
 		uci_free_context(ctx);
 
-		list_for_each_entry(ext, &exts->vendor_ies, list) {
+		for (i = 0; i < exts->num_ven_ies; i++) {
 			char *buf, *p;
+			struct wsc_vendor_ie *ext = &exts->ven_ies[i];
 			int len = (3 * 2) /* oui */ +
-				  (1 * 2) /* attr */ +
 				  (1 * 2) /* len */ +
 				  (ext->len * 2) /* payload */ +
 				  1 /* '\0' */;
@@ -1213,15 +1213,11 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 			btostr((uint8_t *)ext->oui, 3, p);
 			p+= 3 * 2; /* oui */
-			btostr(&ext->attr, 1, p);
-			p+= 1 * 2; /* attr */
-			btostr(&ext->len, 1, p);
-			p+= 1 * 2; /* len */
 			btostr(ext->payload, ext->len, p);
 
 			config_update2(UCI_AGENT, cfg, UCI_FH_AGENT, "ifname",
 				       interface_name, "vendor_ie", true, buf,
-				       10);
+				       strlen(buf));
 			free(buf);
 		}
 
