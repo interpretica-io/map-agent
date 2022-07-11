@@ -949,7 +949,7 @@ static void wifi_ubus_get_4addr_cb(struct ubus_request *req,
 {
 	struct sta_4addr_ctx *ctx = req->priv;
         static const struct blobmsg_policy sta_4addr_policy[] = {
-                [0] = { .name = "status", .type = BLOBMSG_TYPE_INT32 },
+                [0] = { .name = "enable", .type = BLOBMSG_TYPE_BOOL },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(sta_4addr_policy)];
 
@@ -961,7 +961,7 @@ static void wifi_ubus_get_4addr_cb(struct ubus_request *req,
 		return;
 	}
 
-	ctx->enable = blobmsg_get_u32(tb[0]);
+	ctx->enable = blobmsg_get_bool(tb[0]);
 	ctx->status = 0;
 }
 
