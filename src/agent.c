@@ -4880,13 +4880,11 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			apcfg_state[i].state = a->radios[i].state;
 			apcfg_state[i].mid = a->radios[i].mid;
 			apcfg_state[i].wsc_mid = a->radios[i].wsc_mid;
-
 		}
 		prev_len = a->num_radios;
 		/* clears radio apcfg states */
 		agent_free_radios(a);
 		clear_fhlist(a);
-		clear_bklist(a);
 		a->num_radios = len;
 	}
 
@@ -5710,7 +5708,6 @@ int agent_init_interfaces(struct agent *a)
 				pthread_mutex_unlock(&a->nl_mutex);
 				bn->cfg = b;
 				bn->agent = a;
-				memset(bn->bssid, 0, 6);
 			}
 		} else {
 			bn->cfg = b;
