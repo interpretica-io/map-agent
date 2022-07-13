@@ -873,13 +873,14 @@ out:
 }
 
 int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
-				 uint8_t bss_num, uint8_t *bss, int timeout)
+				 uint8_t bss_num, uint8_t *bss, int validity_int)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	char macstr[18] = {};
 	uint8_t *bssid;
 	uint32_t id;
+	uint8_t mode = 0;
 	int ret;
 	void *t;
 	int i;
@@ -901,9 +902,17 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 		blobmsg_add_string(&bb, "", macstr);
 	}
 	blobmsg_close_array(&bb, t);
-	blobmsg_add_u32(&bb, "timeout", timeout);
 
-	ret = ubus_invoke(ubus_ctx, id, "request_transition", bb.head,
+	if (validity_int)
+		blobmsg_add_u32(&bb, "validity_int", validity_int);
+
+	/* Preferred Candidate List Included */
+	mode |= WIFI_BTMREQ_PREF_INC;
+	/* Inform client of imminent disassociation */
+	mode |= WIFI_BTMREQ_DISASSOC_IMM;
+	blobmsg_add_u32(&bb, "mode", mode);
+
+	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);
 
