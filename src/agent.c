@@ -257,8 +257,7 @@ static void wifiagent_log_steer(struct agent *a,
 	}
 
 	info("steer: %s\n", ev);
-	wifiagent_notify_event(a, "wifi.sta", ev);
-	wifiagent_notify_event(a, "map.agent", ev);
+	agent_notify_event(a, "map.agent", ev);
 }
 
 static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
@@ -294,7 +293,7 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			s->tx_fail_pkts, s->rx_fail_pkts);
 
 	//trace("stainfo: %s\n", ev);
-	wifiagent_notify_event(a, "map.agent", ev);
+	agent_notify_event(a, "map.agent", ev);
 }
 
 void wifiagent_log_cntlrinfo(struct agent *a)
@@ -317,8 +316,7 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 		a->multiple_cntlr ? 1 : 0);
 
 	trace("cntlrinfo: %s\n", ev);
-	wifiagent_notify_event(a, "wifi.agent", ev);
-	wifiagent_notify_event(a, "map.agent", ev);
+	agent_notify_event(a, "map.agent", ev);
 }
 
 // static
@@ -1135,8 +1133,7 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 			",\"lowrssi\":%d}",
 			MAC2STR(s->macaddr), vif->name, s->rssi[0]);
 
-		wifiagent_notify_event(a, "wifi.sta", ev);
-		wifiagent_notify_event(a, "map.agent", ev);
+		agent_notify_event(a, "map.agent", ev);
 		/* s->inform_leaving = (s->inform_leaving + 1) % 3; */
 		s->wait_for_cntlr_nbr = true;
 
@@ -3430,6 +3427,21 @@ out:
 
 static void agent_update_active_uplink(struct agent *a, char *ifname)
 {
+	char ev[512] = {0};
+
+	dbg("%s: called.\n", __func__);
+
+	if (!a)
+		return;
+
+	sprintf(ev,
+		"{\"action\":\"set_uplink\""
+		",\"type\":\"wifi\""
+		",\"ifname\":\"%s\"}",
+		ifname);
+
+	trace("cntlrinfo: %s\n", ev);
+	agent_notify_event(a, "map.agent", ev);
 	runCmd("/lib/wifi/multiap set_uplink wifi %s", ifname);
 }
 
@@ -3823,8 +3835,22 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			agent_handle_bh_lost(a);
 
 			if (agent_get_backhaul_ifname(a, ul_ifname)) {
-				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
+				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ)) {
+					char ev[512] = {0};
+
+					dbg("%s: called.\n", __func__);
+
+					if (!a)
+						return;
+
+					sprintf(ev,
+						"{\"action\":\"unset_uplink\""
+						",\"type\":\"wifi\"}");
+
+					trace("cntlrinfo: %s\n", ev);
+					agent_notify_event(a, "map.agent", ev);
 					agent_exec_platform_scripts("unset_uplink wifi");
+				}
 			}
 		}
 		wifi_mod_bridge(a, ifname, "remove");
@@ -6323,9 +6349,10 @@ int wifiagent_get_status(struct ubus_context *ctx,
 {
 	struct agent *agent = this_agent;
 	struct netif_fh *p = NULL;
+	struct netif_bk *bk = NULL;
 	struct neighbor *n;
 	struct blob_buf bb;
-	void *a, *b, *t;
+	void *a, *b, *c, *t;
 	int i;
 
 	memset(&bb, 0, sizeof(bb));
@@ -6343,9 +6370,14 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_add_u32(&bb, "channel", re->current_channel);
 		blobmsg_add_u32(&bb, "bandwidth", re->current_bandwidth);
 		blobmsg_add_u32(&bb, "opclass", re->current_opclass);
-		blobmsg_add_u32(&bb, "autocfg_state", re->state);
-		blobmsg_add_u32(&bb, "autocfg_search_mid", re->mid);
-		blobmsg_add_u32(&bb, "autocfg_wsc_mid", re->wsc_mid);
+		b = blobmsg_open_table(&bb, "autoconfig");
+		blobmsg_add_string(&bb, "state", (re->state ? "ACTIVE":"HEARTBEAT"));
+		c = blobmsg_open_table(&bb, "message_identifier");
+		blobmsg_add_u32(&bb, "search", re->mid);
+		blobmsg_add_u32(&bb, "wsc", re->wsc_mid);
+		blobmsg_add_u32(&bb, "renew", re->renew_mid);
+		blobmsg_close_table(&bb, c);
+		blobmsg_close_table(&bb, b);
 		blobmsg_close_table(&bb, t);
 	}
 	blobmsg_close_array(&bb, a);
@@ -6415,6 +6447,44 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_close_table(&bb, t);
 	}
 	blobmsg_close_array(&bb, a);
+
+	a = blobmsg_open_array(&bb, "backhauls");
+	list_for_each_entry(bk, &agent->bklist, list) {
+		char bssidstr[18] = {0};
+		char bssidwanstr[18] = {0};
+		char bssidcfgstr[18] = {0};
+
+		if (!bk->cfg)
+			continue;
+
+		hwaddr_ntoa(bk->bssid, bssidstr);
+		hwaddr_ntoa(bk->wan_bssid, bssidwanstr);
+		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "name", bk->name);
+		blobmsg_add_u8(&bb, "enabled", bk->enabled);
+		blobmsg_add_u8(&bb, "connected", bk->connected);
+		blobmsg_add_string(&bb, "bssid", bssidstr);
+		blobmsg_add_string(&bb, "wan_bssid", bssidwanstr);
+		blobmsg_add_string(&bb, "ssid", bk->ssid);
+		blobmsg_add_u32(&bb, "channel", bk->channel);
+
+		b = blobmsg_open_table(&bb, "cfg");
+		blobmsg_add_string(&bb, "name", bk->cfg->name);
+		blobmsg_add_u8(&bb, "enabled", bk->cfg->enabled);
+		blobmsg_add_u32(&bb, "band", bk->cfg->band);
+		blobmsg_add_string(&bb, "device", bk->cfg->device);
+		blobmsg_add_string(&bb, "ssid", bk->cfg->ssid);
+		blobmsg_add_string(&bb, "key", bk->cfg->key);
+		blobmsg_add_string(&bb, "encryption", bk->cfg->encryption);
+		blobmsg_add_u8(&bb, "onboarded", bk->cfg->onboarded);
+		blobmsg_add_string(&bb, "bssid", bssidcfgstr);
+		blobmsg_add_u16(&bb, "priority", (uint16_t) bk->cfg->priority);
+		blobmsg_close_table(&bb, b);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
 
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);

@@ -1724,6 +1724,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 		uint16_t mid = 0;
 
 		radio = a->radios + i;
+		radio->renew_mid = cmdu_get_mid(rx_cmdu);
 #if 0
 		if (radio->dedicated_backhaul) {
 			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\

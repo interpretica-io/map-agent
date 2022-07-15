@@ -482,9 +482,10 @@ struct wifi_radio_element {
 	enum autocfg_state state;
 	bool onboarded;
 	bool dedicated_backhaul;
-	uint16_t mid;
 	struct wsc_data autconfig;
+	uint16_t mid;
 	uint16_t wsc_mid;
+	uint16_t renew_mid; /* debug purposes */
 
 	/* requested channel scan with event handling */
 	bool scanned;
