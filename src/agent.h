@@ -690,7 +690,6 @@ uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
 void free_scanresults_neighbors(struct wifi_radio_element *re);
-void parse_scanresults(struct ubus_request *req, int type, struct blob_attr *msg);
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch);
@@ -701,6 +700,7 @@ void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_fhlist(struct agent *a);
 void clear_bklist(struct agent *a);
+int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
 int agent_switch_according_to_pref(struct agent *a);

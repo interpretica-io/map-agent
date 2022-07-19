@@ -4808,6 +4808,36 @@ bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channe
 	return 0;
 }
 
+static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *ssid,
+		uint32_t opclass, uint32_t channel)
+{
+	struct scan_param param = {};
+	int res = 0;
+	int i;
+
+	if (opclass)
+		param.opclass = opclass;
+
+	if (channel)
+		param.channel = channel;
+
+	if (ssid)
+		strncpy(param.ssid, ssid, sizeof(param.ssid) - 1);
+
+	if (radio)
+		return wifi_scan(radio, &param);
+
+	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
+		res |= wifi_scan(a->radios[i].name, &param);
+
+	return res;
+}
+
+static int wifi_radio_scan_all_radio(struct agent *a, const char *radio)
+{
+	return wifi_radio_scan_req(a, radio, NULL, 0, 0);
+}
+
 int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
@@ -4815,13 +4845,11 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	int i, j, ri, offset;
 	/* The response cmdu */
 	struct cmdu_buff *cmdu_data = NULL;
-	/* For calling the ubus method scan */
-	char r_objname[32] = {0};
-	//const char *r_fmt = "wifi.radio.%s";
-	wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
+	int ret = 0;
+	int class_id = 0, channel = 0;
 
 	if (!validate_channel_scan_request(rx_cmdu, tv)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
@@ -4908,18 +4936,30 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 			trace("No radio\n");
 			continue;
 		}
-		snprintf(r_objname, 31, "wifi.radio.%s", radio->name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID) {
-			trace("Invalid object\n");
-			continue;
-		}
 
 		ri = wifi_get_radio_index_by_mac(a, r->radio);
-		free_scanresults_neighbors(&a->radios[ri]);
+
 		trace("Scaning radio %s neighbors...on the request of mid: %d\n",
 					wifi_get_radio_by_mac(a, r->radio), cmdu_get_mid(rx_cmdu));
-		if (!ubus_call_object(a, r_wobj, "scan", NULL, &a->radios[ri])) {
+
+		if (r->num_opclass == 1) {
+			struct channel_scan_request_opclass *op =
+				(struct channel_scan_request_opclass *)&q_data[offset];
+
+			class_id = op->classid;
+			if (op->num_channel == 1)
+				channel = op->channel[0];
+		}
+
+		/* One channel / opclass pair in request - scan given channel */
+		if (class_id && channel) {
+			ret = wifi_radio_scan_req(a, a->radios[ri].name,
+				NULL, class_id, channel);
+		} else {
+			ret = wifi_radio_scan_all_radio(a, a->radios[ri].name);
+		}
+
+		if (!ret) {
 			uloop_timeout_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
 			trace("Scaning started successfully.\n");
 			a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
@@ -5099,7 +5139,7 @@ void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 	if (!re)
 		return;
 
-	_wifi_ubus_radio_scanresults(a->ubus_ctx, re->name, re);
+	agent_radio_scanresults(a, re);
 }
 
 static void update_neighbor_channel(struct agent *a,
@@ -5143,7 +5183,7 @@ void update_neighbors_from_scanlist(struct agent *a,
 	if (WARN_ON(!re))
 		return;
 
-	/* Assuming scanlist already updated in parse_scanresults */
+	/* Assuming scanlist already updated (agent_radio_scanresults) */
 	srel = re->scanlist;
 	if (!srel)
 		return;
