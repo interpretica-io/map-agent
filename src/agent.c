@@ -2660,8 +2660,16 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 			wifi_mod_bridge(a, ifname, "remove");
 
 			/* Handle bk link loss if this is an active bsta */
-			if (bk->cfg->enabled)
+			if (bk->cfg->enabled) {
+				char ul_ifname[16] = {0};
+
 				agent_handle_bh_lost(a);
+
+				if (agent_get_backhaul_ifname(ul_ifname)) {
+					if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
+						agent_exec_platform_scripts("unset_uplink wifi");
+				}
+			}
 		}
 	}
 }
@@ -4646,8 +4654,15 @@ static void parse_bk(struct ubus_request *req, int type,
 		if (if_isbridge_interface(bk->name)) {
 			wifi_mod_bridge(a, bk->name, "remove");
 
-			if (bk->cfg->enabled)
+			if (bk->cfg->enabled) {
+				char ul_ifname[16] = {0};
 				agent_handle_bh_lost(a);
+
+				if (agent_get_backhaul_ifname(ul_ifname)) {
+					if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
+						agent_exec_platform_scripts("unset_uplink wifi");
+				}
+			}
 		}
 	}
 
