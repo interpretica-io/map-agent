@@ -300,25 +300,76 @@ static void ts_set_iface_vlan(struct ts_iface *tsif)
 	n_add = 0;
 
 	if (tsif->vid) {
-		/* Fronthaul */
-		has_vid = false;
+		/* APs - fronthaul/backhaul bss */
 		for (i = 0; i < MAX_VIDS; i++) {
 			if (tsif->cur_vinfo[i].vid == 0)
 				break;
 
-			if (tsif->cur_vinfo[i].vid != tsif->vid)
+			/* First check VID */
+			if (tsif->cur_vinfo[i].vid != tsif->vid &&
+			    tsif->cur_vinfo[i].vid != ts_primary_vid) {
 				del_vinfo[n_del++] = tsif->cur_vinfo[i];
-			else if (tsif->cur_vinfo[i].flags == prim_flags)
+				continue;
+			}
+
+			/* Next check flags */
+			if (tsif->cur_vinfo[i].vid == tsif->vid &&
+			    tsif->cur_vinfo[i].flags != prim_flags) {
+				del_vinfo[n_del++] = tsif->cur_vinfo[i];
+				continue;
+			}
+
+			/* Check primary vid flags */
+			if (tsif->vid != ts_primary_vid &&
+			    tsif->cur_vinfo[i].vid == ts_primary_vid &&
+			    tsif->cur_vinfo[i].flags != BRIDGE_VLAN_INFO_UNTAGGED) {
+				del_vinfo[n_del++] = tsif->cur_vinfo[i];
+				continue;
+			}
+		}
+
+		has_vid = false;
+		/* Add configured vid */
+		for (i = 0; i < MAX_VIDS; i++) {
+			if (tsif->cur_vinfo[i].vid == 0)
+				break;
+
+			if (tsif->cur_vinfo[i].vid == tsif->vid &&
+			    tsif->cur_vinfo[i].flags == prim_flags) {
 				has_vid = true;
+				break;
+			}
 		}
 
 		if (!has_vid) {
-			add_vinfo[0].vid = tsif->vid;
-			add_vinfo[0].flags = prim_flags;
-			n_add = 1;
+			add_vinfo[n_add].vid = tsif->vid;
+			add_vinfo[n_add].flags = prim_flags;
+			n_add++;
 		}
+
+		has_vid = false;
+		/* Add additional primary vid untagged */
+		if (tsif->vid != ts_primary_vid) {
+			for (i = 0; i < MAX_VIDS; i++) {
+				if (tsif->cur_vinfo[i].vid == 0)
+					break;
+
+				if (tsif->cur_vinfo[i].vid == ts_primary_vid &&
+				    tsif->cur_vinfo[i].flags == BRIDGE_VLAN_INFO_UNTAGGED) {
+					has_vid = true;
+					break;
+				}
+			}
+
+			if (!has_vid) {
+				add_vinfo[n_add].vid = ts_primary_vid;
+				add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
+				n_add++;
+			}
+		}
+
 	} else {
-		/* Backhaul */
+		/* APVLAN (wdsX.X.X or wlanX.staY) and backhaul STA - trunk between bridges/devices */
 		for (i = 0; i < MAX_VIDS; i++) {
 			if (tsif->cur_vinfo[i].vid == 0)
 				break;
@@ -572,13 +623,9 @@ static void ts_configure(struct agent *a)
 	if (ts_primary_vid == 0)
 		goto out;
 
-	/* Fronthaul */
+	/* Fronthaul/Backhaul APs */
 	list_for_each_entry(fh, &a->fhlist, list) {
-		dbg("FH name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
-		// TODO? Mixed FH/BH
-		if (fh->cfg->multi_ap != 2)
-			continue;
-
+		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
 		if (!is_vid_valid(vid))
 			vid = a->cfg.pcfg->pvid;
