@@ -455,7 +455,7 @@ static void ts_check_ifi(struct ifinfomsg *ifi, const char *ifname)
 		return;
 	}
 
-	if (!strstr(ifname, "wds"))
+	if (!strstr(ifname, "wds") && !strstr(ifname, "sta"))
 		return;
 
 	tsif = ts_configure_iface(ifname, 0);
