@@ -3081,6 +3081,10 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 
 	if (!a->cfg.dbhcfg.bh_miss_tmo)
 		a->cfg.dbhcfg.bh_miss_tmo = DEFAULT_BH_MISS_TMO;
+
+	if (!a->cfg.dbhcfg.bh_reconf_tmo)
+		a->cfg.dbhcfg.bh_reconf_tmo = DEFAULT_BH_RECONF_TMO;
+
 	//agent_config_get_ethwan(a->ethwan);
 
 	//memcpy(a->cntlr_almac, a->cfg.cntlr_almac, 6);
