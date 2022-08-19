@@ -866,26 +866,16 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	}
 
 	/* AP HT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		ret = agent_gen_ap_ht_caps(a, resp, i);
-		if (ret)
-			goto error;
-	}
+	for (i = 0; i < a->num_radios; i++)
+		agent_gen_ap_ht_caps(a, resp, i);
 
 	/* AP VHT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		ret = agent_gen_ap_vht_caps(a, resp, i);
-		if (ret)
-			goto error;
-	}
+	for (i = 0; i < a->num_radios; i++)
+		agent_gen_ap_vht_caps(a, resp, i);
 
 	/* AP HE Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-		ret = agent_gen_ap_he_caps(a, resp, i);
-		if (ret)
-			goto error;
-	}
+	for (i = 0; i < a->num_radios; i++)
+		agent_gen_ap_he_caps(a, resp, i);
 
 	if (a->cfg.profile == 2) {
 		/* Channel Scan Capabilities TLV */
