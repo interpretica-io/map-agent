@@ -23,32 +23,67 @@
 #include "utils/debug.h"
 
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
-		   struct scan_param *param)
+		   struct scan_param_ex *param,
+		   int num_opclass, uint32_t *opclass,
+		   int num_channel, uint32_t *channel)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s ssid %s channel %d opclass %d\n", radio, __func__,
-	      strlen(param->ssid)? param->ssid : "*", param->channel, param->opclass);
+	trace("[%s] %s num_ssid %d num_freq %d\n", radio, __func__,
+		  param->num_ssid, param->num_freq);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
-        ret = ubus_lookup_id(ubus_ctx, name, &id);
-        if (ret != UBUS_STATUS_OK)
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
 		goto out;
 
 	blob_buf_init(&bb, 0);
-	/* TODO add/check param->bssid */
-	if (strlen(param->ssid))
-		blobmsg_add_string(&bb, "ssid", param->ssid);
-	if (param->channel)
-		blobmsg_add_u32(&bb, "channel", param->channel);
-	if (param->opclass)
-		blobmsg_add_u32(&bb, "opclass", param->opclass);
 
-	ret = ubus_invoke(ubus_ctx, id, "scan", bb.head, NULL, NULL, 3 * 1000);
+	/* TODO add/check param->bssid */
+
+	/* array of ssids */
+	if (param->num_ssid) {
+		void *a;
+		int i;
+
+		a = blobmsg_open_array(&bb, "ssid");
+		for (i = 0; i < param->num_ssid; i++) {
+			if (strlen(param->ssid[i])) {
+				trace("[%s] %s add ssid %s\n", radio, __func__,
+					  param->ssid[i]);
+				blobmsg_add_string(&bb, "", param->ssid[i]);
+			}
+		}
+		blobmsg_close_array(&bb, a);
+	}
+
+	/* array of opclasses */
+	if (num_opclass) {
+		void *a;
+		int i;
+
+		a = blobmsg_open_array(&bb, "opclass");
+		for (i = 0; i < num_opclass; i++)
+			blobmsg_add_u32(&bb, NULL, opclass[i]);
+		blobmsg_close_array(&bb, a);
+	}
+
+	/* array of channels */
+	if (num_channel) {
+		void *a;
+		int i;
+
+		a = blobmsg_open_array(&bb, "channel");
+		for (i = 0; i < num_channel; i++)
+			blobmsg_add_u32(&bb, NULL, channel[i]);
+		blobmsg_close_array(&bb, a);
+	}
+
+	ret = ubus_invoke(ubus_ctx, id, "scan_ex", bb.head, NULL, NULL, 3 * 1000);
 	blob_buf_free(&bb);
 
 out:

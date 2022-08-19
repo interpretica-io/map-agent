@@ -67,7 +67,9 @@ struct wifi_ap_status {
 
 /* WiFi radio APIs */
 int wifi_radio_status(const char *name, struct wifi_radio_status *status);
-int wifi_scan(const char *name, struct scan_param *p);
+int wifi_scan(const char *name, struct scan_param_ex *p,
+	      int num_opclass, uint32_t *opclass,
+	      int num_channel, uint32_t *channel);
 int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num);
 int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 		   enum wifi_cac_method method);

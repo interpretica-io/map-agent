@@ -4777,7 +4777,7 @@ next_ch: // FIXME - refactor due to being ugly func
 	return true;
 }
 
-bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channel_scan_request *query)
+static int scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channel_scan_request *query)
 {
 	/* TODO: I need the rx_cmdu only for the origin, I get it from somewhere else. */
 	int i, j, num_opclass, offset;
@@ -4793,7 +4793,7 @@ bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channe
 
 		re = wifi_get_radio_by_mac(a, r->radio);
 		if (!re)
-			return 1; /* TODO: not sure what is proper response here... */
+			return -1;
 
 		if (difftime(now, a->last_scan_time) < get_min_scan_interval_of_radio(a, rx_cmdu, re))
 			return 1;
@@ -4809,47 +4809,46 @@ bool scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channe
 }
 
 static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *ssid,
-		uint32_t opclass, uint32_t channel)
+		int num_opclass, uint32_t *opclass,
+		int num_channel, uint32_t *channel)
 {
-	struct scan_param param = {};
+	struct scan_param_ex param = {};
 	int res = 0;
 	int i;
 
-	if (opclass)
-		param.opclass = opclass;
+	if (ssid) {
+		param.flag |= WIFI_SCAN_REQ_SSID;
+		param.num_ssid = 1;
 
-	if (channel)
-		param.channel = channel;
-
-	if (ssid)
-		strncpy(param.ssid, ssid, sizeof(param.ssid) - 1);
+		strncpy(param.ssid[0], ssid, strlen(param.ssid[0]) - 1);
+	}
 
 	if (radio)
-		return wifi_scan(radio, &param);
+		return wifi_scan(radio, &param, num_opclass, opclass,
+						num_channel, channel);
 
 	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
-		res |= wifi_scan(a->radios[i].name, &param);
+		res |= wifi_scan(a->radios[i].name, &param, num_opclass, opclass,
+						num_channel, channel);
 
 	return res;
 }
 
-static int wifi_radio_scan_all_radio(struct agent *a, const char *radio)
+static int wifi_radio_scan_req_all(struct agent *a, const char *radio)
 {
-	return wifi_radio_scan_req(a, radio, NULL, 0, 0);
+	return wifi_radio_scan_req(a, radio, NULL, 0, NULL, 0, NULL);
 }
 
 int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int i, j, ri, offset;
+	int i, offset;
 	/* The response cmdu */
 	struct cmdu_buff *cmdu_data = NULL;
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
-	int ret = 0;
-	int class_id = 0, channel = 0;
 
 	if (!validate_channel_scan_request(rx_cmdu, tv)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
@@ -4895,7 +4894,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
-	if (scan_too_soon(a, rx_cmdu, query)) {
+	if (scan_too_soon(a, rx_cmdu, query) == 1) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
 		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
 		/* Generate the response cmdu */
@@ -4928,36 +4927,52 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
 		struct wifi_radio_element *radio;
+		uint32_t opclasses[128] = {};
+		uint32_t channels[128] = {};
+		uint8_t op_idx = 0, ch_idx = 0;
+		int j, k, ret = 0;
 
 		offset += sizeof(*r);
 		/* TODO: check if valid hwaddr */
 		radio = wifi_get_radio_by_mac(a, r->radio);
 		if (!radio) {
 			trace("No radio\n");
-			continue;
+			break; /* TODO: calculate offset and continue or break? */
 		}
-
-		ri = wifi_get_radio_index_by_mac(a, r->radio);
 
 		trace("Scaning radio %s neighbors...on the request of mid: %d\n",
 					wifi_get_radio_by_mac(a, r->radio), cmdu_get_mid(rx_cmdu));
 
-		if (r->num_opclass == 1) {
+		/* pass all opclasses & channels */
+		for (j = 0; j < r->num_opclass; j++) {
 			struct channel_scan_request_opclass *op =
 				(struct channel_scan_request_opclass *)&q_data[offset];
 
-			class_id = op->classid;
-			if (op->num_channel == 1)
-				channel = op->channel[0];
+			/* Update offset */
+			offset += sizeof(*op) + op->num_channel;
+
+			if (op_idx >= ARRAY_SIZE(opclasses))
+				break;
+
+			if (op->classid > 0)
+				opclasses[op_idx++] = op->classid;
+
+			for (k = 0; k < op->num_channel; k++) {
+
+				if (ch_idx >= ARRAY_SIZE(channels))
+					break;
+
+				if (op->channel[k] > 0)
+					channels[ch_idx++] = op->channel[k];
+			}
 		}
 
-		/* One channel / opclass pair in request - scan given channel */
-		if (class_id && channel) {
-			ret = wifi_radio_scan_req(a, a->radios[ri].name,
-				NULL, class_id, channel);
-		} else {
-			ret = wifi_radio_scan_all_radio(a, a->radios[ri].name);
-		}
+		/* Pass all the opclasses & channels from the request */
+		if (op_idx > 0 || ch_idx > 0)
+			ret = wifi_radio_scan_req(a, radio->name,
+				NULL, op_idx, opclasses, ch_idx, channels);
+		else
+			ret = wifi_radio_scan_req_all(a, radio->name);
 
 		if (!ret) {
 			uloop_timeout_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
@@ -4990,12 +5005,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 				break;
 			}
 		}
-		/* Update offset */
-		for (j = 0; j < r->num_opclass; j++) {
-			struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
-			offset += sizeof(*op) + op->num_channel;
-		}
 	}
 	return 0;
 }
@@ -5017,9 +5026,9 @@ bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query
 		}
 		ri = wifi_get_radio_index_by_mac(a, r->radio);
 		if (!a->radios[ri].scanned)
-			return 0;
+			return false;
 	}
-	return 1;
+	return true;
 }
 
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report)

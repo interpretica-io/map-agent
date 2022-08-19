@@ -67,12 +67,16 @@ int wifi_stop_cac(const char *name)
 	return ret;
 }
 
-int wifi_scan(const char *name, struct scan_param *param)
+int wifi_scan(const char *name, struct scan_param_ex *param,
+	      int num_opclass, uint32_t *opclass,
+	      int num_channel, uint32_t *channel)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_scan(ctx, name, param);
+	ret = wifi_ubus_scan(ctx, name, param,
+			     num_opclass, opclass,
+			     num_channel, channel);
 
 	ubus_free(ctx);
 	return ret;

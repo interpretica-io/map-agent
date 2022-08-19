@@ -39,18 +39,22 @@
 
 static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 {
-	struct scan_param param = {};
+	struct scan_param_ex param = {};
 	int res = 0;
 	int i;
 
-	if (ssid)
-		strncpy(param.ssid, ssid, sizeof(param.ssid));
+	if (ssid) {
+		param.flag |= WIFI_SCAN_REQ_SSID;
+		param.num_ssid = 1;
+
+		strncpy(param.ssid[0], ssid, sizeof(param.ssid[0]) - 1);
+	}
 
 	if (radio)
-		return wifi_scan(radio, &param);
+		return wifi_scan(radio, &param, 0, NULL, 0, NULL);
 
 	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
-		res |= wifi_scan(a->radios[i].name, &param);
+		res |= wifi_scan(a->radios[i].name, &param, 0, NULL, 0, NULL);
 
 	return res;
 }

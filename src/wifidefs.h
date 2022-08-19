@@ -926,13 +926,27 @@ struct wifi {
 	struct wifi_ap *aplist;       /** points to struct wifi_ap array */
 };
 
-/** struct scan_param - scan request parameters */
-struct scan_param {
-	char ssid[33];     /**< ssid specific scan */
-	uint8_t bssid[6];  /**< scan bssid */
-	uint32_t channel;  /**< channel to scan */
-	uint32_t opclass;  /**< opclass to scan */
-	uint8_t type;      /**< auto ( = 0), active (= 1), passive (=2) */
+/* enum of wifi scan types */
+enum scan_type {
+	WIFI_SCAN_AUTO,
+	WIFI_SCAN_ACTIVE,
+	WIFI_SCAN_PASSIVE,
+};
+
+/** struct scan_param_ex - extended scan request parameters */
+struct scan_param_ex {
+#define WIFI_SCAN_REQ_SSID      0x1
+#define WIFI_SCAN_REQ_BSSID     0x2
+	uint32_t flag;
+	uint8_t bssid[6];    /**< scan bssid */
+#define WIFI_SCAN_MAX_SSIDS     16
+	uint8_t num_ssid;    /**< number of ssids to scan */
+	char ssid[WIFI_SCAN_MAX_SSIDS][33];   /**< array of ssids */
+#define WIFI_SCAN_MAX_FREQ      128
+	uint8_t num_freq;    /**< number of frequencies to scan */
+	uint32_t freq[WIFI_SCAN_MAX_FREQ];    /**< array of frequencies */
+	enum scan_type type; /**< scan type */
+	bool flush;          /**< clean cfg80211 cache */
 };
 
 /** struct acs_param - auto channel sel arguments */
