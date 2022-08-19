@@ -754,7 +754,6 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 				continue;
 		struct channel_scan_request_opclass *op =
 				(struct channel_scan_request_opclass *)&q_data[offset];
-		offset += sizeof(*op);
 		/* Success scan */
 		if (a->status_code == CH_SCAN_STATUS_SUCCESS) {
 			if (!(radio + radio_index) || !radio[radio_index].scanlist) {
@@ -764,6 +763,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 
 			/* All channels scan */
 			if (r->num_opclass == 0 || op->num_channel == 0) {
+				offset += r->num_opclass * sizeof(*op);
 				for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
 					if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
 						for (j = 0; j < radio[radio_index].scanlist->opclass_scanlist[i].num_channels_scanned; j++) {
@@ -776,9 +776,11 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 						}
 					}
 				}
+
 			/* Specified channels */
 			} else {
 				// trace("|%s:%d| The number of channels in the request %d \n", __func__, __LINE__, op->num_channel);
+				offset += sizeof(*op);
 				for (k = 0; k < op->num_channel; k++) {
 					query_channel = op->channel[k];
 					for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
