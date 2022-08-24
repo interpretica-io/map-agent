@@ -2691,6 +2691,43 @@ int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx
 	return 0;
 }
 
+int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
+		const char *device, const char *ifname,
+		int multi_ap, uint8_t band)
+{
+	struct uci_section *s;
+	struct uci_package *pkg;
+	int rv;
+
+	rv = uci_load(ctx, UCI_AGENT, &pkg);
+	if (rv)
+		return -1;
+
+	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_FH_AGENT, "ifname",
+		ifname);
+	if (!s)
+		return -1;
+
+	if (multi_ap == 2)
+		set_value(ctx, pkg, s, "type", "fronthaul", UCI_TYPE_STRING);
+	else if (multi_ap == 1)
+		set_value(ctx, pkg, s, "type", "backhaul", UCI_TYPE_STRING);
+	else if (multi_ap == 3)
+		set_value(ctx, pkg, s, "type", "combine", UCI_TYPE_STRING);
+
+	set_value(ctx, pkg, s, "device", device, UCI_TYPE_STRING);
+
+	if (band == BAND_2)
+		set_value(ctx, pkg, s, "band", "2", UCI_TYPE_STRING);
+	else if (band == BAND_5)
+		set_value(ctx, pkg, s, "band", "5", UCI_TYPE_STRING);
+	else if (band == BAND_6)
+		set_value(ctx, pkg, s, "band", "6", UCI_TYPE_STRING);
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+	return 0;
+}
+
 int config_find_radio(struct agent_config *cfg, struct uci_context *ctx,
 		      const char *radio)
 {
@@ -2876,6 +2913,41 @@ bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 	return found;
 }
 
+bool config_find_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
+				const char *ifname)
+{
+	struct uci_package *pkg;
+	struct uci_element *e;
+	bool found = false;
+	int rv;
+
+	rv = uci_load(ctx, UCI_AGENT, &pkg);
+	if (rv)
+		return found;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+		const char *c_ifname;
+
+		if (strncmp(s->type, UCI_FH_AGENT, strlen(UCI_FH_AGENT)))
+			continue;
+
+		c_ifname = uci_lookup_option_string(ctx, s, "ifname");
+		if (!c_ifname)
+			continue;
+
+		if (strncmp(ifname, c_ifname, 16))
+			continue;
+
+		found = true;
+		break;
+	}
+
+	uci_unload(ctx, pkg);
+	return found;
+}
+
+
 struct uci_section *config_find_bsta_wireless(struct agent_config *cfg,
 					      struct uci_context *ctx,
 					      struct uci_package *pkg,
@@ -3029,34 +3101,69 @@ int agent_config_prepare(struct agent_config *cfg)
 		uint8_t band = 0;
 		char obj_name[64] = {0};
 		int rv;
+		const char *wifname = NULL, *wmode = NULL;
+		const char *wdevice = NULL, *wmulti_ap = NULL;
+		int multi_ap;
 
-		if (strncmp(s->type, UCI_WL_DEVICE, strlen(UCI_WL_DEVICE)))
-			continue;
+		if (!(strncmp(s->type, UCI_WL_DEVICE, strlen(UCI_WL_DEVICE)))) {
 
-		device = s->e.name;
+			device = s->e.name;
 
-		snprintf(obj_name, sizeof(obj_name), "wifi.radio.%s",
+			snprintf(obj_name, sizeof(obj_name), "wifi.radio.%s",
 				device);
-		rv = ubus_call(obj_name, "status", &bb,
+			rv = ubus_call(obj_name, "status", &bb,
 				wifi_radio_status_cb, &band);
-		if (rv)
-			continue;
+			if (rv)
+				continue;
 
-		if (!config_find_radio(cfg, ctx, device))
-			config_generate_radio(cfg, ctx, device, band);
+			if (!config_find_radio(cfg, ctx, device))
+				config_generate_radio(cfg, ctx, device, band);
 
-		if (config_find_bsta_agent(cfg, ctx, device))
-			continue;
+			if (config_find_bsta_agent(cfg, ctx, device))
+				continue;
 
-		wl_s = config_find_bsta_wireless(cfg, ctx, pkg, device);
-		if (!wl_s)
-			continue;
+			wl_s = config_find_bsta_wireless(cfg, ctx, pkg, device);
+			if (!wl_s)
+				continue;
 
-		ifname = uci_lookup_option_string(ctx, wl_s, "ifname");
-		if (!ifname)
-			continue;
+			ifname = uci_lookup_option_string(ctx, wl_s, "ifname");
+			if (!ifname)
+				continue;
 
-		config_generate_bsta_agent(cfg, ctx, device, ifname, band);
+			config_generate_bsta_agent(cfg, ctx, device, ifname, band);
+
+		} else if (!(strncmp(s->type, UCI_WLAN_IFACE, strlen(UCI_WLAN_IFACE)))) {
+
+			wmode = uci_lookup_option_string(ctx, s, "mode");
+			if (!wmode || strcmp(wmode, "ap"))
+				continue;
+
+			wifname = uci_lookup_option_string(ctx, s, "ifname");
+			if (!wifname)
+			       continue;
+
+			wdevice = uci_lookup_option_string(ctx, s, "device");
+			if (!wdevice)
+				continue;
+
+			wmulti_ap = uci_lookup_option_string(ctx, s, "multi_ap");
+			if (!wmulti_ap)
+				continue;
+
+			if (config_find_ap_agent(cfg, ctx, wifname))
+				continue;
+
+			multi_ap = atoi(wmulti_ap);
+
+			snprintf(obj_name, sizeof(obj_name), "wifi.radio.%s",
+				wdevice);
+			rv = ubus_call(obj_name, "status", &bb,
+				wifi_radio_status_cb, &band);
+			if (rv)
+				continue;
+
+			config_generate_ap_agent(cfg, ctx, wdevice, wifname, multi_ap, band);
+		}
 	}
 
 	blob_buf_free(&bb);
