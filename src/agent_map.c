@@ -1657,6 +1657,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 
 		agent_fill_traffic_sep_policy(a, tlv);
+	} else {
+		agent_clear_traffic_sep(a);
 	}
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
@@ -2315,6 +2317,8 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 		agent_fill_traffic_sep_policy(a, p);
+	} else {
+		agent_clear_traffic_sep(a);
 	}
 
 	if (tv[4][0]) {

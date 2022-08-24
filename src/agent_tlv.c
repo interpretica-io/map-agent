@@ -2311,6 +2311,34 @@ int agent_fill_8021q_setting(struct agent *a,
 	return 0;
 }
 
+/* TODO before merge - move me? */
+int agent_clear_traffic_sep(struct agent *a)
+{
+	bool reload = false;
+
+	/* if pvid was previously enabled, disable and wake nl */
+	if (a->cfg.pcfg) {
+		int pvid = a->cfg.pcfg->pvid;
+
+		if ((pvid < TS_VID_INVALID) && (pvid > 0))
+			reload = true;
+	}
+
+
+	pthread_mutex_lock(&a->nl_mutex);
+	uci_clear_traffic_sep(&a->cfg);
+	pthread_mutex_unlock(&a->nl_mutex);
+
+	agent_exec_platform_scripts("ts cleanup");
+
+	if (reload) {
+		dbg("wakeup nl_thread\n");
+		pthread_kill(a->nl_thread, SIGHUP);
+	}
+
+	return 0;
+}
+
 int agent_fill_traffic_sep_policy(struct agent *a,
 		struct tlv_traffic_sep_policy *p)
 {

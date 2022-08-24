@@ -400,16 +400,17 @@ static void ts_set_iface_vlan(struct ts_iface *tsif)
 	dbg("add %d del %d vids for %s iface %s %d\n", n_add, n_del,
 	    tsif->vid ? "fronthaul" : "backhaul", tsif->name, tsif->ifi_index);
 
-	if (n_add > 0) {
-		ret = send_bridge_vlan_info(RTM_SETLINK, &ifi, add_vinfo, n_add);
-		if (ret < 0)
-			warn("Failed to add vlan info for %s\n", tsif->name);
-	}
 
 	if (n_del > 0) {
 		ret = send_bridge_vlan_info(RTM_DELLINK, &ifi, del_vinfo, n_del);
 		if (ret < 0)
 			warn("Failed to remove vlan info %s\n", tsif->name);
+	}
+
+	if (n_add > 0) {
+		ret = send_bridge_vlan_info(RTM_SETLINK, &ifi, add_vinfo, n_add);
+		if (ret < 0)
+			warn("Failed to add vlan info for %s\n", tsif->name);
 	}
 }
 
@@ -614,21 +615,23 @@ static void ts_configure(struct agent *a)
 
 	pthread_mutex_lock(&a->nl_mutex);
 
+	ts_primary_vid = a->cfg.pcfg->pvid;
+
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
-		ts_primary_vid = a->cfg.pcfg->pvid;
 		snprintf(buf, sizeof(buf), "%u", ts_primary_vid);
 		setenv("PRIMARY_VID", buf, 1);
+	} else {
+		memset(ts_all_vids, 0, sizeof(ts_all_vids));
+		ts_num_vids = 0;
+		unsetenv("PRIMARY_VID");
 	}
-
-	if (ts_primary_vid == 0)
-		goto out;
 
 	/* Fronthaul/Backhaul APs */
 	list_for_each_entry(fh, &a->fhlist, list) {
 		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
 		if (!is_vid_valid(vid))
-			vid = a->cfg.pcfg->pvid;
+			vid = 1;
 
 		ts_configure_iface(fh->name, vid);
 	}
@@ -642,7 +645,6 @@ static void ts_configure(struct agent *a)
 			tsif->is_bsta = true;
 	}
 
-out:
 	pthread_mutex_unlock(&a->nl_mutex);
 }
 
@@ -729,7 +731,12 @@ int nl_loop(void *arg)
 		if (ts_check_vlan_settings) {
 			dbg("Reading bridge %s vlan config\n", bridge);
 			for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-				ts_iface_array[i].cur_vinfo[0].vid = 0;
+				int j;
+
+				for (j = 0; j < MAX_VIDS; j++) {
+					ts_iface_array[i].cur_vinfo[j].vid = 0;
+				}
+
 				ts_iface_array[i].ifi_index = 0;
 			}
 			ts_read_bridge_vlan(bridge);

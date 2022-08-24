@@ -157,6 +157,7 @@ int agent_fill_metric_report_policy(struct agent *a,
 		struct uci_context *ctx, struct uci_package *pkg);
 int agent_fill_8021q_setting(struct agent *a,
 		struct tlv_default_8021q_settings *p);
+int agent_clear_traffic_sep(struct agent *a);
 int agent_fill_traffic_sep_policy(struct agent *a,
 		struct tlv_traffic_sep_policy *p);
 int agent_fill_ch_scan_rep_policy(struct agent *a,

@@ -893,6 +893,61 @@ int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
 }
 #endif
 
+int uci_clear_traffic_sep(struct agent_config *cfg)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e, *tmp;
+	struct uci_section *section = NULL;
+	struct uci_ptr ptr = {0};
+	struct netif_fhcfg *fh;
+
+
+
+	/* TODO: do we need this considering wifi_teardown_map_ifaces_by_radio? */
+	dbg("Clearing previous TS VIDs\n");
+
+	/* remove from cfg */
+	list_for_each_entry(fh, &cfg->fhlist, list) {
+		fh->vid = 1;
+		uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+			fh->name, "vid", "");
+	}
+
+	if (cfg && cfg->pcfg)
+		cfg->pcfg->pvid = 0;
+
+	/* remove from uci */
+	pkg = uci_load_pkg(&ctx, UCI_AGENT);
+	if (!pkg)
+		return -1;
+
+	uci_foreach_element_safe(&pkg->sections, tmp, e) {
+	        struct uci_option *option;
+
+		section = uci_to_section(e);
+
+		if (!strcmp(section->type, "policy")) {
+			option = uci_lookup_option(ctx, section, "pvid");
+			if (option) {
+				ptr.p = pkg;
+				ptr.s = section;
+				ptr.o = option;
+				uci_delete(ctx, &ptr);
+				uci_save(ctx, pkg);
+				break;
+			}
+		}
+
+	}
+
+	uci_commit(ctx, &pkg, false);
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+
+	return 0;
+}
+
 /* duplicate implementation
  * use
  * agent_fill_8021q_setting
@@ -943,51 +998,6 @@ int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv)
 
 	uci_commit(ctx, &pkg, false);
 out_pkg:
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return 0;
-}
-
-int uci_clear_traffic_sep(struct agent_config *cfg)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_element *e;
-	struct uci_section *section = NULL;
-	struct uci_option *option = NULL;
-	struct uci_ptr ptr = {0};
-	struct netif_fhcfg *fh;
-
-	/* TODO: do we need this considering wifi_teardown_map_ifaces_by_radio? */
-	dbg("Clearing previous TS VIDs\n");
-
-	/* remove from cfg */
-	list_for_each_entry(fh, &cfg->fhlist, list) {
-		fh->vid = 0;	/* Note: 0 is reserved for FH */
-	}
-
-	/* remove from uci */
-	pkg = uci_load_pkg(&ctx, UCI_AGENT);
-	if (!pkg)
-		return -1;
-
-	uci_foreach_element(&pkg->sections, e) {
-		section = uci_to_section(e);
-		if (strcmp(section->type, UCI_FH_AGENT))
-			continue;
-
-		option = uci_lookup_option(ctx, section, "vid");
-
-		if (option) {
-			ptr.p = pkg;
-			ptr.s = section;
-			ptr.option = option;
-
-			uci_delete(ctx, &ptr);
-		}
-	}
-
-	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
 	return 0;
@@ -2467,6 +2477,8 @@ static int agent_config_get_ap(struct agent_config *a,
 
 	if (tb[FH_VID])
 		fh->vid = atoi(tb[FH_VID]->v.string);
+	else
+		fh->vid = 1;
 
 	if (tb[FH_TYPE]) {
 		const char *type = tb[FH_TYPE]->v.string;
@@ -2581,8 +2593,9 @@ static int agent_config_get_policy_param(struct agent_config *a,
 		dbg("\n");
 	}
 
-	if (a->pcfg)
+	if (a->pcfg) {
 		free(a->pcfg);
+	}
 
 	a->pcfg = cfg;
 
