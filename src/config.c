@@ -2021,7 +2021,7 @@ static int agent_config_get_controller_select(struct agent_config *a,
 }
 
 #define DEFAULT_BH_MISS_TMO 60
-#define DEFAULT_BH_RECONF_TMO (60 * 30) /* 30 minutes */
+#define DEFAULT_BH_RECONF_TMO (60 * 5) /* 5 minutes */
 static void agent_config_get_dynamic_backhaul(struct agent_config *cfg,
 				       struct uci_section *s)
 {
