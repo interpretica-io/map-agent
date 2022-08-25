@@ -2713,7 +2713,7 @@ int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 	else if (multi_ap == 1)
 		set_value(ctx, pkg, s, "type", "backhaul", UCI_TYPE_STRING);
 	else if (multi_ap == 3)
-		set_value(ctx, pkg, s, "type", "combine", UCI_TYPE_STRING);
+		set_value(ctx, pkg, s, "type", "combined", UCI_TYPE_STRING);
 
 	set_value(ctx, pkg, s, "device", device, UCI_TYPE_STRING);
 
