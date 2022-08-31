@@ -683,17 +683,31 @@ bsta_enable_all() {
 	bsta_scan_on_enabled
 }
 
-bsta_clear_all_bssid() {
+# arg = one interface to clear
+# no arg = clear all interfaces
+bsta_clear_bssid() {
+	local iface=$1
+
 	mapagent_remove_bssid() {
+		local iface=$2
+
+		config_get ifname $1 ifname
+
+		[ -n "$iface" -a "$iface" != "$ifname" ] && return
+
 		uci -q set mapagent.$1.enabled="1"
 		uci -q del mapagent.$1.bssid
 	}
 
 	wireless_remove_bssid() {
+		local iface=$2
+
 		config_get mode $1 mode
 		config_get ifname $1 ifname
 
 		[ "$mode" != "sta" ] && return
+
+		[ -n "$iface" -a "$iface" != "$ifname" ] && return
 
 		uci -q del wireless.$1.bssid
 		wpa_cli -i "$ifname" bssid 0 00:00:00:00:00:00 > /dev/null 2>&1
@@ -701,11 +715,11 @@ bsta_clear_all_bssid() {
 	}
 
 	config_load mapagent
-	config_foreach mapagent_remove_bssid bsta
+	config_foreach mapagent_remove_bssid bsta $iface
 	uci commit mapagent
 
 	config_load wireless
-	config_foreach wireless_remove_bssid wifi-iface
+	config_foreach wireless_remove_bssid wifi-iface $iface
 	uci commit wireless
 }
 
@@ -908,7 +922,7 @@ case "$func" in
 	sync_mapcontroller_from_wireless) sync_mapcontroller_from_wireless $@;;
 	ts) ts_sub $@;;
 	bsta_enable_all) bsta_enable_all $@;;
-	bsta_clear_all_bssid) bsta_clear_all_bssid $@;;
+	bsta_clear_bssid) bsta_clear_bssid $@;;
 	bsta_blacklist_bssid_set) bsta_blacklist_bssid_set $@;;
 	bsta_blacklist_bssid_clear) bsta_blacklist_bssid_clear $@;;
 	bsta_disable_lower_priority) bsta_disable_lower_priority $@;;
