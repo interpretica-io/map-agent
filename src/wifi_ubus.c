@@ -1540,6 +1540,18 @@ int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 	blobmsg_add_u32(&bb, "freq", param->freq);
 	blobmsg_add_u32(&bb, "bw", param->bandwidth);
 	blobmsg_add_u32(&bb, "count", param->count);
+
+	if (param->cf1)
+		blobmsg_add_u32(&bb, "cf1", param->cf1);
+	if (param->cf2)
+		blobmsg_add_u32(&bb, "cf2", param->cf2);
+	if (param->sec_chan_offset)
+		blobmsg_add_u32(&bb, "sec_chan_offset", param->sec_chan_offset);
+
+	blobmsg_add_u8(&bb, "ht", param->ht);
+	blobmsg_add_u8(&bb, "vht", param->vht);
+	blobmsg_add_u8(&bb, "he", param->he);
+
 	ret = ubus_invoke(ubus_ctx, id, "chan_switch", bb.head,
 			  NULL, NULL, 2 * 1000);
 	blob_buf_free(&bb);

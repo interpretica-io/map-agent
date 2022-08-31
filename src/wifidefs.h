@@ -965,6 +965,7 @@ struct chan_switch_param {
 	bool blocktx;		/**< blocktx during channel switch */
 	bool ht;		/**< use HT */
 	bool vht;		/**< use VHT */
+	bool he;		/**< use HE */
 };
 
 #define OUI_LEN		3

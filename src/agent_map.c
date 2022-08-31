@@ -2614,12 +2614,11 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	struct netif_fh *p = NULL;
 	int found = 0;
 	const char *radio_name = NULL;
+	struct wifi_radio_element *radio = NULL;
 
 	trace("%s: --->\n", __func__);
 
 	list_for_each_entry(p, &a->fhlist, list) {
-		struct wifi_radio_element *radio = NULL;
-
 		radio_name = wifi_ifname_to_radio(a, p->name);
 		if (!radio_name)
 			continue;
@@ -2648,8 +2647,21 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	param.freq = c2f(channel);
 	param.count = 5;
 
-	trace("|%s %d|  channel %d bandwidth %d\n",
-		__func__, __LINE__, channel, param.bandwidth);
+	if (radio->current_channel == channel &&
+	    radio->current_bandwidth == param.bandwidth)
+		return 0;
+
+	/* Check current mode/standard */
+	if (strstr(p->standard, "ax"))
+		param.he = true;
+	if (strstr(p->standard, "ac"))
+		param.vht = true;
+	if (strstr(p->standard, "n"))
+		param.ht = true;
+
+	trace("|%s %d|  channel %d bandwidth %d ht/vht/he: %d/%d/%d\n",
+		__func__, __LINE__, channel, param.bandwidth,
+		param.ht, param.vht, param.he);
 
 	return wifi_chan_switch(p->name, &param);
 }
