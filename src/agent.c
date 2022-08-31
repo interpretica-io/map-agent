@@ -2565,12 +2565,13 @@ static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 #endif
 }
 
-char *agent_get_backhaul_ifname(char *ifname)
+char *agent_get_backhaul_ifname(struct agent *a, char *ifname)
 {
 	struct blob_buf bk = { 0 };
-	struct blob_attr *tb[1];
-	static const struct blobmsg_policy bk_attr[1] = {
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy bk_attr[2] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 	};
 
 	blob_buf_init(&bk, 0);
@@ -2580,12 +2581,27 @@ char *agent_get_backhaul_ifname(char *ifname)
 		goto out;
 	}
 
-	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
+	blobmsg_parse(bk_attr, 2, tb, blob_data(bk.head), blob_len(bk.head));
 
 	if (!tb[0])
 		goto out;
 
 	strncpy(ifname, blobmsg_data(tb[0]), IFNAMSIZ);
+
+	if (tb[1]) {
+		uint8_t macaddr[6] = {0};
+
+		if (!hwaddr_aton(blobmsg_data(tb[1]), macaddr))
+			goto out;
+
+		/* if backhaul differs from last seen backhaul, move last seen to idx 1 */
+		if (memcmp(macaddr, a->backhaul_macaddr[0], 6)) {
+			memcpy(a->backhaul_macaddr[1], a->backhaul_macaddr[0], 6);
+			timestamp_update(&a->backhaul_change_t);
+		}
+
+		memcpy(a->backhaul_macaddr[0], macaddr, 6);
+	}
 
 	blob_buf_free(&bk);
 	return ifname;
@@ -2665,7 +2681,7 @@ static void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 
 				agent_handle_bh_lost(a);
 
-				if (agent_get_backhaul_ifname(ul_ifname)) {
+				if (agent_get_backhaul_ifname(a, ul_ifname)) {
 					if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
 						agent_exec_platform_scripts("unset_uplink wifi");
 				}
@@ -3017,7 +3033,13 @@ static void agent_bh_reconf_cb(struct uloop_timeout *t)
 	dbg("|%s:%d| backhaul fallback link loss timeout: %d sec\n",
 		  __func__, __LINE__, c->bh_reconf_tmo);
 
-	agent_exec_platform_scripts("bsta_clear_all_bssid");
+	if (is_backhaul_type_eth() && c->bh_reconf_tmo) {
+		/* additional time */
+		uloop_timeout_set(&a->bh_reconf_timer, c->bh_reconf_tmo * 1000);
+		return;
+	}
+
+	agent_exec_platform_scripts("bsta_clear_bssid");
 	agent_config_reload(&a->cfg);
 }
 
@@ -3205,6 +3227,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 		dbg("|%s:%d| Scheduling next ACS in 1 second\n", __func__,
 				__LINE__);
 		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
+		timestamp_update(&a->eth_connect_t);
 	}
 
 	return;
@@ -3283,6 +3306,13 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 			return;
 
 		ubus_call_object(a, ieee1905_obj, "info", parse_i1905_info, a);
+	} else if (!strncmp(path, "wpa_supplicant.", 15)) {
+		char *ifname = path + 15;
+
+		/* re-init blacklist upon supplicant coming back up*/
+		pthread_mutex_lock(&a->nl_mutex);
+		backhaul_blacklist_update_ifname(agent, ifname);
+		pthread_mutex_unlock(&a->nl_mutex);
 	}
 }
 
@@ -3398,7 +3428,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 	agent_exec_platform_scripts(fmt);
 
-	backhaul_blacklist_clear(a);
+	//backhaul_blacklist_clear(a);
 
 	timestamp_update(&a->connect_t);
 	/* TODO: eth always takes priority */
@@ -3528,7 +3558,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 			agent_handle_bh_lost(a);
 
-			if (agent_get_backhaul_ifname(ul_ifname)) {
+			if (agent_get_backhaul_ifname(a, ul_ifname)) {
 				if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
 					agent_exec_platform_scripts("unset_uplink wifi");
 			}
@@ -4658,7 +4688,7 @@ static void parse_bk(struct ubus_request *req, int type,
 				char ul_ifname[16] = {0};
 				agent_handle_bh_lost(a);
 
-				if (agent_get_backhaul_ifname(ul_ifname)) {
+				if (agent_get_backhaul_ifname(a, ul_ifname)) {
 					if (!strncmp(ul_ifname, bk->name, IFNAMSIZ))
 						agent_exec_platform_scripts("unset_uplink wifi");
 				}

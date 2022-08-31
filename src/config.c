@@ -350,9 +350,10 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	dbg("|%s:%d| setting bssid to %s\n", __func__, __LINE__, bssid_str);
 
 	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
-
 	uci_commit(ctx, &pkg, false);
 
+	/* keep in memory copy in sync without reload */
+	memcpy(bk->bssid, bssid, 6);
 out_pkg:
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
@@ -2220,8 +2221,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		BK_SSID,
 		BK_KEY,
 		BK_ENCRYPTION,
-		BK_DISALLOWED_BSTA_P1,
-		BK_DISALLOWED_BSTA_P2,
+		BK_BSSID,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2232,7 +2232,8 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING }
+		{ .name = "encryption", .type = UCI_TYPE_STRING },
+		{ .name = "bssid", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2302,6 +2303,9 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		encryption = tb[BK_ENCRYPTION]->v.string;
 		strncpy(bk->encryption, encryption, sizeof(bk->encryption) - 1);
 	}
+
+	if (tb[BK_BSSID])
+		hwaddr_aton(tb[BK_BSSID]->v.string, bk->bssid);
 
 	return 0;
 }

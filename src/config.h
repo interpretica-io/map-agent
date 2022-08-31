@@ -121,6 +121,7 @@ struct netif_bkcfg {
 	bool enabled;
 	bool onboarded;
 	uint8_t priority;
+	uint8_t bssid[6];
 	/* TODO: others as needed */
 	struct list_head list;  /* link to next netif_bkcfg */
 };

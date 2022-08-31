@@ -630,6 +630,9 @@ struct agent {
 	struct timespec dynbh_last_end;
 	struct timespec connect_t;
 	struct timespec disconnect_t;
+	uint8_t backhaul_macaddr[2][6];
+	struct timespec backhaul_change_t;
+	struct timespec eth_connect_t;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
@@ -677,7 +680,7 @@ extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
 extern int plugins_unload(struct list_head *plugins);
 struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
 struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
-struct netif_bk *get_netif_bk_by_name(struct agent *a, const char *name);
+struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name);
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
@@ -685,7 +688,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
-char *agent_get_backhaul_ifname(char *ifname);
+char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);

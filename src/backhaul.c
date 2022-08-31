@@ -39,6 +39,22 @@
 #include "agent.h"
 #include "backhaul.h"
 
+void backhaul_bssid_clear(struct agent *a, struct netif_bk *bk)
+{
+	char fmt[64] = {0};
+
+	strncpy(fmt, "bsta_clear_bssid", sizeof(fmt) - 1);
+
+	if (bk) {
+		memset(bk->cfg->bssid, 0, 6);
+
+		snprintf(fmt + strlen(fmt), sizeof(fmt) - strlen(fmt),
+			" %s", bk->name);
+	}
+
+	agent_exec_platform_scripts(fmt);
+}
+
 void backhaul_blacklist_clear(struct agent *a)
 {
 	struct netif_bk *bk = NULL;
@@ -51,13 +67,19 @@ void backhaul_blacklist_clear(struct agent *a)
 	agent_exec_platform_scripts("bsta_blacklist_bssid_clear");
 }
 
-bool backhaul_blacklist_update(struct agent *a)
+bool backhaul_blacklist_update_ifname(struct agent *a, char *ifname)
 {
 	struct netif_bk *bk = NULL;
 
 	list_for_each_entry(bk, &a->bklist, list) {
 		char cmd[258] = {0};
 		int i;
+
+		if (ifname) {
+			/* if ifname is passed, only update that ifname */
+			if (strncmp(ifname, bk->name, 16))
+				continue;
+		}
 
 		snprintf(cmd, sizeof(cmd), "bsta_blacklist_bssid_set %s", bk->name);
 		for (i = 0; i < bk->num_blacklist_bssids; i++) {
@@ -70,6 +92,11 @@ bool backhaul_blacklist_update(struct agent *a)
 
 	return false;
 }
+
+bool backhaul_blacklist_update(struct agent *a) {
+	return backhaul_blacklist_update_ifname(a, NULL);
+}
+
 
 bool backhaul_blacklist_contains(struct agent *a, struct netif_bk *bk,
 				   uint8_t *bssid)
@@ -137,17 +164,30 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 {
 	struct netif_bk *bk = NULL;
 	char bk_ifname[16] = {0};
-	bool downstream;
+	bool downstream = false;
 	int rc = false;
 
-	if (!agent_get_backhaul_ifname(bk_ifname))
+	if (!timestamp_expired(&a->eth_connect_t, 5000) ||
+	    !timestamp_expired(&a->backhaul_change_t, 5000)) {
+		dbg("|%s:%d| [bsta blacklist algo] Learning topology, " \
+		    "discard topology response from port:%s\n",
+		    __func__, __LINE__, port);
+		return false;
+	}
+
+
+	if (!agent_get_backhaul_ifname(a, bk_ifname))
 		return false;
 
 	if (strlen(port) == 0)
 		return false;
 
-	downstream = !!strncmp(bk_ifname, port, 16);
+	/* backhaul ports are always treated as upstream */
+	if (!agent_get_netif_bk_by_name(a, port))
+		downstream = !!strncmp(bk_ifname, port, 16);
 
+
+	pthread_mutex_lock(&a->nl_mutex);
 	list_for_each_entry(bk, &a->bklist, list) {
 		char *bk_ssid;
 		uint8_t maxlen = 0;
@@ -164,9 +204,11 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 		if (strncmp(ssid, bk_ssid, maxlen))
 			continue;
 
-		if (downstream)
+		if (downstream) {
 			modified = backhaul_blacklist_add(a, bk, bssid);
-		else
+			if (!memcmp(bk->cfg->bssid, bssid, 6))
+				backhaul_bssid_clear(a, bk);
+		} else
 			modified = backhaul_blacklist_del(a, bk, bssid);
 
 		rc |= modified;
@@ -175,5 +217,6 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 	if (rc)
 		backhaul_blacklist_update(a);
 
+	pthread_mutex_unlock(&a->nl_mutex);
 	return rc;
 }
