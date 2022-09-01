@@ -420,10 +420,15 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 	struct tlv *tv[4][16] = {0};
 	bool has_cntlr = false;
 	int timeout = HEARTBEAT_PROBE_TIMEOUT;
+	int ret;
 
 	fprintf(stderr, "mapclient: %s ===>\n", __func__);
 
-	cmdu_parse_tlvs(rxdata, tv, a_policy, 4);
+	ret = cmdu_parse_tlvs(rxdata, tv, a_policy, 4);
+	if (ret) {
+		fprintf(stderr, "%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
 
 	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0]) {
 		fprintf(stderr, "malformed data %d %d %d %d\n", !!tv[0][0], !!tv[1][0], !!tv[2][0], !!tv[3][0]);

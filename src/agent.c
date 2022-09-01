@@ -85,6 +85,7 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	struct agent *a = bk->agent;
 	char fmt[64] = {0};
+	int ret;
 
 	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
 			"bsta %s\n",
@@ -111,7 +112,11 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
 	agent_exec_platform_scripts(fmt);
 
-	cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		goto out;
+	}
 
 	if (!tv[0][0])
 		goto out;
@@ -3329,7 +3334,11 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 	struct tlv *tv[1][16] = {0};
 	int ret = -1;
 
-	cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		goto out;
+	}
 
 	if (!tv[0][0])
 		goto out;
@@ -5346,11 +5355,16 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 			.present = TLV_PRESENT_ONE
 		}
 	};
+	int ret;
 
 	if (!a->req_channel_scan_cmdu)
 		return;
 
-	cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, a_policy, 1);
+	ret = cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return;
+	}
 	if (!tv[0][0]) {
 		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
 		return;

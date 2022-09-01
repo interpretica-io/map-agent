@@ -164,7 +164,12 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		}
 	};
 
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 2);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 2);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return NULL;
+	}
+
 	if (!tv[0][0])
 		return NULL;
 
@@ -414,6 +419,11 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	int ret;
 
 	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return NULL;
+	}
+
 	if (!tv[0][0])
 		return NULL;
 
@@ -1342,7 +1352,12 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	};
 
 	/* parse received CMDU */
-	cmdu_parse_tlvs(rx_cmdu, tv, cap_policy, 1);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, cap_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return NULL;
+	}
+
 	if (!tv[0][0])
 		return NULL;
 

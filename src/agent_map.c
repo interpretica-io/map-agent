@@ -429,6 +429,11 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 	struct blob_attr *tb[3];
 
 	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 2);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
+
 	if (!tv[0][0] || !tv[1][0])
 		return -1;
 
@@ -2265,8 +2270,13 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 			.present = TLV_PRESENT_OPTIONAL_MORE
 		},
 	};
+	int ret;
 
-	cmdu_parse_tlvs(cmdu, tv, a_policy, 7);
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 7);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
 
 	/* send the 1905 ack message to controller */
 	// handle_1905_ack(a, cmdu);
@@ -2973,7 +2983,11 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 
 	UNUSED(a);
 
-	cmdu_parse_tlvs(cmdu, tv, channel_policy, 2);
+	ret = cmdu_parse_tlvs(cmdu, tv, channel_policy, 2);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
 
 	/* Here we first need to update the channel preference values
 	 * from the channel selection request
@@ -4002,7 +4016,11 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 
 	UNUSED(a);
 
-	cmdu_parse_tlvs(cmdu, tv, steer_policy, 2);
+	ret = cmdu_parse_tlvs(cmdu, tv, steer_policy, 2);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
 
 	if (tv[0][0]) {
 		struct tlv_steer_request *p =
@@ -4368,7 +4386,11 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 		[0] = { .type = MAP_TLV_CLIENT_ASSOCIATION_CONTROL_REQUEST, .present = TLV_PRESENT_MORE }
 	};
 
-	cmdu_parse_tlvs(cmdu, tv, client_cntlr_policy, 1);
+	ret = cmdu_parse_tlvs(cmdu, tv, client_cntlr_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
 
 	idx = 0;
 	while (tv[0][idx]) {
@@ -4424,7 +4446,12 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 
 
 	trace("%s: --->\n", __func__);
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
+
 	if (!tv[0][0]) {
 		err("%s: higher layer data TLV not found\n", __func__);
 		return -1;
@@ -4563,9 +4590,13 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	char fmt[128] = {0};
 	int rv = 0;
 	int timeout = BSTA_STEER_TIMEOUT;
+	int ret;
 
-
-	cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
 
 	if (!tv[0][0])
 		return -1;
@@ -5274,6 +5305,11 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	struct cmdu_buff *cmdu_data = NULL;
 
 	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
+
 	if (!tv[0][0]) {
 		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
 		return -1;
@@ -5348,7 +5384,11 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	cmdu_parse_tlvs(cmdu, tv, cac_req_policy, ARRAY_SIZE(cac_req_policy));
+	ret = cmdu_parse_tlvs(cmdu, tv, cac_req_policy, ARRAY_SIZE(cac_req_policy));
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
 
 	if (WARN_ON(!tv[0][0]))
 		return ret;
@@ -5427,7 +5467,11 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	cmdu_parse_tlvs(cmdu, tv, cac_term_policy, ARRAY_SIZE(cac_term_policy));
+	ret = cmdu_parse_tlvs(cmdu, tv, cac_term_policy, ARRAY_SIZE(cac_term_policy));
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
 
 	if (WARN_ON(!tv[0][0]))
 		return ret;
