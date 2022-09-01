@@ -2705,8 +2705,10 @@ int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 
 	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_FH_AGENT, "ifname",
 		ifname);
-	if (!s)
+	if (!s) {
+		uci_unload(ctx, pkg);
 		return -1;
+	}
 
 	if (multi_ap == 2)
 		set_value(ctx, pkg, s, "type", "fronthaul", UCI_TYPE_STRING);
