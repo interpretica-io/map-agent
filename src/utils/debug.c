@@ -24,7 +24,7 @@
 
 static int ffd;
 extern const char *outfile_path;
-const char *testfile_path = "/tmp/agent.test.log";
+const char *testfile_path = "/var/run/multiap/agent.test.log";
 static FILE *outfile;
 extern const char *PROG_NAME;
 extern int verbose;

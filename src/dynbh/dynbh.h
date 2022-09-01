@@ -1,7 +1,7 @@
 #ifndef DYNBH_H
 #define DYNBH_H
 
-#define MAP_UPLINK_PATH 	"/tmp/multiap.backhaul"
+#define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
 struct ethport {
 	bool connected;

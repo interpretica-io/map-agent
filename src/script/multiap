@@ -10,7 +10,7 @@
 . /usr/share/libubox/jshn.sh
 . /lib/wifi/traffic_separation
 
-MAPFILE="/tmp/multiap.backhaul"
+MAPFILE="/var/run/multiap/multiap.backhaul"
 
 diff=0
 onbrd_bssid=0

@@ -8,20 +8,20 @@ bridge="$(uci -q get mapagent.agent.al_bridge)"
 
 [ "$bridge" == "" ] && bridge="br-lan" # no al-bridge specified, default br-lan
 
-if [ ! -f /tmp/map.connected.ports ]; then
-	touch /tmp/map.connected.ports
+if [ ! -f /var/run/multiap/map.connected.ports ]; then
+	touch /var/run/multiap/map.connected.ports
 	if [ "$LINK" = "up" ]; then
-		touch /tmp/map.connected.ports
-		echo "$PORT" > /tmp/map.connected.ports
+		touch /var/run/multiap/map.connected.ports
+		echo "$PORT" > /var/run/multiap/map.connected.ports
 		brctl delif $bridge $PORT
 	fi
 else
 	if [ "$LINK" = "up" ]; then
 		brctl delif $bridge $PORT
-		echo "$PORT" >> /tmp/map.connected.ports
+		echo "$PORT" >> /var/run/multiap/map.connected.ports
 	else
-		sed -i -E "/(^|:)"$PORT"(:|$)/d" /tmp/map.connected.ports
+		sed -i -E "/(^|:)"$PORT"(:|$)/d" /var/run/multiap/map.connected.ports
 		brctl addif $bridge $PORT
-		[ "$(cat /tmp/map.connected.ports | wc -c)" = "0" ] && rm /tmp/map.connected.ports
+		[ "$(cat /var/run/multiap/map.connected.ports | wc -c)" = "0" ] && rm /var/run/multiap/map.connected.ports
 	fi
 fi

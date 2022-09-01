@@ -24,7 +24,7 @@
 
 #define MAPAGENT_OBJECT		"map.agent"
 #define MAPAGENT_DBG_OBJECT	"map.agent.dbg"
-#define MAP_UPLINK_PATH 	"/tmp/multiap.backhaul"
+#define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
 #define MAX_STA 32
 typedef char timestamp_t[32];

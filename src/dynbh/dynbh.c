@@ -49,8 +49,8 @@ const char *objname;
 
 /**
  * disconnect & disable bstas
- * create /tmp/map.agent.bsta_global_disable
- * write active iface to tmp file
+ * create /var/run/multiap/map.agent.bsta_global_disable
+ * write active iface to /var/run/multiap/ file
  */
 static void link_up(struct ethport *ap)
 {
@@ -62,7 +62,7 @@ static void link_up(struct ethport *ap)
 }
 
 /**
- * remove /tmp/map.agent.bsta_global_disable
+ * remove /var/run/multiap/map.agent.bsta_global_disable
  * enable all bstas
  */
 static void link_down(void)
@@ -768,7 +768,7 @@ int read_queries(struct mapclient_private *priv)
 	size_t len = 0;
 	ssize_t read;
 
-	fp = fopen("/tmp/map.connected.ports", "r");
+	fp = fopen("/var/run/multiap/map.connected.ports", "r");
 	if (!fp)
 		return -1;
 

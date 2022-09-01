@@ -3,7 +3,7 @@
 . /lib/functions.sh
 . /usr/share/libubox/jshn.sh
 
-MAPFILE="/tmp/multiap.backhaul"
+MAPFILE="/var/run/multiap/multiap.backhaul"
 
 issue_discovery() {
 	local iface="$1"

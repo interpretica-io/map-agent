@@ -39,7 +39,7 @@ mitigated by implementing a periodic probe.
 If device is connected to an upstream device, and that upstream device does
 not, for whatever reason, answer the autoconfig search, the link will work, but
 if later on a loop is formed, it will not be able to be identified due to the
-missing `/tmp/map.agent.bsta_global_disable` file.
+missing `/var/run/multiap/map.agent.bsta_global_disable` file.
 
 ### 2.2 Missing ethport events
 If an ethport event is missed, or does not come, there will be unexpected
