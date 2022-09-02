@@ -4725,102 +4725,52 @@ uint32_t get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cm
 
 bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 {
+	trace("%s: --->\n", __func__);
+
 	struct tlv_channel_scan_request *query =
 				(struct tlv_channel_scan_request *)tv->data;
 	uint8_t *q_data = tv->data;
-	struct channel_scan_capability_opclass *cap_op;
-	struct channel_scan_capability_radio *cap_r;
-	uint8_t query_channel;
-	int first_cap_offset;
-	int cap_num_opclass;
-	int cap_num_radio;
 	int num_opclass;
-	int cap_offset;
-	struct tlv *t;
-	uint8_t *cap;
 	int offset;
 	int m;		/* m for numeration of radios in query */
-	int ri;		/* ri for numeration of radios in agent */
+	struct wifi_radio_element *re;
 	int ch;
-	int i, j;
+	int i;
 
+	offset = 2; /* mode */
 
-	t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
-	if (!t)
-		return false;	//FIXME: in this case we are exiting early due to failure to allocate memory, not because scan is unsupported
-
-	cap = t->data;
-
-	offset = 2;
 	for (m = 0; m < query->num_radio; m++) {
 		struct channel_scan_request_radio *r = (struct channel_scan_request_radio *)&q_data[offset];
 		struct channel_scan_request_opclass *op;
-		int b;
 
-		ri = wifi_get_radio_index_by_mac(a, r->radio);
-		offset += 6;
-		num_opclass = q_data[offset++];
+		re = wifi_get_radio_by_mac(a, r->radio);
+
+		offset += 6; /* radio mac */
+		num_opclass = q_data[offset];
+		offset += 1; /* num_opclass */
+
 		op = (struct channel_scan_request_opclass *)&q_data[offset];
 
-		if (op->num_channel == 0) {
-			tlv_free_linear(t);
+		if (op->num_channel == 0)
 			return true;
-		}
 
 		/* Update offset */
 		for (i = 0; i < num_opclass; i++) {
 			offset += 2;
 			offset += op->num_channel;
 		}
-		query_channel = op->channel[0];
-		cap_offset = 0;
-		cap_num_radio = cap[cap_offset++];
-		for (b = 0; b < cap_num_radio; b++) {
-			int k;
 
-			cap_r = (struct channel_scan_capability_radio *)&cap[cap_offset];
-			cap_offset += 11;
-			cap_num_opclass = cap[cap_offset++];
-			if (ri != wifi_get_radio_index_by_mac(a, cap_r->radio)) {
-				/* Update cap_offset */
-				for (k = 0; k < cap_num_opclass; k++) {
-					cap_op = (struct channel_scan_capability_opclass *)&cap[cap_offset];
-					cap_offset += 2;
-					cap_offset += cap_op->num_channel;
-				}
-				/* Continue to next radio */
-				continue;
-			}
+		if (!re)
+			/* No such radio, offset updated, try next */
+			continue;
 
-			for (ch = 0; ch < op->num_channel; ch++) {
-				first_cap_offset = cap_offset;
-				query_channel = op->channel[ch];
-				for (i = 0; i < cap_num_opclass; i++) {
-					cap_op = (struct channel_scan_capability_opclass *)&cap[first_cap_offset];
-					first_cap_offset += 2;
-					first_cap_offset += cap_op->num_channel;
-					for (j = 0; j < cap_op->num_channel; j++) {
-						if (cap_op->channel[j] == query_channel) {
-							goto next_ch;
-						}
-					}
-				}
-				tlv_free_linear(t);
+		for (ch = 0; ch < op->num_channel; ch++) {
+			if (!is_channel_supported_by_radio(re,
+						op->classid, 0, op->channel[ch]))
 				return false;
-next_ch: // FIXME - refactor due to being ugly func
-	;
-			}
-
-			/* Update cap_offset */
-			for (k = 0; k < cap_num_opclass; k++) {
-				cap_op = (struct channel_scan_capability_opclass *)&cap[cap_offset];
-				cap_offset += 2;
-				cap_offset += cap_op->num_channel;
-			}
 		}
 	}
 
-	tlv_free_linear(t);
 	return true;
 }
 

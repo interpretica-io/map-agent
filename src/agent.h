@@ -718,4 +718,6 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
 				     bool opclass_preferences);
 struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 							  uint8_t *radio_id);
+bool is_channel_supported_by_radio(struct wifi_radio_element *r,
+		uint8_t opclass, uint8_t bandwidth, uint8_t channel);
 #endif /* AGENT_H */
