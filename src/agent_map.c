@@ -4880,16 +4880,24 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
+	uint8_t *q_data;
 
 	if (!validate_channel_scan_request(rx_cmdu, tv)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
 		return -1;
 	}
 
-	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
+	/* If a Multi-AP Agent receives a Channel Scan Request message,
+	 * it shall respond within one second with a 1905 Ack message.
+	 */
+	send_1905_acknowledge(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu), NULL, 0);
+
+	q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
+
+	/* TODO: case when 'On boot only' bit was set in Scan Caps TLV */
 
 	if (a->req_channel_scan_cmdu != NULL) {
 		/* Cancel the timer of available time (5min) */
@@ -4904,6 +4912,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		agent_send_cmdu(a, cmdu_data);
 		cmdu_free(cmdu_data);
 		cmdu_free(a->req_channel_scan_cmdu);
+		/* TODO: serialization of requests */
 		a->req_channel_scan_cmdu = NULL;
 		a->ignore_scan_finished_event = query->num_radio;
 	}
@@ -4998,6 +5007,8 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 			}
 		}
 
+		/* TODO: case when 'Perform Fresh Scan' bit is not set */
+
 		/* Pass all the opclasses & channels from the request */
 		if (op_idx > 0 || ch_idx > 0)
 			ret = wifi_radio_scan_req(a, radio->name,
@@ -5017,6 +5028,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 				a->ignore_scan_finished_event = 0;
 				// deep_copy_cmdu_for_agent(a, cmdu);
+				/* TODO: serialization of requests */
 				a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
 				a->status_code = CH_SCAN_STATUS_SUCCESS;
 				trace("Scaning unsuccessfully.\n");
@@ -5284,6 +5296,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		return -1;
 	}
 
+	/* TODO: implement Independent Channel Scan (w/o query cmdu) */
+
 	if (!a->req_channel_scan_cmdu)
 		return -1;
 
@@ -5357,6 +5371,10 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 			offset += sizeof(*op) + op->num_channel;
 		}
 	}
+
+	/* TODO: store the result of the last successful scan on each radio
+	 * and operating class and channel combination
+	 */
 
 	/* Generate cmdu */
 	cmdu_data = agent_gen_ch_scan_response(a, cmdu);
