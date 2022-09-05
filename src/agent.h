@@ -21,6 +21,9 @@
 // TODO: TODO: fixme: remove this include
 //#include <ieee1905/1905_tlvs.h>
 
+#ifndef EASYMESH_VENDOR_EXT_OUI
+#define EASYMESH_VENDOR_EXT_OUI         (uint8_t *)"\x00\x11\x22"
+#endif
 
 #define MAPAGENT_OBJECT		"map.agent"
 #define MAPAGENT_DBG_OBJECT	"map.agent.dbg"

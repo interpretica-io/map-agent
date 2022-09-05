@@ -2677,9 +2677,7 @@ int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_bu
 	t->type = TLV_TYPE_VENDOR_SPECIFIC;
 
 	data = (struct tlv_vendor_metric_specific *) t->data;
-	data->oui[0] = 0x00;
-	data->oui[1] = 0x22;
-	data->oui[2] = 0x07;
+	memcpy(data->oui, EASYMESH_VENDOR_EXT_OUI, 3);
 	offset += 3;
 	offset += 2;
 	for (i = 0; i < a->num_radios; i++) {
@@ -2733,6 +2731,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	struct tlv_vendor_bbss *data;
 	int i, ret;
 	int offset = 0;
+	uint8_t oui2[3];
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -2741,10 +2740,11 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	t->type = TLV_TYPE_VENDOR_SPECIFIC;
 
 	data = (struct tlv_vendor_bbss *) t->data;
-	/* TODO: use IOP vendor extension and add a tlv type instead */
-	data->oui[0] = 0x00;
-	data->oui[1] = 0x22;
-	data->oui[2] = 0x08;
+	/* TODO: use the same vendor oui-type instead of a new oui2 here */
+	memcpy(oui2, EASYMESH_VENDOR_EXT_OUI, 3);
+	oui2[2]++;
+
+	memcpy(data->oui, oui2, 3);
 	offset += 3;
 	data->num_radios = a->num_radios;
 	offset += 1;

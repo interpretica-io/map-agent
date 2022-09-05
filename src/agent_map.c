@@ -769,8 +769,8 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu)
 
 	depth = p->m[4];
 
-	/* no action if it is not IOPSYS oui */
-	if (memcmp(p->vendor_oui, "\x00\x22\x07", 3))
+	/* no action if it is not known vendor-oui */
+	if (memcmp(p->vendor_oui, EASYMESH_VENDOR_EXT_OUI, 3))
 		return -1;
 
 	trace("|%s:%d| iopsys vendor oui CMDU received %02x%02x%02x\n", __func__, __LINE__, p->vendor_oui[0], p->vendor_oui[1], p->vendor_oui[2]);
@@ -1367,9 +1367,7 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 
 				agent_add_wsc_exts(exts, (uint8_t *)id, attr_len, p);
 
-				if (id[0] == IOP_VENDOR_ID_1 &&
-				    id[1] == IOP_VENDOR_ID_2 &&
-				    id[2] == IOP_VENDOR_ID_3) {
+				if (!memcmp(id, EASYMESH_VENDOR_EXT_OUI, 3)) {
 					memcpy(&subelem, p, 1);
 					p += 1;
 					attr_len -= 1;
