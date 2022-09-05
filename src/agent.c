@@ -2233,7 +2233,7 @@ static void wifi_handle_radar_event_done(struct uloop_timeout *t)
 	struct netif_fh *ifptr = container_of(t, struct netif_fh, rdr_timer);
 	char oui[7] = {0};
 
-	if (!btostr(EASYMESH_VENDOR_EXT_OUI, 3, oui))
+	if (!btostr((uint8_t *)EASYMESH_VENDOR_EXT_OUI, 3, oui))
 		return;
 
 	wifi_del_vendor_ie(ifptr->name, 1, oui, NULL);
@@ -2252,7 +2252,7 @@ static int wifi_handle_radar_event(struct agent *a, char *ifname)
 			0xaa, 0x04, 0x00, 0x00, 0x00, 0x00,
 	};
 
-	if (!btostr(EASYMESH_VENDOR_EXT_OUI, 3, oui))
+	if (!btostr((uint8_t *)EASYMESH_VENDOR_EXT_OUI, 3, oui))
 		return -1;
 
 	list_for_each_entry(ifptr, &a->fhlist, list) {
