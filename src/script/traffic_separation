@@ -73,7 +73,7 @@ EOF
 		bridge_verify_vid_mapping() {
 			local section=$1
 
-			check__port_vid() {
+			check_port_vid() {
 				local port="$1"
 				local vlan="$2"
 
