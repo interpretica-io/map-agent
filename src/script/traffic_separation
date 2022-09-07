@@ -37,7 +37,11 @@ EOF
 			uci -q set network.${name}.device="$AL_BRIDGE"
 			uci -q set network.${name}.vlan="$vid"
 
-			[ "${vid}" = "${PRIMARY_VID}" ] && self_flags="untagged pvid"
+			[ "${vid}" = "${PRIMARY_VID}" ] && {
+				self_flags="untagged pvid"
+				tag=":*"
+			}
+
 			uci -q set network.${name}.flags="${self_flags}"
 			uci -q set network.${name}.local='1'
 
