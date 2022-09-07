@@ -117,12 +117,39 @@ EOF
 		#done
 	}
 
+	ts_cleanup() {
+		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
+		restart=""
+
+		[ "$al_brige" = "" ] && al_bridge="br-lan"
+
+		bridge_device_teardown() {
+			local section=$1
+			local bridge=$2
+			config_get device "$section" device
+
+			[ "$bridge" != "$device" ] && continue
+
+			uci -q delete network.$1
+			restart="1"
+		}
+
+		config_load network
+		config_foreach bridge_device_teardown bridge-vlan $al_bridge
+
+		if [ "$restart" = "1" ]; then
+			dbg "trigger network restart"
+			/etc/init.d/network restart
+		fi
+	}
+
 	local func=$1
 	shift
 
 	case "$func" in
 		create) dbg "create $@"; ts_create $@;;
 		reload) dbg "reload $@"; ts_reload $@;;
+		cleanup) dbg "cleanup $@"; ts_cleanup $@;;
 		--help|help) ts_usage;;
 		*) ts_usage; exit 1;;
 	esac
