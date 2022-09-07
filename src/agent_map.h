@@ -3,6 +3,7 @@
 #define AGENT_MAP_H
 
 #define RCPI_THRESHOLD_TIMER	(5 * 1000)
+#define RADIO_STATS_TIMER	(1 * 1000)
 
 struct channel_response;
 

@@ -527,6 +527,8 @@ struct agent {
 	struct uloop_timeout disable_unconnected_bstas_scheduler;
 	struct uloop_timeout init_ifaces_scheduler;
 	struct uloop_timeout enable_fhs_scheduler;
+	/* refresh radio stats data */
+	struct uloop_timeout radio_stats_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;

@@ -5247,6 +5247,30 @@ static void agent_enable_fhs_cb(struct uloop_timeout *t)
 	agent_enable_fronthauls(a);
 }
 
+static void agent_radio_stats_cb(struct uloop_timeout *t)
+{
+	trace("%s: --->\n", __func__);
+
+	int i;
+	struct agent *a = container_of(t, struct agent, radio_stats_scheduler);
+
+	for (i = 0; i < a->num_radios; i++) {
+		char r_objname[32] = {0};
+		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
+		struct wifi_radio_element *r = &a->radios[i];
+
+		snprintf(r_objname, 31, "wifi.radio.%s", r->name);
+		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+
+		if (r_wobj == WIFI_OBJECT_INVALID)
+			continue;
+
+		ubus_call_object(a, r_wobj, "status", parse_radio, r);
+	}
+
+	uloop_timeout_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
+}
+
 static void agent_init_ifaces_cb(struct uloop_timeout *t)
 {
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
@@ -5778,6 +5802,7 @@ void run_agent(void)
 	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
 	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;
 	w->enable_fhs_scheduler.cb = agent_enable_fhs_cb;
+	w->radio_stats_scheduler.cb = agent_radio_stats_cb;
 
 	agent_init_interfaces(w);
 	/* switch to the channel according to the prefrence */
@@ -5792,6 +5817,7 @@ void run_agent(void)
 
 	uloop_timeout_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
+	uloop_timeout_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
 
 	agent_subscribe_for_cmdus(w);
 

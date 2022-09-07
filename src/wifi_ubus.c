@@ -1936,7 +1936,7 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 		hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->macaddr);
 		sta->rssi_avg = blobmsg_get_u32(sta_tb[2]);
 
-		sta->conn_time = blobmsg_get_u32(sta_tb[4]);
+		sta->conn_time = blobmsg_get_u64(sta_tb[4]);
 		sta->tx_airtime = blobmsg_get_u32(sta_tb[5]);
 		sta->rx_airtime = blobmsg_get_u32(sta_tb[6]);
 
