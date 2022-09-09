@@ -1334,7 +1334,7 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 #define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
 
 	if (!msg || msglen == 0 || !exts)
-		return -1;
+		return 0;
 
 	p = msg;
 	msg_end = msg + msglen;
@@ -1620,7 +1620,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"teardown bit set");
-			free(ext);
+			if (ext)
+				free(ext);
 			agent_free_wsc_vendor_ies(&exts);
 			goto teardown;
 		}
@@ -1634,15 +1635,16 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 apply failure");
-			free(ext);
+			if (ext)
+				free(ext);
 			agent_free_wsc_vendor_ies(&exts);
 			goto teardown;
 		}
 
 		if (fh)
 			fh->torndown = false;
-
-		free(ext);
+		if (ext)
+			free(ext);
 		agent_free_wsc_vendor_ies(&exts);
 		num++;
 	}
