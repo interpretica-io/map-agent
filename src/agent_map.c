@@ -1730,7 +1730,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 			continue;
 		}
 #endif
-
+		radio->state = AUTOCFG_ACTIVE;
 		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio);
 		if (!resp)
 			continue;
