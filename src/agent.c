@@ -4334,6 +4334,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		// agent_radio_scanresults(a, &a->radios[i]);
 	}
 
+	agent_init_wsc_attributes(a);
 out_json:
 	json_object_put(json_msg);
 out_str:
