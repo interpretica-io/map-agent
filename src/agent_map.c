@@ -1829,7 +1829,7 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 			total_bss += radio->num_bss;
 			bsslist_orig = bsslist;
 			bsslist = (uint8_t *)realloc(bsslist,
-					total_bss * sizeof(uint8_t));
+					total_bss * 6 * sizeof(uint8_t));
 			if (!bsslist)
 				goto error;
 			bsslist_orig = NULL;
@@ -1856,7 +1856,7 @@ static struct cmdu_buff *prepare_ap_metrics_query(
 		total_bss += radio->num_bss;
 		bsslist_orig = bsslist;
 		bsslist = (uint8_t *)realloc(bsslist,
-				total_bss * sizeof(uint8_t));
+				total_bss * 6 * sizeof(uint8_t));
 		if (!bsslist)
 			goto error;
 		bsslist_orig = NULL;
