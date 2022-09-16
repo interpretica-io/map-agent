@@ -1640,7 +1640,7 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 		if (!bk)
 			continue;
 
-		if (bk->cfg->priority < priority)
+		if (best && bk->cfg->priority < priority)
 			continue;
 
 		best = bk;
