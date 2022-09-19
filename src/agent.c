@@ -2487,6 +2487,9 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			/* TODO address above TODO and handle cases for
 			 * traffic separation properly
 			 */
+		} else if (!strcmp(event, "ap-updated")) {
+			uloop_timeout_set(&agent->init_ifaces_scheduler,
+					IFACE_TIMEOUT * 1000);
 		}
 	}
 
