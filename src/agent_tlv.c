@@ -2971,7 +2971,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		/* ssid */
 		memcpy(&t->data[offset], nbr->ssid, strlen(nbr->ssid));
 		offset += strlen(nbr->ssid);
-		t->data[offset++] = nbr->rssi;			/* rcpi */
+		t->data[offset++] = rssi_to_rcpi(nbr->rssi);	/* rcpi */
 		snprintf(bw_str, 15, "%u", nbr->bw);
 
 		if ((offset + strlen(bw_str) + 1) >= reserve_len)
