@@ -427,12 +427,13 @@ struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 }
 
 /* find sta by macaddress */
-struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac)
+struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac)
 {
 	struct netif_fh *p;
-	struct sta *s;
 
 	list_for_each_entry(p, &a->fhlist, list) {
+		struct sta *s;
+
 		list_for_each_entry(s, &p->stalist, list) {
 			if (!memcmp(s->macaddr, mac, 6))
 				return s;
@@ -1650,6 +1651,261 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 	return best;
 }
 
+static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
+{
+	struct wifi_assoc_frame *new, *old;
+	struct sta *s;
+	const char *framestr, *macaddr;
+	int len;
+	uint8_t *frame;
+
+	trace("|%s:%d| parsing wifi frame\n", __func__, __LINE__);
+
+	macaddr = json_get_string(frameobj, "macaddr");
+	if (!macaddr)
+		return -1;
+
+	framestr = json_get_string(frameobj, "raw");
+	if (!framestr)
+		return -1;
+
+	len = strlen(framestr);
+	len = (len - 1) / 2;
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return -1;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto out_frame;
+
+	new = calloc(1, sizeof(*new));
+	if (!new)
+		goto out_frame;
+
+	new->frame = frame;
+	hwaddr_aton(macaddr, new->macaddr);
+	new->len = len;
+
+	/* if frame for client exists in list, replace it */
+	old = wifi_get_frame(a, new->macaddr);
+	if (old) {
+		list_del(&old->list);
+		free(old->frame);
+		free(old);
+	}
+
+	/* if sta exists attach to sta directly and exit*/
+	s = find_sta_by_mac(a, new->macaddr);
+	if (s) {
+		if (s->assoc_frame) {
+			free(s->assoc_frame->frame);
+			free(s->assoc_frame);
+		}
+		s->assoc_frame = new;
+		return 0;
+	}
+
+	list_add(&new->list, &a->framelist);
+
+	return 0;
+out_frame:
+	free(frame);
+	return -1;
+}
+
+static int get_frame_type(struct agent *a, struct json_object *frameobj)
+{
+	const char *framestr;
+	int frame_type = -1;
+
+	framestr = json_object_to_json_string(frameobj);
+	if (!framestr)
+		return -1;
+
+	if (strstr(framestr, "reassoc"))
+		frame_type = WIFI_FRAME_REASSOC_REQ;
+	else if (strstr(framestr, "assoc"))
+		frame_type = WIFI_FRAME_ASSOC_REQ;
+	else if (strstr(framestr, "action"))
+		frame_type = WIFI_FRAME_ACTION;
+
+	return frame_type;
+}
+
+static void check_protocol(const char *framestr, uint8_t *protocol)
+{
+	uint8_t *frame;
+	uint8_t category;
+	uint8_t action;
+	int offset = 0;
+	int len;
+
+	len = strlen(framestr);
+	len = (len - 1)/2;
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto out;
+
+	if (len < 26)
+		goto out;
+
+	/* 2: frame control,
+	 * 2: duration,
+	 * 6: destination addr,
+	 * 6: source addr,
+	 * 6: bssid,
+	 * 2: seq control
+	 */
+	offset = 2 + 2 + 6 + 6 + 6 + 2;
+	memcpy(&category, frame + offset, 1);
+	memcpy(&action, frame + offset + 1, 1);
+
+	if (category == 0x0a) {
+		if (action == 0x06)
+			*protocol = 0x02;
+		else if (action == 0x1a)
+			*protocol = 0x03;
+	}
+
+	/* TODO:check the action frame category &
+	 * type for ANQP.
+	 */
+
+out:
+	free(frame);
+}
+
+static int wifi_parse_all_frame(struct agent *a, const char *ifname,
+		struct json_object *frameobj)
+{
+	trace("%s\n", __func__);
+	const char *framestr;
+	int stype;
+	uint8_t protocol = 0xff;
+
+	stype = get_frame_type(a, frameobj);
+	if (stype == -1)
+		return -1;
+
+	switch (stype) {
+	case WIFI_FRAME_REASSOC_REQ:
+		protocol = 0x01;
+		framestr = json_get_string(frameobj, "reassoc");
+		break;
+	case WIFI_FRAME_ASSOC_REQ:
+		protocol = 0x00;
+		framestr = json_get_string(frameobj, "assoc");
+		break;
+	case WIFI_FRAME_ACTION:
+		framestr = json_get_string(frameobj, "action");
+		check_protocol(framestr, &protocol);
+		break;
+	default:
+		framestr = NULL;
+		break;
+	}
+
+	if (!framestr)
+		return -1;
+
+	prepare_tunneled_message((void *)a, ifname, protocol, framestr);
+
+	return 0;
+}
+
+static int wifi_process_action_frame(struct agent *a, const char *framestr)
+{
+	trace("%s\n", __func__);
+
+	int len;
+	uint8_t *frame;
+
+	if (!framestr)
+		return -1;
+
+	len = strlen(framestr);
+	len = len / 2; /* octets */
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return -1;
+
+	if (!strtob((char *)framestr, len, frame))
+		goto out_frame;
+
+	if (frame) {
+		struct action_frame_container *frame_ptr;
+		uint16_t head_len = sizeof(struct action_frame_container);
+		uint16_t tags_len = len - head_len;
+		uint16_t pos = 0;
+		int count = 0;
+		struct sta *s;
+
+		frame_ptr = (struct action_frame_container *) frame;
+
+		/* Obtain number of Measurement Reports */
+		while (pos < tags_len) {
+			if (frame_ptr->tags[pos] != 0x27)
+				goto out_frame;
+			/* +2 for tag_no & tag_len */
+			pos += (frame_ptr->tags[pos+1] + 2);
+			count++;
+		}
+
+		s = find_sta_by_mac(a, frame_ptr->src);
+		if (!s)
+			goto out_frame;
+
+		if (!s->supports_bcnreport)
+			s->supports_bcnreport = true;
+
+		trace("|%s:%d| sending beacon metrics response to the cntlr\n",
+				__func__, __LINE__);
+
+		/* TODO: consider adding some time constrains on the metrics
+		 * received, so that we don't use outdated data. Current
+		 * implementation seems to  work with accordance to
+		 * specification (10.3.3 & 17.2.28) though. This is the
+		 * good place to add constraints in case of future issues.
+		 * Please check issue 5455 for more details.
+		 */
+
+		send_beacon_metrics_response(a, frame_ptr->src,
+				count, frame_ptr->tags, tags_len);
+
+		free(frame);
+	}
+
+	return 0;
+out_frame:
+	free(frame);
+	return -1;
+}
+
+static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
+{
+	trace("%s\n", __func__);
+	const char *framestr = NULL;
+	int stype;
+
+	stype = get_frame_type(a, frameobj);
+	if (stype == -1)
+		return -1;
+
+	if (stype == WIFI_FRAME_ACTION) {
+		framestr = json_get_string(frameobj, "action");
+		if (framestr) {
+			dbg("|%s:%d| processing action frame %s\n",
+					__func__, __LINE__, framestr);
+			return wifi_process_action_frame(a, framestr);
+		}
+	}
+
+	return -1;
+}
+
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -1875,262 +2131,39 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		}
 
 		free(frame);
+	} else if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
+		struct json_object *jmsg, *data;
+		char *str;
+
+		trace("%s: ------------>\n", __func__);
+
+		str = blobmsg_format_json(msg, true);
+		if (!str)
+			return;
+
+		jmsg = json_tokener_parse(str);
+		if (!jmsg)
+			goto out_str;
+
+		if (!json_object_is_type(jmsg, json_type_object))
+			goto out_json;
+
+		json_object_object_get_ex(jmsg, "data", &data);
+		if (!data)
+			goto out_json;
+
+		wifi_parse_frame(a, data);
+
+		/* parse (re-)assoc message
+		*/
+		wifi_parse_all_frame(a, ifname, data);
+
+
+out_json:
+		json_object_put(jmsg);
+out_str:
+		free(str);
 	}
-}
-
-static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
-{
-	struct wifi_assoc_frame *new, *old;
-	struct sta *s;
-	const char *framestr, *macaddr;
-	int len;
-	uint8_t *frame;
-
-	trace("|%s:%d| parsing wifi frame\n", __func__, __LINE__);
-
-	macaddr = json_get_string(frameobj, "macaddr");
-	if (!macaddr)
-		return -1;
-
-	framestr = json_get_string(frameobj, "raw");
-	if (!framestr)
-		return -1;
-
-	len = strlen(framestr);
-	len = (len - 1) / 2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
-
-	if (!strtob((char *)framestr, len, frame))
-		goto out_frame;
-
-	new = calloc(1, sizeof(*new));
-	if (!new)
-		goto out_frame;
-
-	new->frame = frame;
-	hwaddr_aton(macaddr, new->macaddr);
-	new->len = len;
-
-	/* if frame for client exists in list, replace it */
-	old = wifi_get_frame(a, new->macaddr);
-	if (old) {
-		list_del(&old->list);
-		free(old->frame);
-		free(old);
-	}
-
-	/* if sta exists attach to sta directly and exit*/
-	s = find_sta_by_mac(a, new->macaddr);
-	if (s) {
-		if (s->assoc_frame) {
-			free(s->assoc_frame->frame);
-			free(s->assoc_frame);
-		}
-		s->assoc_frame = new;
-		return 0;
-	}
-
-	list_add(&new->list, &a->framelist);
-
-	return 0;
-out_frame:
-	free(frame);
-	return -1;
-}
-
-static void check_protocol(const char *framestr, uint8_t *protocol)
-{
-	uint8_t *frame;
-	uint8_t category;
-	uint8_t action;
-	int offset = 0;
-	int len;
-
-	len = strlen(framestr);
-	len = (len - 1)/2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return;
-
-	if (!strtob((char *)framestr, len, frame))
-		goto out;
-
-	if (len < 26)
-		goto out;
-
-	/* 2: frame control,
-	 * 2: duration,
-	 * 6: destination addr,
-	 * 6: source addr,
-	 * 6: bssid,
-	 * 2: seq control
-	 */
-	offset = 2 + 2 + 6 + 6 + 6 + 2;
-	memcpy(&category, frame + offset, 1);
-	memcpy(&action, frame + offset + 1, 1);
-
-	if (category == 0x0a) {
-		if (action == 0x06)
-			*protocol = 0x02;
-		else if (action == 0x1a)
-			*protocol = 0x03;
-	}
-
-	/* TODO:check the action frame category &
-	 * type for ANQP.
-	 */
-
-out:
-	free(frame);
-}
-
-static int get_frame_type(struct agent *a, struct json_object *frameobj)
-{
-	const char *framestr;
-	int frame_type = -1;
-
-	framestr = json_object_to_json_string(frameobj);
-	if (!framestr)
-		return -1;
-
-	if (strstr(framestr, "reassoc"))
-		frame_type = WIFI_FRAME_REASSOC_REQ;
-	else if (strstr(framestr, "assoc"))
-		frame_type = WIFI_FRAME_ASSOC_REQ;
-	else if (strstr(framestr, "action"))
-		frame_type = WIFI_FRAME_ACTION;
-
-	return frame_type;
-}
-
-static int wifi_parse_all_frame(struct agent *a, const char *ifname,
-		struct json_object *frameobj)
-{
-	trace("%s\n", __func__);
-	const char *framestr;
-	int stype;
-	uint8_t protocol = 0xff;
-
-	stype = get_frame_type(a, frameobj);
-	if (stype == -1)
-		return -1;
-
-	switch (stype) {
-	case WIFI_FRAME_REASSOC_REQ:
-		protocol = 0x01;
-		framestr = json_get_string(frameobj, "reassoc");
-		break;
-	case WIFI_FRAME_ASSOC_REQ:
-		protocol = 0x00;
-		framestr = json_get_string(frameobj, "assoc");
-		break;
-	case WIFI_FRAME_ACTION:
-		framestr = json_get_string(frameobj, "action");
-		check_protocol(framestr, &protocol);
-		break;
-	default:
-		framestr = NULL;
-		break;
-	}
-
-	if (!framestr)
-		return -1;
-
-	prepare_tunneled_message((void *)a, ifname, protocol, framestr);
-
-	return 0;
-}
-
-static int wifi_process_action_frame(struct agent *a, const char *framestr)
-{
-	trace("%s\n", __func__);
-
-	int len;
-	uint8_t *frame;
-
-	if (!framestr)
-		return -1;
-
-	len = strlen(framestr);
-	len = len / 2; /* octets */
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
-
-	if (!strtob((char *)framestr, len, frame))
-		goto out_frame;
-
-	if (frame) {
-		struct action_frame_container *frame_ptr;
-		uint16_t head_len = sizeof(struct action_frame_container);
-		uint16_t tags_len = len - head_len;
-		uint16_t pos = 0;
-		int count = 0;
-		struct sta *s;
-
-		frame_ptr = (struct action_frame_container *) frame;
-
-		/* Obtain number of Measurement Reports */
-		while (pos < tags_len) {
-			if (frame_ptr->tags[pos] != 0x27)
-				goto out_frame;
-			/* +2 for tag_no & tag_len */
-			pos += (frame_ptr->tags[pos+1] + 2);
-			count++;
-		}
-
-		s = find_sta_by_mac(a, frame_ptr->src);
-		if (!s)
-			goto out_frame;
-
-		if (!s->supports_bcnreport)
-			s->supports_bcnreport = true;
-
-		trace("|%s:%d| sending beacon metrics response to the cntlr\n",
-				__func__, __LINE__);
-
-		/* TODO: consider adding some time constrains on the metrics
-		 * received, so that we don't use outdated data. Current
-		 * implementation seems to  work with accordance to
-		 * specification (10.3.3 & 17.2.28) though. This is the
-		 * good place to add constraints in case of future issues.
-		 * Please check issue 5455 for more details.
-		 */
-
-		send_beacon_metrics_response(a, frame_ptr->src,
-				count, frame_ptr->tags, tags_len);
-
-		free(frame);
-	}
-
-	return 0;
-out_frame:
-	free(frame);
-	return -1;
-}
-
-static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
-{
-	trace("%s\n", __func__);
-	const char *framestr = NULL;
-	int stype;
-
-	stype = get_frame_type(a, frameobj);
-	if (stype == -1)
-		return -1;
-
-	if (stype == WIFI_FRAME_ACTION) {
-		framestr = json_get_string(frameobj, "action");
-		if (framestr) {
-			dbg("|%s:%d| processing action frame %s\n",
-					__func__, __LINE__, framestr);
-			return wifi_process_action_frame(a, framestr);
-		}
-	}
-
-	return -1;
 }
 
 static void wifi_iface_event_handler(void *c, struct blob_attr *msg)

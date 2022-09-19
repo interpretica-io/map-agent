@@ -710,7 +710,7 @@ void clear_fhlist(struct agent *a);
 void clear_bklist(struct agent *a);
 int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
-struct sta *find_sta_by_mac(struct agent *a, const unsigned char *mac);
+struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac);
 int agent_switch_according_to_pref(struct agent *a);
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
