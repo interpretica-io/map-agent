@@ -770,5 +770,8 @@ int nl_loop(void *arg)
 		}
 	}
 
+	nl_cb_put(nl_bridge_cb);
+	nl_socket_free(nl_bridge_sk);
+	nl_socket_free(nl_main_sk);
 	return 0;
 }
