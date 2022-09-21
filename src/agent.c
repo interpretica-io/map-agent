@@ -883,6 +883,10 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
+				if (s->assoc_frame) {
+					free(s->assoc_frame->frame);
+					free(s->assoc_frame);
+				}
 				free(s);
 			}
 		}
@@ -1357,6 +1361,10 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
+				if (s->assoc_frame) {
+					free(s->assoc_frame->frame);
+					free(s->assoc_frame);
+				}
 				free(s);
 				return 0;
 			}
@@ -5529,6 +5537,10 @@ void clear_stalist(struct netif_fh *p)
 		list_del(&s->list);
 		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 		list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
+		if (s->assoc_frame) {
+			free(s->assoc_frame->frame);
+			free(s->assoc_frame);
+		}
 		free(s);
 	}
 }
