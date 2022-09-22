@@ -417,17 +417,25 @@ static void ts_set_iface_vlan(struct ts_iface *tsif)
 static void ts_set_system(void)
 {
 	char buf[16] = {0};
+	char cmd[128] = {0};
 	uint16_t vid;
 	int i;
 
 	if (ts_primary_vid == 0)
 		return;
 
+	strncpy(cmd, "/lib/wifi/multiap ts keep", sizeof(cmd));
+
 	for (i = 0; i < ts_num_vids; i++) {
 		vid = ts_all_vids[i];
 		warn("/lib/wifi/multiap ts create %u\n",vid);
 		Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts create %u", vid);
+		snprintf(cmd + strlen(cmd),  sizeof(cmd) - strlen(cmd), " %hu", vid);
 	}
+
+	/* remove any stale vids from network config */
+	if (ts_num_vids)
+		Cmd(buf, sizeof(buf), cmd);
 
 	warn("/lib/wifi/multiap ts reload\n");
 	Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts reload");
@@ -616,15 +624,14 @@ static void ts_configure(struct agent *a)
 	pthread_mutex_lock(&a->nl_mutex);
 
 	ts_primary_vid = a->cfg.pcfg->pvid;
+	memset(ts_all_vids, 0, sizeof(ts_all_vids));
+	ts_num_vids = 0;
 
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
 		snprintf(buf, sizeof(buf), "%u", ts_primary_vid);
 		setenv("PRIMARY_VID", buf, 1);
-	} else {
-		memset(ts_all_vids, 0, sizeof(ts_all_vids));
-		ts_num_vids = 0;
+	} else
 		unsetenv("PRIMARY_VID");
-	}
 
 	/* Fronthaul/Backhaul APs */
 	list_for_each_entry(fh, &a->fhlist, list) {
