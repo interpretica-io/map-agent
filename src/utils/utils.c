@@ -31,6 +31,9 @@
 #include <1905_tlvs.h>
 #include "debug.h"
 
+#ifndef IEEE80211_FREQUENCY_BAND_6_GHZ
+#define IEEE80211_FREQUENCY_BAND_6_GHZ	0x04
+#endif
 
 static int hex2num(char c)
 {
