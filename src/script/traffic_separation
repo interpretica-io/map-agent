@@ -117,6 +117,46 @@ EOF
 		#done
 	}
 
+	# maintain VIDs passed as args in network config, remove rest
+	ts_keep() {
+		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
+		restart=""
+
+		[ "$al_brige" = "" ] && al_bridge="br-lan"
+
+		bridge_vlan_teardown() {
+			local section=$1
+			shift
+			local bridge=$1
+			shift
+			local keep="$@"
+
+			config_get device "$section" device
+
+			[ "$bridge" != "$device" ] && continue
+
+			config_get vlan "$section" vlan
+
+			for i in $@; do
+				if [ "$i" -eq "$vlan" ] ; then
+					return
+				fi
+			done
+
+			uci -q delete network.$section
+			restart="1"
+		}
+
+		config_load network
+		config_foreach bridge_vlan_teardown bridge-vlan $al_bridge $@
+
+		if [ "$restart" = "1" ]; then
+			uci commit network
+			dbg "trigger network restart"
+			/etc/init.d/network restart
+		fi
+	}
+
 	ts_cleanup() {
 		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
 		restart=""
@@ -130,7 +170,7 @@ EOF
 
 			[ "$bridge" != "$device" ] && continue
 
-			uci -q delete network.$1
+			uci -q delete network.$section
 			restart="1"
 		}
 
@@ -138,6 +178,7 @@ EOF
 		config_foreach bridge_device_teardown bridge-vlan $al_bridge
 
 		if [ "$restart" = "1" ]; then
+			uci commit network
 			dbg "trigger network restart"
 			/etc/init.d/network restart
 		fi
@@ -148,6 +189,7 @@ EOF
 
 	case "$func" in
 		create) dbg "create $@"; ts_create $@;;
+		keep) dbg "keep $@"; ts_keep $@;;
 		reload) dbg "reload $@"; ts_reload $@;;
 		cleanup) dbg "cleanup $@"; ts_cleanup $@;;
 		--help|help) ts_usage;;
