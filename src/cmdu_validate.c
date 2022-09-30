@@ -115,9 +115,6 @@ bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 			[9] = { .type = MAP_TLV_MULTIAP_PROFILE,
 					.present = TLV_PRESENT_ONE,
 			},
-			[10] = { .type = TLV_TYPE_VENDOR_SPECIFIC,
-					 .present = TLV_PRESENT_OPTIONAL_MORE,
-			}
 	};
 
 	trace("%s |" MACFMT "|CMDU: topology response\n",

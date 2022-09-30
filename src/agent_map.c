@@ -1331,8 +1331,9 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 {
 	uint8_t *p;
 	uint8_t *msg_end;
+#ifdef EASYMESH_VENDOR_EXT
 #define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
-
+#endif
 	if (!msg || msglen == 0 || !exts)
 		return 0;
 
@@ -1354,8 +1355,6 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 		if (attr_type == ATTR_VENDOR_EXTENSION) {
 			uint8_t id[3] = {0};
 			uint8_t *end_of_ext;
-			uint8_t subelem;
-			uint8_t len;
 
 			/* May be one or more subelements (Section 12 of WSC spec) */
 			end_of_ext = p + attr_len;
@@ -1366,8 +1365,11 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 				attr_len -= 3;
 
 				agent_add_wsc_exts(exts, (uint8_t *)id, attr_len, p);
-
+#ifdef EASYMESH_VENDOR_EXT
 				if (!memcmp(id, EASYMESH_VENDOR_EXT_OUI, 3)) {
+					uint8_t subelem;
+					uint8_t len;
+
 					memcpy(&subelem, p, 1);
 					p += 1;
 					attr_len -= 1;
@@ -1382,6 +1384,7 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 					p += len;
 					attr_len -= len;
 				} else
+#endif /*EASYMESH_VENDOR_EXT*/
 					break;
 			}
 		}
@@ -1595,7 +1598,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"M2 process failure");
 			return -1;
 		}
-#ifndef EASYMESH_R2_CERT
+
 		ret = wsc_get_exts(ext, extlen, &exts);
 		if (ret) {
 			err("Failed to process IOPSYS vendor ext for interface "\
@@ -1611,7 +1614,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 				free(ext);
 			return -1;
 		}
-#endif
 
 		if (BIT(4, out.mapie)) {
 			err("MAP Extension had teardown bit set, tearing down "\

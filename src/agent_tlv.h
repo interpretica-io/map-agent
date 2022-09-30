@@ -13,19 +13,8 @@
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
 
 #define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
-/** TLV: Vendor Specific TLV */
-struct tlv_vendor_metric_specific {
-	uint8_t oui[3];
-	uint16_t num_sta;
-	struct assoc_sta_metrics {
-		uint8_t macaddr[6];
-		uint64_t tx_bytes;
-		uint64_t rx_bytes;
-		uint64_t tx_packets;
-		uint64_t rx_packets;
-	} sta[];
-} __attribute__((packed));
 
+#ifdef EASYMESH_VENDOR_EXT
 struct tlv_vendor_bbss {
 	uint8_t oui[3];
 	uint8_t num_radios;
@@ -37,6 +26,7 @@ struct tlv_vendor_bbss {
 		} bbss[];
 	} radios[];
 } __attribute__((packed));
+#endif
 
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
@@ -122,8 +112,9 @@ int agent_gen_tunnel_msg_type(struct agent *a,
 int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
+#ifdef EASYMESH_VENDOR_EXT
 int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
-
+#endif
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass_index, uint32_t channel_index);
 int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel);
@@ -146,8 +137,6 @@ int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *sta, uint8_t *bssid);
 int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t result, struct sta *s);
-int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm);
-
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,
 		struct tlv_steering_policy *p,
