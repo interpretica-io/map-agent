@@ -3545,6 +3545,9 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	uint32_t cac_time = 0;
 	char fmt[64] = {0};
 
+	if (!a->cfg.ap_follow_sta_dfs)
+		return 0;
+
 	re->cac_required = wifi_radio_cac_required(a, re, re->current_channel,
 						   re->current_bandwidth, &cac_time);
 
