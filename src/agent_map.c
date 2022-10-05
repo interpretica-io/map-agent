@@ -3924,7 +3924,8 @@ int agent_process_steer_request_tlv(void *agent,
 	/* Check src bssid present */
 	fh = wifi_get_netif_by_bssid(a, bssid);
 	if (!fh) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
+		trace("[%s:%d] Error BSSID " MACFMT " not present",
+			  __func__, __LINE__, MAC2STR(bssid));
 		for (i = 0; i < num_sta; i++) {
 			memcpy(sta_resp[count].sta_mac, &stalist[i * 6], 6);
 			sta_resp[count++].response = 0x02;
