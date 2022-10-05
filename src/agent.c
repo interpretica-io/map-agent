@@ -1914,6 +1914,8 @@ static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
 	return -1;
 }
 
+#define REASON_BSS_TRANSITION_DISASSOC 12
+
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -2004,9 +2006,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
 		if (!status) {
-			/* TODO:
-			 * simulate sta disconnect
-			 */
+			/* simulate sta disconnect */
+			wifi_disconnect_sta(ifname, mac, REASON_BSS_TRANSITION_DISASSOC);
 		} else {
 			/* TODO:
 			 * update reject counter and retry steer later
