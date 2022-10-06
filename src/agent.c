@@ -5471,6 +5471,7 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 static void agent_check_bsta_connections(struct agent *a)
 {
 	struct netif_bk *bk;
+	bool connected = false;
 
 	list_for_each_entry(bk, &a->bklist, list)
 		ubus_call_object(a, bk->wifi, "status", parse_bk, bk);
@@ -5478,8 +5479,13 @@ static void agent_check_bsta_connections(struct agent *a)
 	/* reloading is costly - only do it once after all parsing is done */
 	agent_config_reload(&a->cfg);
 
-	list_for_each_entry(bk, &a->bklist, list)
+	list_for_each_entry(bk, &a->bklist, list) {
 		agent_manage_bsta(a, bk);
+		if (bk->connected)
+			connected = true;
+	}
+
+	a->connected = connected;
 }
 
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
