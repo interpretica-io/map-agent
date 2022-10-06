@@ -74,4 +74,6 @@ int wifi_ubus_unsubscribe_frame(struct ubus_context *ubus_ctx, const char *ifnam
 				uint8_t type, uint8_t stype);
 int wifi_ubus_ap_stats(struct ubus_context *ubus_ctx, const char *ifname,
 		       struct wifi_ap_stats *stats);
+int wifi_ubus_bsta_status(struct ubus_context *ubus_ctx, const char *ifname,
+			  struct wifi_bsta_status *bsta_status);
 #endif /* WIFI_UBUS_H */

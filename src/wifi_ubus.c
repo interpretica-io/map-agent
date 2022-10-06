@@ -2188,3 +2188,99 @@ out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
+
+struct bsta_status_ctx {
+	const char *ifname;
+	struct wifi_bsta_status *bsta_status;
+	int status;
+};
+
+static void wifi_ubus_bsta_status_cb(struct ubus_request *req,
+				     int type,
+				     struct blob_attr *msg)
+{
+	struct bsta_status_ctx *ctx = req->priv;
+        static const struct blobmsg_policy bsta_status_policy[] = {
+		[0] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+		[3] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+		[5] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
+		[6] = { .name = "4addr", .type = BLOBMSG_TYPE_BOOL },
+		[7] = { .name = "frequency", .type = BLOBMSG_TYPE_INT32 },
+		/* TODO add more fields if required */
+	};
+	struct blob_attr *tb[ARRAY_SIZE(bsta_status_policy)];
+	struct wifi_bsta_status *status;
+
+	trace("[%s] %s\n", ctx->ifname, __func__);
+
+	blobmsg_parse(bsta_status_policy, ARRAY_SIZE(bsta_status_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[3] || !tb[6]) {
+		ctx->status = -1;
+		return;
+	}
+
+	status = ctx->bsta_status;
+
+	status->mode4addr = blobmsg_get_u8(tb[6]);
+	if (hwaddr_aton(blobmsg_get_string(tb[3]), status->sta.macaddr) == NULL) {
+		ctx->status = -1;
+		return;
+	}
+
+	if (tb[1])
+		status->channel = blobmsg_get_u32(tb[1]);
+	if (tb[2])
+		status->bandwidth = bw_to_wifi_bw(blobmsg_get_u32(tb[2]));
+	if (tb[4]) {
+		if (hwaddr_aton(blobmsg_get_string(tb[4]), status->sta.bssid) == NULL) {
+			ctx->status = -1;
+			return;
+		}
+	}
+	if (tb[5])
+		strncpy((char *) &status->ssid[0], blobmsg_get_string(tb[5]), sizeof(status->ssid));
+	if (tb[7])
+		status->frequency = blobmsg_get_u32(tb[7]);
+
+	ctx->status = 0;
+}
+
+int wifi_ubus_bsta_status(struct ubus_context *ubus_ctx, const char *ifname,
+			  struct wifi_bsta_status *bsta_status)
+{
+	struct bsta_status_ctx ctx = {
+		.ifname = ifname,
+		.bsta_status = bsta_status,
+		.status = -1,
+	};
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] %s\n", ifname, __func__);
+
+	/* Get id from backhaul name */
+	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ubus_ctx, id, "status", bb.head,
+			  wifi_ubus_bsta_status_cb, &ctx,
+			  2 * 1000);
+	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}

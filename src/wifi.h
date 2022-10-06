@@ -65,6 +65,17 @@ struct wifi_ap_status {
 	struct wifi_caps_element caps;
 };
 
+struct wifi_bsta_status {
+	struct wifi_sta sta;
+
+	uint8_t ssid[33];
+	enum wifi_band band;
+	enum wifi_bw bandwidth;
+	uint32_t channel;
+	uint32_t frequency;
+	bool mode4addr;
+};
+
 /* WiFi radio APIs */
 int wifi_radio_status(const char *name, struct wifi_radio_status *status);
 int wifi_scan(const char *name, struct scan_param_ex *p,
@@ -113,6 +124,7 @@ int wifi_del_vendor_ie(const char *ifname, int mgmt, char *oui, char *data);
 int wifi_req_neighbor(const char *ifname, uint8_t *sta,
 		      struct wifi_request_neighbor_param *param);
 
+int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status);
 
 /* WiFi STA interface APIs */
 int wifi_sta_info(const char *ifname, struct wifi_sta *sta);

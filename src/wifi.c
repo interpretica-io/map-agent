@@ -204,6 +204,17 @@ int wifi_ap_status(const char *ifname, struct wifi_ap_status *ap_status)
 	return ret;
 }
 
+int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_bsta_status(ctx, ifname, bsta_status);
+
+	ubus_free(ctx);
+	return ret;
+}
+
 int wifi_get_assoclist(const char *ifname, uint8_t *stas, int *num_stas)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
