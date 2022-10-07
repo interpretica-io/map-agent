@@ -3441,6 +3441,96 @@ static bool wifi_is_band_onboarded(struct agent *a, enum wifi_band band)
 	return false;
 }
 
+static struct supp_channel *
+wifi_radio_find_opclass_channel(struct wifi_opclass_supported_element *opclass, int opclass_num,
+				int channel, int bandwidth)
+{
+	struct wifi_opclass_supported_element *oe;
+	struct supp_channel *sc;
+	int i, j, k;
+
+	for (i = 0; i < opclass_num; i++) {
+		oe = &opclass[i];
+
+		/* First check bandwidth */
+		if (oe->bandwidth != bandwidth)
+			continue;
+
+		/* Next check control channel */
+		for (j = 0; j < oe->num_supported_channels; j++) {
+			sc = &oe->supp_chanlist[j];
+
+			for (k = 0; k < ARRAY_SIZE(sc->ctrl_channels); k++) {
+				if (!sc->ctrl_channels[k])
+					continue;
+				if (sc->ctrl_channels[k] != channel)
+					continue;
+
+				return sc;
+			}
+		}
+	}
+
+	return NULL;
+}
+
+static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *re,
+				    int channel, int bandwidth)
+{
+	struct wifi_opclass_supported_element opclass[64] = {};
+	int opclass_num = ARRAY_SIZE(opclass);
+	struct supp_channel *sc;
+	struct netif_fh *ap;
+	bool ap_found = false;
+
+	list_for_each_entry(ap, &a->fhlist, list) {
+		if (strcmp(ap->radio_name, re->name))
+			continue;
+
+		ap_found = true;
+		break;
+	}
+
+	if (!ap_found)
+		return false;
+
+	/* Get fresh opclass preferences */
+	if (WARN_ON(wifi_opclass_preferences(re->name, opclass, &opclass_num))) {
+		return false;
+	}
+
+	/* Find channel entry */
+	sc = wifi_radio_find_opclass_channel(opclass, opclass_num, channel, bandwidth);
+	if (WARN_ON(!sc)) {
+		return false;
+	}
+
+	trace("[%s] %s opclass channel %d dfs %d state %s\n", re->name, __func__,
+	      sc->channel, sc->dfs, sc->dfs_state);
+
+	/* Check if DFS channel */
+	if (!sc->dfs)
+		return false;
+
+	/* Check if pass CAC */
+	if (!strcmp(sc->dfs_state, "available"))
+		return false;
+
+	/* Check if NOP active */
+	if (!strcmp(sc->dfs_state, "unavailable"))
+		return true;
+
+	/* Check if CAC required */
+	if (!strcmp(sc->dfs_state, "usable"))
+		return true;
+
+	/* CAC ongoing */
+	if (!strcmp(sc->dfs_state, "cac"))
+		return true;
+
+	return false;
+}
+
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		uint8_t *bssid)
 {
@@ -3512,6 +3602,10 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			re->current_opclass = get_opclass_from_channel(re->current_channel,
 								       re->current_bandwidth);
 		}
+
+		trace("bsta %s connected on %d/%d cac required %d\n", bk->name,
+		       re->current_channel, re->current_bandwidth,
+		       wifi_radio_cac_required(a, re, re->current_channel, re->current_bandwidth));
 	}
 
 	bk->connected = true;
