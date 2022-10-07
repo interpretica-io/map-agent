@@ -446,6 +446,13 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 						printf("Interface %s is already a part of bridge\n",
 						       ifname);
 						found = true;
+
+						if (!(ifi->ifi_flags & IFF_UP)) {
+							ret = if_updown(ifname, true);
+							if (!ret)
+								printf("|%s:%d| Successfully brought up interface %s\n",
+								       __func__, __LINE__, ifname);
+							};
 						break;
 					}
 				}
@@ -465,8 +472,8 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 			//ret = if_setflags(ifname, IFF_UP);
 			ret = if_updown(ifname, true);
 			if (!ret)
-				printf("Successfully brought up interface %s\n",
-						ifname);
+				printf("|%s:%d| Successfully brought up interface %s\n",
+					__func__, __LINE__, ifname);
 			break;
 		}
 	default:
