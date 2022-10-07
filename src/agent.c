@@ -3475,7 +3475,7 @@ wifi_radio_find_opclass_channel(struct wifi_opclass_supported_element *opclass, 
 }
 
 static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *re,
-				    int channel, int bandwidth)
+				    int channel, int bandwidth, uint32_t *cac_time)
 {
 	struct wifi_opclass_supported_element opclass[64] = {};
 	int opclass_num = ARRAY_SIZE(opclass);
@@ -3512,6 +3512,11 @@ static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *
 	if (!sc->dfs)
 		return false;
 
+	if (sc->cac_time)
+		*cac_time = sc->cac_time;
+	else
+		*cac_time = 60;
+
 	/* Check if pass CAC */
 	if (!strcmp(sc->dfs_state, "available"))
 		return false;
@@ -3529,6 +3534,60 @@ static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *
 		return true;
 
 	return false;
+}
+
+static int wifi_bsta_handle_cac_required(struct agent *a,
+					 struct wifi_radio_element *re,
+					 struct netif_bk *bk)
+{
+	struct netif_bk *new_bk = NULL;
+	struct netif_bk *sta;
+	uint32_t cac_time = 0;
+	char fmt[64] = {0};
+
+	re->cac_required = wifi_radio_cac_required(a, re, re->current_channel,
+						   re->current_bandwidth, &cac_time);
+
+	dbg("bsta %s connected on %d/%d cac required %d time %us\n", bk->name,
+	    re->current_channel, re->current_bandwidth, re->cac_required,
+	    cac_time);
+
+	if (!re->cac_required)
+		return 0;
+
+	/* Find new bsta */
+	list_for_each_entry(sta, &a->bklist, list) {
+		if (!strcmp(sta->name, bk->name))
+			continue;
+
+		new_bk = sta;
+		break;
+	}
+
+	/* Disable current connection */
+	config_disable_bsta(bk->cfg);
+	bk->connected = false;
+
+
+	if (new_bk) {
+		dbg("[%s] connect cac required use new link %s\n", bk->name, new_bk->name);
+		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", new_bk->name);
+		config_enable_bsta(new_bk->cfg);
+		agent_exec_platform_scripts(fmt);
+	} else {
+		dbg("connect cac required disconnect current link %s\n", bk->name);
+		agent_exec_platform_scripts("bsta_use_link none");
+	}
+
+	wifi_bsta_disconnect(a, bk->name);
+
+	cac_time += 20;
+	uloop_timeout_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
+
+	/* Start CAC */
+	agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass);
+
+	return 1;
 }
 
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
@@ -3603,9 +3662,9 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 								       re->current_bandwidth);
 		}
 
-		trace("bsta %s connected on %d/%d cac required %d\n", bk->name,
-		       re->current_channel, re->current_bandwidth,
-		       wifi_radio_cac_required(a, re, re->current_channel, re->current_bandwidth));
+		/* Check CAC AP/BSTA action required */
+		if (wifi_bsta_handle_cac_required(a, re, bk))
+			return;
 	}
 
 	bk->connected = true;
@@ -3698,7 +3757,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		}
 #endif /* AGENT_ISLAND_PREVENTION */
 		remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
-		if (remaining == -1) {
+		if (remaining == -1 && bk->connected) {
 			char fmt[64] = {0};
 
 			snprintf(fmt, sizeof(fmt),

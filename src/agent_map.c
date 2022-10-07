@@ -2656,7 +2656,8 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	param.count = 5;
 
 	if (radio->current_channel == channel &&
-	    radio->current_bandwidth == param.bandwidth)
+	    radio->current_bandwidth == param.bandwidth &&
+	    !radio->cac_required)
 		return 0;
 
 	/* Check current mode/standard */
@@ -2667,7 +2668,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (strstr(p->standard, "n"))
 		param.ht = true;
 
-	trace("|%s %d|  channel %d bandwidth %d ht/vht/he: %d/%d/%d\n",
+	trace("|%s %d| channel %d bandwidth %d ht/vht/he: %d/%d/%d\n",
 		__func__, __LINE__, channel, param.bandwidth,
 		param.ht, param.vht, param.he);
 

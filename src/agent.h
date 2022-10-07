@@ -451,6 +451,7 @@ struct wifi_radio_element {
 	uint8_t current_channel;
 	uint8_t current_txpower_percent;
 	uint32_t current_bandwidth;
+	bool cac_required;
 
 	uint8_t transmit_power_limit; /* set in the channel selection message */
 	uint8_t max_bss;
