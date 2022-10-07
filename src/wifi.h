@@ -11,6 +11,7 @@ struct supp_channel {
 	char dfs_state[32];
 	uint32_t cac_time;
 	uint32_t nop_time;
+	uint8_t ctrl_channels[32];
 };
 
 struct wifi_opclass_supported_element {
