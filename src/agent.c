@@ -3503,11 +3503,14 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	/* Update radio channel/bw/opclass */
 	re = wifi_ifname_to_radio_element(a, bk->name);
 	if (re) {
-		struct wifi_radio_status status = {};
-		if (!wifi_radio_status(re->name, &status)) {
+		struct wifi_bsta_status status = {};
+
+		/* Get channel/bandwidth from bsta */
+		if (!wifi_bsta_status(bk->name, &status)) {
 			re->current_channel = status.channel;
-			re->current_bandwidth = status.bandwidth;
-			re->current_opclass = status.opclass;
+			re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
+			re->current_opclass = get_opclass_from_channel(re->current_channel,
+								       re->current_bandwidth);
 		}
 	}
 
