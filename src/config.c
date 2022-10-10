@@ -2856,28 +2856,9 @@ int config_set_bsta(struct netif_bkcfg *bk, int enable)
 	uci_save(ctx, pkg);
 	bk->enabled = !!enable;
 	uci_commit(ctx, &pkg, false);
-	uci_unload(ctx, pkg);
-
-	/* disable wireless config bsta wifi-iface section */
-	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
-	if (!pkg)
-		goto out;
-
-	section = config_get_section(ctx, pkg, UCI_WLAN_IFACE, "ifname", bk->name);
-	if (!section)
-		goto out_pkg;
-
-	if (enable)
-		set_value(ctx, pkg, section, "disabled", "0", UCI_TYPE_STRING);
-	else
-		set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
-	uci_save(ctx, pkg);
-	uci_commit(ctx, &pkg, false);
-	ret = 0;
 
 out_pkg:
 	uci_unload(ctx, pkg);
-out:
 	uci_free_context(ctx);
 	return ret;
 }
