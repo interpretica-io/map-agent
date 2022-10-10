@@ -294,6 +294,7 @@ int uci_add_dhcp(char *interface);
 int uci_add_fw(struct agent_config *cfg, char *interface);
 void config_disable_bstas(struct agent_config *cfg);
 int config_disable_bsta(struct netif_bkcfg *bk);
+int config_enable_bsta(struct netif_bkcfg *bk);
 int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv);
 int uci_clear_traffic_sep(struct agent_config *cfg);
 void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);

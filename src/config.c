@@ -2833,7 +2833,7 @@ void config_disable_bstas(struct agent_config *cfg)
 	uci_free_context(ctx);
 }
 
-int config_disable_bsta(struct netif_bkcfg *bk)
+int config_set_bsta(struct netif_bkcfg *bk, int enable)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
@@ -2849,9 +2849,12 @@ int config_disable_bsta(struct netif_bkcfg *bk)
 	if (!section)
 		goto out_pkg;
 
-	set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
+	if (enable)
+		set_value(ctx, pkg, section, "enabled", "1", UCI_TYPE_STRING);
+	else
+		set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
 	uci_save(ctx, pkg);
-	bk->enabled = 0;
+	bk->enabled = !!enable;
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 
@@ -2864,7 +2867,10 @@ int config_disable_bsta(struct netif_bkcfg *bk)
 	if (!section)
 		goto out_pkg;
 
-	set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
+	if (enable)
+		set_value(ctx, pkg, section, "disabled", "0", UCI_TYPE_STRING);
+	else
+		set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
 	uci_save(ctx, pkg);
 	uci_commit(ctx, &pkg, false);
 	ret = 0;
@@ -2874,6 +2880,16 @@ out_pkg:
 out:
 	uci_free_context(ctx);
 	return ret;
+}
+
+int config_disable_bsta(struct netif_bkcfg *bk)
+{
+	return config_set_bsta(bk, 0);
+}
+
+int config_enable_bsta(struct netif_bkcfg *bk)
+{
+	return config_set_bsta(bk, 1);
 }
 
 bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
