@@ -797,6 +797,8 @@ bsta_disable_lower_priority() {
 
 		[ "$ifname" != "$2" -a "$priority" -gt "$3" ] && enabled="0"
 
+		[ "$enabled" = "1" ] && return
+
 		uci -q set mapagent.$1.enabled="$enabled"
 
 		(mapagent_apply_wl_bsta $ifname $enabled) > /dev/null
