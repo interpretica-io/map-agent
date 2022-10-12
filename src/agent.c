@@ -71,6 +71,7 @@ static struct agent *this_agent;
 
 static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_check_bsta_connections(struct agent *a);
+static void wifi_bsta_check_cac_done(struct agent *a);
 
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
@@ -3202,6 +3203,9 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 	struct agent *a = container_of(t, struct agent, upgrade_backhaul_scheduler);
 	int timeout = 30; /* 30s default */
 
+	/* Check CAC */
+	wifi_bsta_check_cac_done(a);
+
 	a->progress_attempts++;
 
 	if (a->progress_attempts == 1)
@@ -3587,10 +3591,50 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	cac_time += 20;
 	uloop_timeout_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
 
+	timestamp_update(&bk->cac_start);
+	bk->cac_time = cac_time - 5;
+
 	/* Start CAC */
 	agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass);
 
 	return 1;
+}
+
+static void wifi_bsta_check_cac_done(struct agent *a)
+{
+	struct netif_bk *bk;
+	uint8_t enable_prio = 255;
+
+	if (!a->cfg.ap_follow_sta_dfs)
+		return;
+
+	/* lower prio is better */
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (!bk->cfg->enabled)
+			continue;
+		if (bk->cfg->priority < enable_prio)
+			enable_prio = bk->cfg->priority;
+	}
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (bk->cac_time) {
+			if (timestamp_expired(&bk->cac_start, bk->cac_time * 1000)) {
+				dbg("[%s] connect enable bsta again, cac end\n", bk->name);
+				config_enable_bsta(bk->cfg);
+				bk->cac_time = 0;
+				if (a->progressing) {
+					a->progressing = false;
+					uloop_timeout_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
+				}
+			}
+		} else {
+			/* In case we loose bk->cac_time during agent stop/start */
+			if (!bk->cfg->enabled && bk->cfg->priority < enable_prio) {
+				dbg("[%s] connect !cac_time enable higher prio (%d) bsta\n", bk->name, enable_prio);
+				config_enable_bsta(bk->cfg);
+			}
+		}
+	}
 }
 
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,

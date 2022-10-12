@@ -284,6 +284,8 @@ struct netif_bk {
 		struct cmdu_buff *cmdu;
 	} bsta_steer;
 	struct uloop_timeout connect_timer;
+	struct timespec cac_start;
+	int cac_time;
 
 #define BSTA_BLACKLIST_MAX_NUM 16
 	int num_blacklist_bssids;
