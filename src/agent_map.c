@@ -378,6 +378,50 @@ int send_failed_connection_msg(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
+#if (EASYMESH_VERSION > 2)
+int send_bss_configuration_request(struct agent *agent)
+{
+	struct cmdu_buff *req_cmdu;
+	int ret;
+
+	req_cmdu = agent_gen_bss_configuration_request(agent);
+	if (!req_cmdu) {
+		dbg("%s: agent_gen_bss_configuration_request failed.\n", __func__);
+		return -1;
+	}
+
+	ret = agent_send_cmdu(agent, req_cmdu);
+	if (ret)
+		dbg("%s: agent_send_cmdu failed.\n", __func__);
+	else
+		dbg("%s: bss configuration request sent.\n", __func__);
+
+	cmdu_free(req_cmdu);
+	return ret;
+}
+
+int send_bss_configuration_result(struct agent *agent)
+{
+	struct cmdu_buff *result_cmdu;
+	int ret;
+
+	result_cmdu = agent_gen_bss_configuration_result(agent);
+	if (!result_cmdu) {
+		dbg("%s: agent_gen_bss_configuration_result failed.\n", __func__);
+		return -1;
+	}
+
+	ret = agent_send_cmdu(agent, result_cmdu);
+	if (ret)
+		dbg("%s: agent_send_cmdu failed.\n", __func__);
+	else
+		dbg("%s: bss configuration result sent.\n", __func__);
+
+	cmdu_free(result_cmdu);
+	return ret;
+}
+#endif //EASYMESH_VERSION > 2
+
 #if 0
 static const map_cmdu_sendfunc_t i1905txftable[] = {
 	[0x01] = send_topology_notification,
@@ -5326,6 +5370,77 @@ int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
+#if (EASYMESH_VERSION > 2)
+int agent_process_bss_configuration_response_tlv(struct agent *agent, struct tlv *t)
+{
+	// todo:
+	// Process One or more JSON encoded DPP Configuration Object attributes
+	// {
+	//	"wi-fi_tech":"infra",
+	//	"discovery":
+	//		{
+	//		"ssid":"mywifi"
+	//		},
+	//	"cred":
+	//		{
+	//		"akm":"dpp",
+	//		...
+	//		}
+	//	...
+	// }
+
+	(void)t->data;
+	(void)t->len;
+
+	return 0;
+}
+
+int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu)
+{
+	trace("%s: --->\n", __func__);
+
+	int i;
+	struct agent *a = (struct agent *)agent;
+	struct tlv *tlv;
+
+	const int max_num_of_tlvs = 16;
+	struct tlv *tlvs[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+
+	if (!validate_bss_configuration_response(cmdu, tlvs)) {
+		dbg("cmdu validation: [BSS_CONFIGURATION_RESPONSE] failed\n");
+		return -1;
+	}
+
+	/* One or more BSS Configuration Response TLV */
+	i = 0;
+	while ((i < max_num_of_tlvs) && tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]) {
+		if (agent_process_bss_configuration_response_tlv(
+			    a, tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]))
+			return -1;
+		++i;
+	}
+
+	/* Zero or one Default 802.1Q Settings TLV */
+	tlv = tlvs[BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX][0];
+	if (tlv)
+		if (agent_fill_8021q_setting(a, (struct tlv_default_8021q_settings *)tlv->data))
+			return -1;
+
+	/* Zero or one Traffic Separation Policy TLV */
+	tlv = tlvs[BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX][0];
+	if (tlv) {
+		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
+		if (agent_fill_traffic_sep_policy(a, (struct tlv_traffic_sep_policy *)tlv->data))
+			return -1;
+	} else {
+		dbg("|%s:%d| TS policy is going to be cleared\n", __func__, __LINE__);
+		if (agent_clear_traffic_sep(a))
+			return -1;
+	}
+
+	return 0;
+}
+#endif //EASYMESH_VERSION > 2
 
 /* Cmdu handlers commented out in the following two tables should be
  * handled in the controller.
@@ -5390,6 +5505,10 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x26] = handle_tunneled_message, */
 	[0x27] = handle_backhaul_sta_caps_query,
 	[0x28] = handle_backhaul_sta_caps_report,
+	/* hole */
+#if (EASYMESH_VERSION > 2)
+	[0x2E] = handle_bss_configuration_response,
+#endif
 	/* hole */
 	/* [0x33] = handle_failed_connection_msg, */
 };

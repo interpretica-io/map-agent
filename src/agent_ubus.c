@@ -1254,6 +1254,28 @@ error:
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
+#if (EASYMESH_VERSION > 2)
+static int bss_config_request(struct ubus_context *ctx, struct ubus_object *obj,
+			      struct ubus_request_data *req, const char *method,
+			      struct blob_attr *msg)
+{
+	struct cmdu_buff *cmdu;
+	struct agent *agent = container_of(obj, struct agent, obj);
+
+	cmdu = agent_gen_bss_configuration_request(agent);
+	if (!cmdu)
+		goto error;
+
+	agent_send_cmdu(agent, cmdu);
+	cmdu_free(cmdu);
+
+	return UBUS_STATUS_OK;
+
+error:
+	return UBUS_STATUS_UNKNOWN_ERROR;
+}
+#endif /*EASYMESH_VERSION > 2*/
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1283,7 +1305,11 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("timers", agent_timers),
 		UBUS_METHOD_NOARG("dynamic_backhaul_upgrade", agent_trigger_dynamic_upgrade),
 		UBUS_METHOD_NOARG("backhaul_blacklist", agent_backhaul_blacklist),
+#if (EASYMESH_VERSION > 2)
+		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
+#endif
 	};
+
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;
 	struct ubus_method *obj_methods;

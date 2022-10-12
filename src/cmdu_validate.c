@@ -1,6 +1,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <json-c/json.h>
 
 #include <easymesh.h>
 #include <1905_tlvs.h>
@@ -684,6 +685,34 @@ static int check_searched_service_tlv(struct tlv *t)
 	return check_service_tlv(t);
 }
 
+static int check_bss_config_response_tlv(struct tlv *t)
+{
+	const uint16_t tlv_len = tlv_length(t);
+	json_tokener *tok;
+	json_object *jsobj;
+	int result;
+
+	if (!t->data)
+		return -1;
+
+	if (!t->len)
+		return -1;
+
+	/* Check whether TLV is valid JSON object */
+	tok = json_tokener_new();
+	if (!tok)
+		return -1;
+
+	result = 0;
+	jsobj = json_tokener_parse_ex(tok, (const char *)t->data, tlv_len);
+	if (!jsobj || !json_object_is_type(jsobj, json_type_object))
+		result = -1;
+
+	json_tokener_free(tok);
+
+	return result;
+}
+
 bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
 	struct tlv_policy a_policy[] = {
@@ -941,3 +970,53 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	return true;
 }
+
+#if (EASYMESH_VERSION > 2)
+bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlvs[][16])
+{
+	int i;
+	struct tlv *tlv;
+	const int max_num_of_tlvs = 16;
+
+	struct tlv_policy parse_policy[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES] = {
+
+		[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX] = {
+			.type = MAP_TLV_BSS_CONFIGURATION_RESPONSE,
+			.present = TLV_PRESENT_MORE,
+			// .minlen = , //todo: ?
+		},
+		[BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX] = {
+			.type = MAP_TLV_DEFAULT_8021Q_SETTINGS,
+			.present = TLV_PRESENT_OPTIONAL_ONE,
+			.len = 3,
+		},
+		[BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX] = {
+			.type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
+			.present = TLV_PRESENT_OPTIONAL_ONE,
+			.minlen = 1
+		}
+	};
+
+	if (cmdu_parse_tlvs(cmdu, tlvs, parse_policy, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES)) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return false;
+	}
+
+	i = 0;
+	while ((i < max_num_of_tlvs) && tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]) {
+		if (check_bss_config_response_tlv(tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]))
+			return false;
+	}
+
+	/* Check optional TLVs if present */
+	tlv = tlvs[BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX][0];
+	if (tlv && check_default_11q_settings_tlv(tlv))
+		return false;
+
+	tlv = tlvs[BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX][0];
+	if (tlv && check_traffic_separation_policy_tlv(tlv))
+		return false;
+
+	return true;
+}
+#endif // EASYMESH_VERSION > 2

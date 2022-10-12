@@ -143,7 +143,11 @@ int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm);
 #if (EASYMESH_VERSION > 2)
 int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_conf_req_object_atrributes(struct agent *a, struct cmdu_buff *frm);
 #endif
+
+
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,
 		struct tlv_steering_policy *p,

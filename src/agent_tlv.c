@@ -3746,4 +3746,86 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 
 	return 0;
 }
-#endif
+
+int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *tlv;
+	uint8_t *data_ptr;
+	int i;
+
+	// todo: populate with real data
+	uint8_t num_bh_bss_akm_suite_selectors = 2;
+	uint8_t num_fh_bss_akm_suite_selectors = 2;
+
+	tlv = cmdu_reserve_tlv(frm, 100);
+	if (!tlv)
+		return -1;
+	tlv->type = MAP_TLV_AKM_SUITE_CAPS;
+	tlv->len = 100;
+
+	data_ptr = tlv->data;
+
+	*data_ptr = num_bh_bss_akm_suite_selectors;
+	data_ptr += sizeof(num_bh_bss_akm_suite_selectors);
+
+	for (i = 0; i < num_bh_bss_akm_suite_selectors; ++i) {
+		struct akm_suite *suite_selector = (struct akm_suite *)data_ptr;
+
+		suite_selector->oui[0] = 0;
+		suite_selector->oui[1] = 1;
+		suite_selector->oui[2] = 2;
+		suite_selector->type = 3;
+
+		data_ptr += sizeof(*suite_selector);
+	}
+
+	*data_ptr = num_fh_bss_akm_suite_selectors;
+	data_ptr += sizeof(num_fh_bss_akm_suite_selectors);
+
+	for (i = 0; i < num_fh_bss_akm_suite_selectors; ++i) {
+		struct akm_suite *suite_selector = (struct akm_suite *)data_ptr;
+
+		suite_selector->oui[0] = 0;
+		suite_selector->oui[1] = 1;
+		suite_selector->oui[2] = 2;
+		suite_selector->type = 3;
+
+		data_ptr += sizeof(*suite_selector);
+	}
+
+	if (cmdu_put_tlv(frm, tlv))
+		return -1;
+
+	return 0;
+}
+
+int agent_gen_conf_req_object_atrributes(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *tlv;
+	int data_len;
+
+	// todo: populate with real data, a sample JSON DPP conf. req. object:
+	const char *data =
+		"{\
+			\"name\":\"My Device\",\
+			\"wi-fi_tech\":\"infra\",\
+			\"netRole\":\"ap\"\
+		}";
+
+	data_len = strlen(data);
+
+	tlv = cmdu_reserve_tlv(frm, data_len);
+	if (!tlv)
+		return -1;
+	tlv->type = MAP_TLV_BSS_CONFIGURATION_REQUEST;
+	tlv->len = data_len;
+
+	memcpy(tlv->data, data, data_len);
+
+	if (cmdu_put_tlv(frm, tlv))
+		return -1;
+
+	return 0;
+}
+
+#endif // EASYMESH_VERSION > 2

@@ -92,6 +92,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
+	// todo: read from config
 	ret = agent_gen_map_profile(a, frm, MULTIAP_PROFILE_2);
 	if (ret)
 		goto out;
@@ -1272,6 +1273,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 #endif
 
 	/* Multi-AP profile */
+	// todo: read from config
 	ret = agent_gen_map_profile(a, resp, MULTIAP_PROFILE_2);
 	if (ret)
 		goto error;
@@ -1617,3 +1619,107 @@ out:
 	cmdu_free(frm);
 	return NULL;
 }
+
+#if (EASYMESH_VERSION > 2)
+struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
+{
+	struct cmdu_buff *req_cmdu;
+	uint16_t mid = 0;
+	int i;
+
+	req_cmdu = cmdu_alloc_simple(CMDU_BSS_CONFIG_REQUEST, &mid);
+	if (!req_cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	/*  One Multi-AP Profile TLV */
+	/*  todo: read profile from config */
+	if (agent_gen_map_profile(a, req_cmdu, MULTIAP_PROFILE_2)) {
+		dbg("%s: agent_gen_map_profile failed.\n", __func__);
+		goto out;
+	}
+
+	/* One SupportedService TLV */
+	if (agent_gen_supported_service(a, req_cmdu, SUPPORTED_SERVICE_MULTIAP_AGENT)) {
+		dbg("%s: agent_gen_supported_service failed.\n", __func__);
+		goto out;
+	}
+
+	/*  One AKM Suite Capabilities TLV */
+	if (agent_gen_akm_suite_cap(a, req_cmdu)) {
+		dbg("%s: agent_gen_akm_suite_cap failed.\n", __func__);
+		goto out;
+	}
+
+	/* One or more AP Radio Basic Capabilities TLV */
+	for (i = 0; i < a->num_radios; ++i) {
+		if (agent_gen_ap_radio_basic_cap(a, req_cmdu, a->radios + i)) {
+			dbg("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);
+			goto out;
+		}
+	}
+
+	/* Zero or more Backhaul STA Radio Capabilities TLV */
+	for (i = 0; i < a->num_radios; ++i) {
+		if (agent_gen_bk_sta_radio_cap_tlv(a, i, req_cmdu)) {
+			dbg("%s: agent_gen_bk_sta_radio_cap_tlv failed.\n", __func__);
+			goto out;
+		}
+	}
+
+	/* One Profile-2 AP Capability TLV */
+	if (agent_gen_profile2_ap_cap(a, req_cmdu)) {
+		dbg("%s: agent_gen_profile2_ap_cap failed.\n", __func__);
+		goto out;
+	}
+
+	/* One or more AP Radio Advanced Capabilities TLV */
+	for (i = 0; i < a->num_radios; ++i) {
+		if (agent_gen_ap_radio_adv_cap(a, req_cmdu, a->radios + i)) {
+			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
+			goto out;
+		}
+	}
+
+	/* One or more JSON encoded DPP Configuration Request Object attributes */
+	if (agent_gen_conf_req_object_atrributes(a, req_cmdu)) {
+		dbg("%s: agent_gen_conf_req_object_atrributes failed.\n", __func__);
+		goto out;
+	}
+
+	if (cmdu_put_eom(req_cmdu)) {
+		dbg("%s: cmdu_put_eom failed.\n", __func__);
+		goto out;
+	}
+
+	return req_cmdu;
+
+out:
+	cmdu_free(req_cmdu);
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
+{
+	struct cmdu_buff *result_cmdu;
+	uint16_t mid = 0;
+
+	result_cmdu = cmdu_alloc_simple(CMDU_BSS_CONFIG_RESULT, &mid);
+	if (!result_cmdu) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	/* One BSS Configuration Report TLV */
+	if (agent_gen_bss_config_report_tlv(a, result_cmdu)) {
+		dbg("%s: agent_gen_bss_config_report_tlv failed.\n", __func__);
+
+		cmdu_free(result_cmdu);
+		return NULL;
+	}
+
+	return result_cmdu;
+}
+
+#endif // EASYMESH_VERSION > 2
