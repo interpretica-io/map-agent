@@ -5474,7 +5474,7 @@ int agent_init_interfaces(struct agent *a)
 
 	}
 
-	if (!a->connected)
+	 if (!agent_has_active_backhaul(a) && uloop_timeout_remaining(&a->bh_lost_timer) == -1)
 		agent_exec_platform_scripts("bsta_enable_all");
 	else
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
