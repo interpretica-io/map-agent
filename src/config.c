@@ -2249,6 +2249,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		BK_KEY,
 		BK_ENCRYPTION,
 		BK_BSSID,
+		BK_PRIORITY,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2260,7 +2261,8 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
-		{ .name = "bssid", .type = UCI_TYPE_STRING }
+		{ .name = "bssid", .type = UCI_TYPE_STRING },
+		{ .name = "priority", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2333,6 +2335,10 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 
 	if (tb[BK_BSSID])
 		hwaddr_aton(tb[BK_BSSID]->v.string, bk->bssid);
+
+	if (tb[BK_PRIORITY])
+		bk->priority = atoi(tb[BK_PRIORITY]->v.string);
+
 
 	return 0;
 }

@@ -3230,9 +3230,9 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		agent_check_bsta_connections(a);
 
 		list_for_each_entry(bk, &a->bklist, list) {
-			dbg("|%s:%d| bsta %s enabled %d connected %d\n",
+			dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
 					__func__, __LINE__, bk->name,
-					bk->cfg->enabled, bk->connected);
+					bk->cfg->enabled, bk->connected, bk->cfg->priority);
 			if (!bk->cfg->enabled || !bk->connected)
 				continue;
 
