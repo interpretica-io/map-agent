@@ -20,7 +20,7 @@
 #include <easy/easy.h>
 #include "wifi.h"
 #include <map_module.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <i1905_wsc.h>
 #include <cntlrsync.h>
 

@@ -137,6 +137,10 @@ int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 		uint8_t *sta, uint8_t *bssid);
 int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t result, struct sta *s);
+int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm);
+#if (EASYMESH_VERSION > 2)
+int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm);
+#endif
 /* Policy config related functions */
 int agent_fill_steering_policy(struct agent *a,
 		struct tlv_steering_policy *p,

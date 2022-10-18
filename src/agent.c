@@ -44,7 +44,7 @@
 
 #include <uci.h>
 #include <map_module.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <dirent.h>
 
 #include "utils/1905_ubus.h"

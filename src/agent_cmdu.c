@@ -29,7 +29,7 @@
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <i1905_wsc.h>
 #include <map_module.h>
 
@@ -1102,6 +1102,13 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	if (ret)
 		goto error;
 #endif /*EASYMESH_VENDOR_EXT*/
+
+#if (EASYMESH_VERSION > 2)
+	/* BSS Configuration Report TLV*/
+	ret = agent_gen_bss_config_report_tlv(a, resp);
+	if (ret)
+		goto error;
+#endif
 
 	/* Multi-AP profile */
 	ret = agent_gen_map_profile(a, resp, MULTIAP_PROFILE_2);

@@ -22,7 +22,7 @@
 #include <easy/easy.h>
 #include "wifidefs.h"
 #include <map_module.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <i1905_wsc.h>
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>

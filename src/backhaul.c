@@ -25,7 +25,7 @@
 #include <cmdu.h>
 #include <cmdu_ackq.h>
 #include <1905_tlvs.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <easy/easy.h>
 #include <easy/utils.h>
 #include <map_module.h>

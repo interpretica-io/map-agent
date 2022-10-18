@@ -17,7 +17,7 @@
 #include <cmdu.h>
 
 #include <map_module.h>
-#include <map2.h>
+#include <easymesh.h>
 
 #include "utils.h"
 #include "debug.h"

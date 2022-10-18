@@ -68,6 +68,7 @@ exec_cmd cp -a extensions/map/map.so /usr/lib
 exec_cmd cp -a extensions/map/map_module.h /usr/include/
 exec_cmd cp -a extensions/map/map2.h /usr/include/
 exec_cmd cp -a extensions/map/cntlrsync.h /usr/include/
+exec_cmd cp -a extensions/map/easymesh.h /usr/include/
 
 ldconfig
 

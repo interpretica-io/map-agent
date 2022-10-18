@@ -1,5 +1,5 @@
 EXECS = mapagent dynbh/dynbhd
-CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
+CFLAGS+=-I. -Iutils -D_GNU_SOURCE -DEASYMESH_VERSION=4 #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
 CFLAGS += -I/usr/include/libnl3
 

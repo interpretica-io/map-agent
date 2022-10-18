@@ -17,7 +17,7 @@
 #include <easy/easy.h>
 #include "wifi.h"
 #include <map_module.h>
-#include <map2.h>
+#include <easymesh.h>
 
 #include "utils/utils.h"
 #include "utils/debug.h"

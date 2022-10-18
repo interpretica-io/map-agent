@@ -109,6 +109,7 @@ struct netif_fhcfg {
 	struct list_head list;  /* link to next netif_config */
 	uint8_t multi_ap;	/* this option is 1 fh 2 bh 3 both */
 	unsigned int vid;	/* traffic separation vlan id */
+	uint8_t bsta_disallow;  /*this option 1 p1 2 p2 3 both disallow*/
 };
 
 struct netif_bkcfg {

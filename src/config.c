@@ -42,7 +42,7 @@
 
 #include <i1905_wsc.h>
 #include <1905_tlvs.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <easy/easy.h>
 #include <map_module.h>
 #include <bufutil.h>
@@ -2364,6 +2364,7 @@ static int agent_config_get_ap(struct agent_config *a,
 		FH_ENABLED,
 		FH_VID,
 		FH_TYPE,
+		FH_BSTA_DISALLOW,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2383,7 +2384,8 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "vid", .type = UCI_TYPE_STRING },
-		{ .name = "type", .type = UCI_TYPE_STRING }
+		{ .name = "type", .type = UCI_TYPE_STRING },
+		{ .name = "disallow_bsta", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -2517,6 +2519,9 @@ static int agent_config_get_ap(struct agent_config *a,
 			return -1;
 		}
 	}
+
+	if (tb[FH_BSTA_DISALLOW])
+		fh->bsta_disallow = atoi(tb[FH_BSTA_DISALLOW]->v.string);
 
 	return 0;
 }

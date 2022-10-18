@@ -30,7 +30,7 @@
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <i1905_wsc.h>
-#include <map2.h>
+#include <easymesh.h>
 #include <bufutil.h>
 
 #include <uci.h>
@@ -3445,3 +3445,110 @@ int agent_gen_tlv_higher_layer_data(struct agent *a, struct cmdu_buff *frm,
 
 	return 0;
 }
+
+#if (EASYMESH_VERSION > 2)
+int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	struct tlv_bss_configuration_report *data;
+	int ret, i = 0;
+	uint8_t *ptr;
+
+	t = cmdu_reserve_tlv(frm, 1024);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BSS_CONFIGURATION_REPORT;
+	t->len = 1;
+
+	ptr = t->data;
+	data = (struct tlv_bss_configuration_report *)t->data;
+
+	data->num_radio = (uint8_t) a->num_radios;
+	ptr += 1;
+
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+		uint8_t *num_bss;
+
+		/* radio mac */
+		memcpy(ptr, a->radios[i].macaddr, 6);
+		ptr += 6;
+		t->len += 6;
+
+		/* num_bss */
+		num_bss = ptr;
+		*num_bss = 0;
+		ptr += 1;
+		t->len += 1;
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			uint8_t report = 0x00;
+			/* only report BSS in PWR_ON or PWR_SAVE mode that are in fronthaul*/
+			if (a->radios[i].bsslist[j].enabled) {
+				int len;
+				struct netif_fh *fh;
+
+				(*num_bss)++;
+
+				len = strlen(a->radios[i].bsslist[j].ssid);
+
+				/* iface bssid */
+				memcpy(ptr, a->radios[i].bsslist[j].bssid, 6);
+				ptr += 6;
+				t->len += 6;
+
+				/*report bits */
+				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+				if (!fh)
+					continue;
+
+				/* Here the in use flag is 0 and not in use flag is 1*
+				 * So if it is backhaul the fronthaul flag is 1*/
+				if (fh->cfg->multi_ap == 0x01 || fh->cfg->multi_ap == 0x03) {
+					if (fh->cfg->multi_ap == 0x01)
+						report = report | 0x40;
+					/*As the R1 or R2 disallow will only happen in backhaul*/
+					if (fh->cfg->bsta_disallow == 0x01)
+						report = report | 0x20;
+					else if (fh->cfg->bsta_disallow == 0x02)
+						report = report | 0x10;
+					else if (fh->cfg->bsta_disallow == 0x03) {
+						report = report | 0x20;
+						report = report | 0x10;
+					}
+				} else if (fh->cfg->multi_ap == 0x02)
+					report = report | 0x80;
+
+				/*TODO BSS_CONFIG_MBSSID*/
+				/*TOD0 BSS_CONFIG_TX_MBSSID*/
+
+				memcpy(ptr, &report, 1);
+				ptr += 1;
+				t->len += 1;
+
+				/*reserved octet*/
+				ptr += 1;
+				t->len += 1;
+
+				/* ssid len */
+				memcpy(ptr, &len, 1);
+				ptr += 1;
+				t->len += 1;
+
+				/* ssid */
+				memcpy(ptr, a->radios[i].bsslist[j].ssid, len);
+				ptr += len;
+				t->len += len;
+			}
+		}
+	}
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+#endif
