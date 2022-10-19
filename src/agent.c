@@ -6007,6 +6007,7 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_CAC_TERMINATION,
 #if (EASYMESH_VERSION > 2)
 			CMDU_BSS_CONFIG_RESPONSE,
+			CMDU_DPP_CCE_INDICATION,
 #endif
 			-1);
 	memcpy(a->cmdu_mask, cmdu_mask, sizeof(a->cmdu_mask));

@@ -5426,6 +5426,37 @@ int agent_process_bss_configuration_response_tlv(struct agent *agent, struct tlv
 	return 0;
 }
 
+int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu)
+{
+	// struct agent *a = (struct agent *)agent;
+	struct tlv_policy dpp_cce_policy[] = {
+		[0] = { .type = MAP_TLV_DPP_CCE_INDICATION,
+			.present = TLV_PRESENT_ONE,
+			.minlen = 1,
+			.maxlen = 1
+		},
+	};
+	int n = ARRAY_SIZE(dpp_cce_policy);
+	struct tlv *tv[n][16];
+	int ret = -1;
+	struct tlv_dpp_cce *data;
+
+	trace("%s: --->\n", __func__);
+	ret = cmdu_parse_tlvs(cmdu, tv, dpp_cce_policy, n);
+	if (ret) {
+		dbg("%s: parse_tlv failed\n", __func__);
+		return ret;
+	}
+
+	if (!tv[0][0])
+		return -1;
+
+	data = (struct tlv_dpp_cce *)tv[0][0]->data;
+	dbg("%s: CCE Advertise flag: %d\n", __func__, data->enable);
+
+	return 0;
+}
+
 int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("%s: --->\n", __func__);
@@ -5543,6 +5574,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x28] = handle_backhaul_sta_caps_report,
 	/* hole */
 #if (EASYMESH_VERSION > 2)
+	[0x1d] = handle_dpp_cce_indication,
 	[0x2d] = handle_bss_configuration_response,
 #endif
 	/* hole */
