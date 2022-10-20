@@ -6011,6 +6011,7 @@ void run_agent(void)
 	struct ubus_context *ctx;
 	int ret;
 	void *res;
+	pthread_attr_t attr;
 
 	set_sighandler(SIGHUP, agent_sighandler);
 	set_sighandler(SIGPIPE, SIG_IGN);
@@ -6050,8 +6051,17 @@ void run_agent(void)
 	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 
+	ret = pthread_attr_init(&attr);
+	if (ret == 0) {
+		struct sched_param sp;
 
-	ret = pthread_create(&w->nl_thread, NULL, (void *)&nl_loop, w);
+		pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
+		pthread_attr_setschedpolicy(&attr, SCHED_RR);
+		sp.sched_priority = 99;
+		pthread_attr_setschedparam(&attr, &sp);
+	}
+
+	ret = pthread_create(&w->nl_thread, &attr, (void *)&nl_loop, w);
 	if (ret) {
 		fprintf(stderr, "Failed to create thread\n");
 		free(w);
