@@ -3599,15 +3599,24 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	}
 
 	wifi_bsta_disconnect(a, bk->name);
-
 	cac_time += 20;
 	uloop_timeout_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
 
 	timestamp_update(&bk->cac_start);
 	bk->cac_time = cac_time - 5;
 
+	/* Use 80MHz */
+	if (re->current_bandwidth < 80)
+		re->current_opclass = get_opclass_from_channel(re->current_channel, 80);
+
 	/* Start CAC */
-	agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass);
+	if (WARN_ON(agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass))) {
+		bk->cac_time = 0;
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
+	}
+
+	/* Don't wait - switch bsta */
+	agent_exec_platform_scripts("bsta_scan_on_enabled");
 
 	return 1;
 }
@@ -5500,10 +5509,27 @@ int agent_init_interfaces(struct agent *a)
 
 	}
 
-	 if (!agent_has_active_backhaul(a) && uloop_timeout_remaining(&a->bh_lost_timer) == -1)
-		agent_exec_platform_scripts("bsta_enable_all");
-	else
+	if (!agent_has_active_backhaul(a) && uloop_timeout_remaining(&a->bh_lost_timer) == -1) {
+		if (a->cfg.ap_follow_sta_dfs) {
+			struct netif_bk *sta;
+
+			pthread_mutex_lock(&a->nl_mutex);
+			list_for_each_entry(sta, &a->bklist, list) {
+				dbg("[%s] connect %s bsta\n", sta->name, sta->cac_time ? "disable" : "enable");
+				if (sta->cac_time)
+					config_disable_bsta(sta->cfg);
+				else
+					config_enable_bsta(sta->cfg);
+			}
+			pthread_mutex_unlock(&a->nl_mutex);
+
+			agent_exec_platform_scripts("bsta_scan_on_enabled");
+		} else {
+			agent_exec_platform_scripts("bsta_enable_all");
+		}
+	} else {
 		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
+	}
 
 	agent_config_reload(&a->cfg);
 
