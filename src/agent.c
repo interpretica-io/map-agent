@@ -1585,6 +1585,51 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	cmdu_free(cmdu);
 }
 
+static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
+{
+	struct agent *a = c;
+	static const struct blobmsg_policy ev_attr[] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(ev_attr)];
+	struct wifi_radio_element *radio;
+	char *ifname, *event;
+
+	if (!a->cfg.ap_follow_sta_dfs)
+		return;
+
+	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
+	if (!tb[0] || !tb[1] || !tb[2])
+		return;
+
+	ifname = blobmsg_data(tb[0]);
+	event = blobmsg_data(tb[1]);
+
+	radio = wifi_ifname_to_radio_element(a, ifname);
+	if (!radio)
+		return;
+
+	if (!strcmp(event, "cac-end")) {
+		static const struct blobmsg_policy data_attr[] = {
+			[0] = { .name = "success", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
+			      blobmsg_data_len(tb[2]));
+
+		if (!data[0])
+			return;
+
+		if (strcmp(blobmsg_data(data[0]), "1"))
+			return;
+
+		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 1 * 1000);
+	}
+}
+
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 		uint8_t opclass, uint8_t bandwidth, uint8_t channel)
 {
@@ -3623,8 +3668,11 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 
 static void wifi_bsta_check_cac_done(struct agent *a)
 {
+	struct wifi_radio_element *re = NULL;
 	struct netif_bk *bk;
 	uint8_t enable_prio = 255;
+	bool cac_required;
+	uint32_t cac_time;
 
 	if (!a->cfg.ap_follow_sta_dfs)
 		return;
@@ -3639,8 +3687,20 @@ static void wifi_bsta_check_cac_done(struct agent *a)
 
 	list_for_each_entry(bk, &a->bklist, list) {
 		if (bk->cac_time) {
-			if (timestamp_expired(&bk->cac_start, bk->cac_time * 1000)) {
-				dbg("[%s] connect enable bsta again, cac end\n", bk->name);
+			re = wifi_ifname_to_radio_element(a, bk->name);
+			if (re) {
+				cac_required = wifi_radio_cac_required(a, re,
+							re->current_channel,
+							re->current_bandwidth,
+							&cac_time);
+				dbg("[%s] %d/%d cac_required %d\n", bk->name, re->current_channel,
+				    re->current_bandwidth, cac_required);
+			} else {
+				cac_required = true;
+			}
+
+			if (timestamp_expired(&bk->cac_start, bk->cac_time * 1000) || !cac_required) {
+				dbg("[%s] connect enable bsta again, cac end (required %d)\n", bk->name, cac_required);
 				config_enable_bsta(bk->cfg);
 				bk->cac_time = 0;
 				if (a->progressing) {
@@ -4005,6 +4065,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "ethport", ethport_event_handler },
 		{ "ubus.object.add", uobj_add_event_handler },
 		{ "wifi.radio", wifi_chan_change_event_handler },
+		{ "wifi.radio", wifi_cac_event_handler},
 	};
 
 	str = blobmsg_format_json(msg, true);
