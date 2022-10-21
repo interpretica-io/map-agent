@@ -1651,19 +1651,15 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		num++;
 	}
 
-	//if (tv[1][0]) {
-		//uci_clear_traffic_sep(&a->cfg);
-		//uci_apply_traffic_sep((struct tlv_traffic_sep_policy *)tv[1][0]->data);
-	//}
 	if (tv[1][0]) {
 		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *) tv[1][0]->data;
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 		agent_fill_traffic_sep_policy(a, tlv);
-	} else {
-		agent_clear_traffic_sep(a);
-	}
+	} else
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);
@@ -1679,6 +1675,7 @@ teardown:
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
+	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
 	uloop_timeout_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	return 0;
 }
@@ -2322,9 +2319,12 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 		agent_fill_traffic_sep_policy(a, p);
-	} else {
-		agent_clear_traffic_sep(a);
-	}
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+	} else
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+
+	/* set reload timer */
+	uloop_timeout_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 
 	if (tv[4][0]) {
 		struct tlv_channel_scan_report_policy *p =
@@ -2361,9 +2361,6 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 	agent_config_reload(&a->cfg);
 
 	agent_process_policy_config(a);
-
-	agent_apply_traffic_separation(a);
-
 	return 0;
 }
 

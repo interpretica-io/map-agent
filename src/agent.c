@@ -5622,7 +5622,8 @@ int agent_init_interfaces(struct agent *a)
 	agent_config_reload(&a->cfg);
 
 	agent_init_interfaces_post_actions(a);
-	agent_apply_traffic_separation(a);
+	a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+	uloop_timeout_set(&a->reload_scheduler, 5 * 1000);
 	return 0;
 }
 
@@ -5672,7 +5673,7 @@ static void agent_init_ifaces_cb(struct uloop_timeout *t)
 
 #define RELOAD_TIMEOUT 10
 
-static void agent_reload_wireless(struct uloop_timeout *t)
+static void agent_reload_cb(struct uloop_timeout *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
@@ -5683,7 +5684,25 @@ static void agent_reload_wireless(struct uloop_timeout *t)
 	}
 
 	agent_exec_platform_scripts("sync_credentials");
-	uci_reload_services("wireless");
+
+	dbg("|%s:%d| reconfig_reason = %d\n", __func__, __LINE__, a->reconfig_reason);
+
+	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_TEARDOWN)) {
+		dbg("|%s:%d| ts teardown\n", __func__, __LINE__);
+		agent_clear_traffic_sep(a);
+	}
+
+	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_SETUP)) {
+		dbg("|%s:%d| ts setup\n", __func__, __LINE__);
+		agent_apply_traffic_separation(a);
+	}
+
+	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {
+		dbg("|%s:%d| apconf reload wireless\n", __func__, __LINE__);
+		uci_reload_services("wireless");
+	}
+
+	a->reconfig_reason = 0;
 }
 
 /* send the steering compled message this function also resets the value of
@@ -6196,7 +6215,7 @@ void run_agent(void)
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
 
 	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
-	w->reload_scheduler.cb = agent_reload_wireless;
+	w->reload_scheduler.cb = agent_reload_cb;
 	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
 	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
 	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;

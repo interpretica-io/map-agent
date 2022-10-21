@@ -30,6 +30,11 @@
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
 #define MAX_STA 32
+
+#define AGENT_RECONFIG_REASON_AP_AUTOCONF	0x01
+#define AGENT_RECONFIG_REASON_VLAN_SETUP	0x02
+#define AGENT_RECONFIG_REASON_VLAN_TEARDOWN	0x04
+
 typedef char timestamp_t[32];
 
 /* defined in agent/main.c */
@@ -526,6 +531,7 @@ struct agent {
 	struct uloop_timeout autocfg_dispatcher;
 	struct uloop_timeout loop_detection_dispatcher;
 	struct uloop_timeout reload_scheduler;
+	uint8_t reconfig_reason; /* bitmap: 1<<0 apconf, 1<<1 vlan teardown */
 	struct uloop_timeout cntlr_scheduler;
 	struct uloop_timeout onboarding_scheduler;
 	struct uloop_timeout disable_unconnected_bstas_scheduler;
