@@ -3868,6 +3868,33 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		bk->wps_active = true;
 	} else if (!strcmp(event, "wps-timeout")) {
 		bk->wps_active = false;
+	} else if (!strcmp(event, "csa")) {
+		struct wifi_radio_element *re = NULL;
+		struct wifi_bsta_status status = {};
+		uint32_t cac_time;
+
+		dbg("[%s] connect csa\n", ifname);
+
+		if (a->cfg.ap_follow_sta_dfs) {
+			re = wifi_ifname_to_radio_element(a, ifname);
+
+			if (re) {
+				/* Get channel/bandwidth from bsta */
+				if (!wifi_bsta_status(ifname, &status)) {
+					re->current_channel = status.channel;
+					re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
+					re->current_opclass = get_opclass_from_channel(re->current_channel,
+										       re->current_bandwidth);
+				}
+
+				if (wifi_radio_cac_required(a, re, re->current_channel,
+							    re->current_bandwidth, &cac_time)) {
+					/* Simple disconnect, new connect will do required actions */
+					wifi_bsta_disconnect(a, bk->name);
+					agent_exec_platform_scripts("bsta_scan_on_enabled");
+				}
+			}
+		}
 	}
 }
 
