@@ -6157,6 +6157,7 @@ void run_agent(void)
 	dbg("Starting wifi_agent... (&agent = %p)\n", w);
 
 	pthread_mutex_init(&w->nl_mutex, NULL);
+	pthread_mutex_init(&w->cfg.nl_bridge_mutex, NULL);
 	agent_init_defaults(w);
 
 	cmdu_ackq_init(&w->cmdu_ack_q);
@@ -6266,6 +6267,7 @@ void run_agent(void)
 	clear_fhlist(w);
 	clear_bklist(w);
 	pthread_mutex_destroy(&w->nl_mutex);
+	pthread_mutex_destroy(&w->cfg.nl_bridge_mutex);
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();

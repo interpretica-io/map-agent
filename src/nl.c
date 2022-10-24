@@ -5,6 +5,7 @@
 #include <uci.h>
 #include <string.h>
 #include <pthread.h>
+#include <errno.h>
 
 #include <netlink/netlink.h>
 #include <netlink/route/rtnl.h>
@@ -197,8 +198,7 @@ static int ts_nl_finish_cb(struct nl_msg *msg, void *arg)
 
 static int ts_nl_error_cb(struct sockaddr_nl *nla, struct nlmsgerr *err, void *arg)
 {
-	/* TODO print error */
-	dbg("%s\n", __func__);
+	dbg("%s: %s\n", __func__, strerror(-err->error));
 
 	ts_bridge_dump_done = true;
 
@@ -243,7 +243,8 @@ void ts_read_bridge_vlan(const char *br_name)
 		ts_bridge_dump_done = true;
 
 	while (!ts_bridge_dump_done)
-		nl_recvmsgs(nl_bridge_sk, nl_bridge_cb);
+		nl_recvmsgs(nl_bridge_sk, nl_bridge_cb); /* blocking call */
+
 free:
 	nlmsg_free(nlmsg);
 
@@ -669,6 +670,7 @@ static void ts_configure(struct agent *a)
 	pthread_mutex_unlock(&a->nl_mutex);
 }
 
+/* on demand */
 int init_bridge_nl_sock(void)
 {
 	nl_bridge_sk = nl_socket_alloc();
@@ -692,6 +694,7 @@ int init_bridge_nl_sock(void)
 	return 0;
 }
 
+/* event socket */
 int init_main_nl_sock(struct agent *agent)
 {
 	nl_main_sk = nl_socket_alloc();
@@ -711,9 +714,13 @@ int init_main_nl_sock(struct agent *agent)
 int nl_loop(void *arg)
 {
 	struct agent *agent = arg;
-	char *bridge = agent->cfg.al_bridge;
+	char bridge[IFNAMSIZ] = {0};
 	struct pollfd fds[1];
 	int ret, i;
+
+	pthread_mutex_lock(&agent->cfg.nl_bridge_mutex);
+	strncpy(bridge, agent->cfg.al_bridge, IFNAMSIZ - 1);
+	pthread_mutex_unlock(&agent->cfg.nl_bridge_mutex);
 
 	setenv("AL_BRIDGE", bridge, 1);
 
@@ -734,12 +741,17 @@ int nl_loop(void *arg)
 		dbg("Start polling ...\n");
 
 		ret = poll(fds, 1, -1);
-
-		dbg("End polling with %d ret %08x revents\n", ret , fds[0].revents);
-
-		if (fds[0].revents) {
-			ret = nl_recvmsgs_default(nl_main_sk);
-			fprintf(stderr, "nl_recvmsgs_default ret %d\n", ret);
+		switch (ret) {
+		case -1:
+			if (errno != EINTR)
+				continue;
+			break;
+		default:
+			if (fds[0].revents) {
+				ret = nl_recvmsgs_default(nl_main_sk);
+				fprintf(stderr, "nl_recvmsgs_default ret %d\n", ret);
+			}
+			break;
 		}
 
 		if (ts_need_reconfig) {
@@ -760,7 +772,7 @@ int nl_loop(void *arg)
 
 				ts_iface_array[i].ifi_index = 0;
 			}
-			ts_read_bridge_vlan(bridge);
+			ts_read_bridge_vlan(bridge); /* uses bridge-socket GET link */
 
 			for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 				struct ts_iface *tsif = &ts_iface_array[i];
@@ -786,7 +798,7 @@ int nl_loop(void *arg)
 
 				if (ts_iface_array[i].ifi_index <= 0)
 					continue;
-				ts_set_iface_vlan(&ts_iface_array[i]);
+				ts_set_iface_vlan(&ts_iface_array[i]); /* uses main-socket DEL/SET link */
 			}
 		}
 	}

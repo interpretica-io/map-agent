@@ -207,6 +207,8 @@ struct agent_config {
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */
 	struct uloop_timeout metric_report_timer;
+
+	pthread_mutex_t nl_bridge_mutex; /* TODO: should reside in agent.h */
 };
 
 #if 0
