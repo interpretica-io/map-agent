@@ -1895,6 +1895,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_ISL_PREV,
 		A_ETH_ONBOARD,
 		A_FOLLOW_STA_DFS,
+		A_GUEST_ISOLATION,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1912,6 +1913,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
 		{ .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
 		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
+		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -1987,6 +1989,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->ap_follow_sta_dfs = !!atoi(tb[A_FOLLOW_STA_DFS]->v.string);
 	else
 		a->ap_follow_sta_dfs = false;
+
+	if (tb[A_GUEST_ISOLATION])
+		a->guest_isolation = !!atoi(tb[A_GUEST_ISOLATION]->v.string);
+	else
+		a->guest_isolation = false;
 
 	return 0;
 }

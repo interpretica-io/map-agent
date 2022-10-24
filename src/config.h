@@ -201,6 +201,7 @@ struct agent_config {
 	bool island_prevention;
 	bool eth_onboards_wifi_bhs;
 	bool ap_follow_sta_dfs;
+	bool guest_isolation;
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */

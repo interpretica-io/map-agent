@@ -635,12 +635,26 @@ static void ts_configure(struct agent *a)
 
 	/* Fronthaul/Backhaul APs */
 	list_for_each_entry(fh, &a->fhlist, list) {
+		char fif_prefix[IFNAMSIZ] = {0}; /* 4addr ifname prefix */
+		bool add = false;
+
 		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
 		if (!is_vid_valid(vid))
 			vid = 1;
 
 		ts_configure_iface(fh->name, vid);
+		if (a->cfg.brcm_setup)
+			strncpy(fif_prefix, "wds", sizeof(fif_prefix) - 1);
+		else
+			strncpy(fif_prefix, "TODO", sizeof(fif_prefix) - 1); /* FIXME: non brcm platforms, one for each bbss */
+
+		add = (a->cfg.guest_isolation && (vid != 1) ? true : false);
+
+		if (a->cfg.brcm_setup) {
+			dbg("/lib/wifi/multiap ts isolate %s 1 %s %s\n", (add ? "add" : "del"), fh->name, fif_prefix);
+			runCmd("/lib/wifi/multiap ts isolate %s 1 %s %s", (add ? "add" : "del"), fh->name, fif_prefix);
+		}
 	}
 
 	/* Backhaul stations */
