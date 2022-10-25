@@ -936,7 +936,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		fprintf(stderr, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
-	strncpy(cmdu_data->dev_ifname, cmdu->dev_ifname, 16);
+
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
 
 	/* Define the TLVs */
@@ -947,6 +947,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 			goto error;
 		trace("|%s:%d| Added MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY\n", __func__, __LINE__);
 	}
+
 	cmdu_put_eom(cmdu_data);
 	return cmdu_data;
 error:
