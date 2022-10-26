@@ -5091,8 +5091,8 @@ void wifi_radio_request_scan_results(struct agent *a, const char *radio)
 	agent_radio_scanresults(a, re);
 }
 
-static void update_neighbor_channel(struct agent *a,
-		uint8_t *bssid, uint8_t channel, uint32_t bw)
+static void update_neighbor_params(struct agent *a,
+		uint8_t *bssid, uint8_t classid, uint8_t channel)
 {
 	dbg("|%s:%d| updating reg for neighbor " MACFMT "\n",
 	    __func__, __LINE__, MAC2STR(bssid));
@@ -5100,16 +5100,15 @@ static void update_neighbor_channel(struct agent *a,
 	struct netif_fh *p = NULL;
 	struct neighbor *n = NULL;
 
-	if (!channel || !bw)
+	if (!channel || !classid)
 		return;
 
 	list_for_each_entry(p, &a->fhlist, list) {
 		list_for_each_entry(n, &p->nbrlist, list) {
 			if (!memcmp(n->nbr.bssid, bssid, 6)) {
 
+				n->nbr.reg = classid;
 				n->nbr.channel = channel;
-				n->nbr.reg = get_opclass_from_channel(
-						channel, bw);
 				/* refresh last seen */
 				timestamp_update(&n->tsp);
 
@@ -5142,10 +5141,10 @@ void update_neighbors_from_scanlist(struct agent *a,
 			ch_scanlist = &srel->opclass_scanlist[i].channel_scanlist[j];
 			for (k = 0; k < ch_scanlist->num_neighbors; k++) {
 				/* Update channel & reg of the neighbor in agent */
-				update_neighbor_channel(a,
+				update_neighbor_params(a,
 							ch_scanlist->nbrlist[k].bssid,
-							ch_scanlist->channel,
-							ch_scanlist->nbrlist[k].bw);
+							srel->opclass_scanlist[i].opclass,
+							ch_scanlist->channel);
 			}
 		}
 	}
