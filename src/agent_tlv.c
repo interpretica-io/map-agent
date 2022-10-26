@@ -2416,6 +2416,36 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 
 			uci_set(ctx, &ptr);
 			uci_save(ctx, ptr.p);
+
+			/* if guest isolation is set, set isolate for guest VIDs */
+			if (a->cfg.guest_isolation) {
+				char ifname[16] = {0};
+
+				if (strcmp(s->type, "ap"))
+					continue;
+
+				if (vid == a->cfg.pcfg->pvid)
+					continue;
+
+				memset(buf, 0, sizeof(buf));
+				snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
+						pkg->e.name, s->e.name);
+				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+				if (ret != UCI_OK)
+					continue;
+
+				if (ptr.last->type != UCI_TYPE_OPTION)
+					continue;
+
+				strncpy(ifname, ptr.o->v.string, 16);
+
+				uci_set_wireless_interface_option("wireless",
+								  "wifi-iface",
+								  "ifname",
+								  ifname,
+								  "isolate",
+								  "1");
+			}
 		}
 	}
 
