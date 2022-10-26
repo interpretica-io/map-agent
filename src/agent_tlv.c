@@ -555,7 +555,8 @@ int agent_gen_oper_channel_report(struct agent *a,
 	t->data[offset++] = num_opclass;	/* num opclass */
 	for (j = 0; j < num_opclass; j++) {
 		if (opclass == 0) {
-			uint32_t  op_class = get_opclass_from_channel(channel, bw);
+			uint32_t op_class = wifi_radio_get_opclass_from_channel(
+						radio, channel, bw);
 			if (op_class == 0)
 				return -1;
 			t->data[offset++] = op_class;

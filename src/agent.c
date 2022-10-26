@@ -1490,6 +1490,47 @@ out:
 }
 #endif
 
+uint8_t wifi_radio_get_opclass_from_channel(struct wifi_radio_element *re,
+		int channel, int bandwidth)
+{
+	struct wifi_opclass_supported_element *oe;
+	struct supp_channel *sc;
+	int i, j, k;
+
+	dbg("|%s:%d| calculating opclass for chan = %d & bw = %d\n",
+				__func__, __LINE__, channel, bandwidth);
+
+	if (!channel || !bandwidth)
+		return 0;
+
+	if (WARN_ON(!re || !re->name || !strlen(re->name)))
+		return 0;
+
+	for (i = 0; i < re->num_supp_opclass; i++) {
+		oe = &re->supp_opclass[i];
+
+		/* First check bandwidth */
+		if (oe->bandwidth != bandwidth)
+			continue;
+
+		/* Next check control channel */
+		for (j = 0; j < oe->num_supported_channels; j++) {
+			sc = &oe->supp_chanlist[j];
+
+			for (k = 0; k < ARRAY_SIZE(sc->ctrl_channels); k++) {
+				if (!sc->ctrl_channels[k])
+					continue;
+				if (sc->ctrl_channels[k] != channel)
+					continue;
+
+				return oe->id;
+			}
+		}
+	}
+
+	return 0;
+}
+
 static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = c;
@@ -1563,8 +1604,8 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 
 	radio->current_channel = atoi(chan);
 	radio->current_bandwidth = atoi(bw);
-	radio->current_opclass = get_opclass_from_channel(radio->current_channel,
-							  radio->current_bandwidth);
+	radio->current_opclass = wifi_radio_get_opclass_from_channel(radio,
+			radio->current_channel, radio->current_bandwidth);
 
 	/* Finally send this to controller */
 	dbg("[%s] oper_channel_response chan %d bw %d opclass %d\n",
@@ -3642,7 +3683,9 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 
 	/* Use 80MHz */
 	if (re->current_bandwidth < 80)
-		re->current_opclass = get_opclass_from_channel(re->current_channel, 80);
+		re->current_opclass =
+			wifi_radio_get_opclass_from_channel(re,
+					re->current_channel, 80);
 
 	/* Start CAC */
 	if (WARN_ON(agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass))) {
@@ -3776,8 +3819,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		if (!wifi_bsta_status(bk->name, &status)) {
 			re->current_channel = status.channel;
 			re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
-			re->current_opclass = get_opclass_from_channel(re->current_channel,
-								       re->current_bandwidth);
+			re->current_opclass = wifi_radio_get_opclass_from_channel(re,
+					re->current_channel, re->current_bandwidth);
 		}
 
 		/* Check CAC AP/BSTA action required */
@@ -3933,8 +3976,11 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				if (!wifi_bsta_status(ifname, &status)) {
 					re->current_channel = status.channel;
 					re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
-					re->current_opclass = get_opclass_from_channel(re->current_channel,
-										       re->current_bandwidth);
+					re->current_opclass =
+						wifi_radio_get_opclass_from_channel(
+								re,
+								re->current_channel,
+								re->current_bandwidth);
 				}
 
 				if (wifi_radio_cac_required(a, re, re->current_channel,
