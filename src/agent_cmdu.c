@@ -1082,6 +1082,21 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		ret = agent_gen_metric_collection_interval(a, resp);
 		if (ret)
 			goto error;
+
+#if (EASYMESH_VERSION > 2)
+		/* AP WiFi-6 Capabilities TLV */
+		// TODO
+
+		/* Device 1905 Layer Security Capability TLV */
+		ret = agent_gen_device_1905_layer_security_cap(a, resp);
+		if (ret)
+			goto error;
+
+		/*  Device Inventory TLV */
+		ret = agent_gen_device_inventory(a, resp);
+		if (ret)
+			goto error;
+#endif
 	}
 
 	cmdu_put_eom(resp);

@@ -3799,6 +3799,31 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
+int agent_gen_device_1905_layer_security_cap(struct agent *a,
+		struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	struct tlv_1905_security_cap *data;
+
+	t = cmdu_reserve_tlv(frm, 10);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_1905_SECURITY_CAPS;
+	data = (struct tlv_1905_security_cap *)t->data;
+
+	t->len = sizeof(*data);
+	/* TODO: need to do the mapping */
+	data->protocol = SECURITY_PROTOCOL_DPP;
+	data->mic = SECURITY_MIC_HMAC_SHA256;
+	data->enc = SECURITY_ENC_AES_SIV;
+
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
 int agent_gen_conf_req_object_atrributes(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *tlv;
@@ -3823,6 +3848,60 @@ int agent_gen_conf_req_object_atrributes(struct agent *a, struct cmdu_buff *frm)
 	memcpy(tlv->data, data, data_len);
 
 	if (cmdu_put_tlv(frm, tlv))
+		return -1;
+
+	return 0;
+}
+
+int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	uint8_t *data;
+	int i, offset = 0;
+	int lsn, lsv, lee;
+	int reserve_len = (65 * 3) + (a->num_radios * 72);
+
+	t = cmdu_reserve_tlv(frm, reserve_len);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_DEVICE_INVENTORY;
+	data = (uint8_t *)t->data;
+
+	lsn = strlen(a->device_inventory.serial_number);
+	data[offset] = lsn;
+	offset++;	/* serial number len */
+	memcpy(&data[offset], a->device_inventory.serial_number, lsn);
+	offset += lsn;	/* serial number */
+
+	lsv = strlen(a->device_inventory.sw_version);
+	data[offset] = lsv;
+	offset++;	/* software version len */
+	memcpy(&data[offset], a->device_inventory.sw_version, lsv);
+	offset += lsv;	/* software version */
+
+	lee = 0;
+	data[offset] = lee;
+	offset++;	/* execution env len */
+	/* TODO : not available currently */
+	// data->exenv.ee ??;
+	offset += lee;	/* execution env */
+
+	data[offset] = a->num_radios;
+	offset++;	/* num radio */
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *r = a->radios + i;
+		struct device_inventory_radio *ir =
+			(struct device_inventory_radio *)&t->data[offset];
+
+		memcpy(ir->ruid, r->macaddr, 6);
+		ir->lcv = strlen(r->vendor);
+		memcpy(ir->cv, r->vendor, ir->lcv);
+		offset += 6 + 1 + ir->lcv;
+	}
+
+	t->len = offset;
+	if (cmdu_put_tlv(frm, t))
 		return -1;
 
 	return 0;

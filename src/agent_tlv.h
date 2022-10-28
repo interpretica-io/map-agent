@@ -172,5 +172,8 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p,
 		struct uci_context *ctx, struct uci_package *pkg);
+int agent_gen_device_1905_layer_security_cap(struct agent *a,
+		struct cmdu_buff *frm);
+int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
 
 #endif /* MAPAGENT_TLV_H */

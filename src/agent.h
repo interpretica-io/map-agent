@@ -510,6 +510,7 @@ struct wifi_radio_element {
 	char serial_number[33];
 	uint8_t device_type[8];         /* <category>0050F204<subcategory> */
 	uint32_t os_version;
+	char vendor[65];
 };
 
 struct wifi_netdev {
@@ -653,6 +654,13 @@ struct agent {
 	struct timespec eth_connect_t;
 
 	struct ts_context ts;
+
+	/* Device Inventory */
+	struct {
+		char serial_number[65];
+		char sw_version[65];
+		char ex_env[65];
+	} device_inventory;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

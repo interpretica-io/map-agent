@@ -3332,6 +3332,28 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 	}
 }
 
+static void router_system_info_cb(struct ubus_request *req, int type,
+		struct blob_attr *msg)
+{
+	struct agent *a = (struct agent *)req->priv;
+	static const struct blobmsg_policy rsys_attr[] = {
+		[0] = { .name = "serial_number", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "software_version", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(rsys_attr)];
+
+	blobmsg_parse(rsys_attr, ARRAY_SIZE(rsys_attr), tb,
+			blob_data(msg), blob_len(msg));
+
+	if (tb[0])
+		strncpy(a->device_inventory.serial_number, blobmsg_data(tb[0]),
+				sizeof(a->device_inventory.serial_number) - 1);
+
+	if (tb[1])
+		strncpy(a->device_inventory.sw_version, blobmsg_data(tb[1]),
+				sizeof(a->device_inventory.sw_version) - 1);
+}
+
 static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 {
 	char path[32] = {0};
@@ -4210,6 +4232,7 @@ static void parse_radio(struct ubus_request *req, int type,
 		[10] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
 		[12] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+		[13] = { .name = "vendor_id", .type = BLOBMSG_TYPE_STRING },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
@@ -4294,6 +4317,10 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[12])
 		re->current_bandwidth = blobmsg_get_u32(tb[12]);
+
+	if (tb[13])
+		strncpy(re->vendor, blobmsg_data(tb[13]),
+				sizeof(re->vendor) - 1);
 
 	//Put the preference as per the config file
 	agent_config_opclass(re);
@@ -5361,6 +5388,23 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	}
 }
 
+/* Fetch Device Info
+ * serail_number, software_version, environment_variable
+ * using 'router.system info' method
+ */
+int agent_get_router_system_info(struct agent *a)
+{
+	int ret;
+	uint32_t rsys_obj = 0;
+
+	ret = ubus_lookup_id(a->ubus_ctx, "router.system", &rsys_obj);
+	if (ret)
+		return -1;
+
+	ubus_call_object(a, rsys_obj, "info", router_system_info_cb, a);
+	return 0;
+}
+
 /* Initialize netif_fh/bk structs from ubus wifi objects */
 int agent_init_interfaces(struct agent *a)
 {
@@ -6191,6 +6235,8 @@ void run_agent(void)
 	agent_init_interfaces(w);
 	/* switch to the channel according to the prefrence */
 	//agent_switch_according_to_pref(w);
+
+	agent_get_router_system_info(w);
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
