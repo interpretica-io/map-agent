@@ -3907,4 +3907,44 @@ int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
-#endif // EASYMESH_VERSION > 2
+/* TODO: fill the following fields
+ * DPP flag,
+ * Enrollee MAC & hash
+ */
+int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	int offset = 0;
+	uint8_t flag = 0x00;
+	bool specify_enrollee;
+
+	/* dummy values */
+	uint8_t enrollee[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	int hashlen = 1;
+	uint8_t hash[1] = { 0xff };
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_DPP_CHIRP_VALUE;
+	t->data[offset++] = flag;
+	specify_enrollee = BIT(7, flag) ? true : false;
+	// specify_enrollee = (flag & DPP_CHIRP_ENROLLEE_MAC_PRESENT) ? true : false;
+	if (specify_enrollee) {
+		memcpy(&t->data[offset], enrollee, 6);
+		offset += 6;
+	}
+
+	t->data[offset++] = hashlen;
+	memcpy(&t->data[offset], hash, hashlen);
+	offset += hashlen;
+
+	t->len = offset;
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
+#endif

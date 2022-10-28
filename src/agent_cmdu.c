@@ -96,6 +96,12 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
+#if (EASYMESH_VERSION > 2)
+	ret = agent_gen_dpp_chirp(a, frm);
+	if (ret)
+		goto out;
+#endif
+
 	memcpy(frm->origin, origin, 6);
 	cmdu_put_eom(frm);
 
