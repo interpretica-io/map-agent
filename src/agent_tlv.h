@@ -176,5 +176,7 @@ int agent_gen_device_1905_layer_security_cap(struct agent *a,
 		struct cmdu_buff *frm);
 int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
+		struct cmdu_buff *frm, struct sta *s);
 
 #endif /* MAPAGENT_TLV_H */

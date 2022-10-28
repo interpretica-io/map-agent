@@ -267,6 +267,15 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 // #endif
 				}
 
+#if (EASYMESH_VERSION > 2)
+				if (rcfg->include_wifi6_sta_status) {
+					/* Associated Wi-Fi 6 STA Status Report TLV */
+					ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, s);
+					if (ret)
+						goto out;
+				}
+#endif
+
 			}
 		}
 	}

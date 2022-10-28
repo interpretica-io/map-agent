@@ -177,6 +177,7 @@ struct agent_config_radio {
 	uint8_t report_util_threshold;
 	bool include_sta_stats;
 	bool include_sta_metric;
+	bool include_wifi6_sta_status;
 	struct list_head list;
 };
 

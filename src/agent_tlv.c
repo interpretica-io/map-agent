@@ -2140,6 +2140,90 @@ int agent_fill_steering_policy(struct agent *a,
 	return 0;
 }
 
+int add_metric_report_policy_config(struct uci_context *ctx,
+		struct uci_package *pkg, struct uci_section *s,
+		uint8_t rcpi_threshold, uint8_t rcpi_hysteresis,
+		uint8_t util_threshold, uint8_t include)
+{
+	int ret;
+	char buf[64] = {0};
+	struct uci_ptr ptr;
+
+	/* Add the policy config params */
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.report_rcpi_threshold=%d",
+			pkg->e.name, s->e.name,
+			rcpi_threshold);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.rcpi_hysteresis_margin=%d",
+			pkg->e.name, s->e.name,
+			rcpi_hysteresis);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.report_util_threshold=%d",
+			pkg->e.name, s->e.name,
+			util_threshold);
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.include_sta_stats=%d",
+			pkg->e.name, s->e.name,
+			(!!(include & INCLUDE_STA_STATS) ? 1 : 0));
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.include_sta_metric=%d",
+			pkg->e.name, s->e.name,
+			(!!(include & INCLUDE_STA_LINK_METRICS) ? 1 : 0));
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf) - 1,
+			"%s.%s.include_wifi6_sta_status=%d",
+			pkg->e.name, s->e.name,
+			(!!(include & INCLUDE_STA_STATUS_REPORT) ? 1 : 0));
+	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+	if (ret != UCI_OK)
+		return -1;
+
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+
+	return 0;
+}
+
 int fill_metric_report_policy_from_tlv(struct agent *a,
 		struct tlv_metric_report_policy *p, struct uci_context *ctx,
 		struct uci_package *pkg)
@@ -2198,65 +2282,9 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 				if (strncmp(ptr.o->v.string, radio->name, 16))
 					continue;
 
-				/* Add the policy config params */
-				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.report_rcpi_threshold=%d",
-						pkg->e.name, s->e.name,
-						rcpi_threshold);
-				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-				if (ret != UCI_OK)
-					return -1;
-
-				uci_set(ctx, &ptr);
-				uci_save(ctx, ptr.p);
-
-				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.rcpi_hysteresis_margin=%d",
-						pkg->e.name, s->e.name,
-						rcpi_hysteresis);
-				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-				if (ret != UCI_OK)
-					return -1;
-
-				uci_set(ctx, &ptr);
-				uci_save(ctx, ptr.p);
-
-				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.report_util_threshold=%d",
-						pkg->e.name, s->e.name,
-						util_threshold);
-				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-				if (ret != UCI_OK)
-					return -1;
-
-				uci_set(ctx, &ptr);
-				uci_save(ctx, ptr.p);
-
-				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.include_sta_stats=%d",
-						pkg->e.name, s->e.name,
-						(!!(include & INCLUDE_STA_STATS) ? 1 : 0));
-				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-				if (ret != UCI_OK)
-					return -1;
-
-				uci_set(ctx, &ptr);
-				uci_save(ctx, ptr.p);
-
-				memset(buf, 0, sizeof(buf));
-				snprintf(buf, sizeof(buf) - 1,
-						"%s.%s.include_sta_metric=%d",
-						pkg->e.name, s->e.name,
-						(!!(include & INCLUDE_STA_LINK_METRICS) ? 1 : 0));
-				ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-				if (ret != UCI_OK)
-					return -1;
-
-				uci_set(ctx, &ptr);
-				uci_save(ctx, ptr.p);
+				add_metric_report_policy_config(ctx, pkg, s,
+						rcpi_threshold, rcpi_hysteresis,
+						util_threshold, include);
 
 				break;
 			}
@@ -2275,11 +2303,8 @@ int fill_metric_report_policy_all(struct agent *a,
 		struct tlv_metric_report_policy *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	int ret;
 	int offset = 0;
 	struct uci_element *e;
-	struct uci_ptr ptr;
-	char buf[64] = {0};
 	uint8_t *data = (uint8_t *)p;
 	uint8_t rcpi_threshold;
 	uint8_t rcpi_hysteresis;
@@ -2299,62 +2324,9 @@ int fill_metric_report_policy_all(struct agent *a,
 		if (strcmp(s->type, "radio"))
 			continue;
 
-		/* Add the policy config params */
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.report_rcpi_threshold=%d",
-				pkg->e.name, s->e.name,
-				rcpi_threshold);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.rcpi_hysteresis_margin=%d",
-				pkg->e.name, s->e.name,
-				rcpi_hysteresis);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.report_util_threshold=%d",
-				pkg->e.name, s->e.name,
-				util_threshold);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.include_sta_stats=%d",
-				pkg->e.name, s->e.name,
-				(!!(include & INCLUDE_STA_STATS) ? 1: 0));
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.include_sta_metric=%d",
-				pkg->e.name, s->e.name,
-				(!!(include & INCLUDE_STA_LINK_METRICS) ? 1 : 0));
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
+		add_metric_report_policy_config(ctx, pkg, s,
+				rcpi_threshold, rcpi_hysteresis,
+				util_threshold, include);
 	}
 
 	return 0;
@@ -3943,6 +3915,35 @@ int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm)
 	t->len = offset;
 	if (cmdu_put_tlv(frm, t))
 		return -1;
+
+	return 0;
+}
+
+int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
+		struct cmdu_buff *frm, struct sta *s)
+{
+	int ret, offset = 0;
+	struct tlv *t = NULL;
+	struct tlv_assoc_wifi6_sta_status_report *data;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_ASSOCIATED_WIFI6_STA_STATUS;
+	data = (struct tlv_assoc_wifi6_sta_status_report *)t->data;
+	memcpy(data->macaddr, s->macaddr, 6);
+	offset += sizeof(*data);
+	/* TODO:
+	 * fill the queue size & tid data
+	 * need to add the same in struct sta
+	 */
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
 
 	return 0;
 }
