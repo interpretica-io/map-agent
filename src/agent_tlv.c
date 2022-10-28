@@ -3948,4 +3948,31 @@ int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 	return 0;
 }
 
+int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *radio_id, uint8_t *bssid,
+		uint8_t *bksta, char *dpp_uri, int uri_len)
+{
+	struct tlv *t;
+	struct tlv_dpp_uri_bootstrap *data;
+	int reserve_len = uri_len + 30;
+
+	t = cmdu_reserve_tlv(frm, reserve_len);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_DPP_BOOTSTRAP_URI_NOTIFICATION;
+	t->len = sizeof(*data) + uri_len;
+	data = (struct tlv_dpp_uri_bootstrap *)t->data;
+
+	memcpy(data->ruid, radio_id, 6);
+	memcpy(data->bssid, bssid, 6);
+	memcpy(data->bsta, bksta, 6);
+	memcpy(data->uri, dpp_uri, uri_len);
+
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
 #endif

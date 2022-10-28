@@ -1762,4 +1762,31 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 	return result_cmdu;
 }
 
+struct cmdu_buff *agent_gen_dpp_bootstrapping_uri_notification(
+		struct agent *a, uint8_t *radio_id, uint8_t *bssid,
+		uint8_t *bksta, char *dpp_uri, int uri_len)
+{
+	int ret;
+	uint16_t mid = 0;
+	struct cmdu_buff *frm = NULL;
+
+	frm = cmdu_alloc_simple(CMDU_DPP_BOOTSTRAPING_URI, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, a->cntlr_almac, 6);
+	ret = agent_gen_dpp_bootstrapping_uri_notif(a, frm, radio_id,
+			bssid, bksta, dpp_uri, uri_len);
+	if (ret)
+		goto out;
+
+	cmdu_put_eom(frm);
+
+	return frm;
+out:
+	cmdu_free(frm);
+	return NULL;
+}
 #endif // EASYMESH_VERSION > 2

@@ -178,5 +178,8 @@ int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 		struct cmdu_buff *frm, struct sta *s);
+int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *radio_id, uint8_t *bssid,
+		uint8_t *bksta, char *dpp_uri, int uri_len);
 
 #endif /* MAPAGENT_TLV_H */
