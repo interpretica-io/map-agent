@@ -2,6 +2,7 @@
 #define WIFI_H
 
 #include "wifidefs.h"
+#include "wifi_opclass.h"
 
 /* Extra - try to remove it ... */
 struct supp_channel {

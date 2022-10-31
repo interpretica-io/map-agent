@@ -12,6 +12,7 @@ OBJS = \
 AGENT_OBJS = \
 	timer.o \
 	wifi_ubus.o \
+	wifi_opclass.o \
 	wifi.o \
 	steer_rules.o \
 	agent_ubus.o \

@@ -473,7 +473,14 @@ struct wifi_radio_element {
 	//struct wifi_caps_element caps;
 	struct wifi_opclass_supported_element *supp_opclass;
 	time_t supp_opclass_time;
+
 	//struct wifi_opclass_current_element *curr_opclass;
+
+	/* Device reported opclass */
+	struct wifi_radio_opclass opclass;
+
+	/* Controller requested opclass */
+	struct wifi_radio_opclass req_opclass;
 
 	struct wifi_bss_element *bsslist;
 	struct wifi_scanres_element *scanlist;
