@@ -6076,8 +6076,10 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 #if (EASYMESH_VERSION > 2)
 			CMDU_BSS_CONFIG_RESPONSE,
 			CMDU_DPP_CCE_INDICATION,
+			CMDU_AGENT_LIST,
 #endif
 			-1);
+
 	memcpy(a->cmdu_mask, cmdu_mask, sizeof(a->cmdu_mask));
 
 	trace("<----------------------------------- %s\n", __func__);

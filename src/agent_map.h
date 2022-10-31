@@ -84,5 +84,8 @@ void update_neighbors_from_scanlist(struct agent *a, struct wifi_radio_element *
 void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio);
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report);
 int wifi_radio_scan_req_all(struct agent *a, const char *radio);
+#if (EASYMESH_VERSION > 2)
+int handle_agent_list(void *agent, struct cmdu_buff *cmdu);
+#endif
 
 #endif /* AGENT_MAP_H */

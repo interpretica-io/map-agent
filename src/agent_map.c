@@ -5532,8 +5532,9 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 #if (EASYMESH_VERSION > 2)
 	#undef CMDU_TYPE_MAP_END
-	#define CMDU_TYPE_MAP_END	0x802d
+	#define CMDU_TYPE_MAP_END	0x8035
 #endif
+
 
 static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x00] = handle_1905_ack,
@@ -5575,13 +5576,15 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x26] = handle_tunneled_message, */
 	[0x27] = handle_backhaul_sta_caps_query,
 	[0x28] = handle_backhaul_sta_caps_report,
-	/* hole */
 #if (EASYMESH_VERSION > 2)
+	/* hole */
 	[0x1d] = handle_dpp_cce_indication,
 	[0x2d] = handle_bss_configuration_response,
-#endif
 	/* hole */
 	/* [0x33] = handle_failed_connection_msg, */
+	/* hole */
+	[0x35] = handle_agent_list,
+#endif
 };
 
 
@@ -5803,6 +5806,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (cmdutype >= CMDU_TYPE_MAP_START) {
 		idx = cmdutype - CMDU_TYPE_MAP_START;
 		f = agent_mapftable;
+		dbg("MSGID---> %d \n", idx);
 	} else {
 		idx = cmdutype;
 		f = i1905ftable;
@@ -5878,3 +5882,35 @@ error:
 	cmdu_free((struct cmdu_buff *) cookie);
 	return 0xffff;
 }
+#if (EASYMESH_VERSION > 2)
+int handle_agent_list(void *agent, struct cmdu_buff *cmdu)
+{
+	trace("%s:--->\n", __func__);
+
+	struct tlv *tv[1][16] = {0};
+
+	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv))) {
+		dbg("cmdu validation: [AGENT LIST] failed\n");
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		struct tlv_agent_list *tlv;
+		uint16_t i;
+
+		tlv = (struct tlv_agent_list *)tv[0][0]->data;
+		if (!tlv)
+			return -1;
+
+		for (i = 0; i < tlv->num_agent; i++) {
+			/* agent aladdr */
+			dbg("\t\tagent_id: " MACFMT "\n", MAC2STR(tlv->agent[i].aladdr));
+			/* profile */
+			dbg("\t\tprofile: %d\n", tlv->agent[i].profile);
+			/* security */
+			dbg("\t\tsecurity: %d\n", tlv->agent[i].security);
+		}
+	}
+	return 0;
+}
+#endif

@@ -10,7 +10,6 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16]);
 bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16]);
 
-
 #if (EASYMESH_VERSION > 2)
 /**
  * @enum enum bss_configuration_response_tlvs_order
@@ -26,7 +25,7 @@ enum bss_configuration_response_tlvs_order {
 };
 
 bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tv[][16]);
-#endif
-
+bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tv[][16], size_t tv_size);
+#endif /* EASYMESH_VERSION > 2 */
 
 #endif	/* CMDU_VALIDATE */

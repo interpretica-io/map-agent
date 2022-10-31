@@ -951,4 +951,39 @@ bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlv
 
 	return true;
 }
-#endif // EASYMESH_VERSION > 2
+
+bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tlvs[][16], size_t tlvs_size)
+{
+	int ret = map_cmdu_parse_tlvs(cmdu, tlvs, tlvs_size, 4);
+
+	if (ret) {
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		return false;
+	}
+
+	if (tlvs[0][0]) {
+		int i;
+		int offset = 0;
+		int num_agent = 0;
+		uint8_t *t = NULL;
+		uint16_t tlv_len = tlv_length(tlvs[0][0]);
+
+		t = (uint8_t *)tlvs[0][0]->data;
+		if (!t)
+			return false;
+
+		num_agent = t[offset];
+		offset += 1; /* num agent */
+
+		for (i = 0; i < num_agent; i++) {
+			/* 8 bytes = al macaddr (6 byte) + profile (1 byte) + security (1 byte)*/
+			offset += 8;
+			if (offset > tlv_len)
+				return false;
+		}
+	}
+
+        return true;
+}
+#endif /* EASYMESH_VERSION > 2 */
