@@ -1490,47 +1490,6 @@ out:
 }
 #endif
 
-uint8_t wifi_radio_get_opclass_from_channel(struct wifi_radio_element *re,
-		int channel, int bandwidth)
-{
-	struct wifi_opclass_supported_element *oe;
-	struct supp_channel *sc;
-	int i, j, k;
-
-	dbg("|%s:%d| calculating opclass for chan = %d & bw = %d\n",
-				__func__, __LINE__, channel, bandwidth);
-
-	if (!channel || !bandwidth)
-		return 0;
-
-	if (WARN_ON(!re || !re->name || !strlen(re->name)))
-		return 0;
-
-	for (i = 0; i < re->num_supp_opclass; i++) {
-		oe = &re->supp_opclass[i];
-
-		/* First check bandwidth */
-		if (oe->bandwidth != bandwidth)
-			continue;
-
-		/* Next check control channel */
-		for (j = 0; j < oe->num_supported_channels; j++) {
-			sc = &oe->supp_chanlist[j];
-
-			for (k = 0; k < ARRAY_SIZE(sc->ctrl_channels); k++) {
-				if (!sc->ctrl_channels[k])
-					continue;
-				if (sc->ctrl_channels[k] != channel)
-					continue;
-
-				return oe->id;
-			}
-		}
-	}
-
-	return 0;
-}
-
 static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = c;
@@ -1604,7 +1563,7 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 
 	radio->current_channel = atoi(chan);
 	radio->current_bandwidth = atoi(bw);
-	radio->current_opclass = wifi_radio_get_opclass_from_channel(radio,
+	radio->current_opclass = wifi_opclass_find_id_from_channel(&radio->opclass,
 			radio->current_channel, radio->current_bandwidth);
 
 	/* Finally send this to controller */
@@ -1667,51 +1626,15 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 }
 
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
-		uint8_t opclass, uint8_t bandwidth, uint8_t channel)
+				   uint8_t opclass,
+				   uint8_t channel)
 {
-	uint32_t num_supp_opclass;
-	int i;
-
-	num_supp_opclass = r->num_supp_opclass;
-	if (!num_supp_opclass)
-		return false;
-
-	for (i = 0; i < num_supp_opclass; i++) {
-		struct wifi_opclass_supported_element *opclass_el;
-		uint32_t num_supp_chans;
-		int j;
-
-		opclass_el = &r->supp_opclass[i];
-
-		if (opclass && opclass_el->id != opclass)
-			continue;
-
-		if (bandwidth && opclass_el->bandwidth != bandwidth)
-			continue;
-
-		num_supp_chans = opclass_el->num_supported_channels;
-		if (!num_supp_chans)
-			continue;
-
-		for (j = 0; j < num_supp_chans; j++) {
-			struct supp_channel *ch = &opclass_el->supp_chanlist[j];
-			uint8_t offset = 0;
-
-			offset = 4 * (opclass_el->bandwidth/20);
-			if (ch->channel >= channel && ch->channel <= channel + offset) {
-				dbg("|%s:%d| radio %s has opclass %u and "\
-				    "supports channel %u\n", __func__, __LINE__,
-				    r->name, opclass_el->id, channel);
-				return true;
-			}
-		}
-	}
-
-	return false;
+	return wifi_opclass_id_channel_supported(&r->opclass, opclass, channel);
 }
 
 struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
-		uint8_t opclass, uint8_t bandwidth, uint8_t channel)
+						 uint8_t opclass,
+						 uint8_t channel)
 {
 	int i;
 	uint8_t priority = -1;
@@ -1721,7 +1644,7 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 		struct wifi_radio_element *r = &a->radios[i];
 		struct netif_bk *bk;
 
-		if (!is_channel_supported_by_radio(r, opclass, bandwidth, channel))
+		if (!is_channel_supported_by_radio(r, opclass, channel))
 			continue;
 
 		bk = agent_get_netif_bk_by_device(a, r->name);
@@ -2191,8 +2114,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					return;
 				}
 
-				if (is_channel_supported_by_radio(r, opclass, 0,
-						channel)) {
+				if (is_channel_supported_by_radio(r, opclass, channel)) {
 					dbg("|%s:%d| bsta %s supports new "\
 					     "channel, no action required\n",
 					     __func__, __LINE__, bk->name);
@@ -2200,8 +2122,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					return;
 				}
 
-				bk = agent_get_netif_bk_with_channel(a, opclass, 0,
-						channel);
+				bk = agent_get_netif_bk_with_channel(a, opclass, channel);
 				if (bk) {
 					char fmt[64] = {0};
 
@@ -3533,48 +3454,14 @@ static bool wifi_is_band_onboarded(struct agent *a, enum wifi_band band)
 	return false;
 }
 
-static struct supp_channel *
-wifi_radio_find_opclass_channel(struct wifi_opclass_supported_element *opclass, int opclass_num,
-				int channel, int bandwidth)
-{
-	struct wifi_opclass_supported_element *oe;
-	struct supp_channel *sc;
-	int i, j, k;
-
-	for (i = 0; i < opclass_num; i++) {
-		oe = &opclass[i];
-
-		/* First check bandwidth */
-		if (oe->bandwidth != bandwidth)
-			continue;
-
-		/* Next check control channel */
-		for (j = 0; j < oe->num_supported_channels; j++) {
-			sc = &oe->supp_chanlist[j];
-
-			for (k = 0; k < ARRAY_SIZE(sc->ctrl_channels); k++) {
-				if (!sc->ctrl_channels[k])
-					continue;
-				if (sc->ctrl_channels[k] != channel)
-					continue;
-
-				return sc;
-			}
-		}
-	}
-
-	return NULL;
-}
-
 static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *re,
 				    int channel, int bandwidth, uint32_t *cac_time)
 {
-	struct wifi_opclass_supported_element opclass[64] = {};
-	int opclass_num = ARRAY_SIZE(opclass);
-	struct supp_channel *sc;
+	struct wifi_radio_opclass opclass = {};
 	struct netif_fh *ap;
 	bool ap_found = false;
 
+	/* Check any AP configured */
 	list_for_each_entry(ap, &a->fhlist, list) {
 		if (strcmp(ap->radio_name, re->name))
 			continue;
@@ -3587,45 +3474,11 @@ static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *
 		return false;
 
 	/* Get fresh opclass preferences */
-	if (WARN_ON(wifi_opclass_preferences(re->name, opclass, &opclass_num))) {
+	if (WARN_ON(wifi_opclass_preferences(re->name, &opclass))) {
 		return false;
 	}
 
-	/* Find channel entry */
-	sc = wifi_radio_find_opclass_channel(opclass, opclass_num, channel, bandwidth);
-	if (WARN_ON(!sc)) {
-		return false;
-	}
-
-	trace("[%s] %s opclass channel %d dfs %d state %s\n", re->name, __func__,
-	      sc->channel, sc->dfs, sc->dfs_state);
-
-	/* Check if DFS channel */
-	if (!sc->dfs)
-		return false;
-
-	if (sc->cac_time)
-		*cac_time = sc->cac_time;
-	else
-		*cac_time = 60;
-
-	/* Check if pass CAC */
-	if (!strcmp(sc->dfs_state, "available"))
-		return false;
-
-	/* Check if NOP active */
-	if (!strcmp(sc->dfs_state, "unavailable"))
-		return true;
-
-	/* Check if CAC required */
-	if (!strcmp(sc->dfs_state, "usable"))
-		return true;
-
-	/* CAC ongoing */
-	if (!strcmp(sc->dfs_state, "cac"))
-		return true;
-
-	return false;
+	return wifi_opclass_cac_required(&opclass, channel, bandwidth, cac_time);
 }
 
 static int wifi_bsta_handle_cac_required(struct agent *a,
@@ -3684,7 +3537,7 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	/* Use 80MHz */
 	if (re->current_bandwidth < 80)
 		re->current_opclass =
-			wifi_radio_get_opclass_from_channel(re,
+			wifi_opclass_find_id_from_channel(&re->opclass,
 					re->current_channel, 80);
 
 	/* Start CAC */
@@ -3819,7 +3672,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		if (!wifi_bsta_status(bk->name, &status)) {
 			re->current_channel = status.channel;
 			re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
-			re->current_opclass = wifi_radio_get_opclass_from_channel(re,
+			re->current_opclass = wifi_opclass_find_id_from_channel(&re->opclass,
 					re->current_channel, re->current_bandwidth);
 		}
 
@@ -3977,8 +3830,8 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 					re->current_channel = status.channel;
 					re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
 					re->current_opclass =
-						wifi_radio_get_opclass_from_channel(
-								re,
+						wifi_opclass_find_id_from_channel(
+								&re->opclass,
 								re->current_channel,
 								re->current_bandwidth);
 				}
@@ -4528,18 +4381,22 @@ void free_scanresults_neighbors(struct wifi_radio_element *re)
 
 static int init_scanlist(struct agent *a, const char *radio)
 {
-	trace("agent: %s: --->\n", __func__);
-
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
 	struct wifi_radio_element *re;
-	int i, j;
 	int num_channels_scanned;
+	int opclass_supported;
+	int i, j, k;
+
+	trace("agent: %s: --->\n", __func__);
 
 	re = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!re))
 		return -1;
 
-	if (WARN_ON(!re->supp_opclass))
-		return -1;
+	opclass = &re->opclass;
+	k = 0;
 
 	if (re->num_scanresult)
 		free_scanresults(re);
@@ -4552,8 +4409,9 @@ static int init_scanlist(struct agent *a, const char *radio)
 		return -1;
 	}
 
+	opclass_supported = wifi_opclass_num_supported(opclass);
 	re->scanlist->opclass_scanlist =
-		calloc(re->num_supp_opclass,
+		calloc(opclass_supported,
 			sizeof(struct wifi_scanres_opclass_element));
 
 	if (!re->scanlist->opclass_scanlist) {
@@ -4562,31 +4420,37 @@ static int init_scanlist(struct agent *a, const char *radio)
 	}
 
 	re->scanlist->num_opclass_scanned = 0;
-	for (i = 0; i < re->num_supp_opclass; i++) {
-		re->scanlist->opclass_scanlist[i].opclass =
-				re->supp_opclass[i].id;
-		re->scanlist->opclass_scanlist[i].bandwidth =
-				re->supp_opclass[i].bandwidth;
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+
+		if (!wifi_opclass_id_supported(opclass, entry->id))
+			continue;
+
+		re->scanlist->opclass_scanlist[k].opclass = entry->id;
+		re->scanlist->opclass_scanlist[k].bandwidth = entry->bandwidth;
 		/* FIXME list stores all supported channels */
-		num_channels_scanned = re->supp_opclass[i].num_supported_channels;
-		re->scanlist->opclass_scanlist[i].num_channels_scanned =
+		num_channels_scanned = entry->channel_num;;
+		re->scanlist->opclass_scanlist[k].num_channels_scanned =
 				num_channels_scanned;
 
-		re->scanlist->opclass_scanlist[i].channel_scanlist =
+		re->scanlist->opclass_scanlist[k].channel_scanlist =
 			calloc(num_channels_scanned,
 				sizeof(struct wifi_scanres_channel_element));
 
-		if (!re->scanlist->opclass_scanlist[i].channel_scanlist) {
+		if (!re->scanlist->opclass_scanlist[k].channel_scanlist) {
 			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 			goto error;
 		}
 		/* FIXME list stores all supported opclasses */
 		re->scanlist->num_opclass_scanned++;
 
-		for (j = 0; j < num_channels_scanned; j++) {
-			re->scanlist->opclass_scanlist[i].channel_scanlist[j].channel =
-					re->supp_opclass[i].supp_chanlist[j].channel;
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+			re->scanlist->opclass_scanlist[k].channel_scanlist[j].channel =
+							channel->channel;
 		}
+
+		k++;
 	}
 
 	return 0;
@@ -6324,24 +6188,13 @@ void agent_free_radios(struct agent *a)
 	trace("%s: a->num_radios to free = %d\n", __func__, a->num_radios);
 	for (i = 0; i < a->num_radios; i++) {
 		struct wifi_radio_element *re;
-		int j;
 
 		re = &a->radios[i];
 
 		free_scanresults(re);
 
-		for (j = 0; j < re->num_supp_opclass; j++) {
-			if (re->supp_opclass[j].num_exclude_channels > 0)
-				free(re->supp_opclass[j].exclude_chanlist);
-		}
-
-		re->num_supp_opclass = 0;
-		re->num_curr_opclass = 0;
-
 		free(re->bsslist);
 		re->bsslist = NULL;
-		free(re->supp_opclass);
-		re->supp_opclass = NULL;
 		free(re->unassoc_stalist);
 		re->unassoc_stalist = NULL;
 		re->num_unassoc_sta = 0;

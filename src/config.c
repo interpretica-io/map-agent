@@ -3562,6 +3562,8 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	};
 
 	struct uci_option *tb[NUM_POLICIES];
+	struct wifi_radio_opclass_entry entry = {};
+	struct wifi_radio_opclass_channel chan = {};
 	int opclassid = 0;
 	int pref = 0;
 	int ret = 0;
@@ -3586,27 +3588,24 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	if (tb[OP_PREF])
 		pref = atoi(tb[OP_PREF]->v.string);
 
+	entry.id = opclassid;
+
 	if (tb[OP_CHANNEL]) {
 		struct uci_element *xi;
 
 		dbg("Channel: param: classid %d pref %d\n", opclassid, pref);
 		uci_foreach_element(&tb[OP_CHANNEL]->v.list, xi) {
-			int l = 0;
 			uint32_t channel = 0;
 
 			channel = atoi(xi->name);
-			for (l = 0; l < radio->num_supp_opclass; l++) {
-				if (radio->supp_opclass[l].id == opclassid) {
-					int m = 0;
-					for (m = 0; m < radio->supp_opclass[l].
-						num_supported_channels ; m++) {
-						if (radio->supp_opclass[l].supp_chanlist[m].channel == channel)
-							radio->supp_opclass[l].supp_chanlist[m].pref = pref;
-					}
-				}
-			}
+			chan.channel = channel;
+			chan.preference = pref;
+
+			wifi_opclass_add_channel(&entry, &chan);
 		}
 	}
+
+	wifi_opclass_add_entry(&radio->req_opclass, &entry);
 	return 0;
 }
 
@@ -3626,6 +3625,9 @@ int agent_config_opclass(struct  wifi_radio_element *radio)
 		uci_free_context(ctx);
 		return -1;
 	}
+
+	memcpy(&radio->req_opclass, &radio->opclass, sizeof(radio->opclass));
+	wifi_opclass_set_preferences(&radio->req_opclass, 0x0);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);

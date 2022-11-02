@@ -1193,12 +1193,18 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 			goto error;
 	}
 
+#if 0
+	/*
+	 * Disable while not required, before better understand of this.
+	 * Seems today we fill it wrong.
+	 */
 	for (i = 0; i < a->num_radios; i++) {
 		/* Radio Operation Restriction TLV */
 		ret = agent_gen_radio_oper_restrict(a, frm, i);
 		if (ret)
 			goto error;
 	}
+#endif
 
 //#ifdef PROFILE2
 	/* CAC Completion Report TLV */

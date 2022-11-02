@@ -308,13 +308,12 @@ int wifi_del_vendor_ie(const char *ifname, int mgmt, char *oui, char *data)
 }
 
 int wifi_opclass_preferences(const char *radio,
-			     struct wifi_opclass_supported_element *opclass,
-			     int *num)
+			     struct wifi_radio_opclass *opclass)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_opclass_preferences(ctx, radio, opclass, num);
+	ret = wifi_ubus_opclass_preferences(ctx, radio, opclass);
 
 	ubus_free(ctx);
 	return ret;

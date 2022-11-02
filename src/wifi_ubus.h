@@ -25,8 +25,7 @@ int wifi_ubus_list_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 			    struct nbr *nbr, int *nbr_num);
 
 int wifi_ubus_opclass_preferences(struct ubus_context *ubus_ctx, const char *radio,
-				  struct wifi_opclass_supported_element *opclass,
-				  int *num);
+				  struct wifi_radio_opclass *opclass);
 int wifi_ubus_radio_status(struct ubus_context *ubus_ctx, const char *radio,
 			   struct wifi_radio_status *status);
 int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,

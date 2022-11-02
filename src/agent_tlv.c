@@ -174,9 +174,15 @@ int agent_gen_ap_caps(struct agent *a,
 int agent_gen_ap_radio_basic_cap(struct agent *a,
 		struct cmdu_buff *frm, struct wifi_radio_element *radio)
 {
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
 	struct tlv *t;
 	uint8_t *data;
-	int i, offset = 0;
+	int i, j, offset;
+
+	opclass = &radio->opclass;
+	offset = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -187,26 +193,36 @@ int agent_gen_ap_radio_basic_cap(struct agent *a,
 	data = (uint8_t *) t->data;
 	memcpy(&data[offset], radio->macaddr, 6);
 	offset += 6;
+
 	data[offset] = 16; /* TODO: dummy: max BSS per radio */
 	offset += 1;
-	data[offset] = radio->num_supp_opclass;
+
+	data[offset] = wifi_opclass_num_supported(opclass); /* k */
 	offset += 1;
 
-	for (i = 0; i < radio->num_supp_opclass; i++) {
-		uint8_t num_nonop = radio->supp_opclass[i].num_exclude_channels;
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
 
-		data[offset] = radio->supp_opclass[i].id;
+		/* Skip unsupported opclasses */
+		if (!wifi_opclass_id_supported(opclass, entry->id))
+			continue;
+
+		data[offset] = entry->id;
 		offset += 1;
-		data[offset] = radio->supp_opclass[i].max_txpower;
-		offset += 1;
-		data[offset] = num_nonop;
+		data[offset] = entry->max_txpower;
 		offset += 1;
 
-		if (num_nonop > 0) {
-			memcpy(&data[offset],
-					radio->supp_opclass[i].exclude_chanlist,
-					num_nonop);
-			offset += num_nonop;
+		data[offset] = wifi_opclass_id_num_channels_unsupported(opclass, entry->id);	/* m */
+		offset += 1;
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (wifi_opclass_id_channel_supported(opclass, entry->id, channel->channel))
+				continue;
+
+			data[offset] = channel->channel;
+			offset += 1;
 		}
 	}
 
@@ -377,8 +393,15 @@ error:
 int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
 	trace("%s ---->\n", __func__);
+	struct wifi_radio_element *radio;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int channels_supported;
 	struct tlv *t;
-	int ret, i, offset = 0;
+	int i, j, k;
+	int offset = 0;
+	int ret;
 
 	if (a->num_radios <= 0)
 		return -1;
@@ -391,28 +414,40 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	t->data[offset++] = a->num_radios;
 
 	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *radio;
-		struct wifi_opclass_supported_element *opclass;
-		int j;
 
-		radio = a->radios + i;
+		radio = &a->radios[i];
+		opclass = &radio->opclass;
 
-		memcpy(&t->data[offset], radio->macaddr, 6);	/* radio */
+		memcpy(&t->data[offset], radio->macaddr, 6);			/* radio */
 		offset += 6;
-		t->data[offset++] = SCAN_CAP_IMPACT;	/* cap */
-		BUF_PUT_BE32(t->data[offset], 1);      /* minimum scan interval */
+		t->data[offset++] = SCAN_CAP_IMPACT;				/* cap */
+		BUF_PUT_BE32(t->data[offset], 1);				/* minimum scan interval */
 		offset += 4;
-		t->data[offset++] = radio->num_supp_opclass;	/* number of op classes*/
 
-		for (j = 0; j < radio->num_supp_opclass; j++) {
-			int k;
+		t->data[offset++] = wifi_opclass_num_supported(opclass);	/* m */
 
-			opclass = radio->supp_opclass + j;
-			t->data[offset++] = opclass->id;	/* classid */
-			t->data[offset++] = opclass->num_supported_channels; // Scan on all channels
+		for (j = 0; j < opclass->entry_num; j++) {
+			entry = &opclass->entry[j];
 
-			for (k = 0; k < opclass->num_supported_channels; k++)
-				t->data[offset++] = opclass->supp_chanlist[k].channel;
+			if (!wifi_opclass_id_supported(opclass, entry->id))
+				continue;
+
+			t->data[offset++] = entry->id;				/* classid */
+
+			/* All channels supported? */
+			if (wifi_opclass_id_all_channels_supported(opclass, entry->id)) {
+				t->data[offset++] = 0;				/* k = 0 */
+				continue;
+			}
+
+			channels_supported = wifi_opclass_id_num_channels_supported(opclass, entry->id);
+			t->data[offset++] = channels_supported;
+			for (k = 0; k < entry->channel_num; k++) {
+				channel = &entry->channel[k];
+				if (!wifi_opclass_id_channel_supported(opclass, entry->id, channel->channel))
+					continue;
+				t->data[offset++] = channel->channel;	/* k */
+			}
 		}
 	}
 
@@ -436,16 +471,32 @@ static inline void put_duration_data(uint8_t *buf, uint32_t val)
 	buf[2] = val & 0xff;
 }
 
+static int agent_num_dfs_radios(struct agent *a)
+{
+	struct wifi_radio_element *radio;
+	int num = 0;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = &a->radios[i];
+
+		if (wifi_opclass_dfs_supported(&radio->opclass))
+			num++;
+	}
+
+	return num;
+}
+
 int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
 	int i, j, k, l;
 	int ret;
 	int offset = 0;
-	uint8_t ch;
 	struct tlv *t;
 	struct tlv_cac_cap *data;
 	struct wifi_radio_element *radio;
-	struct wifi_opclass_supported_element *sop;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
 
 	t = cmdu_reserve_tlv(cmdu, 512);
 	if (!t)
@@ -455,44 +506,56 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 	data = (struct tlv_cac_cap *)t->data;
 
 	memcpy(data->country, a->radios[0].country_code, 2);
-	data->num_radio = a->num_radios;
+
+	data->num_radio = agent_num_dfs_radios(a);
 	offset = sizeof(*data);
-	for (i = 0; i < data->num_radio; i++) {
+	for (i = 0; i < a->num_radios; i++) {
 		struct cac_cap_radio *r =
 			(struct cac_cap_radio *)&t->data[offset];
 
 		radio = a->radios + i;
+		opclass = &radio->opclass;
+
+		if (!wifi_opclass_dfs_supported(opclass))
+			continue;
+
 		memcpy(r->radio, radio->macaddr, 6);
 		r->num_cac = 1;
 		offset += sizeof(*r);
 		for (j = 0; j < r->num_cac; j++) {
 			struct cac_cap_cac *c =
 				(struct cac_cap_cac *)&t->data[offset];
+			uint32_t cac_time = 60;
 
 			c->supp_method |= CAC_METHOD_CONTINUOUS_CAC;
-			/* Default duration is 60,,, 600 for channels (120, 124 & 128).
-			 * TODO: Assumption, All the supporting op_class supported continuous CAC method,
-			 * Currently no parmaeter/method to classify the same
-			 */
 			/* TODO/revisit for putting data in duration buffer, 3 byte */
-			put_duration_data(c->duration, 60);
-			c->num_opclass = radio->num_supp_opclass;
+			put_duration_data(c->duration, cac_time);
+			c->num_opclass = wifi_opclass_dfs_num(opclass);
 			offset += sizeof(*c);
-			for (k = 0; k < radio->num_supp_opclass; k++) {
+			for (k = 0; k < opclass->entry_num; k++) {
+				entry = &opclass->entry[k];
 				struct cac_cap_opclass *op =
 					(struct cac_cap_opclass *)&t->data[offset];
+				int num = 0;
 
-				sop = radio->supp_opclass + k;
+				if (!wifi_opclass_id_dfs_supported(opclass, entry->id))
+					continue;
 
-				op->classid = sop->id;
-				op->num_channel = sop->num_supported_channels;
+				op->classid = entry->id;
+				op->num_channel = wifi_opclass_id_dfs_num(opclass, entry->id);
 				offset += sizeof(*op) + op->num_channel;
 
-				for (l = 0; l < sop->num_supported_channels; l++) {
-					op->channel[l] = sop->supp_chanlist[l].channel;
-					ch = op->channel[l];
-					if (ch == 120 || ch == 124 || ch == 128)
-						put_duration_data(c->duration, 600);
+				for (l = 0; l < entry->channel_num; l++) {
+					if (!wifi_opclass_is_channel_supported(&entry->channel[l]))
+						continue;
+					if (!wifi_opclass_is_dfs_channel(&entry->channel[l]))
+						continue;
+
+					op->channel[num] = entry->channel[l].channel;
+					if (entry->channel[l].cac_time > cac_time)
+						cac_time = entry->channel[l].cac_time;
+					put_duration_data(c->duration, cac_time);
+					num++;
 				}
 			}
 		}
@@ -555,8 +618,8 @@ int agent_gen_oper_channel_report(struct agent *a,
 	t->data[offset++] = num_opclass;	/* num opclass */
 	for (j = 0; j < num_opclass; j++) {
 		if (opclass == 0) {
-			uint32_t op_class = wifi_radio_get_opclass_from_channel(
-						radio, channel, bw);
+			uint32_t op_class = wifi_opclass_find_id_from_channel(
+							&radio->opclass, channel, bw);
 			if (op_class == 0)
 				return -1;
 			t->data[offset++] = op_class;
@@ -569,9 +632,9 @@ int agent_gen_oper_channel_report(struct agent *a,
 	/* current transmit power is the (operating class tx power) *
 	 *	(current_tx_power_percent)/100
 	 */
-	for (j = 0; j < radio->num_supp_opclass; j++) {
-		if (radio->supp_opclass[j].id == radio->current_opclass) {
-			txpower = radio->supp_opclass[j].max_txpower *
+	for (j = 0; j < radio->opclass.entry_num; j++) {
+		if (radio->opclass.entry[j].id == radio->current_opclass) {
+			txpower = radio->opclass.entry[j].max_txpower *
 					((radio->current_txpower_percent)/100);
 			break;
 		}
@@ -619,69 +682,67 @@ int agent_gen_channel_selection_resp(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		int radio_index)
 {
-	int ret, offset = 0, opclass_num_offset;
+	int ret, offset = 0;
 	int i, j;
 	struct tlv *t;
 	struct wifi_radio_element *radio = a->radios + radio_index;
-	int opclass_num = 0;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int opclass_num_offset;
+	int opclass_num;
 
 	/* Get opclass preferences from lower layer */
 	WARN_ON(wifi_radio_update_opclass_preferences(a, radio->name, false));
+
+	opclass = &radio->opclass;
+	opclass_num = 0;
 
 	t = cmdu_reserve_tlv(frm, 1024);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_CHANNEL_PREFERENCE;
-
-	memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
+	memcpy(&t->data[offset], radio->macaddr, 6);				/* radio id */
 	offset += 6;
+
 	opclass_num_offset = offset;
-	t->data[offset++] = 0;	/* num opclass */
+	t->data[offset++] = 0;							/* m */
 
-	/* In case of controller request we should add all channels */
-	for (i = 0; i < radio->num_supp_opclass; i++) {
-		uint8_t pref_reason = 0x00;
-		uint8_t preference = 0x00;
-		uint8_t channel_pref = 0x0f;
-		struct wifi_opclass_supported_element *supp =
-			radio->supp_opclass + i;
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+		uint8_t preference;
 
-		for (j = 0; j < supp->num_supported_channels; j++) {
-			struct supp_channel *sch = supp->supp_chanlist + j;
-
-			channel_pref = sch->pref;
-			pref_reason = CHANNEL_PREF_REASON_UNSPEC;
-
-			if (channel_pref != 15)
-				pref_reason = CHANNEL_PREF_REASON_UNSPEC;
-			preference = (channel_pref << 4) & CHANNEL_PREF_MASK;
-
-			if (!preference)
+		if (wifi_opclass_id_same_preference(&radio->opclass, entry->id, &preference)) {
+			/* skip max pref */
+			if (wifi_opclass_max_preference(preference))
 				continue;
 
-			t->data[offset++] = supp->id;				/* class id */
-			t->data[offset++] = 1;					/* num of channels */
-			t->data[offset++] = sch->channel;			/* channel */
+			t->data[offset++] = entry->id;
+			t->data[offset++] = 0;					/* k */
+			t->data[offset++] = preference;
+			opclass_num++;
+			continue;
+		}
 
-			if (sch->dfs) {
-				if (!strcmp(sch->dfs_state, "unavailable"))
-					pref_reason = CHANNEL_PREF_REASON_DFS_NOP;
-				else if (!strcmp(sch->dfs_state, "usable"))
-					pref_reason = CHANNEL_PREF_REASON_DFS_USABLE;
-				else if (!strcmp(sch->dfs_state, "available"))
-					pref_reason = CHANNEL_PREF_REASON_DFS_AVAILABLE;
-				else
-					pref_reason = CHANNEL_PREF_REASON_DFS_USABLE;
-			}
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
 
-			preference |= pref_reason & CHANNEL_PREF_REASON;
-			t->data[offset++] = preference;				/* preference */
+			/* skip max pref */
+			if (wifi_opclass_max_preference(channel->preference))
+				continue;
+
+			t->data[offset++] = entry->id;
+			t->data[offset++] = 1;					/* k */
+			t->data[offset++] = channel->channel;
+			t->data[offset++] = channel->preference;
+
 			opclass_num++;
 		}
 	}
 
-	t->data[opclass_num_offset] = opclass_num;
+	t->data[opclass_num_offset] = opclass_num;				/* m */
+
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
@@ -698,8 +759,15 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 	int ret, offset = 0, opclass_num_offset;
 	int i, j;
 	struct tlv *t;
-	struct wifi_radio_element *radio = a->radios + radio_index;
-	int opclass_num = 0;
+	struct wifi_radio_element *radio;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int opclass_num;
+
+	radio = &a->radios[radio_index];
+	opclass = &radio->opclass;
+	opclass_num = 0;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -710,25 +778,28 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 	memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
 	offset += 6;
 	opclass_num_offset = offset;
-	t->data[offset++] = 0;
+	t->data[offset++] = 0;				/* m */
 
-	/* TODO improve it if all channels in opclass not supported */
-	for (i = 0; i < radio->num_supp_opclass; i++) {
-		struct wifi_opclass_supported_element *supp =
-			radio->supp_opclass + i;
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
 
-		for (j = 0; j < supp->num_supported_channels; j++) {
-			struct supp_channel *sch = supp->supp_chanlist + j;
+		if (wifi_opclass_id_all_channels_supported(opclass, entry->id))
+			continue;
 
-			if (sch->pref)
+		t->data[offset++] = entry->id;
+		t->data[offset++] = wifi_opclass_id_num_channels_unsupported(opclass, entry->id);	/* k */
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (wifi_opclass_id_channel_supported(opclass, entry->id, channel->channel))
 				continue;
 
-			t->data[offset++] = supp->id;
-			t->data[offset++] = 1;
-			t->data[offset++] = sch->channel;
-			t->data[offset++] = 0;
-			opclass_num++;
+			t->data[offset++] = channel->channel;
+			t->data[offset++] = 0;	/* Freq separation */
 		}
+
+		opclass_num++;
 	}
 
 	t->data[opclass_num_offset] = opclass_num;

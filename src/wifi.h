@@ -88,8 +88,7 @@ int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 		   enum wifi_cac_method method);
 int wifi_stop_cac(const char *name);
 int wifi_opclass_preferences(const char *radio,
-			     struct wifi_opclass_supported_element *opclass,
-			     int *num);
+			     struct wifi_radio_opclass *opclass);
 
 /** WiFi interface APIs */
 int wifi_subscribe_frame(const char *ifname, uint8_t type, uint8_t stype);

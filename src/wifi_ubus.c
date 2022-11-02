@@ -503,9 +503,7 @@ out:
 struct opclass_preferences_ctx
 {
 	const char *radio;
-	struct wifi_opclass_supported_element *opclass;
-	int *num;
-	int max;
+	struct wifi_radio_opclass *opclass;
 };
 
 static uint8_t opclass_preferences_recalc_score(uint32_t score)
@@ -527,6 +525,43 @@ static uint8_t opclass_preferences_recalc_score(uint32_t score)
 	return pref;
 }
 
+static enum wifi_radio_opclass_dfs opclass_preferences_get_dfs(const char *dfs_state)
+{
+	if (!dfs_state)
+		return WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE;
+
+	if (!strcmp(dfs_state, "usable"))
+		return WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE;
+	else if (!strcmp(dfs_state, "available"))
+		return WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE;
+	else if (!strcmp(dfs_state, "unavailable"))
+		return WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP;
+	else if (!strcmp(dfs_state, "cac"))
+		return WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC;
+
+	return WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE;
+}
+
+static uint8_t opclass_preferences_get_reason(enum wifi_radio_opclass_dfs dfs)
+{
+	switch (dfs) {
+		case (WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE):
+			return CHANNEL_PREF_REASON_UNSPEC;
+		case (WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE):
+			return CHANNEL_PREF_REASON_DFS_USABLE;
+		case (WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE):
+			return CHANNEL_PREF_REASON_DFS_AVAILABLE;
+		case (WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP):
+			return CHANNEL_PREF_REASON_DFS_NOP;
+		case (WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC):
+			return CHANNEL_PREF_REASON_DFS_USABLE;
+		default:
+			break;
+	}
+
+	return CHANNEL_PREF_REASON_UNSPEC;
+}
+
 static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 					     int type,
 					     struct blob_attr *msg)
@@ -538,27 +573,23 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 	struct blob_attr *tb[ARRAY_SIZE(pref_opclass_policy)];
 	struct blob_attr *pref_opclass;
 	struct blob_attr *cur;
-	int len;
+	struct wifi_radio_opclass *opclass;
 	int rem;
-	int i, j, k;
+	int k;
 
-	trace("[%s] %s (max %d)\n", ctx->radio, __func__, ctx->max);
+	trace("[%s] %s\n", ctx->radio, __func__);
 
 	/* Prepare result buffer */
-	memset(ctx->opclass, 0, sizeof(*ctx->opclass) * ctx->max);
-	*(ctx->num) = 0;
+	opclass = ctx->opclass;
+	wifi_opclass_reset(opclass);
+
+	/* Fill with default E-4 table */
+	wifi_opclass_e4(opclass);
 
 	blobmsg_parse(pref_opclass_policy, ARRAY_SIZE(pref_opclass_policy), tb, blob_data(msg), blob_len(msg));
 	pref_opclass = tb[0];
 	if (!pref_opclass)
 		return;
-
-	len = blobmsg_check_array(pref_opclass, BLOBMSG_TYPE_TABLE);
-	if (len > ctx->max)
-		return;
-
-	i = 0;
-	j = 0;
 
 	blobmsg_for_each_attr(cur, pref_opclass, rem) {
 		static const struct blobmsg_policy attr_policy[] = {
@@ -570,6 +601,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 		struct blob_attr *attr_data[ARRAY_SIZE(attr_policy)];
 		struct blob_attr *cur_chan;
 		struct blob_attr *ctrl_chan;
+		struct wifi_radio_opclass_entry entry = {};
 		int rem_ctrl_chan;
 		int rem_chan;
 
@@ -582,17 +614,12 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 		if (!attr_data[0] || !attr_data[1] || !attr_data[2] || !attr_data[3])
 			continue;
 
-		if (WARN_ON(i >= len))
-			break;
-
 		trace("[%s] %s %u txpower %u bandwidth %u\n", ctx->radio, __func__, blobmsg_get_u32(attr_data[0]),
 		      blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
 
-		ctx->opclass[i].id = (uint8_t) blobmsg_get_u32(attr_data[0]);
-		ctx->opclass[i].bandwidth = blobmsg_get_u32(attr_data[1]);;
-		ctx->opclass[i].max_txpower = (uint8_t) blobmsg_get_u32(attr_data[2]);
-
-		j = 0;
+		entry.id = (uint8_t) blobmsg_get_u32(attr_data[0]);
+		entry.bandwidth = blobmsg_get_u32(attr_data[1]);;
+		entry.max_txpower = (uint8_t) blobmsg_get_u32(attr_data[2]);
 
 		blobmsg_for_each_attr(cur_chan, attr_data[3], rem_chan) {
 			static const struct blobmsg_policy chan_policy[] = {
@@ -605,13 +632,11 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 				[6] = { .name = "ctrl_channels", .type = BLOBMSG_TYPE_ARRAY },
 			};
 			struct blob_attr *chan_data[ARRAY_SIZE(chan_policy)];
+			struct wifi_radio_opclass_channel channel = {};
 			uint8_t score;
 
 			if (blobmsg_type(cur_chan) != BLOBMSG_TYPE_TABLE)
 				continue;
-
-			if (WARN_ON(j >= ARRAY_SIZE(ctx->opclass[i].supp_chanlist)))
-				break;
 
 			blobmsg_parse(chan_policy, ARRAY_SIZE(chan_policy),
 				      chan_data, blobmsg_data(cur_chan), blobmsg_data_len(cur_chan));
@@ -629,57 +654,52 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 			      chan_data[2] ? blobmsg_get_u32(chan_data[2]) : 0,
 			      chan_data[3] ? blobmsg_get_string(chan_data[3]) : "none");
 
-			ctx->opclass[i].supp_chanlist[j].channel = (uint8_t) blobmsg_get_u32(chan_data[0]);
-			ctx->opclass[i].supp_chanlist[j].pref = score;
-			ctx->opclass[i].supp_chanlist[j].dfs = (uint8_t) blobmsg_get_u32(chan_data[2]);
+			channel.channel = (uint8_t) blobmsg_get_u32(chan_data[0]);
+			channel.preference = score << 4;
+			channel.dfs = WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE;
 
-			if (chan_data[3])
-				strncpy(ctx->opclass[i].supp_chanlist[j].dfs_state,
-					blobmsg_get_string(chan_data[3]),
-					sizeof(ctx->opclass[i].supp_chanlist[j].dfs_state));
+			if (chan_data[3]) {
+				channel.dfs = opclass_preferences_get_dfs(blobmsg_get_string(chan_data[3]));
+				channel.preference |= opclass_preferences_get_reason(channel.dfs);
+			}
 			if (chan_data[4])
-				ctx->opclass[i].supp_chanlist[j].cac_time = blobmsg_get_u32(chan_data[4]);
+				channel.cac_time = blobmsg_get_u32(chan_data[4]);
 			if (chan_data[5])
-				ctx->opclass[i].supp_chanlist[j].nop_time = blobmsg_get_u32(chan_data[5]);
+				channel.nop_time = blobmsg_get_u32(chan_data[5]);
 
 			if (chan_data[6]) {
 				k = 0;
 				blobmsg_for_each_attr(ctrl_chan, chan_data[6], rem_ctrl_chan) {
-					if (k >= ARRAY_SIZE(ctx->opclass[i].supp_chanlist[j].ctrl_channels))
+					if (k >= ARRAY_SIZE(channel.ctrl_channels))
 						break;
 					trace("channel %d ctrl[%d]: %d\n", blobmsg_get_u32(chan_data[0]), k, blobmsg_get_u32(ctrl_chan));
-					ctx->opclass[i].supp_chanlist[j].ctrl_channels[k] = blobmsg_get_u32(ctrl_chan);
+					channel.ctrl_channels[k] = blobmsg_get_u32(ctrl_chan);
 					k++;
 				}
 			}
 
-			j++;
+			if (WARN_ON(wifi_opclass_add_channel(&entry, &channel)))
+				break;
 		}
 
-		ctx->opclass[i].num_supported_channels = j;
-		i++;
+		if (WARN_ON(wifi_opclass_add_entry(opclass, &entry)))
+			break;
 	}
-
-	*(ctx->num) = i;
 }
 
 int wifi_ubus_opclass_preferences(struct ubus_context *ubus_ctx, const char *radio,
-				  struct wifi_opclass_supported_element *opclass,
-				  int *num)
+				  struct wifi_radio_opclass *opclass)
 {
 	struct opclass_preferences_ctx ctx = {
 			.radio = radio,
 			.opclass = opclass,
-			.max = *num,
-			.num = num,
 	};
 	struct blob_buf bb = {};
 	char name[256] = {};
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s, max %d\n", radio, __func__, *num);
-	*num = 0;
+	trace("[%s] %s\n", radio, __func__);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
@@ -695,7 +715,7 @@ int wifi_ubus_opclass_preferences(struct ubus_context *ubus_ctx, const char *rad
 	blob_buf_free(&bb);
 
 out:
-	trace("[%s] %s ret %d num %d\n", radio, __func__, ret, *num);
+	trace("[%s] %s ret %d\n", radio, __func__, ret);
 	return ret;
 }
 

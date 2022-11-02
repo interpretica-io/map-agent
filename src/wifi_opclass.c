@@ -4,9 +4,9 @@
 #include <time.h>
 
 #include <easy/easy.h>
-#include "utils.h"
+#include "utils/utils.h"
 #include "easymesh.h"
-#include "debug.h"
+#include "utils/debug.h"
 #include "wifi_opclass.h"
 
 static const struct wifi_radio_opclass e4 = {
@@ -515,7 +515,7 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 	return best;
 }
 
-static uint8_t wifi_get_best_ctrl_channel(struct wifi_radio_opclass *opclass, uint8_t *channels, int channels_num)
+static uint8_t wifi_get_best_ctrl_channel(struct wifi_radio_opclass *opclass, const uint8_t *channels, int channels_num)
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;

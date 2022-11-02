@@ -2397,24 +2397,20 @@ int agent_fill_radio_max_preference(void *agent,
 		uint32_t *channel_response_nr)
 {
 	trace("agent: %s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	uint32_t j, k, l;
+	struct agent *a = agent;
 	struct wifi_radio_element *radio = NULL;
+	uint32_t j;
 
 	*channel_response_nr = a->num_radios;
 
 	for (j = 0; j < a->num_radios; j++) {
 		radio = a->radios + j;
 		memcpy(channel_resp[j].radio_id, radio->macaddr, 6);
-
-		for (k = 0; k < radio->num_supp_opclass; k++) {
-			for (l = 0; l < radio->supp_opclass[k].
-				num_supported_channels; l++)
-				radio->supp_opclass[k].supp_chanlist[l].pref =
-				0x0f;
-		}
+		memcpy(&radio->req_opclass, &radio->opclass, sizeof(radio->opclass));
+		wifi_opclass_set_preferences(&radio->req_opclass, 0x0f << 4);
 		channel_resp[j].response = 0x00;
 	}
+
 	return 0;
 }
 
@@ -2486,93 +2482,26 @@ enum wifi_bw get_op_class_wifi_bw(int op_class)
 
 int agent_set_channel_preference_to_default(struct wifi_radio_element *radio)
 {
-	int l = 0;
-
 	trace("%s: --->\n", __func__);
-
-	for (l = 0; l < radio->num_supp_opclass; l++) {
-		int m;
-
-		for (m = 0; m < radio->supp_opclass[l].
-			num_supported_channels ; m++) {
-			radio->supp_opclass[l].supp_chanlist[m].pref = 0x0f;
-		}
-	}
-
+	wifi_opclass_set_preferences(&radio->req_opclass, 0x0f << 4);
 	return 0;
 }
 
 /*This function return the channel with the highest preference*/
 int agent_get_highest_preference(struct wifi_radio_element *radio,
-		uint32_t op_class_id, uint32_t *channel,
+		uint32_t op_class_id, uint32_t *channel_to_move,
 		uint32_t *opclass_to_move)
 {
-	struct supp_channel *chan;
-	int bw[] = {80, 40, 20};
-	int pref = 0;
-	int l = 0;
-	int m, i;
-
 	trace("%s: --->\n", __func__);
+	uint8_t opclass;
+	uint8_t channel;
 
-	/* First check available channels for current opclass */
-	for (l = 0; l < radio->num_supp_opclass; l++) {
-		if (radio->supp_opclass[l].id == op_class_id) {
-			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
-				chan = &radio->supp_opclass[l].supp_chanlist[m];
+	if (wifi_opclass_get_higest_preference(&radio->opclass, radio->current_bandwidth, &opclass, &channel))
+		return -1;
 
-				/* Skip DFS channels without CAC ready */
-				if (chan->dfs && strcmp(chan->dfs_state, "available"))
-					continue;
-
-				trace("|%s %d| opclass %d channel  %d\n", __func__, __LINE__,
-					radio->supp_opclass[l].id, chan->channel);
-				trace("|%s %d| channel preference  %d\n", __func__, __LINE__,
-						chan->pref);
-				if (pref < chan->pref) {
-					pref = chan->pref;
-					*channel = chan->channel;
-					*opclass_to_move = op_class_id;
-					if (pref == 15)
-						break;
-				}
-			}
-		}
-	}
-
-	/* We found best channel for current opclass/bw */
-	if (pref != 0)
-		return 0;
-
-	/* If for some reason requested opclass not supported check 80/40/20 MHz */
-	for (i = 0; i < ARRAY_SIZE(bw); i++) {
-		for (l = 0; l < radio->num_supp_opclass; l++) {
-			/* Check bandwidth */
-			if (bw[i] != radio->supp_opclass[l].bandwidth)
-				continue;
-
-			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
-				chan = &radio->supp_opclass[l].supp_chanlist[m];
-				trace("|%s %d| opclass %d channel  %d\n", __func__, __LINE__,
-					radio->supp_opclass[l].id, chan->channel);
-				trace("|%s %d| channel preference  %d\n", __func__, __LINE__,
-						chan->pref);
-
-				if (pref <  chan->pref) {
-					pref = chan->pref;
-					*channel = chan->channel;
-					*opclass_to_move = radio->supp_opclass[l].id;
-					if (pref == 15)
-						break;
-				}
-			}
-		}
-
-		if (pref != 0)
-			break;
-	}
-
-	trace("|%s %d| channel switch to channel %d opclass %d\n", __func__, __LINE__, *channel, *opclass_to_move);
+	*opclass_to_move = opclass;
+	*channel_to_move = channel;
+	trace("|%s %d| channel switch to channel %d opclass %d\n", __func__, __LINE__, *channel_to_move, *opclass_to_move);
 	return 0;
 }
 
@@ -2641,6 +2570,7 @@ int agent_config_channel_preference(struct agent *a,
 {
 	int l = 0;
 	struct wifi_radio_element *radio;
+	struct wifi_radio_opclass *opclass;
 	int ret = 0, found = 0;
 
 	trace("|%s %d| radio_id: " MACFMT "\n", __func__, __LINE__,
@@ -2662,28 +2592,29 @@ int agent_config_channel_preference(struct agent *a,
 	if (found == 0)
 		return -1;
 
-	for (l = 0; l < radio->num_supp_opclass; l++) {
-		if (radio->supp_opclass[l].id == opclass_id) {
-			int m = 0, j = 0;
+	/* Save requested opclass */
+	opclass = &radio->req_opclass;
+	for (l = 0; l < opclass->entry_num; l++) {
+		if (opclass->entry[l].id == opclass_id) {
 			uint8_t channel_list[20] = {0};
+			int m = 0, j = 0;
 			int pref = 0x0f;
 
-			for (m = 0; m < radio->supp_opclass[l].num_supported_channels ; m++) {
-				if (radio->supp_opclass[l].supp_chanlist[m].pref != 0x0f) {
-					pref = radio->supp_opclass[l].supp_chanlist[m].pref;
-					channel_list[j++] = radio->supp_opclass[l].supp_chanlist[m].channel;
-				}
+			for (m = 0; m < opclass->entry[l].channel_num ; m++) {
+				pref = opclass->entry[l].channel[m].preference;
+				channel_list[j++] = opclass->entry[l].channel[m].channel;
 			}
-			if (pref != 0x0f) {
-				ret = wifi_set_opclass_preference(radio->name,
+
+			ret = wifi_set_opclass_preference(radio->name,
 					opclass_id, pref, channel_list, j);
-				if (ret != 0)
-					err("cannot write preference in config\n");
-			}
+			if (ret != 0)
+				err("cannot write preference in config\n");
 		}
 	}
+
 	return ret;
 }
+
 
 static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 
@@ -2730,24 +2661,22 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		uint32_t *channel_resp_nr)
 {
 	struct agent *a = (struct agent *) agent;
-	int ret = 0;
-	uint32_t match, found = 0;
-	int i;
 	struct wifi_radio_element *radio;
+	struct wifi_radio_opclass opclass = {};
+	uint8_t bws[] = {80, 40, 20};
+	uint8_t target_opclass=0;
+	uint8_t target_channel=0;
+	uint32_t match, found = 0;
 	uint8_t radio_id[6] = {0};
-	typedef struct {
-		uint8_t class_id;
-		uint8_t num_ch;
-		uint8_t chanlist[64];
-		uint8_t pref;
-	} opclass;
-	opclass opcl[64] = {};
-	int offset = 0;
 	uint8_t *data = (uint8_t *)p;
 	uint8_t opclass_nr;
+	int offset = 0;
+	int ret = 0;
+	int i, j;
 
 	trace("%s: --->\n", __func__);
 
+	/* Check radio and active bsta */
 	memcpy(radio_id, &data[offset], 6);
 	offset += 6;
 	trace("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
@@ -2785,128 +2714,73 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 	opclass_nr = data[offset++];
 	trace("ch_preference_op_class_nr: %d\n", opclass_nr);
-	int process = 0;
 
-	/* Here we need to search the operating class in the radio */
-	for (i = 0; i < radio->num_supp_opclass; i++) {
-		uint8_t pref = 0x0f;
-		int j;
+	/* Build E-4 table first */
+	memcpy(&opclass, &radio->opclass, sizeof(opclass));
+	wifi_opclass_set_preferences(&opclass, 0x0f << 4);
 
-		/* TODO - fix it, we should not mix device preferences/score with controller preferences */
-		for (j = 0; j <	radio->supp_opclass[i].num_supported_channels; j++)
-			radio->supp_opclass[i].supp_chanlist[j].pref = pref;
-	}
-
-
-	/* TODO refactor this, today simple fill opclass table */
 	for (i = 0; i < opclass_nr; i++) {
-		opclass *op = &opcl[i];
-		int j;
+		struct wifi_radio_opclass_entry *entry;
+		struct wifi_radio_opclass_channel channel = {};
+		uint8_t id;
+		uint8_t channel_num;
+		uint8_t preference;
 
-		if (i >= ARRAY_SIZE(opcl))
+		id = data[offset++];
+		channel_num = data[offset++];
+		preference = data[offset + channel_num];
+
+		entry = wifi_opclass_find_entry(&opclass, id);
+		if (WARN_ON(!entry))
+			continue;
+
+		if (channel_num == 0) {
+			/* Setup same preference for all channels inside opclass */
+			wifi_opclass_id_set_preferences(&opclass, id, preference);
+		} else {
+			for (j = 0; j < channel_num; j++) {
+				channel.channel = data[offset++];
+				channel.preference = preference;
+				wifi_opclass_add_channel(entry, &channel);
+			}
+		}
+
+		offset++;
+	}
+
+	wifi_opclass_dump(&opclass);
+
+	/* Save it in req_opclass */
+	memcpy(&radio->req_opclass, &opclass, sizeof(opclass));
+
+
+	/* Switch to best channel */
+	for (i = 0; i < ARRAY_SIZE(bws); i++) {
+		ret = wifi_opclass_get_higest_preference(&opclass, bws[i],
+							 &target_opclass,
+							 &target_channel);
+		if (!ret)
 			break;
-
-		/* fill the tlv opclass data */
-		op->class_id = data[offset++];
-		op->num_ch = data[offset++];
-		if (op->num_ch > 0) {
-			memcpy(op->chanlist, &data[offset],
-			       op->num_ch >= ARRAY_SIZE(op->chanlist) ? ARRAY_SIZE(op->chanlist) : op->num_ch);
-			offset += op->num_ch;
-		}
-		op->pref = data[offset++];
-
-		trace("|%s:%d| opclass = %d\n", __func__, __LINE__, op->class_id);
-
-		/* Here we need to search the operating class in the radio */
-		for (j = 0; j < radio->num_supp_opclass; j++) {
-			if (radio->supp_opclass[j].id == op->class_id) {
-				int k;
-
-				trace("op_class : %d channel_nr %d\n",
-					op->class_id, op->num_ch);
-
-				for (k = 0; k < op->num_ch; k++) {
-					int m;
-					uint8_t pref = ((op->pref & CHANNEL_PREF_MASK) >> 4);
-
-					for (m = 0; m <	radio->supp_opclass[j].num_supported_channels; m++) {
-						uint8_t channel = op->chanlist[k];
-
-						/*
-						 * TODO we should get few opclass and base on that get ctrl channel
-						 * Today recalc it and choose first ctrl channel.
-						 */
-						switch (op->class_id) {
-						case 128:
-						case 130:
-							channel -= 6;
-							break;
-						case 129:
-							channel -= 14;
-							break;
-						default:
-							break;
-						}
-
-						trace("|%s:%d|channel %d\n", __func__, __LINE__, channel);
-
-						if (channel == radio->supp_opclass[j].supp_chanlist[m].channel) {
-							radio->supp_opclass[j].supp_chanlist[m].pref =
-									pref;
-							/*Here we should store the highest
-							 *preference in the local variable and then switch
-							 */
-							trace("|%s %d|channel pref %d\n", __func__, __LINE__, pref);
-							process = 1;
-						}
-					}
-				}
-				/* Here we need to write the corresponding preference in the
-				* config file to make preference reboot persistent */
-				ret = agent_config_channel_preference(a, radio_id, op->class_id);
-			}
-		}
 	}
 
-	if (process && opclass_nr == 1 && opcl[0].num_ch == 1) {
-		info("acs switch to chan %d opclass %d\n", opcl[0].chanlist[0], opcl[0].class_id);
-		ret = agent_channel_switch(a, radio_id, opcl[0].chanlist[0], opcl[0].class_id);
+	trace("higest pref bw %d opclass %u chan %u issue channel switch\n",
+	      bws[i], target_opclass, target_channel);
+
+	if (ret) {
+		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
+		channel_resp[*channel_resp_nr].response = 0x04;
+		*channel_resp_nr = *channel_resp_nr + 1;
+		return 0;
 	}
-	//Here the global operating class channels have been assigned prefernces
-	else if (process) {
-		/* Here we need to see that what is the current operating channel
-			* and that we want to switch to*/
-		uint32_t channel = 0;
-		uint32_t opclass = 0;
 
-		ret = agent_get_highest_preference(radio, radio->current_opclass, &channel,
-			&opclass);
-
-		/* The operating class channel preference has been set
-			* now we want to switch the channel to the max preference */
-		if (channel != 0 && opclass != 0) {
-			ret = agent_channel_switch(a, radio_id, channel, opclass);
-			if (ret == -1) {
-				/*Here we need to set the default preference for all the
-					* channels in that operating class also set the response code as rejected*/
-				agent_set_channel_preference_to_default(radio);
-				memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
-				/* Here response code is a Reserved code
-					* to decline the request
-					*/
-				channel_resp[*channel_resp_nr].response = 0x04;
-				*channel_resp_nr = *channel_resp_nr + 1;
-
-
-				return ret;
-			}
-		}
-		//process = 0; /* no futher use */
+	ret = agent_channel_switch(a, radio_id, target_channel, target_opclass);
+	if (ret) {
+		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
+		channel_resp[*channel_resp_nr].response = 0x04;
 	}
 
 	*channel_resp_nr = *channel_resp_nr + 1;
-	return ret;
+	return 0;
 }
 
 
@@ -4702,7 +4576,8 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 
 		for (ch = 0; ch < op->num_channel; ch++) {
 			if (!is_channel_supported_by_radio(re,
-						op->classid, 0, op->channel[ch]))
+							   op->classid,
+							   op->channel[ch]))
 				return false;
 		}
 	}
@@ -4978,9 +4853,8 @@ bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query
 
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report)
 {
-	struct wifi_opclass_supported_element *opclass;
+	struct wifi_radio_opclass opclass = {};
 	struct wifi_radio_element *radio_element;
-	int opclass_num = 64;
 	int send_pref_report = 0;
 	struct cmdu_buff *cmdu;
 
@@ -4989,39 +4863,28 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 		return -1;
 
 	/* Don't call lower layer so often */
-	if (((unsigned int) (time(NULL) - radio_element->supp_opclass_time)) < 5)
+	if (!wifi_opclass_expired(&radio_element->opclass, 5))
 		return 0;
 
-	opclass = calloc(opclass_num, sizeof(*opclass));
-	if (!opclass) {
-		WARN_ON(1);
+	if (WARN_ON(wifi_opclass_preferences(radio, &opclass))) {
 		return -1;
 	}
 
-	if (WARN_ON(wifi_opclass_preferences(radio, opclass, &opclass_num))) {
-		free(opclass);
-		return -1;
-	}
-
-	if (!opclass_num) {
-		free(opclass);
+	if (!opclass.entry_num) {
 		return 0;
 	}
 
 	/* Compare with old results */
-	if (radio_element->num_supp_opclass != opclass_num)
+	if (radio_element->opclass.entry_num != opclass.entry_num)
 		send_pref_report = 1;
-	else if (!radio_element->supp_opclass)
+	else if (!radio_element->opclass.entry_num)
 		send_pref_report = 1;
-	else if (memcmp(radio_element->supp_opclass, opclass, opclass_num * sizeof(*opclass)))
+	else if (memcmp(&radio_element->opclass, &opclass, sizeof(opclass)))
 		send_pref_report = 1;
 
 	/* Setup new results */
-	trace("[%s] update opclass preferences %d\n", radio_element->name, opclass_num);
-	free(radio_element->supp_opclass);
-	radio_element->supp_opclass = opclass;
-	radio_element->num_supp_opclass = opclass_num;
-	radio_element->supp_opclass_time = time(NULL);
+	trace("[%s] update opclass preferences %d\n", radio_element->name, opclass.entry_num);
+	memcpy(&radio_element->opclass, &opclass, sizeof(opclass));
 
 	if (!send_report)
 		return 0;
@@ -5048,29 +4911,21 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 {
 	struct wifi_radio_element *radio_element;
 	bool action_required = false;
-	time_t now, diff;
-
-	now = time(NULL);
 
 	trace("[%s] scan request finished - opclass action\n", radio);
 	radio_element = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!radio_element))
 		return;
 
-	/* Calc age of results */
-	diff = now - radio_element->supp_opclass_time;
-
 	/* Update requested on demand or due to age */
 	if (radio_element->post_scan_action.opclass_preferences) {
 		trace("[%s] scan request finished - opclass action on demand\n", radio);
 		action_required = true;
-	} else if (((unsigned int) diff) > 120) {
-		trace("[%s] scan request finished - opclass action due to age: %u\n",
-		      radio, (unsigned int) diff);
+	} else if (wifi_opclass_expired(&radio_element->opclass, 120)) {
+		trace("[%s] scan request finished - opclass action due to age\n");
 		action_required = true;
 	} else {
-		trace("[%s] scan request finished - opclass action skip age: %u\n",
-		      radio, (unsigned int) diff);
+		trace("[%s] scan request finished - opclass action skip age\n");
 		action_required = false;
 	}
 

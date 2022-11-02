@@ -463,18 +463,11 @@ struct wifi_radio_element {
 	uint8_t transmit_power_limit; /* set in the channel selection message */
 	uint8_t max_bss;
 
-	uint32_t num_supp_opclass;
 	uint32_t num_curr_opclass;
 	uint32_t num_unassoc_sta;
 	uint32_t num_bss;
 	uint32_t num_scanresult;
 	struct wifi_backhaul_element bksta;
-
-	//struct wifi_caps_element caps;
-	struct wifi_opclass_supported_element *supp_opclass;
-	time_t supp_opclass_time;
-
-	//struct wifi_opclass_current_element *curr_opclass;
 
 	/* Device reported opclass */
 	struct wifi_radio_opclass opclass;
@@ -709,8 +702,6 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
-uint8_t wifi_radio_get_opclass_from_channel(struct wifi_radio_element *re,
-		int channel, int bandwidth);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
@@ -738,5 +729,6 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
 struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 							  uint8_t *radio_id);
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
-		uint8_t opclass, uint8_t bandwidth, uint8_t channel);
+				   uint8_t opclass,
+				   uint8_t channel);
 #endif /* AGENT_H */
