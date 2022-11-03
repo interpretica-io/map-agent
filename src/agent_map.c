@@ -3763,6 +3763,7 @@ int agent_process_steer_request_tlv(void *agent,
 	struct sta_error_response sta_resp[MAX_STA];
 	uint32_t count = 0;
 	uint8_t wildcard[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	uint8_t mode = 0x00;
 	uint8_t req_mode = 0x00;
 	uint16_t op_window;
 	uint8_t bssid[6] = { 0 };
@@ -3778,7 +3779,9 @@ int agent_process_steer_request_tlv(void *agent,
 
 	memcpy(bssid, &data[offset], 6);
 	offset += 6;
-	req_mode = (data[offset++] & STEER_REQUEST_MODE) >> 7;
+	mode = data[offset++];
+	trace("mode: %d\n", mode);
+	req_mode = (mode & STEER_REQUEST_MODE) >> 7;
 	trace("request_mode: %d\n", req_mode);
 	op_window = BUF_GET_BE16(data[offset]);
 	offset += 2;
@@ -3819,9 +3822,11 @@ int agent_process_steer_request_tlv(void *agent,
 	 * Here we trace the values
 	 */
 	dbg("btm_disassoc_imminent: %d\n",
-			(req_mode & STEER_REQUEST_BTM_DISASSOC_IMM) >> 6);
+			/* FIXME unused */
+			(mode & STEER_REQUEST_BTM_DISASSOC_IMM) >> 6);
 	dbg("btm_abridged: %d\n",
-			(req_mode & STEER_REQUEST_BTM_ABRIDGED) >> 5);
+			/* FIXME unused */
+			(mode & STEER_REQUEST_BTM_ABRIDGED) >> 5);
 	dbg("steer_opp_window: %d\n", op_window);
 	dbg("btm_disassoc_timer: %d\n", BUF_GET_BE16(data[offset]));
 	offset += 2;
