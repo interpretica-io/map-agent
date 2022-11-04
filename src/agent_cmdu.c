@@ -92,8 +92,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
-	// todo: read from config
-	ret = agent_gen_map_profile(a, frm, MULTIAP_PROFILE_2);
+	ret = agent_gen_map_profile(a, frm, a->cfg.profile);
 	if (ret)
 		goto out;
 
@@ -1273,8 +1272,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 #endif
 
 	/* Multi-AP profile */
-	// todo: read from config
-	ret = agent_gen_map_profile(a, resp, MULTIAP_PROFILE_2);
+	ret = agent_gen_map_profile(a, resp, a->cfg.profile);
 	if (ret)
 		goto error;
 
@@ -1634,8 +1632,7 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 	}
 
 	/*  One Multi-AP Profile TLV */
-	/*  todo: read profile from config */
-	if (agent_gen_map_profile(a, req_cmdu, MULTIAP_PROFILE_2)) {
+	if (agent_gen_map_profile(a, req_cmdu, a->cfg.profile)) {
 		dbg("%s: agent_gen_map_profile failed.\n", __func__);
 		goto out;
 	}
