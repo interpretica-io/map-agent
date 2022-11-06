@@ -27,7 +27,7 @@
 #include <easy/easy.h>
 #include <easy/utils.h>
 
-#include <timer_impl.h>
+#include <timer.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>
@@ -122,7 +122,7 @@ struct ethport *ethport_by_mid(struct mapclient_private *p, uint16_t mid)
 }
 
 /* if link times out, no loop was found */
-static void bridge_readd(struct uloop_timeout *t)
+static void bridge_readd(atimer_t *t)
 {
 	struct ethport *ap = container_of(t, struct ethport,
 			bridge_add);
@@ -144,13 +144,13 @@ static void bridge_readd(struct uloop_timeout *t)
 	fprintf(stderr, "|%s:%d| timeout = %d\n", __func__, __LINE__, timeout);
 
 	ap->retries++;
-	uloop_timeout_set(&ap->send_query, timeout * 1000);
-	uloop_timeout_set(&ap->bridge_add,
+	timer_set(&ap->send_query, timeout * 1000);
+	timer_set(&ap->bridge_add,
 			((APCONF_MAX_RETRIES * APCONF_INTERVAL) + timeout) * 1000);
 }
 
 /* callback to send ap autoconfig search */
-static void send_query_cb(struct uloop_timeout *t)
+static void send_query_cb(atimer_t *t)
 {
 	struct ethport *ap = container_of(t, struct ethport,
 			send_query);
@@ -171,7 +171,7 @@ ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, 
 		ap->num_mid++;
 
 	if (ap->num_mid < APCONF_MAX_RETRIES)
-		uloop_timeout_set(&ap->send_query, 2000);
+		timer_set(&ap->send_query, 2000);
 }
 
 /* check for eth uplink existence */
@@ -221,8 +221,8 @@ struct ethport *alloc_ethport_search(struct mapclient_private *priv,
 		return NULL;
 
 	strncpy(ap->ifname, ifname, 16);
-	ap->send_query.cb = send_query_cb;
-	ap->bridge_add.cb = bridge_readd;
+	timer_init(&ap->send_query, send_query_cb);
+	timer_init(&ap->bridge_add, bridge_readd);
 	list_add_tail(&ap->list, &priv->ethportlist);
 	ap->ctx = priv;
 	return ap;
@@ -230,8 +230,8 @@ struct ethport *alloc_ethport_search(struct mapclient_private *priv,
 
 void free_ethport_search(struct ethport *ap)
 {
-	uloop_timeout_cancel(&ap->send_query);
-	uloop_timeout_cancel(&ap->bridge_add);
+	timer_del(&ap->send_query);
+	timer_del(&ap->bridge_add);
 	list_del(&ap->list);
 	free(ap);
 }
@@ -276,9 +276,9 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 		/* immediately send apconf search */
 		ap->retries = 1;
-		uloop_timeout_set(&ap->send_query, 0);
+		timer_set(&ap->send_query, 0);
 		/* re-add iface to bridge in 1s if no answer */
-		uloop_timeout_set(&ap->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
+		timer_set(&ap->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
 
 		/* remove iface from brdige */
 		delif(ap);
@@ -289,8 +289,8 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 		if (!ethport)
 			return;
 
-		uloop_timeout_cancel(&ethport->send_query);
-		uloop_timeout_cancel(&ethport->bridge_add);
+		timer_del(&ethport->send_query);
+		timer_del(&ethport->bridge_add);
 		ethport->connected = false;
 		ethport->loop = false;
 
@@ -525,8 +525,8 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 out:
 	ap->retries = ap->num_mid = 0;
 	ap->retries++;
-	uloop_timeout_set(&ap->send_query, timeout * 1000);
-	uloop_timeout_set(&ap->bridge_add,
+	timer_set(&ap->send_query, timeout * 1000);
+	timer_set(&ap->bridge_add,
 			((APCONF_INTERVAL * APCONF_MAX_RETRIES) + timeout) * 1000);
 	return 0;
 }
@@ -789,9 +789,9 @@ int read_queries(struct mapclient_private *priv)
 		ap->connected = true;
 		ap->retries = 1;
 		/* immediately send apconf search */
-		uloop_timeout_set(&ap->send_query, 0);
+		timer_set(&ap->send_query, 0);
 		/* re-add iface to bridge in 1s if no answer */
-		uloop_timeout_set(&ap->bridge_add,
+		timer_set(&ap->bridge_add,
 				(APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
 
 		/* remove iface from brdige */

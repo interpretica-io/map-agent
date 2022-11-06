@@ -12,8 +12,8 @@ struct ethport {
 	uint8_t backhaul_device_id[6];
 	uint8_t num_mid;
 	uint16_t mid[32];
-	struct uloop_timeout bridge_add;
-	struct uloop_timeout send_query;
+	atimer_t bridge_add;
+	atimer_t send_query;
 	int retries;
 	struct list_head list;
 	struct mapclient_private *ctx;
@@ -32,7 +32,7 @@ struct mapclient_private {
 	//struct list_head searches; /* currently active autoconfig search queries */
 	//struct list_head loops;
 	struct list_head ethportlist; /*  */
-	struct uloop_timeout heartbeat;
+	atimer_t heartbeat;
 	struct ubus_object obj;
 };
 

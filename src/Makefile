@@ -10,6 +10,7 @@ OBJS = \
 	utils/1905_ubus.o \
 
 AGENT_OBJS = \
+	timer.o \
 	wifi_ubus.o \
 	wifi.o \
 	steer_rules.o \

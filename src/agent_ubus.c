@@ -28,6 +28,7 @@
 #include <cntlrsync.h>
 #endif
 
+#include "timer.h"
 #include "wifi.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
@@ -966,20 +967,20 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 
 	memset(&bb, 0, sizeof(bb));
 	blob_buf_init(&bb, 0);
-	blobmsg_add_u32(&bb, "autoconfig_trigger", uloop_timeout_remaining(&a->autocfg_dispatcher));
+	blobmsg_add_u32(&bb, "autoconfig_trigger", timer_remaining_ms(&a->autocfg_dispatcher));
 	t = blobmsg_open_table(&bb, "dynamic_backhaul");
-	blobmsg_add_u32(&bb, "next_attempt", uloop_timeout_remaining(&a->upgrade_backhaul_scheduler));
+	blobmsg_add_u32(&bb, "next_attempt", timer_remaining_ms(&a->upgrade_backhaul_scheduler));
 	blobmsg_add_u32(&bb, "last_attempt_start", timestamp_diff_ms(now, a->dynbh_last_start));
 	blobmsg_add_u32(&bb, "last_attempt_end", timestamp_diff_ms(now, a->dynbh_last_end));
 	blobmsg_close_table(&bb, t);
-	blobmsg_add_u32(&bb, "bh_lost_timer", uloop_timeout_remaining(&a->bh_lost_timer));
-	blobmsg_add_u32(&bb, "bh_reconf_timer", uloop_timeout_remaining(&a->bh_reconf_timer));
+	blobmsg_add_u32(&bb, "bh_lost_timer", timer_remaining_ms(&a->bh_lost_timer));
+	blobmsg_add_u32(&bb, "bh_reconf_timer", timer_remaining_ms(&a->bh_reconf_timer));
 #ifdef AGENT_ISLAND_PREVENTION
-	blobmsg_add_u32(&bb, "sta_disconnect_timer", uloop_timeout_remaining(&a->sta_disconnect_timer));
-	blobmsg_add_u32(&bb, "fh_disable_timer", uloop_timeout_remaining(&a->fh_disable_timer));
+	blobmsg_add_u32(&bb, "sta_disconnect_timer", timer_remaining_ms(&a->sta_disconnect_timer));
+	blobmsg_add_u32(&bb, "fh_disable_timer", timer_remaining_ms(&a->fh_disable_timer));
 #endif /* AGENT_ISLAND_PREVENTION */
-	blobmsg_add_u32(&bb, "disable_unconnected_bstas_scheduler", uloop_timeout_remaining(&a->disable_unconnected_bstas_scheduler));
-	blobmsg_add_u32(&bb, "onboarding_scheduler", uloop_timeout_remaining(&a->onboarding_scheduler));
+	blobmsg_add_u32(&bb, "disable_unconnected_bstas_scheduler", timer_remaining_ms(&a->disable_unconnected_bstas_scheduler));
+	blobmsg_add_u32(&bb, "onboarding_scheduler", timer_remaining_ms(&a->onboarding_scheduler));
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
@@ -1033,8 +1034,8 @@ static int agent_trigger_dynamic_upgrade(struct ubus_context *ctx, struct ubus_o
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 
-	if (uloop_timeout_remaining(&a->upgrade_backhaul_scheduler) > 0)
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 0);
+	if (timer_remaining_ms(&a->upgrade_backhaul_scheduler) > 0)
+		timer_set(&a->upgrade_backhaul_scheduler, 0);
 
 	return UBUS_STATUS_OK;
 }

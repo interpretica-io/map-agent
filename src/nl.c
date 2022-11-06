@@ -23,6 +23,8 @@
 
 #include <easymesh.h>
 #include <i1905_wsc.h>
+
+#include "timer.h"
 #include "config.h"
 #include "agent.h"
 

@@ -26,7 +26,7 @@
 #include <libubox/utils.h>
 #include <libubus.h>
 
-#include <timer_impl.h>
+#include <timer.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>

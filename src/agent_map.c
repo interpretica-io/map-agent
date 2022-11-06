@@ -39,7 +39,7 @@
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
 #endif
-#include <timer_impl.h>
+#include <timer.h>
 #include <cmdu.h>
 #include <cmdu_ackq.h>
 #include <1905_tlvs.h>
@@ -186,7 +186,7 @@ int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 		a->sta_steerlist_count = 0;
 		memset(a->sta_steer_list, 0, sizeof(a->sta_steer_list));
 		/* stop the timer if it is running */
-		uloop_timeout_cancel(&a->sta_steer_req_timer);
+		timer_del(&a->sta_steer_req_timer);
 	}
 
 	cmdu_put_eom(cmdu);
@@ -881,13 +881,13 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 #define MAX_IMMEDIATE_AUTOCFG_DELAY 3
 static void agent_trigger_immediate_autocfg(struct agent *a)
 {
-	int remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
+	int remaining = timer_remaining_ms(&a->autocfg_dispatcher);
 
 	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining < 0) { /* ms */
 		/* slight delay to allow local controller to have time to teardown */
 		dbg("|%s:%d| Scheduling AP-Autoconfig search in 1 second\n",
 				__func__, __LINE__);
-		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
+		timer_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 }
 
@@ -973,7 +973,7 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 	if (a->autocfg_interval == interval)
 		return;
 
-	remaining = uloop_timeout_remaining(&a->autocfg_dispatcher);
+	remaining = timer_remaining_ms(&a->autocfg_dispatcher);
 	remaining /= 1000; /* seconds */
 
 	if (a->autocfg_interval > remaining)
@@ -984,7 +984,7 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 	dbg("|%s:%d| Rescheduling autoconfig in %u seconds\n",
 			__func__, __LINE__, a->autocfg_interval - elapsed);
 
-	uloop_timeout_set(&a->autocfg_dispatcher,
+	timer_set(&a->autocfg_dispatcher,
 			(a->autocfg_interval - elapsed) * 1000);
 }
 
@@ -1673,7 +1673,7 @@ teardown:
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
-	uloop_timeout_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	return 0;
 }
 
@@ -2104,7 +2104,7 @@ static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 }
 #endif
 
-static void agent_metric_report_timer_cb(struct uloop_timeout *t)
+static void agent_metric_report_timer_cb(atimer_t *t)
 {
 	struct agent_config *cfg =
 		container_of(t, struct agent_config, metric_report_timer);
@@ -2120,11 +2120,11 @@ static void agent_metric_report_timer_cb(struct uloop_timeout *t)
 	cmdu_free(cmdu);
 
 refresh_interval:
-	uloop_timeout_set(&cfg->metric_report_timer,
+	timer_set(&cfg->metric_report_timer,
 			cfg->pcfg->report_interval * 1000);
 }
 
-static void agent_util_threshold_timer_cb(struct uloop_timeout *t)
+static void agent_util_threshold_timer_cb(atimer_t *t)
 {
 	struct netif_fh *p = container_of(t, struct netif_fh,
 			util_threshold_timer);
@@ -2155,7 +2155,7 @@ static void agent_util_threshold_timer_cb(struct uloop_timeout *t)
 
 refresh_interval:
 	p->prev_util = curr_util;
-	uloop_timeout_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
+	timer_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 }
 
 static int agent_process_policy_config(struct agent *a)
@@ -2167,15 +2167,13 @@ static int agent_process_policy_config(struct agent *a)
 	struct policy_cfg *c = cfg->pcfg;
 
 	/* timer cleanup */
-	if (cfg->metric_report_timer.cb) {
-		uloop_timeout_cancel(&cfg->metric_report_timer);
-		cfg->metric_report_timer.cb = NULL;
-	}
+	if (timer_pending(&cfg->metric_report_timer))	/* FIXME ? */
+		timer_del(&cfg->metric_report_timer);
 
 	if (c && (c->report_interval > 0)) {
-		cfg->metric_report_timer.cb = agent_metric_report_timer_cb;
-		uloop_timeout_set(&cfg->metric_report_timer,
-				c->report_interval * 1000);
+		/* TODO: timer(s) here should be set only; do timer_init at agent init */
+		timer_init(&cfg->metric_report_timer, agent_metric_report_timer_cb);
+		timer_set(&cfg->metric_report_timer, c->report_interval * 1000);
 	}
 
 	for (i = 0; i < a->num_radios; i++) {
@@ -2191,27 +2189,23 @@ static int agent_process_policy_config(struct agent *a)
 			return -1;
 
 		/* timers cleanup fh specific */
-		if (p->util_threshold_timer.cb) {
-			uloop_timeout_cancel(&p->util_threshold_timer);
-			p->util_threshold_timer.cb = NULL;
-		}
+		if (timer_pending(&p->util_threshold_timer))	/* FIXME ? */
+			timer_del(&p->util_threshold_timer);
 
 //		if (p->rcpi_threshold_timer.cb) {
-//			uloop_timeout_cancel(&p->rcpi_threshold_timer);
+//			timer_del(&p->rcpi_threshold_timer);
 //			p->rcpi_threshold_timer.cb = NULL;
 //		}
 
 		if (rcfg->util_threshold > 0) {
-			p->util_threshold_timer.cb =
-				agent_util_threshold_timer_cb;
-			uloop_timeout_set(&p->util_threshold_timer,
-					UTIL_THRESHOLD_TIMER);
+			timer_init(&p->util_threshold_timer, agent_util_threshold_timer_cb);
+			timer_set(&p->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 		}
 
 //		if (p->cfg->rcpi_threshold > 0) {
 //			p->rcpi_threshold_timer.cb =
 //				agent_rcpi_thresold_timer_cb;
-//			uloop_timeout_set(&p->rcpi_threshold_timer,
+//			timer_set(&p->rcpi_threshold_timer,
 //					RCPI_THRESHOLD_TIMER);
 //		}
 	}
@@ -2292,7 +2286,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	/* set reload timer */
-	uloop_timeout_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 
 	if (tv[4][0]) {
 		struct tlv_channel_scan_report_policy *p =
@@ -3345,9 +3339,9 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 out:
 	/* Trigger sending beacon metrics request */
-	remaining = uloop_timeout_remaining(&s->sta_bcn_req_timer);
+	remaining = timer_remaining_ms(&s->sta_bcn_req_timer);
 	if (remaining == -1 && s->sta_bcn_req_nr > 0)
-		uloop_timeout_set(&s->sta_bcn_req_timer, 0 * 1000);
+		timer_set(&s->sta_bcn_req_timer, 0 * 1000);
 
 	return ret;
 }
@@ -3424,7 +3418,7 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 	return ret;
 }
 
-static void wifi_restrict_sta_timeout(struct uloop_timeout *t)
+static void wifi_restrict_sta_timeout(atimer_t *t)
 {
 	struct netif_fh *fh;
 	struct restrict_sta_entry *s =
@@ -3462,7 +3456,7 @@ int agent_check_start_validity_tmr(uint16_t validity_period,
 		// delete the timer
 		list_for_each_entry_safe(s, tmp, &fh->restrict_stalist, list) {
 			if (!memcmp(s->sta, stalist[i], 6)) {
-				uloop_timeout_cancel(&s->restrict_timer);
+				timer_del(&s->restrict_timer);
 				list_del(&s->list);
 				free(s);
 			}
@@ -3474,9 +3468,8 @@ int agent_check_start_validity_tmr(uint16_t validity_period,
 			memcpy(ss->sta, stalist[i], 6);
 			//memcpy(ss->bssid, fh->bssid, 6);
 			ss->vif = fh;
-			ss->restrict_timer.cb = wifi_restrict_sta_timeout;
-			uloop_timeout_set(&ss->restrict_timer,
-			validity_period * 1000);
+			timer_init(&ss->restrict_timer, wifi_restrict_sta_timeout);
+			timer_set(&ss->restrict_timer, validity_period * 1000);
 			list_add_tail(&ss->list, &fh->restrict_stalist);
 		}
 	}
@@ -3500,7 +3493,7 @@ int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
 		list_for_each_entry_safe(s, tmp, &fh->restrict_stalist, list) {
 			if (s != NULL) {
 				if (!memcmp(s->sta, stalist[i], 6)) {
-					uloop_timeout_cancel(&s->restrict_timer);
+					timer_del(&s->restrict_timer);
 					list_del(&s->list);
 					free(s);
 				}
@@ -3807,7 +3800,7 @@ int agent_process_steer_request_tlv(void *agent,
 
 		a->is_sta_steer_start = 1;
 		a->sta_steerlist_count = 0;
-		uloop_timeout_set(&a->sta_steer_req_timer, op_window * 1000);
+		timer_set(&a->sta_steer_req_timer, op_window * 1000);
 
 	} else if (req_mode != 0x01) {
 		trace("Invalid request mode");
@@ -4007,7 +4000,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-static void agent_una_sta_meas_timer_cb(struct uloop_timeout *t)
+static void agent_una_sta_meas_timer_cb(atimer_t *t)
 {
 	struct netif_fh *fh = container_of(t, struct netif_fh,
 							una_sta_meas_timer);
@@ -4072,7 +4065,7 @@ static void agent_una_sta_meas_timer_cb(struct uloop_timeout *t)
 		/* at least one STA didn't return rssi & has remaining tries */
 		dbg("[%s:%d] no rssi for one or more STA - retry (%d)\n",
 		    __func__, __LINE__, max_num_tries);
-		uloop_timeout_set(&fh->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
+		timer_set(&fh->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
 	}
 }
 
@@ -4195,15 +4188,14 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 
 			if (num_sta_monitor) {
 				/* timer already started on given fh: reset */
-				if (fh->una_sta_meas_timer.cb)
-					uloop_timeout_cancel(&fh->una_sta_meas_timer);
+				if (timer_pending(&fh->una_sta_meas_timer))
+					timer_del(&fh->una_sta_meas_timer);
 
 				/* TODO: add UCI config for default timeout */
 				dbg("[%s:%d] setting up measurement timer for %d sec\n",
 				    __func__, __LINE__, (UNA_STA_MEAS_TIMER / 1000));
-				fh->una_sta_meas_timer.cb = agent_una_sta_meas_timer_cb;
-				uloop_timeout_set(&fh->una_sta_meas_timer,
-					UNA_STA_MEAS_TIMER);
+				timer_init(&fh->una_sta_meas_timer, agent_una_sta_meas_timer_cb);
+				timer_set(&fh->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
 			}
 
 			/* TODO: use interface with fewer associated STAs */
@@ -4589,7 +4581,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 
 	//wifi_set_iface_bssid(bk, req->target_bssid);
-	uloop_timeout_set(&bk->connect_timer, timeout * 1000); /* TODO: why the long timeout */
+	timer_set(&bk->connect_timer, timeout * 1000); /* TODO: why the long timeout */
 
 	memcpy(cmdu->origin, rx_cmdu->origin, 6);
 	return 0;
@@ -4805,7 +4797,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	if (a->req_channel_scan_cmdu != NULL) {
 		/* Cancel the timer of available time (5min) */
-		uloop_timeout_cancel(&a->available_scan_timer);
+		timer_del(&a->available_scan_timer);
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
 		/* Generate the response cmdu */
@@ -4921,14 +4913,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 			ret = wifi_radio_scan_req_all(a, radio->name);
 
 		if (!ret) {
-			uloop_timeout_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
+			timer_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
 			trace("Scaning started successfully.\n");
 			a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
 		} else {
 			/* If the reason is an ongoing scan */
 			if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
 				/* Reset the timer of available time (5min) */
-				uloop_timeout_set(&a->available_scan_timer, 300000);
+				timer_set(&a->available_scan_timer, 300000);
 				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 				a->ignore_scan_finished_event = 0;
 				// deep_copy_cmdu_for_agent(a, cmdu);
@@ -5206,7 +5198,7 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		return -1;
 
 	trace("%s ---> scan_finished\n", __func__);
-	uloop_timeout_cancel(&a->available_scan_timer);
+	timer_del(&a->available_scan_timer);
 	int offset, j;
 	/* The received (request) cmdu */
 	struct cmdu_buff *cmdu = a->req_channel_scan_cmdu;

@@ -13,7 +13,7 @@
 #include <easy/easy.h>
 #include "wifi.h"
 
-#include <timer_impl.h>
+#include <timer.h>
 #include <cmdu_ackq.h>
 #include <map_module.h>
 #include <linux/if_bridge.h>
@@ -170,15 +170,15 @@ struct sta {
 	struct list_head rulelist;          /** steering rule list */
 	uint32_t steer_opportunity_tmo;     /** steer op timeout in msec */
 	struct timespec steer_opportunity;  /** steer opportunity time window */
-	struct uloop_timeout sta_steer_timer;/** steer opportunity timer */
-	struct uloop_timeout sta_finalize_timer; /** for sta cleanup */
+	atimer_t sta_steer_timer;           /** steer opportunity timer */
+	atimer_t sta_finalize_timer;        /** for sta cleanup */
 	int ref;                            /** ref counting purpose */
 	bool legacy_steered;                /** legacy steered */
 	int inform_leaving;                 /** flag indicating leaving BSS */
 	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
 	bool supports_bcnreport;            /** supports 11K beacon reporting */
-	struct uloop_timeout sta_timer;     /** periodic run */
-	struct uloop_timeout sta_bcn_req_timer; /** enqueue bcn requests */
+	atimer_t sta_timer;                 /** periodic run */
+	atimer_t sta_bcn_req_timer;         /** enqueue bcn requests */
 	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */
 	struct list_head pref_nbrlist;      /** neighbors arranged by preference */
 	cntlr_preflist_t *cntlr_preflist;   /** neighbors preferred by controller */
@@ -211,7 +211,7 @@ struct restrict_sta_entry {
 	uint8_t sta[6];
 	char fh_ifname[16]; /*TODO remove as param not needed*/
 	struct netif_fh *vif;
-	struct uloop_timeout restrict_timer;
+	atimer_t restrict_timer;
 	struct list_head list;
 };
 
@@ -235,14 +235,14 @@ struct netif_fh {
 	int bssload;
 	struct netif_fhcfg *cfg;
 	int nbr_scan;
-	struct uloop_timeout rdr_timer; /** radar nop timer */
-	struct uloop_timeout nbr_timer; /** refresh neighbor list timer */
-	struct uloop_timeout bss_timer; /** refresh own bss timer */
+	atimer_t rdr_timer; /** radar nop timer */
+	atimer_t nbr_timer; /** refresh neighbor list timer */
+	atimer_t bss_timer; /** refresh own bss timer */
 
 	/* Channel utilization threshold timer */
-	struct uloop_timeout util_threshold_timer;
+	atimer_t util_threshold_timer;
 	/* Unassociated station measurement timer */
-	struct uloop_timeout una_sta_meas_timer;
+	atimer_t una_sta_meas_timer;
 
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
@@ -288,7 +288,7 @@ struct netif_bk {
 		uint8_t prev_bssid[6];
 		struct cmdu_buff *cmdu;
 	} bsta_steer;
-	struct uloop_timeout connect_timer;
+	atimer_t connect_timer;
 	struct timespec cac_start;
 	int cac_time;
 
@@ -528,17 +528,17 @@ struct agent {
 	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
-	struct uloop_timeout autocfg_dispatcher;
-	struct uloop_timeout loop_detection_dispatcher;
-	struct uloop_timeout reload_scheduler;
+	atimer_t autocfg_dispatcher;
+	atimer_t loop_detection_dispatcher;
+	atimer_t reload_scheduler;
 	uint8_t reconfig_reason; /* bitmap: 1<<0 apconf, 1<<1 vlan teardown */
-	struct uloop_timeout cntlr_scheduler;
-	struct uloop_timeout onboarding_scheduler;
-	struct uloop_timeout disable_unconnected_bstas_scheduler;
-	struct uloop_timeout init_ifaces_scheduler;
-	struct uloop_timeout enable_fhs_scheduler;
+	atimer_t cntlr_scheduler;
+	atimer_t onboarding_scheduler;
+	atimer_t disable_unconnected_bstas_scheduler;
+	atimer_t init_ifaces_scheduler;
+	atimer_t enable_fhs_scheduler;
 	/* refresh radio stats data */
-	struct uloop_timeout radio_stats_scheduler;
+	atimer_t radio_stats_scheduler;
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -578,7 +578,7 @@ struct agent {
 
 	/* steering opportunity */
 	bool is_sta_steer_start; /* To know whether STA steering is on going */
-	struct uloop_timeout sta_steer_req_timer; /** steer opportunity timer */
+	atimer_t sta_steer_req_timer; /** steer opportunity timer */
 	uint32_t sta_steerlist_count;
 	struct wifi_sta_steer_list sta_steer_list[MAX_STA];
 
@@ -604,7 +604,7 @@ struct agent {
 	struct cmdu_buff *req_channel_scan_cmdu;
 	uint8_t status_code;
 	int ignore_scan_finished_event;
-	struct uloop_timeout available_scan_timer; /* 5 minutes available for scan */
+	atimer_t available_scan_timer; /* 5 minutes available for scan */
 	time_t last_scan_time; /* minimum scan interval */
 
 	/* i1905 stack subscription */
@@ -623,13 +623,13 @@ struct agent {
 	struct ubus_object obj_dbg;
 
 	/* STA Metrics Reporting RCPI Threshold timer */
-	struct uloop_timeout rcpi_threshold_timer;
+	atimer_t rcpi_threshold_timer;
 
-	struct uloop_timeout bh_lost_timer;
-	struct uloop_timeout bh_reconf_timer;
+	atimer_t bh_lost_timer;
+	atimer_t bh_reconf_timer;
 #ifdef AGENT_ISLAND_PREVENTION
-	struct uloop_timeout sta_disconnect_timer;
-	struct uloop_timeout fh_disable_timer;
+	atimer_t sta_disconnect_timer;
+	atimer_t fh_disable_timer;
 #endif /* AGENT_ISLAND_PREVENTION */
 
 	/* traffic separation and netlink events */
@@ -637,7 +637,7 @@ struct agent {
 	pthread_mutex_t nl_mutex;
 
 	/* dynamic backhaul */
-	struct uloop_timeout upgrade_backhaul_scheduler;
+	atimer_t upgrade_backhaul_scheduler;
 	bool progressing;
 	int progress_attempts;
 	bool connected;

@@ -50,6 +50,7 @@
 
 #include <easy/easy.h>
 
+#include "timer.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
 #include "steer_rules.h"

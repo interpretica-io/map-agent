@@ -33,7 +33,7 @@
 
 #include <pthread.h>
 
-#include <timer_impl.h>
+#include <timer.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easy/easy.h>
@@ -73,7 +73,7 @@ static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_check_bsta_connections(struct agent *a);
 static void wifi_bsta_check_cac_done(struct agent *a);
 
-static void bsta_steer_cb(struct uloop_timeout *t)
+static void bsta_steer_cb(atimer_t *t)
 {
 	struct tlv_backhaul_steer_resp *p;
 	struct cmdu_buff *cmdu;
@@ -827,7 +827,7 @@ static int agent_req_beacon_metrics(struct agent *a,
 	return wifi_req_neighbor(fh->name, sta_addr, &param);
 }
 
-static void wifi_sta_bcn_req(struct uloop_timeout *t)
+static void wifi_sta_bcn_req(atimer_t *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_bcn_req_timer);
 	struct netif_fh *vif = s->vif;
@@ -853,10 +853,10 @@ static void wifi_sta_bcn_req(struct uloop_timeout *t)
 
 	if (s->sta_bcn_req_nr >= 1)
 		/* requests remainig, send next in 3 sec */
-		uloop_timeout_set(&s->sta_bcn_req_timer, 3 * 1000);
+		timer_set(&s->sta_bcn_req_timer, 3 * 1000);
 }
 
-static void wifi_sta_finalize(struct uloop_timeout *t)
+static void wifi_sta_finalize(atimer_t *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_finalize_timer);
 	struct sta *p, *tmp;
@@ -871,9 +871,9 @@ static void wifi_sta_finalize(struct uloop_timeout *t)
 			if (!s->ref) {
 				dbg("Finalize STA " MACFMT "\n",
 						MAC2STR(s->macaddr));
-				uloop_timeout_cancel(&s->sta_timer);
-				uloop_timeout_cancel(&s->sta_bcn_req_timer);
-				uloop_timeout_cancel(&s->sta_steer_timer);
+				timer_del(&s->sta_timer);
+				timer_del(&s->sta_bcn_req_timer);
+				timer_del(&s->sta_steer_timer);
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
@@ -905,7 +905,7 @@ static int steer_sta_legacy(struct sta *s)
 	wifiagent_log_steer(vif->agent, s->macaddr, vif->name,
 					"steer_legacy", NULL);
 
-	uloop_timeout_set(&s->sta_finalize_timer,
+	timer_set(&s->sta_finalize_timer,
 			vif->cfg->steer_legacy_reassoc_secs * 1000);
 
 	return 0;
@@ -1075,7 +1075,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	return 0;
 }
 
-static void wifi_sta_steer_timeout(struct uloop_timeout *t)
+static void wifi_sta_steer_timeout(atimer_t *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_steer_timer);
 	unsigned int reason;
@@ -1092,7 +1092,7 @@ static void wifi_sta_steer_timeout(struct uloop_timeout *t)
 	}
 
 	/* check for steer opportunity again in 1 sec */
-	uloop_timeout_set(&s->sta_steer_timer, 1000);
+	timer_set(&s->sta_steer_timer, 1000);
 }
 
 static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
@@ -1142,7 +1142,7 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 	return 0;
 }
 
-static void wifi_sta_periodic_run(struct uloop_timeout *t)
+static void wifi_sta_periodic_run(atimer_t *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_timer);
 	struct pref_neighbor *pref_nbr = NULL;
@@ -1188,7 +1188,7 @@ static void wifi_sta_periodic_run(struct uloop_timeout *t)
 		recalc_desired_neighbors(s);
 
 rearm_periodic:
-	uloop_timeout_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
+	timer_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
 }
 
 static int wifi_send_sta_report(struct agent *a, const char *vif,
@@ -1279,7 +1279,7 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 					MAC2STR(macaddr));
 			sptr->ref++;
 			if (sptr->legacy_steered) {
-				uloop_timeout_set(&sptr->sta_finalize_timer,
+				timer_set(&sptr->sta_finalize_timer,
 						ifptr->cfg->steer_legacy_retry_secs * 1000);
 			}
 			return 0;
@@ -1296,10 +1296,10 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	memcpy(new->macaddr, macaddr, 6);
 	new->vif = ifptr;
 	new->ref++;
-	new->sta_timer.cb = wifi_sta_periodic_run;
-	new->sta_bcn_req_timer.cb = wifi_sta_bcn_req;
-	new->sta_steer_timer.cb = wifi_sta_steer_timeout;
-	new->sta_finalize_timer.cb = wifi_sta_finalize;
+	timer_init(&new->sta_timer, wifi_sta_periodic_run);
+	timer_init(&new->sta_bcn_req_timer, wifi_sta_bcn_req);
+	timer_init(&new->sta_steer_timer, wifi_sta_steer_timeout);
+	timer_init(&new->sta_finalize_timer, wifi_sta_finalize);
 	timestamp_update(&new->last_update);
 	INIT_LIST_HEAD(&new->sta_nbrlist);
 	INIT_LIST_HEAD(&new->pref_nbrlist);
@@ -1320,7 +1320,7 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
 	list_add(&new->list, &ifptr->stalist);
 
-	uloop_timeout_set(&new->sta_timer, 1 * 1000);
+	timer_set(&new->sta_timer, 1 * 1000);
 	return 0;
 }
 
@@ -1347,10 +1347,10 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 			if (!s->ref) {
 				dbg("Delete STA " MACFMT "record\n",
 							MAC2STR(macaddr));
-				uloop_timeout_cancel(&s->sta_finalize_timer);
-				uloop_timeout_cancel(&s->sta_steer_timer);
-				uloop_timeout_cancel(&s->sta_bcn_req_timer);
-				uloop_timeout_cancel(&s->sta_timer);
+				timer_del(&s->sta_finalize_timer);
+				timer_del(&s->sta_steer_timer);
+				timer_del(&s->sta_bcn_req_timer);
+				timer_del(&s->sta_timer);
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
@@ -1621,7 +1621,7 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 		if (strcmp(blobmsg_data(data[0]), "1"))
 			return;
 
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 1 * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, 1 * 1000);
 	}
 }
 
@@ -2308,7 +2308,7 @@ out_str:
 	free(str);
 }
 
-static void wifi_handle_radar_event_done(struct uloop_timeout *t)
+static void wifi_handle_radar_event_done(atimer_t *t)
 {
 	struct netif_fh *ifptr = container_of(t, struct netif_fh, rdr_timer);
 	char oui[7] = {0};
@@ -2351,8 +2351,8 @@ static int wifi_handle_radar_event(struct agent *a, char *ifname)
 
 	ret = wifi_add_vendor_ie(ifname, 1, oui, data);
 
-	ifptr->rdr_timer.cb = wifi_handle_radar_event_done;
-	uloop_timeout_set(&ifptr->rdr_timer, 1800 * 1000);  /* 30 mins */
+	timer_init(&ifptr->rdr_timer, wifi_handle_radar_event_done);
+	timer_set(&ifptr->rdr_timer, 1800 * 1000);  /* 30 mins */
 
 	return ret;
 }
@@ -2520,22 +2520,22 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			* everything and rebuild everything
 			*/
 			/* completely re-init data */
-			uloop_timeout_set(&agent->init_ifaces_scheduler,
+			timer_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 
 			if (may_enable_fhs(agent))
 				/* Enable fronthauls */
-				uloop_timeout_set(&agent->enable_fhs_scheduler,
+				timer_set(&agent->enable_fhs_scheduler,
 						(IFACE_TIMEOUT + 1) * 1000);
 
 		} else if (!strcmp(event, "ap-disabled")) {
-			uloop_timeout_set(&agent->init_ifaces_scheduler,
+			timer_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 			/* TODO address above TODO and handle cases for
 			 * traffic separation properly
 			 */
 		} else if (!strcmp(event, "ap-updated")) {
-			uloop_timeout_set(&agent->init_ifaces_scheduler,
+			timer_set(&agent->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 		}
 	}
@@ -2627,7 +2627,7 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 #if 0
 static void agent_detect_loop(struct agent *a, int secs)
 {
-	uloop_timeout_set(&a->loop_detection_dispatcher, secs * 1000);
+	timer_set(&a->loop_detection_dispatcher, secs * 1000);
 }
 #endif
 
@@ -2739,7 +2739,7 @@ static int agent_handle_bh_lost(struct agent *a)
 
 	if (c->bh_miss_tmo)
 		/* Trigger bh link loss timer */
-		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 
 	timestamp_update(&a->disconnect_t);
 	return 0;
@@ -2803,7 +2803,7 @@ static void agent_reload_local_cntlr(struct agent *a, bool on)
 	}
 }
 
-static void agent_enable_local_cntlr(struct uloop_timeout *t)
+static void agent_enable_local_cntlr(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, cntlr_scheduler);
 
@@ -2826,10 +2826,10 @@ static void agent_schedule_cntlr_start(struct agent *a, int secs)
 {
 	dbg("|%s:%d| Scheduled controller start in %d sec\n",
 			__func__, __LINE__, secs);
-	uloop_timeout_set(&a->cntlr_scheduler, secs * 1000);
+	timer_set(&a->cntlr_scheduler, secs * 1000);
 }
 
-static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
+static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent,
 			rcpi_threshold_timer);
@@ -2879,11 +2879,11 @@ static void agent_rcpi_thresold_timer_cb(struct uloop_timeout *t)
 
 //refresh_interval:
 //	p->prev_rcpi = curr_rcpi;
-	uloop_timeout_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
+	timer_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
 
 #if 0
-static void agent_trigger_vendor_specific(struct uloop_timeout *t)
+static void agent_trigger_vendor_specific(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
 	struct cmdu_buff *cmdu;
@@ -2937,7 +2937,7 @@ static int agent_ap_set_state(struct agent *a, struct netif_fh *fh, bool up)
 		return -1;
 	} /* check if the state has changed */ if (agent_ap_get_state(a, fh) != up) {
 		dbg("|%s:%d| sheduling iface init\n", __func__, __LINE__);
-		uloop_timeout_set(&a->init_ifaces_scheduler,
+		timer_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
 	}
 
@@ -3013,7 +3013,7 @@ static void agent_schedule_fh_disable(struct agent *a)
 	}
 
 	/* Disconnect all STAs in in STA_DISCONNECT_TM seconds */
-	uloop_timeout_set(&a->sta_disconnect_timer, STA_DISCONNECT_TM * 1000);
+	timer_set(&a->sta_disconnect_timer, STA_DISCONNECT_TM * 1000);
 }
 
 static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta *s)
@@ -3024,7 +3024,7 @@ static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta
 	return wifi_disconnect_sta(fh->name, s->macaddr, 12);
 }
 
-static void agent_fh_disable_cb(struct uloop_timeout *t)
+static void agent_fh_disable_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -3040,7 +3040,7 @@ static void agent_fh_disable_cb(struct uloop_timeout *t)
 	}
 }
 
-static void agent_sta_disconnnect_cb(struct uloop_timeout *t)
+static void agent_sta_disconnnect_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -3059,7 +3059,7 @@ static void agent_sta_disconnnect_cb(struct uloop_timeout *t)
 	}
 
 	/* Disable all fronthauls in 2 seconds */
-	uloop_timeout_set(&a->fh_disable_timer, 2 * 1000);
+	timer_set(&a->fh_disable_timer, 2 * 1000);
 }
 #endif /* AGENT_ISLAND_PREVENTION */
 
@@ -3101,7 +3101,7 @@ int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 	return 0;
 }
 
-static void agent_bh_reconf_cb(struct uloop_timeout *t)
+static void agent_bh_reconf_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -3130,7 +3130,7 @@ static void agent_bh_reconf_cb(struct uloop_timeout *t)
 
 	if (is_backhaul_type_eth() && c->bh_reconf_tmo) {
 		/* additional time */
-		uloop_timeout_set(&a->bh_reconf_timer, c->bh_reconf_tmo * 1000);
+		timer_set(&a->bh_reconf_timer, c->bh_reconf_tmo * 1000);
 		return;
 	}
 
@@ -3138,7 +3138,7 @@ static void agent_bh_reconf_cb(struct uloop_timeout *t)
 	agent_config_reload(&a->cfg);
 }
 
-static void agent_bh_lost_cb(struct uloop_timeout *t)
+static void agent_bh_lost_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -3167,7 +3167,7 @@ static void agent_bh_lost_cb(struct uloop_timeout *t)
 
 	if (is_backhaul_type_eth() && c->bh_miss_tmo) {
 		/* additional time */
-		uloop_timeout_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 		return;
 	}
 
@@ -3179,12 +3179,12 @@ static void agent_bh_lost_cb(struct uloop_timeout *t)
 
 	agent_exec_platform_scripts("bsta_enable_all");
 	agent_config_reload(&a->cfg);
-	if (uloop_timeout_remaining(&a->bh_reconf_timer) == -1)
-		uloop_timeout_set(&a->bh_reconf_timer,
+	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
+		timer_set(&a->bh_reconf_timer,
 				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
 }
 
-static void agent_trigger_bsta_sync(struct uloop_timeout *t)
+static void agent_trigger_bsta_sync(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, onboarding_scheduler);
 
@@ -3193,7 +3193,7 @@ static void agent_trigger_bsta_sync(struct uloop_timeout *t)
 	agent_exec_platform_scripts("bsta_to_wireless");
 }
 
-static void agent_disable_unconnected_bsta_cb(struct uloop_timeout *t)
+static void agent_disable_unconnected_bsta_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, disable_unconnected_bstas_scheduler);
 	struct netif_bk *bk, *best = NULL;
@@ -3211,7 +3211,7 @@ static void agent_disable_unconnected_bsta_cb(struct uloop_timeout *t)
 
 		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
 		agent_exec_platform_scripts(fmt);
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 	}
 
 	a->progress_attempts = 0;
@@ -3235,7 +3235,7 @@ bool agent_has_downstream(struct agent *a)
 	return false;
 }
 
-static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
+static void agent_upgrade_backhaul_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, upgrade_backhaul_scheduler);
 	int timeout = 30; /* 30s default */
@@ -3251,7 +3251,7 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 		timeout = 60 * 30; /* 30 minutes */
 
 	if (agent_has_downstream(a) && !a->progressing) {
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler,
+		timer_set(&a->upgrade_backhaul_scheduler,
 				  timeout * 1000);
 		return;
 	}
@@ -3259,7 +3259,7 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 	if (!a->progressing) {
 		agent_exec_platform_scripts("bsta_scan_on_enabled");
 		a->progressing = true;
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
 		timestamp_update(&a->dynbh_last_start);
 	} else {
 		/* TODO: add to function */
@@ -3290,7 +3290,7 @@ static void agent_upgrade_backhaul_cb(struct uloop_timeout *t)
 
 		a->progressing = false;
 
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, timeout * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, timeout * 1000);
 		timestamp_update(&a->dynbh_last_end);
 	}
 }
@@ -3324,7 +3324,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 	if (up) {
 		dbg("|%s:%d| Scheduling next ACS in 1 second\n", __func__,
 				__LINE__);
-		uloop_timeout_set(&a->autocfg_dispatcher, 1 * 1000);
+		timer_set(&a->autocfg_dispatcher, 1 * 1000);
 		timestamp_update(&a->eth_connect_t);
 	}
 
@@ -3441,7 +3441,7 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 			goto out;
 	}
 
-	uloop_timeout_cancel(&bk->connect_timer);
+	timer_del(&bk->connect_timer);
 	ret = !agent_send_cmdu(a, cmdu);
 
 	trace("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__, __LINE__, MAC2STR(bssid), MAC2STR(p->target_bssid));
@@ -3635,7 +3635,7 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 
 	wifi_bsta_disconnect(a, bk->name);
 	cac_time += 20;
-	uloop_timeout_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
+	timer_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
 
 	timestamp_update(&bk->cac_start);
 	bk->cac_time = cac_time - 5;
@@ -3647,7 +3647,7 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	/* Start CAC */
 	if (WARN_ON(agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass))) {
 		bk->cac_time = 0;
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
 	}
 
 	/* Don't wait - switch bsta */
@@ -3695,7 +3695,7 @@ static void wifi_bsta_check_cac_done(struct agent *a)
 				bk->cac_time = 0;
 				if (a->progressing) {
 					a->progressing = false;
-					uloop_timeout_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
+					timer_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
 				}
 			}
 		} else {
@@ -3765,7 +3765,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	a->autocfg_interval = 5;
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
-	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
+	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 
 	/* Update radio channel/bw/opclass */
 	re = wifi_ifname_to_radio_element(a, bk->name);
@@ -3866,15 +3866,15 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		if (cmdu)
 			send_bsta_steer_resp(a, cmdu, bk, bssid);
 
-		uloop_timeout_cancel(&a->bh_lost_timer);
-		uloop_timeout_cancel(&a->bh_reconf_timer);
+		timer_del(&a->bh_lost_timer);
+		timer_del(&a->bh_reconf_timer);
 #ifdef AGENT_ISLAND_PREVENTION
 		if (a->cfg.island_prevention) {
-			uloop_timeout_cancel(&a->sta_disconnect_timer);
-			uloop_timeout_cancel(&a->fh_disable_timer);
+			timer_del(&a->sta_disconnect_timer);
+			timer_del(&a->fh_disable_timer);
 		}
 #endif /* AGENT_ISLAND_PREVENTION */
-		remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
+		remaining = timer_remaining_ms(&a->onboarding_scheduler);
 		if (remaining == -1 && bk->connected) {
 			char fmt[64] = {0};
 
@@ -3882,7 +3882,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				 "bsta_disable_lower_priority %s", ifname);
 			agent_exec_platform_scripts(fmt);
 			agent_config_reload(&a->cfg);
-			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler,
+			timer_set(&a->disable_unconnected_bstas_scheduler,
 					  15 * 1000);
 		}
 	} else if (del) {
@@ -3985,7 +3985,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	if (!a->cfg.eth_onboards_wifi_bhs) {
 		list_for_each_entry(p, &a->bklist, list) {
 			if (p->wps_active) {
-				int remaining = uloop_timeout_remaining(&a->onboarding_scheduler);
+				int remaining = timer_remaining_ms(&a->onboarding_scheduler);
 
 				/* allow up to extra time for the other
 				* band(s) to complete
@@ -4009,7 +4009,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	uci_set_wireless_interface_option("mapagent", "radio", "device",
 			radio->name, "onboarded", "1");
 
-	uloop_timeout_set(&a->onboarding_scheduler, timeout * 1000);
+	timer_set(&a->onboarding_scheduler, timeout * 1000);
 
 #if 0 /* Not used at present */
 	vlan = 0;
@@ -4197,7 +4197,7 @@ static void sync_neighbor_lists(struct netif_fh *fh)
 	}
 }
 
-static void refresh_neighbor_list(struct uloop_timeout *t)
+static void refresh_neighbor_list(atimer_t *t)
 {
 	struct netif_fh *fh = container_of(t, struct netif_fh, nbr_timer);
 
@@ -4212,10 +4212,10 @@ static void refresh_neighbor_list(struct uloop_timeout *t)
 	sync_neighbor_lists(fh);
 
 	/* Check again in couple of minutes */
-	uloop_timeout_set(&fh->nbr_timer, NBR_REFRESH_INTERVAL);
+	timer_set(&fh->nbr_timer, NBR_REFRESH_INTERVAL);
 }
 
-static void refresh_bssinfo(struct uloop_timeout *t)
+static void refresh_bssinfo(atimer_t *t)
 {
 	struct netif_fh *vif = container_of(t, struct netif_fh, bss_timer);
 	struct agent *a = vif->agent;
@@ -4244,7 +4244,7 @@ static void refresh_bssinfo(struct uloop_timeout *t)
 		}
 	}
 
-	uloop_timeout_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
+	timer_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
 }
 
 #if 0
@@ -4265,8 +4265,8 @@ static int run_agent(struct agent *a)
 
 		trace("Agent: Set up refresh timers for '%s'...\n", fh->name);
 		/* do ... */
-		uloop_timeout_set(&fh->bss_timer, (2 + i++) * 1000);
-		uloop_timeout_set(&fh->nbr_timer, (5 + i++) * 1000);
+		timer_set(&fh->bss_timer, (2 + i++) * 1000);
+		timer_set(&fh->nbr_timer, (5 + i++) * 1000);
 	}
 	return 0;
 }
@@ -4448,12 +4448,12 @@ static void free_scanresults(struct wifi_radio_element *re)
 void reschedule_nbrlist_update(struct netif_fh *fh)
 {
 	int elapsed = 0;
-	int remaining = uloop_timeout_remaining(&fh->nbr_timer);
+	int remaining = timer_remaining_ms(&fh->nbr_timer);
 
 	if (remaining < ADD_NBR_TIMER)
 		elapsed = ADD_NBR_TIMER - (remaining == -1 ? 0 : remaining);
 
-	uloop_timeout_set(&fh->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
+	timer_set(&fh->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
 }
 
 void free_scanresults_neighbors(struct wifi_radio_element *re)
@@ -4754,8 +4754,8 @@ static struct netif_fh *netif_alloc_fh(const char *ifname)
 	INIT_LIST_HEAD(&n->restrict_stalist);
 	snprintf(n->name, 15, "%s", ifname);
 
-	n->nbr_timer.cb = refresh_neighbor_list;
-	n->bss_timer.cb = refresh_bssinfo;
+	timer_init(&n->nbr_timer, refresh_neighbor_list);
+	timer_init(&n->bss_timer, refresh_bssinfo);
 
 	return n;
 }
@@ -4769,7 +4769,7 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 		return NULL;
 
 	snprintf(n->name, 15, "%s", ifname);
-	n->connect_timer.cb = bsta_steer_cb;
+	timer_init(&n->connect_timer, bsta_steer_cb);
 	n->wifi = WIFI_OBJECT_INVALID;
 	n->radio = WIFI_OBJECT_INVALID;
 
@@ -5052,9 +5052,9 @@ static void parse_bk(struct ubus_request *req, int type,
 		/* if connected and previously unconnected */
 		if (!bk->connected) {
 			wifi_bsta_connect(a, bk, bssid);
-			uloop_timeout_set(&a->disable_unconnected_bstas_scheduler, 0);
-			uloop_timeout_cancel(&a->bh_lost_timer);
-			uloop_timeout_cancel(&a->bh_reconf_timer);
+			timer_set(&a->disable_unconnected_bstas_scheduler, 0);
+			timer_del(&a->bh_lost_timer);
+			timer_del(&a->bh_reconf_timer);
 		}
 	} else {
 		bk->connected = false;
@@ -5292,7 +5292,7 @@ static void parse_ap(struct ubus_request *req, int type,
 
 	if (!fh->enabled && may_enable_fhs(fh->agent))
 		/* Enable fronthauls */
-		uloop_timeout_set(&fh->agent->enable_fhs_scheduler,
+		timer_set(&fh->agent->enable_fhs_scheduler,
 				  (IFACE_TIMEOUT + 1) * 1000);
 
 }
@@ -5587,7 +5587,7 @@ int agent_init_interfaces(struct agent *a)
 
 	}
 
-	if (!agent_has_active_backhaul(a) && uloop_timeout_remaining(&a->bh_lost_timer) == -1) {
+	if (!agent_has_active_backhaul(a) && timer_remaining_ms(&a->bh_lost_timer) == -1) {
 		if (a->cfg.ap_follow_sta_dfs) {
 			struct netif_bk *sta;
 
@@ -5606,18 +5606,18 @@ int agent_init_interfaces(struct agent *a)
 			agent_exec_platform_scripts("bsta_enable_all");
 		}
 	} else {
-		uloop_timeout_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
+		timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 	}
 
 	agent_config_reload(&a->cfg);
 
 	agent_init_interfaces_post_actions(a);
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
-	uloop_timeout_set(&a->reload_scheduler, 5 * 1000);
+	timer_set(&a->reload_scheduler, 5 * 1000);
 	return 0;
 }
 
-static void agent_enable_fhs_cb(struct uloop_timeout *t)
+static void agent_enable_fhs_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -5626,7 +5626,7 @@ static void agent_enable_fhs_cb(struct uloop_timeout *t)
 	agent_enable_fronthauls(a);
 }
 
-static void agent_radio_stats_cb(struct uloop_timeout *t)
+static void agent_radio_stats_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
@@ -5647,10 +5647,10 @@ static void agent_radio_stats_cb(struct uloop_timeout *t)
 		ubus_call_object(a, r_wobj, "status", parse_radio, r);
 	}
 
-	uloop_timeout_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
+	timer_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
 }
 
-static void agent_init_ifaces_cb(struct uloop_timeout *t)
+static void agent_init_ifaces_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
 
@@ -5663,7 +5663,7 @@ static void agent_init_ifaces_cb(struct uloop_timeout *t)
 
 #define RELOAD_TIMEOUT 10
 
-static void agent_reload_cb(struct uloop_timeout *t)
+static void agent_reload_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, reload_scheduler);
@@ -5698,7 +5698,7 @@ static void agent_reload_cb(struct uloop_timeout *t)
 /* send the steering compled message this function also resets the value of
  * steering opportunity
  */
-static void agent_steering_opp_timeout(struct uloop_timeout *t)
+static void agent_steering_opp_timeout(atimer_t *t)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, sta_steer_req_timer);
@@ -5770,7 +5770,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 	a->cntlr_miss_count = 0;
 }
 
-static void agent_available_scan_timeout(struct uloop_timeout *t)
+static void agent_available_scan_timeout(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED\n\n");
 	struct cmdu_buff *cmdu_data = NULL;
@@ -5837,7 +5837,7 @@ static void agent_check_bsta_connections(struct agent *a)
 }
 
 /* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
-static void agent_dispatch_autoconfig(struct uloop_timeout *t)
+static void agent_dispatch_autoconfig(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
 	int i;
@@ -5874,7 +5874,7 @@ static void agent_dispatch_autoconfig(struct uloop_timeout *t)
 
 	dbg("|%s:%d| Scheduling next autoconfig search in %u seconds\n",
 				__func__, __LINE__, a->autocfg_interval);
-	uloop_timeout_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
+	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
 /* TODO:re-visit */
@@ -5884,10 +5884,10 @@ void clear_stalist(struct netif_fh *p)
 
 	list_for_each_entry_safe(s, tmp, &p->stalist, list) {
 		dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
-		uloop_timeout_cancel(&s->sta_finalize_timer);
-		uloop_timeout_cancel(&s->sta_steer_timer);
-		uloop_timeout_cancel(&s->sta_bcn_req_timer);
-		uloop_timeout_cancel(&s->sta_timer);
+		timer_del(&s->sta_finalize_timer);
+		timer_del(&s->sta_steer_timer);
+		timer_del(&s->sta_bcn_req_timer);
+		timer_del(&s->sta_timer);
 		list_del(&s->list);
 		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 		list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
@@ -5932,11 +5932,11 @@ static void netif_free(struct agent *a, struct netif_fh *n)
 	clear_restrict_stalist(n);
 
 	/* cancel timers */
-	uloop_timeout_cancel(&n->rdr_timer);
-	uloop_timeout_cancel(&n->nbr_timer);
-	uloop_timeout_cancel(&n->bss_timer);
-	uloop_timeout_cancel(&n->util_threshold_timer);
-	uloop_timeout_cancel(&n->una_sta_meas_timer);
+	timer_del(&n->rdr_timer);
+	timer_del(&n->nbr_timer);
+	timer_del(&n->bss_timer);
+	timer_del(&n->util_threshold_timer);
+	timer_del(&n->una_sta_meas_timer);
 
 	pthread_mutex_lock(&a->nl_mutex);
 	list_del(&n->list);
@@ -6086,8 +6086,8 @@ int agent_init_defaults(struct agent *a)
 
 	a->is_sta_steer_start = 0;
 	a->sta_steerlist_count = 0;
-	a->sta_steer_req_timer.cb = agent_steering_opp_timeout;
-	a->available_scan_timer.cb = agent_available_scan_timeout;
+	timer_init(&a->sta_steer_req_timer, agent_steering_opp_timeout);
+	timer_init(&a->available_scan_timer, agent_available_scan_timeout);
 
 	return 0;
 }
@@ -6200,22 +6200,22 @@ void run_agent(void)
 	ubus_register_event_handler(ctx, &w->evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
 
-	w->autocfg_dispatcher.cb = agent_dispatch_autoconfig;
-	w->reload_scheduler.cb = agent_reload_cb;
-	w->cntlr_scheduler.cb = agent_enable_local_cntlr;
-	w->rcpi_threshold_timer.cb = agent_rcpi_thresold_timer_cb;
-	w->onboarding_scheduler.cb = agent_trigger_bsta_sync;
-	w->bh_lost_timer.cb = agent_bh_lost_cb;
-	w->bh_reconf_timer.cb = agent_bh_reconf_cb;
+	timer_init(&w->autocfg_dispatcher, agent_dispatch_autoconfig);
+	timer_init(&w->reload_scheduler, agent_reload_cb);
+	timer_init(&w->cntlr_scheduler, agent_enable_local_cntlr);
+	timer_init(&w->rcpi_threshold_timer, agent_rcpi_thresold_timer_cb);
+	timer_init(&w->onboarding_scheduler, agent_trigger_bsta_sync);
+	timer_init(&w->bh_lost_timer, agent_bh_lost_cb);
+	timer_init(&w->bh_reconf_timer, agent_bh_reconf_cb);
 #ifdef AGENT_ISLAND_PREVENTION
-	w->sta_disconnect_timer.cb = agent_sta_disconnnect_cb;
-	w->fh_disable_timer.cb = agent_fh_disable_cb;
+	timer_init(&w->sta_disconnect_timer, agent_sta_disconnnect_cb);
+	timer_init(&w->fh_disable_timer, agent_fh_disable_cb);
 #endif /* AGENT_ISLAND_PREVENTION */
-	w->disable_unconnected_bstas_scheduler.cb = agent_disable_unconnected_bsta_cb;
-	w->upgrade_backhaul_scheduler.cb = agent_upgrade_backhaul_cb;
-	w->init_ifaces_scheduler.cb = agent_init_ifaces_cb;
-	w->enable_fhs_scheduler.cb = agent_enable_fhs_cb;
-	w->radio_stats_scheduler.cb = agent_radio_stats_cb;
+	timer_init(&w->disable_unconnected_bstas_scheduler, agent_disable_unconnected_bsta_cb);
+	timer_init(&w->upgrade_backhaul_scheduler, agent_upgrade_backhaul_cb);
+	timer_init(&w->init_ifaces_scheduler, agent_init_ifaces_cb);
+	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
+	timer_init(&w->radio_stats_scheduler, agent_radio_stats_cb);
 
 	agent_init_interfaces(w);
 	/* switch to the channel according to the prefrence */
@@ -6228,9 +6228,9 @@ void run_agent(void)
 
 	//run_agent(w);
 
-	uloop_timeout_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
-	uloop_timeout_set(&w->autocfg_dispatcher, 0 * 1000);
-	uloop_timeout_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
+	timer_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
+	timer_set(&w->autocfg_dispatcher, 0 * 1000);
+	timer_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
 
 	agent_subscribe_for_cmdus(w);
 
@@ -6321,7 +6321,7 @@ void agent_free_cntlr_sync(struct agent *a)
 	}
 }
 
-static void wifi_sta_restrict_timeout(struct uloop_timeout *t)
+static void wifi_sta_restrict_timeout(atimer_t *t)
 {
 	struct restrict_sta_entry *s =
 		container_of(t, struct restrict_sta_entry, restrict_timer);
@@ -6359,7 +6359,7 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			list_for_each_entry_safe(s, tmp,
 					&p->restrict_stalist, list) {
 				if (!memcmp(s->sta, sta, 6)) {
-					uloop_timeout_cancel(&s->restrict_timer);
+					timer_del(&s->restrict_timer);
 					list_del(&s->list);
 					free(s);
 				}
@@ -6390,9 +6390,8 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 			if (s) {
 				memcpy(s->sta, sta, 6);
 				snprintf(s->fh_ifname, 16, "%s", fh_ifname);
-				s->restrict_timer.cb = wifi_sta_restrict_timeout;
-				uloop_timeout_set(&s->restrict_timer,
-						tmo * 1000);
+				timer_init(&s->restrict_timer, wifi_sta_restrict_timeout);
+				timer_set(&s->restrict_timer, tmo * 1000);
 				list_add_tail(&s->list, &p->restrict_stalist);
 			}
 		} else {
@@ -6432,7 +6431,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 
 	if (optime) {
 		s->steer_policy |= STA_STEER_OPPORTUNITY;
-		if (!s->sta_steer_timer.pending) {
+		if (!timer_pending(&s->sta_steer_timer)) {
 			rebuild_cntlr_preflist(a, s, bsscnt, bsss);
 			/* (Re)start steer opportunity timer.
 			 * In the opportunity time window constantly check
@@ -6440,7 +6439,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 			 */
 			s->steer_opportunity_tmo = optime * 1000;
 			clock_gettime(CLOCK_MONOTONIC, &s->steer_opportunity);
-			uloop_timeout_set(&s->sta_steer_timer, 1000);
+			timer_set(&s->sta_steer_timer, 1000);
 			return 0;
 		}
 	}

@@ -24,6 +24,7 @@
 #include <i1905_wsc.h>
 #include <cntlrsync.h>
 
+#include "timer.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "config.h"
