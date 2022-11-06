@@ -26,7 +26,6 @@
 #include <libubox/utils.h>
 #include <libubus.h>
 
-#include <timer.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>
@@ -35,6 +34,7 @@
 
 #include <uci.h>
 
+#include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"

@@ -27,7 +27,7 @@
 #include <easy/easy.h>
 #include <easy/utils.h>
 
-#include <timer.h>
+#include "../timer.h"
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>

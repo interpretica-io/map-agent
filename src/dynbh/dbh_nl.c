@@ -44,6 +44,7 @@
 
 #include <easy/easy.h>
 #include "../wifidefs.h"
+#include "../timer.h"
 
 #include "dynbh.h"
 #include "dbh_nl.h"

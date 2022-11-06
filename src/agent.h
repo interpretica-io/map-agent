@@ -13,7 +13,7 @@
 #include <easy/easy.h>
 #include "wifi.h"
 
-#include <timer.h>
+#include "timer.h"
 #include <cmdu_ackq.h>
 #include <map_module.h>
 #include <linux/if_bridge.h>

@@ -32,14 +32,15 @@
 #include <libubox/ustream.h>
 #include <libubox/utils.h>
 #include <libubus.h>
-
 #include <uci.h>
+
+#include "timer.h"
 
 #include <i1905_wsc.h>
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
 #endif
-#include <timer.h>
+
 #include <cmdu.h>
 #include <cmdu_ackq.h>
 #include <1905_tlvs.h>

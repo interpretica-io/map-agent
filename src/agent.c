@@ -33,7 +33,6 @@
 
 #include <pthread.h>
 
-#include <timer.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easy/easy.h>
@@ -47,6 +46,7 @@
 #include <easymesh.h>
 #include <dirent.h>
 
+#include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
