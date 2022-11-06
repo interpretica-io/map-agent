@@ -153,20 +153,11 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	int i = 0, j = 0;
 	uint16_t mid = 0;
 	struct tlv *tv[2][16] = {0};
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_AP_METRIC_QUERY,
-			.present = TLV_PRESENT_ONE
-		},
-		[1] = {
-			.type = MAP_TLV_AP_RADIO_IDENTIFIER,
-			.present = TLV_PRESENT_OPTIONAL_MORE
-		}
-	};
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		return NULL;
 	}
 
@@ -406,21 +397,16 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
 	struct tlv *tv[1][16];
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_STA_MAC_ADDRESS,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 
 	struct netif_fh *fh;
 	struct sta *s;
 	bool is_sta_found = false;
 	int ret;
 
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, a_policy, 1);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		return NULL;
 	}
 
@@ -1347,17 +1333,12 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	struct sta *s = NULL;
 	struct tlv_client_info *tmp = NULL;
 	struct tlv *tv[1][16];
-	struct tlv_policy cap_policy[] = {
-		[0] = {
-			.type = MAP_TLV_CLIENT_INFO,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 
 	/* parse received CMDU */
-	ret = cmdu_parse_tlvs(rx_cmdu, tv, cap_policy, 1);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		return NULL;
 	}
 

@@ -75,12 +75,6 @@ static void wifi_bsta_check_cac_done(struct agent *a);
 
 static void bsta_steer_cb(struct uloop_timeout *t)
 {
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_BACKHAUL_STEERING_RESPONSE,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 	struct tlv_backhaul_steer_resp *p;
 	struct cmdu_buff *cmdu;
 	struct tlv *tv[1][16] = {0};
@@ -114,9 +108,10 @@ static void bsta_steer_cb(struct uloop_timeout *t)
 	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
 	agent_exec_platform_scripts(fmt);
 
-	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		goto out;
 	}
 
@@ -3422,19 +3417,14 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 		struct netif_bk *bk, uint8_t *bssid)
 {
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_BACKHAUL_STEERING_RESPONSE,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 	struct tlv_backhaul_steer_resp *p;
 	struct tlv *tv[1][16] = {0};
 	int ret = -1;
 
-	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 1);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		goto out;
 	}
 
@@ -5788,20 +5778,15 @@ static void agent_available_scan_timeout(struct uloop_timeout *t)
 	/* The received TLV */
 	struct tlv_channel_scan_request *query;
 	struct tlv *tv[1][16] = {0};
-	struct tlv_policy a_policy[] = {
-		[0] = {
-			.type = MAP_TLV_CHANNEL_SCAN_REQ,
-			.present = TLV_PRESENT_ONE
-		}
-	};
 	int ret;
 
 	if (!a->req_channel_scan_cmdu)
 		return;
 
-	ret = cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, a_policy, 1);
+	ret = map_cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		return;
 	}
 	if (!tv[0][0]) {
