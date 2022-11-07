@@ -66,6 +66,7 @@
 #include "agent_map.h"
 #include "cmdu_validate.h"
 #include "backhaul.h"
+#include "nl.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -1504,7 +1505,9 @@ int agent_apply_traffic_separation(struct agent *a)
 	}
 
 	dbg("wakeup nl_thread\n");
-	pthread_kill(a->nl_thread, SIGHUP);
+	//pthread_kill(a->nl_thread, SIGHUP);
+	ts_need_reconfig = true;
+	nl_check_vlan(a, true);
 
 	return 0;
 }

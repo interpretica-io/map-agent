@@ -28,6 +28,8 @@
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
 
+#include <netlink/socket.h>
+
 #include <netinet/in.h>
 #include <net/if.h>
 
@@ -6037,9 +6039,6 @@ void run_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
-	int ret;
-	void *res;
-	pthread_attr_t attr;
 
 	set_sighandler(SIGHUP, agent_sighandler);
 	set_sighandler(SIGPIPE, SIG_IGN);
@@ -6066,6 +6065,19 @@ void run_agent(void)
 		free(w);
 		return;
 	}
+
+	if (nl_init_main_sock(w))
+		goto out_ubus;
+
+	if (nl_init_bridge_sock(w))
+		goto out_main_sk;
+
+	w->nl_sk.cb = nl_event_uloop_cb;
+	w->nl_sk.fd = nl_socket_get_fd(w->nl_main_sk);
+
+
+	uloop_fd_add(&w->nl_sk, ULOOP_READ);
+
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;
 
@@ -6079,25 +6091,6 @@ void run_agent(void)
 
 	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
-
-	ret = pthread_attr_init(&attr);
-	if (ret == 0) {
-		struct sched_param sp;
-
-		pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED);
-		pthread_attr_setschedpolicy(&attr, SCHED_RR);
-		sp.sched_priority = 99;
-		pthread_attr_setschedparam(&attr, &sp);
-	}
-
-	ret = pthread_create(&w->nl_thread, &attr, (void *)&nl_loop, w);
-	if (ret) {
-		fprintf(stderr, "Failed to create thread\n");
-		free(w);
-		return;
-	}
-
-	nl_thread = w->nl_thread;
 
 	//agent_config_dump(&w->cfg);
 
@@ -6147,11 +6140,6 @@ void run_agent(void)
 	uloop_run();
 
 /* out_and_exit: */
-	pthread_cancel(w->nl_thread);
-	pthread_join(w->nl_thread, &res);
-	if (res != PTHREAD_CANCELED)
-		warn("Fail to cancel nl thread\n");
-
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_radios(w);
 	agent_remove_object(w);
@@ -6166,6 +6154,11 @@ void run_agent(void)
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();
+out_main_sk:
+	nl_free_bridge_sock(w);
+	nl_free_main_sock(w);
+out_ubus:
+	ubus_free(ctx);
 	free(w);
 }
 

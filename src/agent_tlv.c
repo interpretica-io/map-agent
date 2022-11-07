@@ -43,9 +43,9 @@
 #include "steer_rules.h"
 #include "config.h"
 #include "agent.h"
-//#include "platform_interfaces.h"
 #include "agent_tlv.h"
 #include "agent_map.h"
+#include "nl.h"
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 
@@ -2409,7 +2409,9 @@ int agent_clear_traffic_sep(struct agent *a)
 
 	if (reload) {
 		dbg("wakeup nl_thread\n");
-		pthread_kill(a->nl_thread, SIGHUP);
+		ts_need_reconfig = true;
+		nl_check_vlan(a, true);
+		//pthread_kill(a->nl_thread, SIGHUP);
 	}
 
 	return 0;

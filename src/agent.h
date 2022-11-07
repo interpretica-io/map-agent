@@ -648,6 +648,12 @@ struct agent {
 	uint8_t backhaul_macaddr[2][6];
 	struct timespec backhaul_change_t;
 	struct timespec eth_connect_t;
+
+	/* netlink handling */
+	struct nl_sock *nl_main_sk;
+	struct nl_sock *nl_bridge_sk;
+	struct nl_cb *nl_bridge_cb;
+	struct uloop_fd nl_sk;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
