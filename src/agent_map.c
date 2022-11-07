@@ -390,6 +390,8 @@ int send_bss_configuration_request(struct agent *agent)
 		return -1;
 	}
 
+	memcpy(req_cmdu->origin, agent->cntlr_almac, sizeof(req_cmdu->origin));
+
 	ret = agent_send_cmdu(agent, req_cmdu);
 	if (ret)
 		dbg("%s: agent_send_cmdu failed.\n", __func__);

@@ -68,6 +68,9 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint16_t elem_len);
 int send_topology_query(void *agent, uint8_t *origin);
 int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name);
+#if (EASYMESH_VERSION > 2)
+int send_bss_configuration_request(struct agent *agent);
+#endif
 uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
 int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count);

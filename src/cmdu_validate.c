@@ -685,6 +685,7 @@ static int check_searched_service_tlv(struct tlv *t)
 	return check_service_tlv(t);
 }
 
+#if (EASYMESH_VERSION > 2)
 static int check_bss_config_response_tlv(struct tlv *t)
 {
 	const uint16_t tlv_len = tlv_length(t);
@@ -712,6 +713,7 @@ static int check_bss_config_response_tlv(struct tlv *t)
 
 	return result;
 }
+#endif /* EASYMESH_VERSION > 2 */
 
 bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {

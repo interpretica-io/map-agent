@@ -1259,20 +1259,12 @@ static int bss_config_request(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct ubus_request_data *req, const char *method,
 			      struct blob_attr *msg)
 {
-	struct cmdu_buff *cmdu;
 	struct agent *agent = container_of(obj, struct agent, obj);
 
-	cmdu = agent_gen_bss_configuration_request(agent);
-	if (!cmdu)
-		goto error;
-
-	agent_send_cmdu(agent, cmdu);
-	cmdu_free(cmdu);
+	if (send_bss_configuration_request(agent))
+		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;
-
-error:
-	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 #endif /*EASYMESH_VERSION > 2*/
 
