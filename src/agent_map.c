@@ -5667,6 +5667,10 @@ static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
 			return CMDU_BACKHAUL_STA_CAPABILITY_REPORT;
 		case CMDU_FAILED_CONNECTION:
 			return CMDU_TYPE_NONE;
+#if (EASYMESH_VERSION > 2)
+		case CMDU_BSS_CONFIG_REQUEST:
+			return CMDU_BSS_CONFIG_RESPONSE;
+#endif
 		default:
 			break;
 	}
