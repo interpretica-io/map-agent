@@ -393,10 +393,13 @@ int send_bss_configuration_request(struct agent *agent)
 	memcpy(req_cmdu->origin, agent->cntlr_almac, sizeof(req_cmdu->origin));
 
 	ret = agent_send_cmdu(agent, req_cmdu);
-	if (ret)
+	if (ret == 0xffff) {
+		ret = -1;
 		dbg("%s: agent_send_cmdu failed.\n", __func__);
-	else
+	} else {
+		ret = 0;
 		dbg("%s: bss configuration request sent.\n", __func__);
+	}
 
 	cmdu_free(req_cmdu);
 	return ret;
@@ -414,10 +417,13 @@ int send_bss_configuration_result(struct agent *agent)
 	}
 
 	ret = agent_send_cmdu(agent, result_cmdu);
-	if (ret)
+	if (ret == 0xffff) {
+		ret = -1;
 		dbg("%s: agent_send_cmdu failed.\n", __func__);
-	else
+	} else {
+		ret = 0;
 		dbg("%s: bss configuration result sent.\n", __func__);
+	}
 
 	cmdu_free(result_cmdu);
 	return ret;
