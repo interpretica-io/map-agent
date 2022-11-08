@@ -686,17 +686,33 @@ static int check_searched_service_tlv(struct tlv *t)
 
 bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
+	struct tlv_policy a_policy[] = {
+		[0] = { .type = MAP_TLV_AP_RADIO_IDENTIFIER,
+				.present = TLV_PRESENT_ONE,
+				.minlen = 6, /* bssid */
+				.maxlen = 6,
+		},
+		[1] = { .type = TLV_TYPE_WSC,
+				.present = TLV_PRESENT_MORE,
+		},
+		[2] = { .type = MAP_TLV_DEFAULT_8021Q_SETTINGS,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
+				.minlen = 3, /* tlv_default_8021q_settings */
+		},
+		[3] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
+				.present = TLV_PRESENT_OPTIONAL_ONE,
+				.minlen = 1, /* tlv_traffic_sep_policy: num_ssid */
+		}
+	};
 	int num = 0;
 	int ret;
 
 	trace("%s |" MACFMT "|CMDU: ap autoconfig WSC\n",
-		  __func__, MAC2STR(cmdu->origin));
+	      __func__, MAC2STR(cmdu->origin));
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 4, 2);
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 4);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
-
+		dbg("%s: parse_tlv failed\n", __func__);
 		return false;
 	}
 
