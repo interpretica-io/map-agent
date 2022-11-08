@@ -722,6 +722,8 @@ struct wifi_sta_stats {
 	uint32_t tx_mretry_pkts;
 	uint32_t tx_fail_pkts;
 	uint64_t rx_fail_pkts;
+	struct wifi_rate rx_rate;		/**< latest rate: from AP -> this STA */
+	struct wifi_rate tx_rate;		/**< latest rate: this STA -> AP */
 };
 
 /*
@@ -735,8 +737,6 @@ struct wifi_sta {
 	struct wifi_caps caps;      	/**< capabilities */
 	uint8_t oper_std;           	/**< bitmap of wifi_std from supp_std */
 	uint32_t maxrate;           	/**< max phy operational rate in Mbps */
-	struct wifi_rate rx_rate;   	/**< latest rate: from AP -> this STA */
-	struct wifi_rate tx_rate;   	/**< latest rate: this STA -> AP */
 	uint32_t rx_thput;          	/**< AP -> this STA instant throughput in Mbps */
 	uint32_t tx_thput;          	/**< this STA -> AP instant throughput in Mbps */
 	int8_t rssi_avg;                /**< average rssi */

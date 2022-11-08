@@ -1874,13 +1874,16 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 		[4] = { .name = "rx_data_pkts", .type = BLOBMSG_TYPE_INT64 },
 		[5] = { .name = "rx_data_bytes", .type = BLOBMSG_TYPE_INT64 },
 		[6] = { .name = "rx_failures", .type = BLOBMSG_TYPE_INT64 },
+		[7] = { .name = "tx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
+		[8] = { .name = "rx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_policy)];
 
 	blobmsg_parse(stats_policy, ARRAY_SIZE(stats_policy), tb,
 		      blobmsg_data(msg), blobmsg_data_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5] || !tb[6])
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4]
+			   || !tb[5] || !tb[6] || !tb[7] || !tb[8])
 		return -1;
 
 	stats->tx_pkts = blobmsg_get_u64(tb[0]);
@@ -1891,6 +1894,9 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 	stats->rx_pkts = blobmsg_get_u64(tb[4]);
 	stats->rx_bytes = blobmsg_get_u64(tb[5]);
 	stats->rx_fail_pkts = blobmsg_get_u64(tb[6]);
+
+	wifi_ubus_get_sta_rate(tb[7], &stats->tx_rate);
+	wifi_ubus_get_sta_rate(tb[8], &stats->rx_rate);
 
 	return 0;
 }
@@ -1937,8 +1943,6 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 			[9] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
 			[10] = { .name = "maxrate", .type = BLOBMSG_TYPE_INT32 },
 			[11] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
-			[12] = { .name = "tx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
-			[13] = { .name = "rx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
 		};
 		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
 
@@ -1964,8 +1968,6 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 		sta->rx_airtime = blobmsg_get_u32(sta_tb[6]);
 
 		wifi_ubus_get_sta_rssi(sta_tb[11], sta->rssi, sizeof(sta->rssi));
-		wifi_ubus_get_sta_rate(sta_tb[12], &sta->tx_rate);
-		wifi_ubus_get_sta_rate(sta_tb[13], &sta->rx_rate);
 		wifi_ubus_get_sta_caps(sta_tb[9], &sta->caps);
 		wifi_ubus_get_sta_stats(sta_tb[3], &sta->stats);
 

@@ -773,8 +773,8 @@ static int update_sta_entry(struct netif_fh *vif, struct wifi_sta *e)
 			s->rssi[2] = e->rssi[2];
 			s->rssi[3] = e->rssi[3];
 			s->connected_ms = e->conn_time * 1000;
-			s->tx_rate = e->tx_rate.rate;
-			s->rx_rate = e->rx_rate.rate;
+			s->tx_rate = e->stats.tx_rate.rate;
+			s->rx_rate = e->stats.rx_rate.rate;
 
 			tx_bytes_lastsec = s->tx_bytes;
 			rx_bytes_lastsec = s->rx_bytes;
