@@ -976,31 +976,14 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 #if (EASYMESH_VERSION > 2)
 bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlvs[][16])
 {
+	const int easymesh_rev = 4;
 	int i;
 	struct tlv *tlv;
 	const int max_num_of_tlvs = 16;
 
-	struct tlv_policy parse_policy[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES] = {
-
-		[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX] = {
-			.type = MAP_TLV_BSS_CONFIGURATION_RESPONSE,
-			.present = TLV_PRESENT_MORE,
-			// .minlen = , //todo: ?
-		},
-		[BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX] = {
-			.type = MAP_TLV_DEFAULT_8021Q_SETTINGS,
-			.present = TLV_PRESENT_OPTIONAL_ONE,
-			.len = 3,
-		},
-		[BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX] = {
-			.type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
-			.present = TLV_PRESENT_OPTIONAL_ONE,
-			.minlen = 1
-		}
-	};
-
-	if (cmdu_parse_tlvs(cmdu, tlvs, parse_policy, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES)) {
-		dbg("%s: parse_tlv failed\n", __func__);
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    ieee1905_error, ieee1905_strerror(ieee1905_error));
 		return false;
 	}
 
@@ -1008,6 +991,7 @@ bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlv
 	while ((i < max_num_of_tlvs) && tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]) {
 		if (check_bss_config_response_tlv(tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]))
 			return false;
+		++i;
 	}
 
 	/* Check optional TLVs if present */

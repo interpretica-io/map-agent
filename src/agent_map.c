@@ -416,6 +416,7 @@ int send_bss_configuration_result(struct agent *agent)
 		return -1;
 	}
 
+	memcpy(result_cmdu->origin, agent->cntlr_almac, sizeof(result_cmdu->origin));
 	ret = agent_send_cmdu(agent, result_cmdu);
 	if (ret == 0xffff) {
 		ret = -1;
@@ -5446,7 +5447,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu)
 			return -1;
 	}
 
-	return 0;
+	return send_bss_configuration_result(a);
 }
 #endif //EASYMESH_VERSION > 2
 
@@ -5471,7 +5472,12 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 
 #define CMDU_TYPE_MAP_START	0x8000
-#define CMDU_TYPE_MAP_END	0x8027
+#define CMDU_TYPE_MAP_END	0x8028
+
+#if (EASYMESH_VERSION > 2)
+	#undef CMDU_TYPE_MAP_END
+	#define CMDU_TYPE_MAP_END	0x802d
+#endif
 
 static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x00] = handle_1905_ack,
@@ -5515,7 +5521,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x28] = handle_backhaul_sta_caps_report,
 	/* hole */
 #if (EASYMESH_VERSION > 2)
-	[0x2E] = handle_bss_configuration_response,
+	[0x2d] = handle_bss_configuration_response,
 #endif
 	/* hole */
 	/* [0x33] = handle_failed_connection_msg, */

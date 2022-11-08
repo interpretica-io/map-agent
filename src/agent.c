@@ -4013,13 +4013,17 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 
 	trace("%s: --->\n", __func__);
 
-	if (!tb[0] || !tb[1])
+	if (!tb[0] || !tb[1]) {
+		trace("%s: no type or mid.\n", __func__);
 		return;
+	}
 
 	if (tb[0]) {
 		type = (uint16_t)blobmsg_get_u16(tb[0]);
-		if (!is_cmdu_for_us(a, type))
+		if (!is_cmdu_for_us(a, type)) {
+			trace("%s: type: 0x%x is_cmdu_for_us false.\n", __func__, type);
 			return;
+		}
 	}
 
 	if (tb[1])
@@ -5984,6 +5988,9 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_CLIENT_CAPABILITY_QUERY,
 			CMDU_CAC_REQUEST,
 			CMDU_CAC_TERMINATION,
+#if (EASYMESH_VERSION > 2)
+			CMDU_BSS_CONFIG_RESPONSE,
+#endif
 			-1);
 	memcpy(a->cmdu_mask, cmdu_mask, sizeof(a->cmdu_mask));
 
