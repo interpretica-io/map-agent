@@ -65,8 +65,10 @@ EOF
                 logger -t vlan "setup ts vid $vid"
                 _net_setup ${vid}
 
+                # Disable pktfwd here and flush FlowCache rules
                 echo 0 > /proc/pktfwd_dhd/enable
                 echo 0 > /proc/pktfwd_wl/enable
+                fcctl flush
 	}
 
 	ts_reload() {
@@ -182,6 +184,38 @@ EOF
 			dbg "trigger network restart"
 			/etc/init.d/network restart
 		fi
+
+		# enable pktfwd again and flush FlowCache rules
+		echo 1 > /proc/pktfwd_dhd/enable
+		echo 1 > /proc/pktfwd_wl/enable
+		echo 0 > /proc/pktfwd_dhd/enable
+		echo 0 > /proc/pktfwd_wl/enable
+		echo 1 > /proc/pktfwd_dhd/enable
+		echo 1 > /proc/pktfwd_wl/enable
+		fcctl flush
+	}
+
+	ts_isolate() {
+		local action=$1
+		shift
+		local pvid=$1 # pvid
+		shift
+		local ifname=$1 # guest fbss name
+		shift
+		local ifprefix=$@ # 4addr mode ifname prefix
+
+		[ -z "$pvid" -o -z "$ifprefix" -o -z "$ifname" ] && return
+
+		for prefix in $@; do
+			ebtables -D FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+			ebtables -D FORWARD -i ${prefix}+ --o ${ifname} --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+
+			[ "$action" != "add" ] && continue
+			ebtables -A FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+			ebtables -A FORWARD -i ${prefix}+ --o ${ifname} --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+		done
+
+
 	}
 
 	local func=$1
@@ -192,6 +226,7 @@ EOF
 		keep) dbg "keep $@"; ts_keep $@;;
 		reload) dbg "reload $@"; ts_reload $@;;
 		cleanup) dbg "cleanup $@"; ts_cleanup $@;;
+		isolate) dbg "isolate $@"; ts_isolate $@;;
 		--help|help) ts_usage;;
 		*) ts_usage; exit 1;;
 	esac
