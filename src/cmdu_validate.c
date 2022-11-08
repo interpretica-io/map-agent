@@ -700,29 +700,29 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 		return false;
 	}
 
-	if (!tv[2][0] || !tv[3][0]) {
+	if (!tv[0][0] || !tv[1][0]) {
 		dbg("%s: Missing one or more mandatory TLV!\n", __func__);
 		return false;
 	}
 
-	/* Parse Default 802.1Q Settings TLV */
-	if (tv[0][0] && check_default_11q_settings_tlv(tv[0][0]))
-		return false;
-
-	/* Parse Traffic Separation Policy TLV */
-	if (tv[1][0] && check_traffic_separation_policy_tlv(tv[1][0]))
-		return false;
-
 	/* Parse AP Radio Identifier TLV */
-	if (check_ap_radio_dentifier_tlv(tv[2][0]))
+	if (check_ap_radio_dentifier_tlv(tv[0][0]))
 		return false;
 
 	/* Parse WSC TLVs (containing M2) */
-	while (tv[3][num]) {
-		if (check_wsc_tlv(tv[3][num]))
+	while (tv[1][num]) {
+		if (check_wsc_tlv(tv[1][num]))
 			return false;
 		num++;
 	}
+
+	/* Parse Default 802.1Q Settings TLV */
+	if (tv[2][0] && check_default_11q_settings_tlv(tv[2][0]))
+		return false;
+
+	/* Parse Traffic Separation Policy TLV */
+	if (tv[3][0] && check_traffic_separation_policy_tlv(tv[3][0]))
+		return false;
 
 	return true;
 }
@@ -798,17 +798,18 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 	if (check_supported_role_tlv(tv[0][0]))
 		return false;
 
+	/* Parse SupportedFreqBand TLV */
+	if (check_supported_band_tlv(tv[1][0]))
+		return false;
+
 	/* Parse SupportedService TLV */
-	if (check_supported_service_tlv(tv[1][0]))
+	if (check_supported_service_tlv(tv[2][0]))
 		return false;
 
 	/* Parse MultiAP Profile TLV */
-	if (check_map_profile_tlv(tv[2][0]))
+	if (check_map_profile_tlv(tv[3][0]))
 		return false;
 
-	/* Parse SupportedFreqBand TLV */
-	if (check_supported_band_tlv(tv[3][0]))
-		return false;
 
 	return true;
 }
@@ -838,12 +839,12 @@ bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 	if (check_al_mac_addr_type_tlv(tv[0][0]))
 		return false;
 
-	/* Parse SupportedFreqBand TLV */
-	if (check_supported_band_tlv(tv[1][0]))
+	/* Parse SupportedRole TLV */
+	if (check_supported_role_tlv(tv[1][0]))
 		return false;
 
-	/* Parse SupportedRole TLV */
-	if (check_supported_role_tlv(tv[2][0]))
+	/* Parse SupportedFreqBand TLV */
+	if (check_supported_band_tlv(tv[2][0]))
 		return false;
 
 	return true;

@@ -1033,9 +1033,9 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	if (tv[1][0]->data[0] > 0) {
-		for (i = 0; i < tv[1][0]->data[0]; i++) {
-			if (tv[1][0]->data[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
+	if (tv[2][0]->data[0] > 0) {
+		for (i = 0; i < tv[2][0]->data[0]; i++) {
+			if (tv[2][0]->data[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
 				cntlr = true;
 				break;
 			}
@@ -1083,7 +1083,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 #endif
 
-		data = (struct tlv_supported_band *) tv[3][0]->data;
+		data = (struct tlv_supported_band *) tv[1][0]->data;
 
 		band = wifi_band_to_ieee1905band(radio->band);
 		if (band != data->band)
@@ -1532,13 +1532,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	if (tv[0][0]) {
-		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[0][0]->data;
+	if (tv[2][0]) {
+		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[2][0]->data;
 		//uci_apply_default_8021q_settings(tlv);
 		agent_fill_8021q_setting(a, tlv);
 	}
 
-	memcpy(bssid, tv[2][0]->data, 6);
+	memcpy(bssid, tv[0][0]->data, 6);
 
 	radio = wifi_get_radio_by_mac(a, bssid);
 	if (!radio)
@@ -1557,7 +1557,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
-	while (tv[3][num]) {
+	while (tv[1][num]) {
 		struct wps_credential out = {0};
 		char ifname[IFNAMSIZ] = {0};
 		uint8_t *ext = NULL;
@@ -1581,8 +1581,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
 				radio->autconfig.m1_size,
-				radio->autconfig.key, tv[3][num]->data,
-				tlv_length(tv[3][num]),
+				radio->autconfig.key, tv[1][num]->data,
+				tlv_length(tv[1][num]),
 				&out, &ext, &extlen);
 		if (ret) {
 			err("Failed to process M2 target for interface "\
@@ -1649,8 +1649,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		num++;
 	}
 
-	if (tv[1][0]) {
-		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *) tv[1][0]->data;
+	if (tv[3][0]) {
+		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *) tv[3][0]->data;
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 
@@ -1693,7 +1693,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 	}
 
 	aladdr = (struct tlv_aladdr *) tv[0][0]->data;
-	supp_role = (struct tlv_supported_role *) tv[2][0]->data;
+	supp_role = (struct tlv_supported_role *) tv[1][0]->data;
 
 	/* local cntlr enforced: accept renew from self only */
 	if (a->cntlr_select.local == true &&
