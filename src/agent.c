@@ -5679,7 +5679,6 @@ static void agent_start_controller_conditionally(struct agent *a)
 static void agent_available_scan_timeout(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED\n\n");
-	struct cmdu_buff *cmdu_data = NULL;
 	struct agent *a = container_of(t, struct agent, available_scan_timer);
 	/* The received TLV */
 	struct tlv_channel_scan_request *query;
@@ -5706,15 +5705,11 @@ static void agent_available_scan_timeout(atimer_t *t)
 	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
-	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
-	/* Generate the response cmdu */
-	cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
-	if (!cmdu_data)
+	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; /* 0x04 */
+	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+	if (ret)
 		return;
 
-	/* Send the response cmdu */
-	agent_send_cmdu(a, cmdu_data);
-	cmdu_free(cmdu_data);
 	/* Initial status code of the scan */
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 	cmdu_free(a->req_channel_scan_cmdu);
@@ -6603,4 +6598,20 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 
 		agent->radios[i].post_scan_action.opclass_preferences = opclass_preferences;
 	}
+}
+
+int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
+{
+	struct cmdu_buff *cmdu_data = NULL;
+
+	/* Generate the response cmdu */
+	cmdu_data = agent_gen_ch_scan_response(a, query);
+	if (!cmdu_data)
+		return -1;
+
+	/* Send the response cmdu */
+	agent_send_cmdu(a, cmdu_data);
+	cmdu_free(cmdu_data);
+
+	return 0;
 }

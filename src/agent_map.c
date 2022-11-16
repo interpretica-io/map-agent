@@ -4656,11 +4656,11 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	struct agent *a = (struct agent *) agent;
 	int i, offset;
 	/* The response cmdu */
-	struct cmdu_buff *cmdu_data = NULL;
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
 	uint8_t *q_data;
+	int ret;
 
 	if (!validate_channel_scan_request(rx_cmdu, tv)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
@@ -4684,15 +4684,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		timer_del(&a->available_scan_timer);
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, a->req_channel_scan_cmdu);
-		if (!cmdu_data)
+
+		/* Send the response */
+		ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+		if (ret)
 			return -1;
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		cmdu_free(cmdu_data);
+
 		cmdu_free(a->req_channel_scan_cmdu);
-		/* TODO: serialization of requests */
 		a->req_channel_scan_cmdu = NULL;
 		a->ignore_scan_finished_event = query->num_radio;
 	}
@@ -4700,15 +4698,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, rx_cmdu);
-		if (!cmdu_data) {
+
+		/* Send the response */
+		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		if (ret) {
 			time(&a->last_scan_time);
 			return -1;
 		}
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		cmdu_free(cmdu_data);
+
 		a->status_code = CH_SCAN_STATUS_SUCCESS;
 		time(&a->last_scan_time);
 		return 0;
@@ -4717,15 +4714,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	if (scan_too_soon(a, rx_cmdu, query) == 1) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
 		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
-		/* Generate the response cmdu */
-		cmdu_data = agent_gen_ch_scan_response(a, rx_cmdu);
-		if (!cmdu_data) {
+
+		/* Send the response */
+		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		if (ret) {
 			time(&a->last_scan_time);
 			return -1;
 		}
-		/* Send the response cmdu */
-		agent_send_cmdu(a, cmdu_data);
-		cmdu_free(cmdu_data);
+
 		a->status_code = CH_SCAN_STATUS_SUCCESS;
 		time(&a->last_scan_time);
 		return 0;
@@ -4816,14 +4812,12 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 			} else {
 				dbg("[Status code] RADIO BUSY\n\n");
 				a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
-				/* Generate the response cmdu */
-				cmdu_data = agent_gen_ch_scan_response(a, rx_cmdu);
-				if (!cmdu_data) {
+
+				/* Send the response */
+				ret = agent_send_ch_scan_response(a, rx_cmdu);
+				if (ret)
 					return -1;
-				}
-				/* Send the response cmdu */
-				agent_send_cmdu(a, cmdu_data);
-				cmdu_free(cmdu_data);
+
 				a->status_code = CH_SCAN_STATUS_SUCCESS;
 				break;
 			}
@@ -5041,7 +5035,7 @@ static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *rad
 
 int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 {
-	// If the scan was not complited in available time (0x04)
+	// If the scan was not completed in available time (0x04)
 	struct agent *a = (struct agent *) agent;
 	int ret, ri, i;
 
@@ -5068,8 +5062,6 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	/* The received TLV */
 	struct tlv_channel_scan_request *query;
 	struct tlv *tv[1][16];
-	/* The response cmdu */
-	struct cmdu_buff *cmdu_data = NULL;
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
@@ -5130,16 +5122,12 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	 * and operating class and channel combination
 	 */
 
-	/* Generate cmdu */
-	cmdu_data = agent_gen_ch_scan_response(a, cmdu);
-	if (!cmdu_data)
-		return -1;
+	/* Send the response */
+	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
 
-	/* Send cmdu */
-	ret = agent_send_cmdu(a, cmdu_data);
-	cmdu_free(cmdu_data);
 	cmdu_free(a->req_channel_scan_cmdu);
 	a->req_channel_scan_cmdu = NULL;
+
 	return ret;
 }
 

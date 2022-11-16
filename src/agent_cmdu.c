@@ -696,8 +696,7 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 //	return NULL;
 }
 
-struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
-		struct cmdu_buff *cmdu)
+struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *cmdu)
 {
 	trace("%s --->\n", __func__);
 	struct wifi_radio_element *radio = a->radios;

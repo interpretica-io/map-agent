@@ -732,4 +732,5 @@ struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
+int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query);
 #endif /* AGENT_H */
