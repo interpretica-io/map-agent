@@ -4746,7 +4746,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		uint32_t opclasses[128] = {};
 		uint32_t channels[128] = {};
 		uint8_t op_idx = 0, ch_idx = 0;
-		int j, k, ret = 0;
+		int j, k = 0;
 
 		offset += sizeof(*r);
 		/* TODO: check if valid hwaddr */
@@ -5033,35 +5033,19 @@ static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *rad
 	handle_wifi_radio_scan_post_action_opclass(a, radio);
 }
 
-int handle_wifi_radio_scan_finished(void *agent, const char *radio)
+static int get_channel_scan_request_query(struct agent *a,
+	struct tlv_channel_scan_request **query)
 {
-	// If the scan was not completed in available time (0x04)
-	struct agent *a = (struct agent *) agent;
-	int ret, ri, i;
-
-	/* Check post scan actions */
-	handle_wifi_radio_scan_post_actions(agent, radio);
-
-	a->ignore_scan_finished_event--;
-
-	if (a->ignore_scan_finished_event > 0) {
-		dbg("|%s:%d| not all radios are done scanning yet (%d)\n", __func__, __LINE__, a->ignore_scan_finished_event);
-		return -1;
-	}
-
-	/* TODO: implement Independent Channel Scan (w/o query cmdu) */
+	int ret;
+	/* The received TLV */
+	struct tlv *tv[1][16];
+	/* The received (request) cmdu */
+	struct cmdu_buff *cmdu;
 
 	if (!a->req_channel_scan_cmdu)
-		return -1;
+		return 0;
 
-	trace("%s ---> scan_finished\n", __func__);
-	timer_del(&a->available_scan_timer);
-	int offset, j;
-	/* The received (request) cmdu */
-	struct cmdu_buff *cmdu = a->req_channel_scan_cmdu;
-	/* The received TLV */
-	struct tlv_channel_scan_request *query;
-	struct tlv *tv[1][16];
+	cmdu = a->req_channel_scan_cmdu;
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
@@ -5079,11 +5063,42 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		return -1;
 	}
 
-	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
-	query = (struct tlv_channel_scan_request *)q_data;
+	*query = (struct tlv_channel_scan_request *)tv[0][0]->data;
 
-	if (!query)
+	return 0;
+}
+
+int handle_wifi_radio_scan_finished(void *agent, const char *radio)
+{
+	// If the scan was not completed in available time (0x04)
+	struct agent *a = (struct agent *) agent;
+	int ret, ri, i, j;
+	int offset;
+	struct tlv_channel_scan_request *query = NULL;
+	uint8_t *q_data;
+
+	/* Check post scan actions */
+	handle_wifi_radio_scan_post_actions(agent, radio);
+
+	a->ignore_scan_finished_event--;
+
+	if (a->ignore_scan_finished_event > 0) {
+		dbg("|%s:%d| not all radios are done scanning yet (%d)\n",
+		    __func__, __LINE__, a->ignore_scan_finished_event);
 		return -1;
+	}
+
+	ret = get_channel_scan_request_query(a, &query);
+	if (ret)
+		return -1;
+
+	/* Response only on explicit request */
+	if (!query)
+		/* TODO: Independent Channel Scan (scan w/o query) */
+		return -1;
+
+	trace("%s ---> scan_finished\n", __func__);
+	timer_del(&a->available_scan_timer);
 
 	/* Response only when all channels are scanned */
 	if (!all_channel_scanned(a, query)) {
@@ -5092,6 +5107,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	}
 
 	dbg("All radios have been scanned! mid: %d\n", cmdu_get_mid(a->req_channel_scan_cmdu));
+
+	q_data = (uint8_t *)query;
 	offset = sizeof(*query);
 
 	for (i = 0; i < query->num_radio; i++) {
