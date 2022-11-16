@@ -4803,7 +4803,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 				timer_set(&a->available_scan_timer, 300000);
 				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 				a->ignore_scan_finished_event = 0;
-				// deep_copy_cmdu_for_agent(a, cmdu);
+				/* deep_copy_cmdu_for_agent(a, cmdu); */
 				/* TODO: serialization of requests */
 				a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
 				a->status_code = CH_SCAN_STATUS_SUCCESS;
@@ -4828,12 +4828,15 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query)
 {
-	int ri, i, j;
 	int offset = sizeof(*query);
 	uint8_t *q_data = (uint8_t *)query;
+	int i, j;
+
 	for (i = 0; i < query->num_radio; i++) {
+		struct wifi_radio_element *re;
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
+
 		/* Update offset */
 		offset += sizeof(*r);
 		for (j = 0; j < r->num_opclass; j++) {
@@ -4841,8 +4844,9 @@ bool all_channel_scanned(struct agent *a, struct tlv_channel_scan_request *query
 				(struct channel_scan_request_opclass *)&q_data[offset];
 			offset += sizeof(*op) + op->num_channel;
 		}
-		ri = wifi_get_radio_index_by_mac(a, r->radio);
-		if (!a->radios[ri].scanned)
+
+		re = wifi_get_radio_by_mac(a, r->radio);
+		if (!re->scanned)
 			return false;
 	}
 	return true;
@@ -5029,6 +5033,9 @@ static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *rad
 {
 	trace("%s --->\n", __func__);
 
+	/* Store the result of the last successful scan on each radio
+	 * and operating class and channel combination
+	 */
 	handle_wifi_radio_scan_post_action_scanres(a, radio);
 	handle_wifi_radio_scan_post_action_opclass(a, radio);
 }
@@ -5070,14 +5077,14 @@ static int get_channel_scan_request_query(struct agent *a,
 
 int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 {
-	// If the scan was not completed in available time (0x04)
+	/* If the scan was not completed in available time (0x04) */
 	struct agent *a = (struct agent *) agent;
-	int ret, ri, i, j;
+	int ret, i, j;
 	int offset;
 	struct tlv_channel_scan_request *query = NULL;
 	uint8_t *q_data;
 
-	/* Check post scan actions */
+	/* Post scan actions: get scan results, update scanlist, etc */
 	handle_wifi_radio_scan_post_actions(agent, radio);
 
 	a->ignore_scan_finished_event--;
@@ -5106,7 +5113,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		return -1;
 	}
 
-	dbg("All radios have been scanned! mid: %d\n", cmdu_get_mid(a->req_channel_scan_cmdu));
+	dbg("All radios have been scanned! mid: %d\n",
+	    cmdu_get_mid(a->req_channel_scan_cmdu));
 
 	q_data = (uint8_t *)query;
 	offset = sizeof(*query);
@@ -5120,11 +5128,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		if (!re)
 			continue;
 
-		ri = wifi_get_radio_index_by_mac(a, r->radio);
-
-		trace("...done scanning radio %s neighbors.\n",
-				wifi_get_radio_by_mac(a, r->radio));
-		a->radios[ri].scanned = 0;
+		trace("...done scanning radio %s neighbors.\n", re->name);
+		re->scanned = 0;
 
 		/* Update offset */
 		offset += sizeof(*r);
@@ -5134,10 +5139,6 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 			offset += sizeof(*op) + op->num_channel;
 		}
 	}
-
-	/* TODO: store the result of the last successful scan on each radio
-	 * and operating class and channel combination
-	 */
 
 	/* Send the response */
 	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
