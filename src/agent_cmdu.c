@@ -696,6 +696,61 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 //	return NULL;
 }
 
+struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
+{
+	struct cmdu_buff *cmdu_data;
+	struct wifi_scanres_element *sl;
+	int ri, i, j;
+	int ch_num;
+	int ret;
+
+	trace("%s --->\n", __func__);
+
+	cmdu_data = cmdu_alloc_frame(0x10000);
+	if (!cmdu_data) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
+	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
+
+	ret = agent_gen_timestamp_tlv(a, cmdu_data);
+	if (ret)
+		goto error;
+
+	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
+
+	for (ri = 0; ri < a->num_radios; ri++) {
+		sl = a->radios[ri].scanlist;
+
+		for (i = 0; i < sl->num_opclass_scanned; i++) {
+			if (sl->opclass_scanlist[i].bandwidth != 20)
+				continue;
+
+			ch_num = sl->opclass_scanlist[i].num_channels_scanned;
+
+			for (j = 0; j < ch_num; j++) {
+				ret = agent_gen_ch_scan_respons_tlv(a,
+							cmdu_data, ri, i, j);
+				if (ret)
+					goto error;
+				dbg("|%s:%d| added MAP_TLV_CHANNEL_SCAN_RES\n",
+				    __func__, __LINE__);
+			}
+		}
+	}
+
+	cmdu_put_eom(cmdu_data);
+	return cmdu_data;
+
+error:
+	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
+	cmdu_free(cmdu_data);
+
+	return NULL;
+}
+
 struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *cmdu)
 {
 	trace("%s --->\n", __func__);
@@ -718,16 +773,16 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 	q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
-
 	/* Allocate the cmdu */
 	cmdu_data = cmdu_alloc_frame(0x10000);
 	if (!cmdu_data) {
 		trace("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
+
 	/* Define the cmdu */
-	mid = cmdu_get_mid(cmdu);
 	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
+	mid = cmdu_get_mid(cmdu);
 	cmdu_set_mid(cmdu_data, mid);
 
 	memcpy(cmdu_data->origin, cmdu->origin, 6);

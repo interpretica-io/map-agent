@@ -6604,8 +6604,14 @@ int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
+	dbg("%s: called.\n", __func__);
+
 	/* Generate the response cmdu */
-	cmdu_data = agent_gen_ch_scan_response(a, query);
+	if (!query)
+		cmdu_data = agent_gen_independent_ch_scan_response(a);
+	else
+		cmdu_data = agent_gen_ch_scan_response(a, query);
+
 	if (!cmdu_data)
 		return -1;
 

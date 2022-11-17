@@ -5108,6 +5108,20 @@ static int get_channel_scan_request_query(struct agent *a,
 	return 0;
 }
 
+static int check_report_independent_channel_scan(struct agent *a)
+{
+	struct agent_config *cfg = &a->cfg;
+	struct policy_cfg *c = cfg->pcfg;
+	int ret;
+
+	if (!c->report_scan)
+		return -1;
+
+	ret = agent_send_ch_scan_response(a, NULL);
+
+	return ret;
+}
+
 int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 {
 	/* If the scan was not completed in available time (0x04) */
@@ -5133,8 +5147,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 
 	/* Response only on explicit request */
 	if (!query)
-		/* TODO: Independent Channel Scan (scan w/o query) */
-		return -1;
+		/* Independent Channel Scan (scan w/o query) */
+		return check_report_independent_channel_scan(a);
 
 	/* Scan finished, stop waiting */
 	timer_del(&a->available_scan_timer);
