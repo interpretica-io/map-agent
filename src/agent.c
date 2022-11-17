@@ -4398,6 +4398,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 		free_scanresults(re);
 
 	re->num_scanresult = 1;
+
 	re->scanlist = calloc(re->num_scanresult, sizeof(*re->scanlist));
 	if (!re->scanlist) {
 		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
@@ -4405,6 +4406,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 		return -1;
 	}
 
+	/* FIXME: contains all supported opclasses from start */
 	opclass_supported = wifi_opclass_num_supported(opclass);
 	re->scanlist->opclass_scanlist =
 		calloc(opclass_supported,
@@ -4424,7 +4426,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 
 		re->scanlist->opclass_scanlist[k].opclass = entry->id;
 		re->scanlist->opclass_scanlist[k].bandwidth = entry->bandwidth;
-		/* FIXME list stores all supported channels */
+		/* FIXME contains all supported channels from start */
 		num_channels_scanned = entry->channel_num;;
 		re->scanlist->opclass_scanlist[k].num_channels_scanned =
 				num_channels_scanned;
@@ -4590,9 +4592,9 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		agent_set_post_scan_action_pref(a, radio_name, true);
 
 		/* Allocate radio_element's scanlist */
-		/* FIXME: scanlist contains all supported opclasses & channels */
 		init_scanlist(a, radio_name);
 
+		/* TODO: on boot scan */
 		// struct scan_param param = {};
 		// wifi_scan(radio_name, &param);
 		// fprintf(stderr, "Scaning neighbors.....");
@@ -5304,6 +5306,8 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 
 void agent_init_interfaces_post_actions(struct agent *a)
 {
+	trace("%s: --->\n", __func__);
+
 	struct netif_fh *p = NULL;
 	uint8_t sta[128 * 6] = {};
 	int num_sta = 128;
@@ -5317,12 +5321,19 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			wifi_add_sta(a, p->name, &sta[i * 6]);
 	}
 
-	/* request scan results from the driver */
+	/* request scan results from the driver, etc */
 	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
 		struct wifi_radio_element *re = &a->radios[i];
 
-		if (re && re->name[0] != '\0' && strlen(re->name))
+		if (re && re->name[0] != '\0' && strlen(re->name)) {
+			/* Make sure scanlist is initialized */
+			if (!re->scanlist)
+				init_scanlist(a, re->name);
+			/* Get & store scan results */
 			agent_radio_scanresults(a, re);
+			/* Finally update neighbor data */
+			update_neighbors_from_scanlist(a, re);
+		}
 	}
 }
 

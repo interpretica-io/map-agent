@@ -4924,19 +4924,6 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 	radio_element->post_scan_action.opclass_preferences = false;
 }
 
-void wifi_radio_request_scan_results(struct agent *a, const char *radio)
-{
-	trace("%s --->\n", __func__);
-
-	struct wifi_radio_element *re;
-
-	re = wifi_radio_to_radio_element(a, radio);
-	if (!re)
-		return;
-
-	agent_radio_scanresults(a, re);
-}
-
 static void update_neighbor_params(struct agent *a,
 		uint8_t *bssid, uint8_t classid, uint8_t channel)
 {
@@ -5003,12 +4990,12 @@ static void handle_wifi_radio_scan_post_action_scanres(struct agent *a,
 
 	struct wifi_radio_element *re;
 
-	/* request scan results from the driver */
-	wifi_radio_request_scan_results(a, radio);
-
 	re = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!re))
 		return;
+
+	/* Request scan results from the driver */
+	agent_radio_scanresults(a, re);
 
 	/* Use scan results to update neighbor data (channel & opclass) */
 	update_neighbors_from_scanlist(a, re);
@@ -5018,11 +5005,12 @@ static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *rad
 {
 	trace("%s --->\n", __func__);
 
+	handle_wifi_radio_scan_post_action_opclass(a, radio);
+
 	/* Store the result of the last successful scan on each radio
 	 * and operating class and channel combination
 	 */
 	handle_wifi_radio_scan_post_action_scanres(a, radio);
-	handle_wifi_radio_scan_post_action_opclass(a, radio);
 }
 
 static int get_channel_scan_request_query(struct agent *a,
