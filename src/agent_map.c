@@ -2244,7 +2244,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 	}
 
 	/* send the 1905 ack message to controller */
-	// handle_1905_ack(a, cmdu);
+	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
 	ctx = uci_alloc_context();
 	if (!ctx)
