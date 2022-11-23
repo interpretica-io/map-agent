@@ -172,6 +172,8 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p,
 		struct uci_context *ctx, struct uci_package *pkg);
+
+#if (EASYMESH_VERSION > 2)
 int agent_gen_device_1905_layer_security_cap(struct agent *a,
 		struct cmdu_buff *frm);
 int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
@@ -181,5 +183,6 @@ int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *radio_id, uint8_t *bssid,
 		uint8_t *bksta, char *dpp_uri, int uri_len);
+#endif
 
 #endif /* MAPAGENT_TLV_H */

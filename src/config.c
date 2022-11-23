@@ -2122,7 +2122,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_REPORT_RCPI_THRESHOLD,
 		WIFI_RADIO_INCLUDE_STA_STATS,
 		WIFI_RADIO_INCLUDE_STA_METRIC,
+#if (EASYMESH_VERSION > 2)
 		WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS,
+#endif
 		WIFI_RADIO_RCPI_HYSTERESIS_MARGIN,
 		WIFI_RADIO_REPORT_UTIL_THRESHOLD,
 		NUM_WIFI_RADIO_POLICIES,
@@ -2139,7 +2141,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION > 2)
 		{ .name = "include_wifi6_sta_status", .type = UCI_TYPE_STRING },
+#endif
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 	};
@@ -2260,9 +2264,11 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->include_sta_metric =
 				atoi(tb[WIFI_RADIO_INCLUDE_STA_METRIC]->v.string);
 
+#if (EASYMESH_VERSION > 2)
 		if (tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS])
 			n->include_wifi6_sta_status =
 				atoi(tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS]->v.string);
+#endif
 	}
 
 	return 0;

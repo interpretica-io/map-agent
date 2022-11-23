@@ -2209,6 +2209,7 @@ int add_metric_report_policy_config(struct uci_context *ctx,
 	uci_set(ctx, &ptr);
 	uci_save(ctx, ptr.p);
 
+#if (EASYMESH_VERSION > 2)
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1,
 			"%s.%s.include_wifi6_sta_status=%d",
@@ -2220,6 +2221,7 @@ int add_metric_report_policy_config(struct uci_context *ctx,
 
 	uci_set(ctx, &ptr);
 	uci_save(ctx, ptr.p);
+#endif
 
 	return 0;
 }
