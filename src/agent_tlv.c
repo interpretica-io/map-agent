@@ -2993,7 +2993,9 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	t->data[offset++] = op->opclass;	/* opclass */
 	t->data[offset++] = ch->channel;	/* channel */
 	t->data[offset++] = a->status_code;	/* status code */
-	if (a->status_code != CH_SCAN_STATUS_SUCCESS)
+
+	if (a->status_code != CH_SCAN_STATUS_SUCCESS &&
+		a->status_code != CH_SCAN_STATUS_BOOT_SCAN_ONLY)
 		goto out;
 
 	get_timestamp(NULL, tsp);

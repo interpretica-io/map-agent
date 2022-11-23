@@ -801,6 +801,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
 		struct channel_scan_request_opclass *op;
+
 		// dbg("\tMID: %d Radio_id in %d iteration:" MACFMT "\n", mid, m, MAC2STR(r->radio));
 		offset += sizeof(*r);
 		radio_index = get_radio_index(a, r->radio);
@@ -811,7 +812,9 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 			op = (struct channel_scan_request_opclass *)&q_data[offset];
 
 		/* Success scan */
-		if (a->status_code == CH_SCAN_STATUS_SUCCESS) {
+		if (a->status_code == CH_SCAN_STATUS_SUCCESS ||
+			a->status_code == CH_SCAN_STATUS_BOOT_SCAN_ONLY) {
+
 			if (!(radio + radio_index) || !radio[radio_index].scanlist) {
 				dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
 				goto error;

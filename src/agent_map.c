@@ -4650,6 +4650,72 @@ static int wifi_radio_scan_req_all(struct agent *a, const char *radio)
 	return wifi_radio_scan_req(a, radio, NULL, 0, NULL, 0, NULL);
 }
 
+static void mark_radios_unscanned(struct agent *a,
+		struct tlv_channel_scan_request *query)
+{
+	uint8_t *q_data;
+	int offset, i, j;
+
+	q_data = (uint8_t *)query;
+	offset = sizeof(*query);
+
+	if (!query) {
+		/* Unmark all radios */
+		for (i = 0; i < a->num_radios; i++) {
+			struct wifi_radio_element *radio = &a->radios[i];
+
+			radio->scanned = 0;
+		}
+		return;
+	}
+
+	for (i = 0; i < query->num_radio; i++) {
+		struct channel_scan_request_radio *r =
+				(struct channel_scan_request_radio *)&q_data[offset];
+		struct wifi_radio_element *re;
+
+		re = wifi_get_radio_by_mac(a, r->radio);
+		if (!re)
+			continue;
+
+		re->scanned = 0;
+
+		/* Update offset */
+		offset += sizeof(*r);
+		for (j = 0; j < r->num_opclass; j++) {
+			struct channel_scan_request_opclass *op =
+				(struct channel_scan_request_opclass *)&q_data[offset];
+			offset += sizeof(*op) + op->num_channel;
+		}
+	}
+}
+
+bool check_radios_scanned(struct agent *a, struct tlv_channel_scan_request *query)
+{
+	int offset = sizeof(*query);
+	uint8_t *q_data = (uint8_t *)query;
+	int i, j;
+
+	for (i = 0; i < query->num_radio; i++) {
+		struct wifi_radio_element *re;
+		struct channel_scan_request_radio *r =
+				(struct channel_scan_request_radio *)&q_data[offset];
+
+		/* Update offset */
+		offset += sizeof(*r);
+		for (j = 0; j < r->num_opclass; j++) {
+			struct channel_scan_request_opclass *op =
+				(struct channel_scan_request_opclass *)&q_data[offset];
+			offset += sizeof(*op) + op->num_channel;
+		}
+
+		re = wifi_get_radio_by_mac(a, r->radio);
+		if (!re->scanned)
+			return false;
+	}
+	return true;
+}
+
 int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
@@ -4677,8 +4743,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
-	/* TODO: case when 'On boot only' bit was set in Scan Caps TLV */
-
 	if (a->req_channel_scan_cmdu != NULL) {
 		/* Cancel the timer of available time (5min) */
 		timer_del(&a->available_scan_timer);
@@ -4699,15 +4763,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
 
+		time(&a->last_scan_time);
+
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
-		if (ret) {
-			time(&a->last_scan_time);
+		if (ret)
 			return -1;
-		}
 
 		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		time(&a->last_scan_time);
 		return 0;
 	}
 
@@ -4715,27 +4778,51 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("[Status code] SCAN TOO SOON\n\n");
 		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
 
+		time(&a->last_scan_time);
+
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
-		if (ret) {
-			time(&a->last_scan_time);
+		if (ret)
 			return -1;
-		}
 
 		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		time(&a->last_scan_time);
 		return 0;
 	}
+
+	/* The case when 'On boot only' bit was set in Scan Caps TLV */
+	if (a->cfg.on_boot_only_scan) {
+		dbg("[Status code] BOOT SCAN ONLY\n\n");
+
+		/* Special status reported in 'boot only' mode for 'fresh scan' */
+		if (query->mode & SCAN_REQUEST_FRESH_SCAN)
+			a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; /* 0x06 */
+		else {
+			if (check_radios_scanned(a, query))
+				a->status_code = CH_SCAN_STATUS_SUCCESS;
+			else
+				/* Some boot scan channel scan results missing yet */
+				a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+
+			/* TODO: separate scan status for each opc & ch combination */
+		}
+
+		/* Don't scan - report stored results (boot or indpendent scan) */
+		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		if (ret)
+			return -1;
+
+		a->status_code = CH_SCAN_STATUS_SUCCESS;
+		return 0;
+	}
+
 	time(&a->last_scan_time);
 
 	offset = 2;
 
-	/* reset old scan values */
-	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *radio = &a->radios[i];
+	/* Mark all radios unscanned prior to a new scan (only) */
+	mark_radios_unscanned(a, NULL);
 
-		radio->scanned = 0;
-	}
+	/* Reset old scan values */
 	a->ignore_scan_finished_event = 0;
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
@@ -4824,65 +4911,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 	}
 	return 0;
-}
-
-bool check_all_radios_scanned(struct agent *a, struct tlv_channel_scan_request *query)
-{
-	int offset = sizeof(*query);
-	uint8_t *q_data = (uint8_t *)query;
-	int i, j;
-
-	for (i = 0; i < query->num_radio; i++) {
-		struct wifi_radio_element *re;
-		struct channel_scan_request_radio *r =
-				(struct channel_scan_request_radio *)&q_data[offset];
-
-		/* Update offset */
-		offset += sizeof(*r);
-		for (j = 0; j < r->num_opclass; j++) {
-			struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
-			offset += sizeof(*op) + op->num_channel;
-		}
-
-		re = wifi_get_radio_by_mac(a, r->radio);
-		if (!re->scanned)
-			return false;
-	}
-	return true;
-}
-
-static void reset_radios_scanned(struct agent *a, struct tlv_channel_scan_request *query)
-{
-	uint8_t *q_data;
-	int offset, i, j;
-
-	q_data = (uint8_t *)query;
-	offset = sizeof(*query);
-
-	if (!query)
-		return;
-
-	for (i = 0; i < query->num_radio; i++) {
-		struct channel_scan_request_radio *r =
-				(struct channel_scan_request_radio *)&q_data[offset];
-		struct wifi_radio_element *re;
-
-		re = wifi_get_radio_by_mac(a, r->radio);
-		if (!re)
-			continue;
-
-		trace("...done scanning radio %s neighbors.\n", re->name);
-		re->scanned = 0;
-
-		/* Update offset */
-		offset += sizeof(*r);
-		for (j = 0; j < r->num_opclass; j++) {
-			struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
-			offset += sizeof(*op) + op->num_channel;
-		}
-	}
 }
 
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report)
@@ -5108,7 +5136,7 @@ static int get_channel_scan_request_query(struct agent *a,
 	return 0;
 }
 
-static int check_report_independent_channel_scan(struct agent *a)
+static int report_independent_channel_scan(struct agent *a)
 {
 	struct agent_config *cfg = &a->cfg;
 	struct policy_cfg *c = cfg->pcfg;
@@ -5148,14 +5176,14 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	/* Response only on explicit request */
 	if (!query)
 		/* Independent Channel Scan (scan w/o query) */
-		return check_report_independent_channel_scan(a);
+		return report_independent_channel_scan(a);
 
 	/* Scan finished, stop waiting */
 	timer_del(&a->available_scan_timer);
 	trace("%s ---> scan_finished\n", __func__);
 
-	/* Send response once all radios are scanned */
-	if (!check_all_radios_scanned(a, query)) {
+	/* Send response once all radios from query are scanned */
+	if (!check_radios_scanned(a, query)) {
 		dbg("Not all radios have been scanned.\n");
 		return -1;
 	}
@@ -5167,7 +5195,8 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
 
 	/* Mark all queried radios as unscanned again */
-	reset_radios_scanned(a, query);
+	/* TODO: test & remove commented out code as likely redundant */
+	//mark_radios_unscanned(a, query);
 
 	cmdu_free(a->req_channel_scan_cmdu);
 	a->req_channel_scan_cmdu = NULL;
