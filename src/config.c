@@ -2219,11 +2219,14 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 					n->encryption |= WPS_AUTH_SAE;
 				} else if (!strcmp(xi->name, "psk2")) {
 					n->encryption |= WPS_AUTH_WPA2PSK;
+				} else if (!strcmp(xi->name, "none")) {
+					n->encryption |= WPS_AUTH_OPEN;
 				}
 			}
 		} else {
 			n->encryption |= WPS_AUTH_WPA2PSK;
 			n->encryption |= WPS_AUTH_SAE;
+			n->encryption |= WPS_AUTH_OPEN;
 		}
 
 		if (tb[WIFI_RADIO_DEDICATED]) {
