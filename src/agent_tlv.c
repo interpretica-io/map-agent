@@ -401,6 +401,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	struct wifi_radio_opclass_channel *channel;
 	int channels_supported;
 	struct tlv *t;
+	uint8_t cap = 0x00;
 	int i, j, k;
 	int offset = 0;
 	int ret;
@@ -415,6 +416,16 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	t->type = MAP_TLV_CHANNEL_SCAN_CAPABILITY;
 	t->data[offset++] = a->num_radios;
 
+	/* cap */
+	if (a->cfg.scan_on_boot_only)
+		cap |= SCAN_CAP_ON_BOOT_ONLY; /* On Boot Only field */
+		/* If the "On boot only" bit is set to one,
+		 * the Scan Impact field shall be set to 0x00.
+		 */
+	else
+		cap |= SCAN_CAP_IMPACT; /* Scan Impact field */
+		/* 0x03: Radio unavailable for >= 2 seconds) */
+
 	for (i = 0; i < a->num_radios; i++) {
 
 		radio = &a->radios[i];
@@ -422,7 +433,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 
 		memcpy(&t->data[offset], radio->macaddr, 6);			/* radio */
 		offset += 6;
-		t->data[offset++] = SCAN_CAP_IMPACT;				/* cap */
+		t->data[offset++] = cap;				/* cap */
 		BUF_PUT_BE32(t->data[offset], 1);				/* minimum scan interval */
 		offset += 4;
 
