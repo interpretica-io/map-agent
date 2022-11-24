@@ -1946,7 +1946,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	/* Zero or more AP TH capabilities (per radio) */
+	/* Zero or more AP HT capabilities (per radio) */
 	idx = 0;
 	while (tv[2][idx]) {
 		struct tlv_ap_ht_cap *tlv;
@@ -4716,11 +4716,78 @@ bool check_radios_scanned(struct agent *a, struct tlv_channel_scan_request *quer
 	return true;
 }
 
+static int issue_channel_scan(struct agent *a,
+		struct tlv_channel_scan_request *query)
+{
+	uint8_t *q_data;
+	int offset, i;
+	int ret = 0;
+
+	if (!a || !query)
+		return -1;
+
+	q_data = (uint8_t *)query;
+	offset = 2;
+
+	for (i = 0; i < query->num_radio; i++) {
+		struct channel_scan_request_radio *r =
+				(struct channel_scan_request_radio *)&q_data[offset];
+		struct wifi_radio_element *radio;
+		uint32_t opclasses[128] = {};
+		uint32_t channels[128] = {};
+		uint8_t op_idx = 0, ch_idx = 0;
+		int j, k = 0;
+
+		offset += sizeof(*r);
+		/* TODO: check if valid hwaddr */
+		radio = wifi_get_radio_by_mac(a, r->radio);
+		if (!radio) {
+			trace("No radio %s\n", r->radio);
+			break; /* TODO: calculate offset and continue or break? */
+		}
+
+		trace("Scaning radio %s neighbors\n",
+		      wifi_get_radio_by_mac(a, r->radio));
+
+		/* pass all opclasses & channels */
+		for (j = 0; j < r->num_opclass; j++) {
+			struct channel_scan_request_opclass *op =
+				(struct channel_scan_request_opclass *)&q_data[offset];
+
+			/* Update offset */
+			offset += sizeof(*op) + op->num_channel;
+
+			if (op_idx >= ARRAY_SIZE(opclasses))
+				break;
+
+			if (op->classid > 0)
+				opclasses[op_idx++] = op->classid;
+
+			for (k = 0; k < op->num_channel; k++) {
+
+				if (ch_idx >= ARRAY_SIZE(channels))
+					break;
+
+				if (op->channel[k] > 0)
+					channels[ch_idx++] = op->channel[k];
+			}
+		}
+
+		/* Pass all the opclasses & channels from the request */
+		if (op_idx > 0 || ch_idx > 0)
+			ret = wifi_radio_scan_req(a, radio->name,
+				NULL, op_idx, opclasses, ch_idx, channels);
+		else
+			ret = wifi_radio_scan_req_all(a, radio->name);
+	}
+
+	return ret;
+}
+
 int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int i, offset;
 	/* The response cmdu */
 	/* The received TLV */
 	struct tlv *tv[1][16] = {0};
@@ -4743,24 +4810,9 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
-	if (a->req_channel_scan_cmdu != NULL) {
-		/* Cancel the timer of available time (5min) */
-		timer_del(&a->available_scan_timer);
-		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
-
-		/* Send the response */
-		ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
-		if (ret)
-			return -1;
-
-		cmdu_free(a->req_channel_scan_cmdu);
-		a->req_channel_scan_cmdu = NULL;
-		a->ignore_scan_finished_event = query->num_radio;
-	}
-
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
+
 		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
 
 		time(&a->last_scan_time);
@@ -4789,6 +4841,24 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
+	/* There's ongoing unfinished scan */
+	if (a->req_channel_scan_cmdu != NULL) {
+		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+
+		/* Cancel the timer of available time (5min) */
+		timer_del(&a->available_scan_timer);
+		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
+
+		/* Send the response */
+		ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+		if (ret)
+			return -1;
+
+		cmdu_free(a->req_channel_scan_cmdu);
+		a->req_channel_scan_cmdu = NULL;
+		a->ignore_scan_finished_event = query->num_radio;
+	}
+
 	/* The case when 'On boot only' bit was set in Scan Caps TLV */
 	if (a->cfg.on_boot_only_scan) {
 		dbg("[Status code] BOOT SCAN ONLY\n\n");
@@ -4815,101 +4885,62 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
-	time(&a->last_scan_time);
-
-	offset = 2;
+	/* TODO: case when 'Perform Fresh Scan' bit is not set */
 
 	/* Mark all radios unscanned prior to a new scan (only) */
 	mark_radios_unscanned(a, NULL);
 
-	/* Reset old scan values */
-	a->ignore_scan_finished_event = 0;
+	/* Update scan timestamp */
+	time(&a->last_scan_time);
+
+	trace("Trying to issue channel scan on the request of mid: %d\n",
+		  cmdu_get_mid(rx_cmdu));
+
+	/* Issue channel scan & check return code */
+	ret = issue_channel_scan(a, query);
+
+	if (!ret) {
+		trace("Scaning started successfully.\n");
+
+		/* Wait (up to 5min) for the results */
+		timer_set(&a->available_scan_timer, 300000); // 0x04 //
+
+		/* Store the request data */
+		a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
+
+		/* Reset old scan values & return */
+		a->ignore_scan_finished_event = 0;
+		a->status_code = CH_SCAN_STATUS_SUCCESS;
+
+		return 0;
+	}
+
+	/* Unable to issue a scan */
+	trace("Issuing scan failed!\n");
+
+	if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
+		/* Ongoing scan in progress - only update data */
+		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+
+		/* Reset the timer of available time (5min) */
+		timer_set(&a->available_scan_timer, 300000); // 0x04 //
+		a->ignore_scan_finished_event = 0;
+		/* Replace the request data with the new one */
+		a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
+	} else {
+		/* No ongoing scan in progress - radio must be busy */
+		dbg("[Status code] RADIO BUSY\n\n");
+
+		/* Send the response */
+		a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
+		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		if (ret)
+			return -1;
+	}
+
+	/* Reset the status code */
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
-	for (i = 0; i < query->num_radio; i++) {
-		struct channel_scan_request_radio *r =
-				(struct channel_scan_request_radio *)&q_data[offset];
-		struct wifi_radio_element *radio;
-		uint32_t opclasses[128] = {};
-		uint32_t channels[128] = {};
-		uint8_t op_idx = 0, ch_idx = 0;
-		int j, k = 0;
-
-		offset += sizeof(*r);
-		/* TODO: check if valid hwaddr */
-		radio = wifi_get_radio_by_mac(a, r->radio);
-		if (!radio) {
-			trace("No radio\n");
-			break; /* TODO: calculate offset and continue or break? */
-		}
-
-		trace("Scaning radio %s neighbors...on the request of mid: %d\n",
-					wifi_get_radio_by_mac(a, r->radio), cmdu_get_mid(rx_cmdu));
-
-		/* pass all opclasses & channels */
-		for (j = 0; j < r->num_opclass; j++) {
-			struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
-
-			/* Update offset */
-			offset += sizeof(*op) + op->num_channel;
-
-			if (op_idx >= ARRAY_SIZE(opclasses))
-				break;
-
-			if (op->classid > 0)
-				opclasses[op_idx++] = op->classid;
-
-			for (k = 0; k < op->num_channel; k++) {
-
-				if (ch_idx >= ARRAY_SIZE(channels))
-					break;
-
-				if (op->channel[k] > 0)
-					channels[ch_idx++] = op->channel[k];
-			}
-		}
-
-		/* TODO: case when 'Perform Fresh Scan' bit is not set */
-
-		/* Pass all the opclasses & channels from the request */
-		if (op_idx > 0 || ch_idx > 0)
-			ret = wifi_radio_scan_req(a, radio->name,
-				NULL, op_idx, opclasses, ch_idx, channels);
-		else
-			ret = wifi_radio_scan_req_all(a, radio->name);
-
-		if (!ret) {
-			timer_set(&a->available_scan_timer, 300000); // (5 min) // 0x04 //
-			trace("Scaning started successfully.\n");
-			a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
-		} else {
-			/* If the reason is an ongoing scan */
-			if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
-				/* Reset the timer of available time (5min) */
-				timer_set(&a->available_scan_timer, 300000);
-				dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-				a->ignore_scan_finished_event = 0;
-				/* deep_copy_cmdu_for_agent(a, cmdu); */
-				/* TODO: serialization of requests */
-				a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-				trace("Scaning unsuccessfully.\n");
-				break;
-			} else {
-				dbg("[Status code] RADIO BUSY\n\n");
-				a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
-
-				/* Send the response */
-				ret = agent_send_ch_scan_response(a, rx_cmdu);
-				if (ret)
-					return -1;
-
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-				break;
-			}
-		}
-	}
 	return 0;
 }
 
