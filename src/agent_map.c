@@ -4716,6 +4716,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	/* Update scan timestamp */
 	timestamp_update(&a->last_scan_tsp);
 
+	/* Scan not supported */
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 
@@ -4730,6 +4731,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
+	/* Scan too soon */
 	if (!timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
 
@@ -4744,7 +4746,33 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
-	/* There's ongoing unfinished scan */
+	/* 'On boot only' bit was set in Scan Caps TLV */
+	if (a->cfg.on_boot_only_scan) {
+		dbg("[Status code] BOOT SCAN ONLY\n\n");
+
+		/* Special status reported in 'boot only' mode for 'fresh scan' */
+		if (query->mode & SCAN_REQUEST_FRESH_SCAN)
+			a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
+		else {
+			if (check_radios_scanned(a, query))
+				a->status_code = CH_SCAN_STATUS_SUCCESS;
+			else
+				/* Some boot scan results missing yet: 0x04 */
+				a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+
+			/* TODO: separate scan status for each opc & ch combination */
+		}
+
+		/* Don't scan - report stored results (boot or indpendent scan) */
+		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		if (ret)
+			return -1;
+
+		a->status_code = CH_SCAN_STATUS_SUCCESS;
+		return 0;
+	}
+
+	/* Ongoing unfinished scan */
 	if (a->req_channel_scan_cmdu != NULL) {
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 
@@ -4760,32 +4788,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		cmdu_free(a->req_channel_scan_cmdu);
 		a->req_channel_scan_cmdu = NULL;
 		a->ignore_scan_finished_event = query->num_radio;
-	}
-
-	/* The case when 'On boot only' bit was set in Scan Caps TLV */
-	if (a->cfg.on_boot_only_scan) {
-		dbg("[Status code] BOOT SCAN ONLY\n\n");
-
-		/* Special status reported in 'boot only' mode for 'fresh scan' */
-		if (query->mode & SCAN_REQUEST_FRESH_SCAN)
-			a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; /* 0x06 */
-		else {
-			if (check_radios_scanned(a, query))
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-			else
-				/* Some boot scan channel scan results missing yet */
-				a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-
-			/* TODO: separate scan status for each opc & ch combination */
-		}
-
-		/* Don't scan - report stored results (boot or indpendent scan) */
-		ret = agent_send_ch_scan_response(a, rx_cmdu);
-		if (ret)
-			return -1;
-
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		return 0;
 	}
 
 	/* TODO: case when 'Perform Fresh Scan' bit is not set */
@@ -4831,7 +4833,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		/* No ongoing scan in progress - radio must be busy */
 		dbg("[Status code] RADIO BUSY\n\n");
 
-		/* Send the response */
+		/* Send the 'busy' response */
 		a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
 		if (ret)
