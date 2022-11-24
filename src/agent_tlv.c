@@ -434,7 +434,8 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		memcpy(&t->data[offset], radio->macaddr, 6);			/* radio */
 		offset += 6;
 		t->data[offset++] = cap;				/* cap */
-		BUF_PUT_BE32(t->data[offset], 1);				/* minimum scan interval */
+		/* Minimum Scan Interval */
+		BUF_PUT_BE32(t->data[offset], MIN_SCAN_ITV_SEC);
 		offset += 4;
 
 		t->data[offset++] = wifi_opclass_num_supported(opclass);	/* m */

@@ -369,6 +369,8 @@ struct wifi_bss_element {
 	struct wifi_sta_element *stalist;
 };
 
+#define MIN_SCAN_ITV_SEC 3 /* 3 sec */
+
 struct wifi_scanres_neighbor_element {
 	uint8_t bssid[6];
 	char ssid[33];
@@ -605,7 +607,7 @@ struct agent {
 	uint8_t status_code;
 	int ignore_scan_finished_event;
 	atimer_t available_scan_timer; /* 5 minutes available for scan */
-	time_t last_scan_time; /* minimum scan interval */
+	struct timespec last_scan_tsp; /* last scan request timestamp */
 
 	/* i1905 stack subscription */
 	uint32_t map_oid;

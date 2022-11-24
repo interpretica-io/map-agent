@@ -4470,72 +4470,6 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
-struct tlv *get_channel_scan_capabilities_tlv(struct agent *a, struct cmdu_buff *rx_cmdu)
-{
-	struct cmdu_buff *cmdu;
-	// cmdu = cmdu_alloc_frame(7000);
-	// if (!cmdu) {
-	// 	trace("%s: -ENOMEM\n", __func__);
-	// 	return NULL;
-	// }
-	/* Define the cmdu */
-	uint16_t mid = 1;
-
-	cmdu = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
-	if (!cmdu) {
-		fprintf(stderr, "%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-
-	memcpy(cmdu->origin, rx_cmdu->origin, 6);
-	if (agent_gen_ch_scan_cap(a, cmdu)) {
-		trace("Tlv error.\n");
-		return NULL;
-	}
-	struct tlv *t = cmdu_extract_tlv(cmdu, MAP_TLV_CHANNEL_SCAN_CAPABILITY);
-	if (!t) {
-		trace("Tlv extraction failed\n");
-		return NULL;
-	}
-
-	cmdu_free(cmdu);
-	return t;
-}
-
-uint32_t get_min_scan_interval_of_radio(struct agent *a, struct cmdu_buff *rx_cmdu, struct wifi_radio_element *re)
-{
-	trace("%s: --->\n", __func__);
-	struct tlv *t;
-	int num_opclass, num_radio, offset = 0, i;
-
-	t = get_channel_scan_capabilities_tlv(a, rx_cmdu);
-	if (!t)
-		return 0;
-
-	num_radio = t->data[offset];
-	offset = 1;
-	for (i = 0; i < num_radio; i++) {
-		uint8_t bssid[6] = {0};
-
-		memcpy(bssid, &t->data[offset], 6);
-		offset += 7; /* min_scan_interval */
-		if (!memcmp(bssid, re->macaddr, 6)) {
-			uint32_t val = BUF_GET_BE32(t->data[offset]);
-			tlv_free_linear(t);
-			return val;
-		}
-		offset += 4; /* num_opclass */
-		num_opclass = t->data[offset];
-		offset++; /* classid */
-		for (int j = 0; j < num_opclass; j++) {
-			struct channel_scan_capability_opclass *opclass_data = (struct channel_scan_capability_opclass *)&t->data[offset];
-			offset += 2 + opclass_data->num_channel;
-		}
-	}
-	tlv_free_linear(t);
-	return 0;
-}
-
 bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 {
 	trace("%s: --->\n", __func__);
@@ -4586,37 +4520,6 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 	}
 
 	return true;
-}
-
-static int scan_too_soon(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv_channel_scan_request *query)
-{
-	/* TODO: I need the rx_cmdu only for the origin, I get it from somewhere else. */
-	int i, j, num_opclass, offset;
-	time_t now;
-	uint8_t *q_data = (uint8_t *)query;
-	time(&now);
-	offset = 2;
-	for (i = 0; i < query->num_radio; i++) {
-		struct channel_scan_request_radio *r = (struct channel_scan_request_radio *)&q_data[offset];
-		struct wifi_radio_element *re;
-
-		offset += 6;
-
-		re = wifi_get_radio_by_mac(a, r->radio);
-		if (!re)
-			return -1;
-
-		if (difftime(now, a->last_scan_time) < get_min_scan_interval_of_radio(a, rx_cmdu, re))
-			return 1;
-		/* Update offset */
-		num_opclass = q_data[offset++];
-		for (j = 0; j < num_opclass; j++) {
-			struct channel_scan_request_opclass *op = (struct channel_scan_request_opclass *)&q_data[offset];
-			offset += 2;
-			offset += op->num_channel;
-		}
-	}
-	return 0;
 }
 
 static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *ssid,
@@ -4810,12 +4713,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
+	/* Update scan timestamp */
+	timestamp_update(&a->last_scan_tsp);
+
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 
 		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
-
-		time(&a->last_scan_time);
 
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
@@ -4826,11 +4730,10 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		return 0;
 	}
 
-	if (scan_too_soon(a, rx_cmdu, query) == 1) {
+	if (!timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
-		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
 
-		time(&a->last_scan_time);
+		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
 
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
@@ -4889,9 +4792,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	/* Mark all radios unscanned prior to a new scan (only) */
 	mark_radios_unscanned(a, NULL);
-
-	/* Update scan timestamp */
-	time(&a->last_scan_time);
 
 	trace("Trying to issue channel scan on the request of mid: %d\n",
 		  cmdu_get_mid(rx_cmdu));
