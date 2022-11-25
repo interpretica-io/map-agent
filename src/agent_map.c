@@ -4696,6 +4696,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv *tv[1][16] = {0};
 	struct tlv_channel_scan_request *query;
 	uint8_t *q_data;
+	bool scan = true;
 	int ret;
 
 	if (!validate_channel_scan_request(rx_cmdu, tv)) {
@@ -4713,57 +4714,49 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	a->status_code = CH_SCAN_STATUS_SUCCESS;
 
-	/* Update scan timestamp */
-	timestamp_update(&a->last_scan_tsp);
-
 	/* Scan not supported */
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 
 		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
-
-		/* Send the response */
-		ret = agent_send_ch_scan_response(a, rx_cmdu);
-		if (ret)
-			return -1;
-
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		return 0;
+		scan = false;
 	}
 
 	/* Scan too soon */
-	if (!timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
+	if (scan && !timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
 
 		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
-
-		/* Send the response */
-		ret = agent_send_ch_scan_response(a, rx_cmdu);
-		if (ret)
-			return -1;
-
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
-		return 0;
+		scan = false;
 	}
 
-	/* 'On boot only' bit was set in Scan Caps TLV */
-	if (a->cfg.on_boot_only_scan) {
+	/* 'On boot only' bit was set in Scan Caps TLV & 'Pefrorm Fresh Scan' is set */
+	if (scan && a->cfg.scan_on_boot_only
+			&& query->mode & SCAN_REQUEST_FRESH_SCAN) {
 		dbg("[Status code] BOOT SCAN ONLY\n\n");
 
 		/* Special status reported in 'boot only' mode for 'fresh scan' */
-		if (query->mode & SCAN_REQUEST_FRESH_SCAN)
-			a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
-		else {
-			if (check_radios_scanned(a, query))
-				a->status_code = CH_SCAN_STATUS_SUCCESS;
-			else
-				/* Some boot scan results missing yet: 0x04 */
-				a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+		a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
+		scan = false;
+	}
 
-			/* TODO: separate scan status for each opc & ch combination */
-		}
+	/* 'Perform Fresh Scan' bit is not set */
+	if (scan && !(query->mode & SCAN_REQUEST_FRESH_SCAN)) {
+		if (a->cfg.scan_on_boot_only && !check_radios_scanned(a, query))
+			/* Some boot scan results missing yet */
+			a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
+			/* TODO: separate status for each op/ch combination */
+		else
+			a->status_code = CH_SCAN_STATUS_SUCCESS;
 
-		/* Don't scan - report stored results (boot or indpendent scan) */
+		scan = false;
+	}
+
+	/* Update scan timestamp */
+	timestamp_update(&a->last_scan_tsp);
+
+	if (!scan) {
+		/* Don't scan - just report stored results or failure */
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
 		if (ret)
 			return -1;
@@ -4789,8 +4782,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		a->req_channel_scan_cmdu = NULL;
 		a->ignore_scan_finished_event = query->num_radio;
 	}
-
-	/* TODO: case when 'Perform Fresh Scan' bit is not set */
 
 	/* Mark all radios unscanned prior to a new scan (only) */
 	mark_radios_unscanned(a, NULL);

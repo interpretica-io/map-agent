@@ -795,7 +795,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 	trace("|%s:%d| Added TIMESTAMP_TLV\n", __func__, __LINE__);
 
 	/* Channel scan result */
-	offset = 1 + 1;
+	offset = 1 + 1; /* mode + num_radio */
 
 	for (m = 0; m < query->num_radio; m++) {
 		struct channel_scan_request_radio *r =
@@ -820,8 +820,12 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 				goto error;
 			}
 
-			/* All channels scan */
-			if (r->num_opclass == 0 || op->num_channel == 0) {
+			/* All channels scan ... */
+			if (r->num_opclass == 0 || op->num_channel == 0
+					/* ... or "Perform Fresh Scan" bit is zero. */
+					|| !(query->mode & SCAN_REQUEST_FRESH_SCAN)) {
+
+				/* Include all stored results for given radio */
 				offset += r->num_opclass * sizeof(*op);
 				for (i = 0; i < radio[radio_index].scanlist->num_opclass_scanned; i++) {
 					if (radio[radio_index].scanlist->opclass_scanlist[i].bandwidth == 20) {
