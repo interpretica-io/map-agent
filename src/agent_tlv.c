@@ -863,20 +863,19 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
-/* TODO/FIXME;
- * all the dummy values has been used in this TLV
- * As per the multi-AP spec;
- * [Countdown Seconds remaining to complete the CAC.]
- * this is 3-byte, while in i1905 this is defined 2-byte
- */
 int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 {
-	int i;
+	struct wifi_radio_element *radio;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *chan;
+
 	int ret, offset = 0;
 	struct tlv *t;
-	uint8_t num_ch = 0;
-	uint8_t num_pairs = 0;
-	uint16_t duration = 0x0000;
+	uint8_t *num_ptr;
+	uint8_t num;
+	uint32_t time;
+	int i, j, r;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -884,34 +883,118 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 
 	t->type = MAP_TLV_CAC_STATUS_REPORT;
 
-	t->data[offset++] = num_ch;	/* num channels */
-	for (i = 0; i < num_ch; i++) {
-		t->data[offset++] = 0x00;	/* opclass */
-		t->data[offset++] = 0x00;	/* channel */
-		/* duration (in minutes) since CAC completed */
-		BUF_PUT_BE16(t->data[offset], duration);
-		offset += 2;
-	}
+	/* CAC available */
+	num = 0;
+	num_ptr = &t->data[offset];
+	t->data[offset++] = num;
 
-	t->data[offset++] = num_pairs;
-	for (i = 0; i < num_pairs; i++) {
-		t->data[offset++] = 0x00;	/* opclass */
-		t->data[offset++] = 0x00;	/* channel */
-		/* duration (in seconds) remaining in the
-		 * non-occupancy duration for the channel
-		 */
-		BUF_PUT_BE16(t->data[offset], duration);
-		offset += 2;
-	}
+	for (r = 0; r < a->num_radios; r++) {
+		radio = &a->radios[r];
+		opclass = &radio->opclass;
 
-	t->data[offset++] = num_pairs;
-	for (i = 0; i < num_pairs; i++) {
-		t->data[offset++] = 0x00;	/* opclass */
-		t->data[offset++] = 0x00;	/* channel */
-		/* duration (in seconds) remaining to complete the CAC */
-		BUF_PUT_BE16(t->data[offset], duration);
-		offset += 2;
+		if (!wifi_opclass_dfs_supported(opclass))
+			continue;
+
+		for (i = 0; i < opclass->entry_num; i++) {
+			entry = &opclass->entry[i];
+
+			for (j = 0; j < entry->channel_num; j++) {
+				chan = &entry->channel[j];
+
+				if (!wifi_opclass_is_channel_supported(chan))
+					continue;
+				if (!wifi_opclass_is_dfs_channel(chan))
+					continue;
+				if (!wifi_opclass_is_channel_dfs_available(chan))
+					continue;
+
+				t->data[offset++] = entry->id;
+				t->data[offset++] = chan->channel;
+
+				time = 60;
+				BUF_PUT_BE16(t->data[offset], time);
+				offset += 2;
+				num++;
+			}
+		}
 	}
+	*num_ptr = num;
+
+	/* NOP */
+	num = 0;
+	num_ptr = &t->data[offset];
+	t->data[offset++] = num;
+
+	for (r = 0; r < a->num_radios; r++) {
+		radio = &a->radios[r];
+		opclass = &radio->opclass;
+
+		if (!wifi_opclass_dfs_supported(opclass))
+			continue;
+
+		for (i = 0; i < opclass->entry_num; i++) {
+			entry = &opclass->entry[i];
+
+			for (j = 0; j < entry->channel_num; j++) {
+				chan = &entry->channel[j];
+
+				if (!wifi_opclass_is_channel_supported(chan))
+					continue;
+				if (!wifi_opclass_is_dfs_channel(chan))
+					continue;
+				if (!wifi_opclass_is_channel_dfs_nop(chan))
+					continue;
+
+				t->data[offset++] = entry->id;
+				t->data[offset++] = chan->channel;
+
+				time = wifi_opclass_channel_dfs_nop_time(chan);
+				BUF_PUT_BE16(t->data[offset], time);
+				offset += 2;
+				num++;
+			}
+		}
+	}
+	*num_ptr = num;
+
+	/* CAC ongoing */
+	num = 0;
+	num_ptr = &t->data[offset];
+	t->data[offset++] = 0;
+
+	for (r = 0; r < a->num_radios; r++) {
+		radio = &a->radios[r];
+		opclass = &radio->opclass;
+
+		if (!wifi_opclass_dfs_supported(opclass))
+			continue;
+
+		for (i = 0; i < opclass->entry_num; i++) {
+			entry = &opclass->entry[i];
+
+			for (j = 0; j < entry->channel_num; j++) {
+				chan = &entry->channel[j];
+
+				if (!wifi_opclass_is_channel_supported(chan))
+					continue;
+				if (!wifi_opclass_is_dfs_channel(chan))
+					continue;
+				if (!wifi_opclass_is_channel_dfs_cac(chan))
+					continue;
+
+				t->data[offset++] = entry->id;
+				t->data[offset++] = chan->channel;
+
+				time = wifi_opclass_channel_dfs_cac_time(chan);
+
+				/* TODO fix it PUT_BE24 */
+				BUF_PUT_BE16(t->data[offset], time);
+				offset += 3;
+				num++;
+			}
+		}
+	}
+	*num_ptr = num;
 
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
