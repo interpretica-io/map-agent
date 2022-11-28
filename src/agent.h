@@ -703,6 +703,8 @@ struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
+struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
+		uint8_t *hwaddr);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
@@ -735,4 +737,5 @@ bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
 int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query);
+bool agent_ch_scan_succesful(struct agent *a);
 #endif /* AGENT_H */

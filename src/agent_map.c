@@ -494,24 +494,6 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-static struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
-		uint8_t *hwaddr)
-{
-	struct wifi_radio_element *radio;
-	int i;
-
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-
-		if (memcmp(radio->macaddr, hwaddr, 6))
-			continue;
-
-		return radio;
-	}
-
-	return NULL;
-}
-
 /* 9.4.2.37 - Neighbor Report El.: BSID Information field */
 static uint32_t get_basic_bssid_info(struct netif_fh *fh)
 {

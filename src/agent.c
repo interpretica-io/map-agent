@@ -218,6 +218,24 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 	return wifi_radio_to_radio_element(a, radio);
 }
 
+struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
+		uint8_t *hwaddr)
+{
+	struct wifi_radio_element *radio;
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		radio = a->radios + i;
+
+		if (memcmp(radio->macaddr, hwaddr, 6))
+			continue;
+
+		return radio;
+	}
+
+	return NULL;
+}
+
 static void wifiagent_log_steer(struct agent *a,
 				unsigned char *stamac,
 				char *vifname,
@@ -6631,4 +6649,13 @@ int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
 	cmdu_free(cmdu_data);
 
 	return 0;
+}
+
+bool agent_ch_scan_succesful(struct agent *a)
+{
+	if (a->status_code == CH_SCAN_STATUS_SUCCESS ||
+		a->status_code == CH_SCAN_STATUS_BOOT_SCAN_ONLY)
+		return true;
+
+	return false;
 }

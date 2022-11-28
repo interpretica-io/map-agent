@@ -2969,12 +2969,11 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 	return 0;
 }
 
-int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
-				  uint32_t radio_index, uint32_t opclass_index,
-				  uint32_t channel_index)
+int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
+			struct wifi_radio_element *radio, uint32_t opclass_index,
+			uint32_t channel_index)
 {
 	struct tlv *t;
-	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
 	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
@@ -2986,7 +2985,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	if (!t)
 		return -1;
 
-	trace("\t INFO: radio index %d, channel %d\n", radio_index, ch->channel);
+	trace("\t INFO: radio %s, channel %d\n", radio->name, ch->channel);
 
 	t->type = MAP_TLV_CHANNEL_SCAN_RES;
 	memcpy(&t->data[offset], radio->macaddr, 6);
@@ -2995,8 +2994,7 @@ int agent_gen_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	t->data[offset++] = ch->channel;	/* channel */
 	t->data[offset++] = a->status_code;	/* status code */
 
-	if (a->status_code != CH_SCAN_STATUS_SUCCESS &&
-		a->status_code != CH_SCAN_STATUS_BOOT_SCAN_ONLY)
+	if (!agent_ch_scan_succesful(a))
 		goto out;
 
 	get_timestamp(NULL, tsp);
@@ -3069,10 +3067,10 @@ out_of_mem:
 	return -1;
 }
 
-int agent_gen_non_success_ch_scan_respons_tlv(struct agent *a, struct cmdu_buff *cmdu, uint32_t radio_index, uint32_t opclass, uint32_t channel)
+int agent_gen_non_success_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
+		struct wifi_radio_element *radio, uint32_t opclass, uint32_t channel)
 {
 	struct tlv *t;
-	struct wifi_radio_element *radio = a->radios + radio_index;
 	int ret, offset = 0;
 
 	t = cmdu_reserve_tlv(cmdu, 24);
