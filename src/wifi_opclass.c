@@ -457,6 +457,7 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *channel;
+	uint8_t pref;
 	int i, j;
 
 	for (i = 0; i < opclass->entry_num; i++) {
@@ -464,6 +465,12 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 
 		for (j = 0; j < entry->channel_num; j++) {
 			channel = &entry->channel[j];
+
+			/* Skip unsupported channels */
+			pref = (channel->preference & CHANNEL_PREF_MASK) >> 4;
+			if (!pref)
+				continue;
+
 			channel->preference = preference;
 		}
 	}
