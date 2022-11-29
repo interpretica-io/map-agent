@@ -69,6 +69,7 @@
 #define map_plugin	"ieee1905.map"
 
 #define IFACE_TIMEOUT 1
+#define BOOT_UP_TIMER (0 * 1000)
 
 static struct agent *this_agent;
 
@@ -4612,7 +4613,6 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		/* Allocate radio_element's scanlist */
 		init_scanlist(a, radio_name);
 
-		/* TODO: on boot scan */
 		// struct scan_param param = {};
 		// wifi_scan(radio_name, &param);
 		// fprintf(stderr, "Scaning neighbors.....");
@@ -5561,6 +5561,27 @@ static void agent_enable_fhs_cb(atimer_t *t)
 	agent_enable_fronthauls(a);
 }
 
+static void agent_boot_scan_cb(atimer_t *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = container_of(t, struct agent, boot_scan_scheduler);
+	int i;
+
+	dbg("|%s:%d| boot scan %s", __func__, __LINE__,
+	    a->cfg.scan_on_boot_only ? "enabled" : "disabled");
+
+	/* On boot scan */
+	if (a->cfg.scan_on_boot_only) {
+		for (i = 0; i < a->num_radios; i++) {
+			struct wifi_radio_element *re = &a->radios[i];
+
+			if (re->enabled && !re->scanned)
+				wifi_radio_scan_req_all(a, re->name);
+		}
+	}
+}
+
 static void agent_radio_stats_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
@@ -6135,6 +6156,7 @@ void run_agent(void)
 	timer_init(&w->init_ifaces_scheduler, agent_init_ifaces_cb);
 	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
 	timer_init(&w->radio_stats_scheduler, agent_radio_stats_cb);
+	timer_init(&w->boot_scan_scheduler, agent_boot_scan_cb);
 
 	agent_init_interfaces(w);
 	/* switch to the channel according to the prefrence */
@@ -6150,6 +6172,7 @@ void run_agent(void)
 	timer_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 	timer_set(&w->autocfg_dispatcher, 0 * 1000);
 	timer_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
+	timer_set(&w->boot_scan_scheduler, BOOT_UP_TIMER * 1000);
 
 	agent_subscribe_for_cmdus(w);
 

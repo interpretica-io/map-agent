@@ -4530,7 +4530,7 @@ static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *s
 	return res;
 }
 
-static int wifi_radio_scan_req_all(struct agent *a, const char *radio)
+int wifi_radio_scan_req_all(struct agent *a, const char *radio)
 {
 	return wifi_radio_scan_req(a, radio, NULL, 0, NULL, 0, NULL);
 }

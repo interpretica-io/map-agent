@@ -539,6 +539,7 @@ struct agent {
 	atimer_t disable_unconnected_bstas_scheduler;
 	atimer_t init_ifaces_scheduler;
 	atimer_t enable_fhs_scheduler;
+	atimer_t boot_scan_scheduler;
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
 	struct list_head fhlist;
