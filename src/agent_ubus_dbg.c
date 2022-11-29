@@ -60,6 +60,85 @@ static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ss
 	return res;
 }
 
+static char * opclass_dfs(enum wifi_radio_opclass_dfs dfs)
+{
+	switch (dfs) {
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE:
+		return "usable";
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE:
+		return "available";
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP:
+		return "nop";
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC:
+		return "cac";
+	default:
+		break;
+	}
+
+	return "unknown";
+}
+
+static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct wifi_radio_element *re;
+	struct wifi_radio_opclass *opclass;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *chan;
+	void *a, *aa, *aaa, *t, *tt, *ttt;
+	struct blob_buf bb = {};
+	int i, j, k;
+
+	blob_buf_init(&bb, 0);
+	a = blobmsg_open_array(&bb, "radios");
+	for (i = 0; i < agent->num_radios; i++) {
+		re = &agent->radios[i];
+		opclass = &re->opclass;
+
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "name", re->name);
+
+		aa = blobmsg_open_array(&bb, "entries");
+		for (j = 0; j < opclass->entry_num; j++) {
+			entry = &opclass->entry[j];
+
+			tt = blobmsg_open_table(&bb, "");
+			blobmsg_add_u32(&bb, "id", entry->id);
+			blobmsg_add_u32(&bb, "bw", entry->bandwidth);
+
+			aaa = blobmsg_open_array(&bb, "channels");
+			for (k = 0; k < entry->channel_num; k++) {
+				chan = &entry->channel[k];
+
+				ttt = blobmsg_open_table(&bb, "");
+
+				blobmsg_add_u32(&bb, "channel", chan->channel);
+				blobmsg_add_u32(&bb, "pref",  (chan->preference & CHANNEL_PREF_MASK) >> 4);
+
+				if (chan->dfs != WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE) {
+					blobmsg_add_string(&bb, "dfs", opclass_dfs(chan->dfs));
+					blobmsg_add_u32(&bb, "cac_time", chan->cac_time);
+					blobmsg_add_u32(&bb, "nop_time", chan->nop_time);
+				}
+
+				blobmsg_close_table(&bb, ttt);
+			}
+			blobmsg_close_array(&bb, aaa);
+			blobmsg_close_table(&bb, tt);
+		}
+		blobmsg_close_array(&bb, aa);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
+        ubus_send_reply(ctx, req, bb.head);
+        blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 enum {
 	PREF_CHANNELS_RADIO,
 	PREF_CHANNELS_MODE,
@@ -516,6 +595,7 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 		UBUS_METHOD("wifi_list_neighbor", dbg_wifi_list_neighbor, dbg_wifi_list_neighbor_params),
 		UBUS_METHOD("wifi_get_station", dbg_wifi_get_station, dbg_wifi_get_station_params),
 		UBUS_METHOD("wifi_bsta_info", dbg_wifi_bsta_status, dbg_wifi_bsta_status_params),
+		UBUS_METHOD_NOARG("opclass", opclass_dump),
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;
