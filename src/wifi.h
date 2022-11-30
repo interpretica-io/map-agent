@@ -3,6 +3,7 @@
 
 #include "wifidefs.h"
 #include "wifi_opclass.h"
+#include "wifi_scanresults.h"
 
 /* Extra - try to remove it ... */
 struct supp_channel {

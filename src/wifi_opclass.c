@@ -419,6 +419,11 @@ uint8_t wifi_opclass_get_id(struct wifi_radio_opclass *opclass, uint8_t channel,
 	struct wifi_radio_opclass_entry *entry;
 	int i, j;
 
+	if (!opclass) {
+		dbg("%s: opclass parameter missing\n", __func__);
+		return 0;
+	}
+
 	for (i = 0; i < opclass->entry_num; i++) {
 		entry = &opclass->entry[i];
 

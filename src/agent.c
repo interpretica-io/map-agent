@@ -621,41 +621,6 @@ static int match_bssid(void *priv, struct list_head *a, struct list_head *b)
 	return hwaddr_equal(ea->nbr.bssid, eb->nbr.bssid);
 }
 
-struct wifi_bss *bss_from_scanresults(char *ifname, unsigned char *bssid,
-					struct wifi_bss *out)
-{
-	struct wifi_bss *bsss;
-	char *data;
-	/* void *a; */
-	int num;
-	int i;
-
-	num = 256;
-	data = calloc(num, sizeof(struct wifi_bss));
-	if (!data) {
-		warn("OOM scan results\n");
-		return NULL;
-	}
-	bsss = (struct wifi_bss *)data;
-	if (wifi_get_scan_results(ifname, bsss, &num) != 0) {
-		dbg("error getting scanresults '%s'\n", ifname);
-		goto out_free;
-	}
-
-	for (i = 0; i < num; i++) {
-		if (!memcmp(bsss[i].bssid, bssid, 6)) {
-			if (out)
-				memcpy(out, &bsss[i], sizeof(struct wifi_bss));
-			free(data);
-			return out;
-		}
-	}
-	dbg("Neighbor " MACFMT " NOT in scanresults\n", MAC2STR(bssid));
-out_free:
-	free(data);
-	return NULL;
-}
-
 static struct list_head *create_joined_node(void *priv, struct list_head *a,
 		struct list_head *b)
 {
@@ -692,7 +657,7 @@ static struct list_head *create_joined_node(void *priv, struct list_head *a,
 		nif = sta->vif;
 
 	memset(&bss, 0, sizeof(struct wifi_bss));
-	if (nif && bss_from_scanresults(nif->name, new->bssid, &bss)) {
+	if (nif && wifi_scanresults_get_bss(nif->name, new->bssid, &bss)) {
 		/* new->rssi = bss.rssi; */ /* it is AP's view; meaningless */
 		new->ch_util = bss.load.utilization;
 		new->num_stas = bss.load.sta_count;

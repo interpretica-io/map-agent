@@ -13,6 +13,7 @@ AGENT_OBJS = \
 	timer.o \
 	wifi_ubus.o \
 	wifi_opclass.o \
+	wifi_scanresults.o \
 	wifi.o \
 	steer_rules.o \
 	agent_ubus.o \

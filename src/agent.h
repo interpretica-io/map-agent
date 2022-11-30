@@ -478,7 +478,12 @@ struct wifi_radio_element {
 	struct wifi_radio_opclass req_opclass;
 
 	struct wifi_bss_element *bsslist;
+
+	/* Scan results to be reported to the controller */
 	struct wifi_scanres_element *scanlist;
+
+	/* Device reported scanresults */
+	struct wifi_scanresults scanresults;
 
 	/* List used to keep track of unassociated STAs with
 	 * their monitor status and current RCPI measurements.
