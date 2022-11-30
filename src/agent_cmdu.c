@@ -746,13 +746,16 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 	for (m = 0; m < query->num_radio; m++) {
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
+		struct channel_scan_request_opclass *op;
 		// dbg("\tMID: %d Radio_id in %d iteration:" MACFMT "\n", mid, m, MAC2STR(r->radio));
 		offset += sizeof(*r);
 		radio_index = get_radio_index(a, r->radio);
 		if (radio_index == -1)
 				continue;
-		struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
+
+		if (r->num_opclass > 0)
+			op = (struct channel_scan_request_opclass *)&q_data[offset];
+
 		/* Success scan */
 		if (a->status_code == CH_SCAN_STATUS_SUCCESS) {
 			if (!(radio + radio_index) || !radio[radio_index].scanlist) {
@@ -802,6 +805,13 @@ found:
 			}
 		/* Non-success scan */
 		} else {
+
+			if (r->num_opclass == 0 || op->num_channel == 0) {
+				agent_gen_non_success_ch_scan_respons_tlv(a, cmdu_data,
+						radio_index, 0, 0);
+				goto end;
+			}
+
 			for (k = 0; k < op->num_channel; k++) {
 				query_channel = op->channel[k];
 				offset++;
@@ -812,6 +822,7 @@ found:
 			}
 		}
 	}
+end:
 	cmdu_put_eom(cmdu_data);
 	return cmdu_data;
 error:
