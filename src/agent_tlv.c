@@ -2408,10 +2408,8 @@ int agent_clear_traffic_sep(struct agent *a)
 	agent_exec_platform_scripts("ts cleanup");
 
 	if (reload) {
-		dbg("wakeup nl_thread\n");
 		ts_need_reconfig = true;
 		nl_check_vlan(a, true);
-		//pthread_kill(a->nl_thread, SIGHUP);
 	}
 
 	return 0;

@@ -35,11 +35,7 @@
 #define TS_IFACE_MAX_NUM (2*WIFI_IFACE_MAX_NUM)
 #define MAX_VIDS (WIFI_IFACE_MAX_NUM - 4)
 
-//static struct nl_sock *nl_main_sk;
-//static struct nl_sock *nl_bridge_sk;
-//static struct nl_cb *nl_bridge_cb;
 
-static bool ts_bridge_dump_done;
 static bool ts_check_vlan_settings;
 bool ts_need_reconfig;
 
@@ -118,143 +114,34 @@ static struct ts_iface *ts_configure_iface(const char *ifname, uint16_t vid)
 	return tsif;
 }
 
-static void tsif_check_attr(struct ts_iface *tsif, struct rtattr *attr)
-{
-	struct bridge_vlan_info *vinfo;
-	struct rtattr *cur;
-	int rem = RTA_PAYLOAD(attr);
-	int i;
-
-	for (cur = RTA_DATA(attr); RTA_OK(cur, rem); cur = RTA_NEXT(cur, rem)) {
-		if (cur->rta_type != IFLA_BRIDGE_VLAN_INFO)
-			continue;
-
-		vinfo = RTA_DATA(cur);
-
-		dbg("%s %s vid %d flags %0x\n", __func__, tsif->name, vinfo->vid, vinfo->flags);
-
-		for (i = 0; i < MAX_VIDS; i++) {
-			if (tsif->cur_vinfo[i].vid == 0) {
-				tsif->cur_vinfo[i] = *vinfo;
-				break;
-			}
-		}
-
-		if (i >= MAX_VIDS)
-			warn("%s cur_vinfo array too small\n", tsif->name);
-	}
-}
-
-static int ts_nl_get_cb(struct nl_msg *msg, void *arg)
-{
-	struct agent *a = (struct agent *) arg;
-	struct nlmsghdr *nh = nlmsg_hdr(msg);
-	struct ifinfomsg *ifi = NLMSG_DATA(nh);
-	struct rtattr *attr;
-	struct ts_iface *tsif;
-	char name[16];
-	char *ifname;
-	int rem;
-
-	UNUSED(a);
-
-	if (!nh || !ifi)
-		return NL_SKIP;
-
-	dbg("%s family %u index %u\n", __func__, ifi->ifi_family, ifi->ifi_index);
-
-	if (nh->nlmsg_type != RTM_NEWLINK)
-		return NL_SKIP;
-
-	if (ifi->ifi_family != AF_BRIDGE)
-		return NL_SKIP;
-
-	ifname = if_indextoname(ifi->ifi_index, name);
-	if (!ifname) {
-		ts_bridge_dump_done = true;
-		return NL_STOP;
-	}
-
-	tsif = ts_find_iface(ifname);
-	if (!tsif)
-		return NL_SKIP;
-
-	attr = IFLA_RTA(ifi);
-	rem = nh->nlmsg_len - NLMSG_LENGTH(sizeof(*ifi));
-	while (RTA_OK(attr, rem)) {
-		if (attr->rta_type == IFLA_AF_SPEC)
-			tsif_check_attr(tsif, attr);
-
-		attr = RTA_NEXT(attr, rem);
-	}
-
-	tsif->ifi_index = ifi->ifi_index;
-
-	return NL_SKIP;
-}
-
-static int ts_nl_finish_cb(struct nl_msg *msg, void *arg)
-{
-	dbg("%s\n", __func__);
-
-	ts_bridge_dump_done = true;
-
-	return NL_STOP;
-}
-
-static int ts_nl_error_cb(struct sockaddr_nl *nla, struct nlmsgerr *err, void *arg)
-{
-	dbg("%s: %s\n", __func__, strerror(-err->error));
-
-	ts_bridge_dump_done = true;
-
-	return NL_STOP;
-}
-
 void ts_read_bridge_vlan(struct agent *a, const char *br_name)
 {
-	static struct ifinfomsg ifi = {
-		.ifi_family = AF_BRIDGE
-	};
-	static struct rtattr ext_req = {
-		.rta_type = IFLA_EXT_MASK,
-		.rta_len = RTA_LENGTH(sizeof(uint32_t)),
-	};
-	uint32_t filter = RTEXT_FILTER_BRVLAN;
-	struct nl_msg *nlmsg;
+	char ifnames[32][16] = {0};
+	int n = 32;
 	int ret;
+	int i;
 
-	/* TODO check if this works when there are more than one bridge */
-	ifi.ifi_index = if_nametoindex(br_name);
-	if (ifi.ifi_index <= 0)
+	if (!br_name || !if_isbridge(br_name))
 		return;
 
-
-	nlmsg = nlmsg_alloc_simple(RTM_GETLINK, NLM_F_DUMP);
-	if (!nlmsg)
-		return;
-
-	dbg("%s START\n", __func__);
-
-	ret = nlmsg_append(nlmsg, &ifi, sizeof(ifi), 0);
-	ret |= nlmsg_append(nlmsg, &ext_req, sizeof(ext_req), NLMSG_ALIGNTO);
-	ret |= nlmsg_append(nlmsg, &filter, sizeof(filter), 0);
-
+	ret = br_get_iflist(br_name, &n, ifnames);
 	if (ret)
-		goto free;
+		return;
 
-	ts_bridge_dump_done = false;
+	for (i = 0; i < n; i++) {
+		struct ts_iface *tsif;
+		uint32_t ifindex = 0;
 
-	if (nl_send_auto_complete(a->nl_bridge_sk, nlmsg) < 0)
-		ts_bridge_dump_done = true;
+		tsif = ts_find_iface(ifnames[i]);
+		if (!tsif)
+			continue;
 
-	while (!ts_bridge_dump_done)
-		nl_recvmsgs(a->nl_bridge_sk, a->nl_bridge_cb); /* blocking call */
+		ifindex = if_nametoindex(ifnames[i]);
+		if (ifindex == 0)
+			continue;
 
-free:
-	nlmsg_free(nlmsg);
-
-	dbg("%s END\n", __func__);
+		tsif->ifi_index = ifindex;
+	}
 }
 
 static int send_bridge_vlan_info(struct agent *a, int nlmsg_type,
@@ -308,7 +195,9 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 	n_del = 0;
 	n_add = 0;
 
-	dbg("JAKOB ifname:%s type:%s vid:%d\n", tsif->name, tsif->vid ? "fronthaul" : "backhaul", tsif->vid);
+	dbg("|%s:%d| ifname:%s type:%s vid:%d\n",
+	    tsif->name, tsif->vid ? "fronthaul" : "backhaul",
+	    tsif->vid);
 
 	if (tsif->vid) {
 		/* APs - fronthaul/backhaul bss */
@@ -683,61 +572,28 @@ static void ts_configure(struct agent *a)
 	pthread_mutex_unlock(&a->nl_mutex);
 }
 
-/* on demand */
-int nl_init_bridge_sock(struct agent *a)
+struct nl_sock *nl_init_main_sock(struct agent *a)
 {
-	struct nl_sock **sk = &a->nl_bridge_sk;
-	struct nl_cb **cb = &a->nl_bridge_cb;
+	struct nl_sock *sk;
 
-	*sk = nl_socket_alloc();
-	if (!*sk)
-		return -1;
+	sk = nl_socket_alloc();
+	if (!sk)
+		return NULL;
 
-	*cb = nl_cb_alloc(NL_CB_DEFAULT);
-	if (!*cb) {
-		nl_socket_free(*sk);
-		return -1;
-	}
+	nl_socket_disable_seq_check(sk);
+	nl_socket_modify_cb(sk, NL_CB_VALID, NL_CB_CUSTOM, nl_main_cb, a);
 
-	nl_connect(*sk, NETLINK_ROUTE);
-	nl_socket_add_memberships(*sk, RTNLGRP_LINK, 0);
+	nl_connect(sk, NETLINK_ROUTE);
+	nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);
+	nl_rtgen_request(sk, RTM_GETLINK, AF_UNSPEC, NLM_F_DUMP);
+	nl_socket_set_nonblocking(sk);
 
-	nl_cb_set(*cb, NL_CB_VALID, NL_CB_CUSTOM, ts_nl_get_cb, a);
-	nl_cb_set(*cb, NL_CB_FINISH, NL_CB_CUSTOM, ts_nl_finish_cb, a);
-	nl_cb_set(*cb, NL_CB_ACK, NL_CB_CUSTOM, ts_nl_finish_cb, a);
-	nl_cb_err(*cb, NL_CB_CUSTOM, ts_nl_error_cb, a);
-
-	return 0;
+	return sk;
 }
 
-/* event socket */
-int nl_init_main_sock(struct agent *a)
+void nl_free_main_sock(struct nl_sock *sk)
 {
-	struct nl_sock **sk = &a->nl_main_sk;
-
-	*sk = nl_socket_alloc();
-	if (!*sk)
-		return -1;
-
-	nl_socket_disable_seq_check(*sk);
-	nl_socket_modify_cb(*sk, NL_CB_VALID, NL_CB_CUSTOM, nl_main_cb, a);
-
-	nl_connect(*sk, NETLINK_ROUTE);
-	nl_socket_add_memberships(*sk, RTNLGRP_LINK, 0);
-	nl_rtgen_request(*sk, RTM_GETLINK, AF_UNSPEC, NLM_F_DUMP);
-	nl_socket_set_nonblocking(*sk);
-	return 0;
-}
-
-void nl_free_main_sock(struct agent *a)
-{
-	nl_socket_free(a->nl_main_sk);
-}
-
-void nl_free_bridge_sock(struct agent *a)
-{
-	nl_cb_put(a->nl_bridge_cb);
-	nl_socket_free(a->nl_bridge_sk);
+	nl_socket_free(sk);
 }
 
 void nl_check_vlan(struct agent *a, bool reconf)
@@ -802,10 +658,7 @@ void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 	struct agent *a = container_of(fd, struct agent, nl_sk);
 	int ret;
 
-	dbg("%s %d JAKOB\n", __func__, __LINE__);
-
 	ret = nl_recvmsgs_default(a->nl_main_sk);
-	dbg("nl_recvmsgs_default ret %d\n", ret);
 
         if (ret < 0) {
                 dbg("read error ENETDOWN - rearm uloop fd monitor\n");
@@ -813,103 +666,3 @@ void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
                 uloop_fd_add(fd, ULOOP_READ);
         }
 }
-
-#if 0
-int nl_loop(void *arg)
-{
-	struct agent *agent = arg;
-	char bridge[IFNAMSIZ] = {0};
-	struct pollfd fds[1];
-	int ret, i;
-
-	pthread_mutex_lock(&agent->cfg.nl_bridge_mutex);
-	strncpy(bridge, agent->cfg.al_bridge, IFNAMSIZ - 1);
-	pthread_mutex_unlock(&agent->cfg.nl_bridge_mutex);
-
-	setenv("AL_BRIDGE", bridge, 1);
-
-	ret = init_bridge_nl_sock();
-	if (ret)
-		return -1;
-
-	ret = init_main_nl_sock(agent);
-	if (ret)
-		return -1;
-
-	fds[0].fd = nl_socket_get_fd(nl_main_sk);
-	fds[0].events = POLLIN;
-
-	for (;;) {
-		ts_check_vlan_settings = false;
-
-		dbg("Start polling ...\n");
-
-		ret = poll(fds, 1, -1);
-		switch (ret) {
-		case -1:
-			if (errno != EINTR)
-				continue;
-			break;
-		default:
-			if (fds[0].revents) {
-				ret = nl_recvmsgs_default(nl_main_sk);
-				fprintf(stderr, "nl_recvmsgs_default ret %d\n", ret);
-			}
-			break;
-		}
-
-		if (ts_need_reconfig) {
-			ts_configure(agent);
-			ts_need_reconfig = false;
-
-			ts_set_system();
-		}
-
-		if (ts_check_vlan_settings) {
-			dbg("Reading bridge %s vlan config\n", bridge);
-			for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-				int j;
-
-				for (j = 0; j < MAX_VIDS; j++) {
-					ts_iface_array[i].cur_vinfo[j].vid = 0;
-				}
-
-				ts_iface_array[i].ifi_index = 0;
-			}
-			ts_read_bridge_vlan(bridge); /* uses bridge-socket GET link */
-
-			for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-				struct ts_iface *tsif = &ts_iface_array[i];
-
-				if (tsif->name[0] == '\0')
-					break;
-
-				dbg("checking vlan settings for %s tsif %p index %d\n",
-				    tsif->name, tsif, tsif->ifi_index);
-
-				/* Add to the bridge if not added already and if not backhaul sta,
-				 * bsta bridging is done by dynamically by other entities.
-				 */
-				if (ts_iface_array[i].ifi_index <= 0 && !tsif->is_bsta) {
-					ret = br_addif(bridge, tsif->name);
-					dbg("(re)added %s interface to %s with status %d\n",
-					    tsif->name, bridge, ret);
-
-					ts_iface_array[i].ifi_index = if_nametoindex(tsif->name);
-					dbg("get %s index %d\n", tsif->name, tsif->ifi_index);
-
-				}
-
-				if (ts_iface_array[i].ifi_index <= 0)
-					continue;
-				ts_set_iface_vlan(&ts_iface_array[i]); /* uses main-socket DEL/SET link */
-			}
-		}
-	}
-
-	nl_cb_put(nl_bridge_cb);
-	nl_socket_free(nl_bridge_sk);
-	nl_socket_free(nl_main_sk);
-	return 0;
-}
-#endif

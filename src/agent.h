@@ -651,8 +651,6 @@ struct agent {
 
 	/* netlink handling */
 	struct nl_sock *nl_main_sk;
-	struct nl_sock *nl_bridge_sk;
-	struct nl_cb *nl_bridge_cb;
 	struct uloop_fd nl_sk;
 };
 

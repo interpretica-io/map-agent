@@ -6066,11 +6066,9 @@ void run_agent(void)
 		return;
 	}
 
-	if (nl_init_main_sock(w))
+	w->nl_main_sk = nl_init_main_sock(w);
+	if (!w->nl_main_sk)
 		goto out_ubus;
-
-	if (nl_init_bridge_sock(w))
-		goto out_main_sk;
 
 	w->nl_sk.cb = nl_event_uloop_cb;
 	w->nl_sk.fd = nl_socket_get_fd(w->nl_main_sk);
@@ -6154,9 +6152,7 @@ void run_agent(void)
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();
-out_main_sk:
-	nl_free_bridge_sock(w);
-	nl_free_main_sock(w);
+	nl_free_main_sock(w->nl_main_sk);
 out_ubus:
 	ubus_free(ctx);
 	free(w);
