@@ -28,6 +28,7 @@
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
 
+#include <linux/if_bridge.h>
 #include <netlink/socket.h>
 
 #include <netinet/in.h>
@@ -55,6 +56,7 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
+#include "nl.h"
 #include "agent.h"
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
@@ -62,7 +64,6 @@
 #include "plugin.h"
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
-#include "nl.h"
 #include "backhaul.h"
 
 #define map_plugin	"ieee1905.map"
@@ -134,16 +135,9 @@ out:
 	bk->bsta_steer.cmdu = NULL;
 }
 
-static pthread_t nl_thread;
-
 static void agent_sighandler(int sig)
 {
-	pthread_t self = pthread_self();
-
-	if (nl_thread == self)
-		ts_need_reconfig = true;
-	else
-		uloop_end();
+	uloop_end();
 }
 
 int agent_exec_platform_scripts(char *arg)
@@ -6066,15 +6060,15 @@ void run_agent(void)
 		return;
 	}
 
-	w->nl_main_sk = nl_init_main_sock(w);
-	if (!w->nl_main_sk)
+	w->ts.nl_main_sk = nl_init_main_sock(w);
+	if (!w->ts.nl_main_sk)
 		goto out_ubus;
 
-	w->nl_sk.cb = nl_event_uloop_cb;
-	w->nl_sk.fd = nl_socket_get_fd(w->nl_main_sk);
+	w->ts.nl_sk.cb = nl_event_uloop_cb;
+	w->ts.nl_sk.fd = nl_socket_get_fd(w->ts.nl_main_sk);
 
 
-	uloop_fd_add(&w->nl_sk, ULOOP_READ);
+	uloop_fd_add(&w->ts.nl_sk, ULOOP_READ);
 
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;
@@ -6152,7 +6146,7 @@ void run_agent(void)
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();
-	nl_free_main_sock(w->nl_main_sk);
+	nl_free_main_sock(w->ts.nl_main_sk);
 out_ubus:
 	ubus_free(ctx);
 	free(w);

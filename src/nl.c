@@ -26,67 +26,49 @@
 
 #include "timer.h"
 #include "config.h"
-#include "agent.h"
 #include "nl.h"
+#include "agent.h"
 
 #define dbg(...) fprintf(stderr, __VA_ARGS__)
 #define warn(...) fprintf(stderr, __VA_ARGS__)
 
-#define TS_IFACE_MAX_NUM (2*WIFI_IFACE_MAX_NUM)
-#define MAX_VIDS (WIFI_IFACE_MAX_NUM - 4)
-
-
-static bool ts_check_vlan_settings;
-bool ts_need_reconfig;
-
-struct ts_iface {
-	char name[IFNAMSIZ];
-	uint16_t vid;
-	int ifi_index;
-	struct bridge_vlan_info cur_vinfo[MAX_VIDS];
-	bool is_bsta;
-};
-
-static struct ts_iface ts_iface_array[TS_IFACE_MAX_NUM];
-static uint16_t ts_primary_vid;
-
-static uint16_t ts_all_vids[MAX_VIDS];
-static unsigned int ts_num_vids = 0;
-
-static bool ts_is_our_vid(uint16_t vid)
+static bool ts_is_our_vid(struct ts_context *ts, uint16_t vid)
 {
 	int i;
 
-	for (i = 0; i < ts_num_vids; i++) {
-		if (ts_all_vids[i] == vid)
+	for (i = 0; i < ts->num_vids; i++) {
+		if (ts->all_vids[i] == vid)
 			return true;
 	}
 
 	return false;
 }
 
-static struct ts_iface *ts_find_iface(const char *ifname)
+static struct ts_iface *ts_find_iface(struct ts_context *ts,
+				      const char *ifname)
 {
 	int i;
 
 	for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-		if (strncmp(ts_iface_array[i].name, ifname , 16) == 0)
-			return &ts_iface_array[i];
+		if (strncmp(ts->iface_array[i].name, ifname , 16) == 0)
+			return &ts->iface_array[i];
 	}
 
 	return NULL;
 }
 
-static struct ts_iface *ts_configure_iface(const char *ifname, uint16_t vid)
+static struct ts_iface *ts_configure_iface(struct ts_context *ts,
+					   const char *ifname,
+					   uint16_t vid)
 {
 	struct ts_iface *tsif;
 	int i;
 
 	for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-		tsif = &ts_iface_array[i];
+		tsif = &ts->iface_array[i];
 		if (tsif->name[0] == '\0') {
 			strncpy(tsif->name, ifname, IFNAMSIZ);
-			ts_check_vlan_settings = true;
+			ts->check_tags = true;
 			break;
 		}
 
@@ -101,12 +83,12 @@ static struct ts_iface *ts_configure_iface(const char *ifname, uint16_t vid)
 
 	if (tsif->vid != vid) {
 		tsif->vid = vid;
-		ts_check_vlan_settings = true;
+		ts->check_tags = true;
 	}
 
-	if (vid != 0 && !ts_is_our_vid(tsif->vid)) {
-		if (ts_num_vids < MAX_VIDS)
-			ts_all_vids[ts_num_vids++] = tsif->vid;
+	if (vid != 0 && !ts_is_our_vid(ts, tsif->vid)) {
+		if (ts->num_vids < MAX_VIDS)
+			ts->all_vids[ts->num_vids++] = tsif->vid;
 		else
 			warn("Too many vids\n");
 	}
@@ -114,7 +96,7 @@ static struct ts_iface *ts_configure_iface(const char *ifname, uint16_t vid)
 	return tsif;
 }
 
-void ts_read_bridge_vlan(struct agent *a, const char *br_name)
+void ts_read_bridge_vlan(struct ts_context *ts, const char *br_name)
 {
 	char ifnames[32][16] = {0};
 	int n = 32;
@@ -132,7 +114,7 @@ void ts_read_bridge_vlan(struct agent *a, const char *br_name)
 		struct ts_iface *tsif;
 		uint32_t ifindex = 0;
 
-		tsif = ts_find_iface(ifnames[i]);
+		tsif = ts_find_iface(ts, ifnames[i]);
 		if (!tsif)
 			continue;
 
@@ -144,7 +126,7 @@ void ts_read_bridge_vlan(struct agent *a, const char *br_name)
 	}
 }
 
-static int send_bridge_vlan_info(struct agent *a, int nlmsg_type,
+static int send_bridge_vlan_info(struct ts_context *ts, int nlmsg_type,
 				 struct ifinfomsg *ifi,
 				 struct bridge_vlan_info *vinfo, int n)
 {
@@ -168,7 +150,7 @@ static int send_bridge_vlan_info(struct agent *a, int nlmsg_type,
 
 	nla_nest_end(nlmsg, attr);
 
-	ret = nl_send_auto_complete(a->nl_main_sk, nlmsg);
+	ret = nl_send_auto_complete(ts->nl_main_sk, nlmsg);
 
 err:
 	nlmsg_free(nlmsg);
@@ -176,7 +158,7 @@ err:
 	return ret < 0 ? ret : 0;
 }
 
-static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
+static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 {
 	const uint16_t prim_flags = BRIDGE_VLAN_INFO_PVID | BRIDGE_VLAN_INFO_UNTAGGED;
 	struct ifinfomsg ifi = { .ifi_family = PF_BRIDGE };
@@ -195,7 +177,7 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 	n_del = 0;
 	n_add = 0;
 
-	dbg("|%s:%d| ifname:%s type:%s vid:%d\n",
+	dbg("|%s:%d| ifname:%s type:%s vid:%d\n", __func__, __LINE__,
 	    tsif->name, tsif->vid ? "fronthaul" : "backhaul",
 	    tsif->vid);
 
@@ -207,7 +189,7 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 
 			/* First check VID */
 			if (tsif->cur_vinfo[i].vid != tsif->vid &&
-			    tsif->cur_vinfo[i].vid != ts_primary_vid) {
+			    tsif->cur_vinfo[i].vid != ts->primary_vid) {
 				del_vinfo[n_del++] = tsif->cur_vinfo[i];
 				continue;
 			}
@@ -220,8 +202,8 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 			}
 
 			/* Check primary vid flags */
-			if (tsif->vid != ts_primary_vid &&
-			    tsif->cur_vinfo[i].vid == ts_primary_vid &&
+			if (tsif->vid != ts->primary_vid &&
+			    tsif->cur_vinfo[i].vid == ts->primary_vid &&
 			    tsif->cur_vinfo[i].flags != BRIDGE_VLAN_INFO_UNTAGGED) {
 				del_vinfo[n_del++] = tsif->cur_vinfo[i];
 				continue;
@@ -249,12 +231,12 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 
 		has_vid = false;
 		/* Add additional primary vid untagged */
-		if (tsif->vid != ts_primary_vid) {
+		if (tsif->vid != ts->primary_vid) {
 			for (i = 0; i < MAX_VIDS; i++) {
 				if (tsif->cur_vinfo[i].vid == 0)
 					break;
 
-				if (tsif->cur_vinfo[i].vid == ts_primary_vid &&
+				if (tsif->cur_vinfo[i].vid == ts->primary_vid &&
 				    tsif->cur_vinfo[i].flags == BRIDGE_VLAN_INFO_UNTAGGED) {
 					has_vid = true;
 					break;
@@ -262,7 +244,7 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 			}
 
 			if (!has_vid) {
-				add_vinfo[n_add].vid = ts_primary_vid;
+				add_vinfo[n_add].vid = ts->primary_vid;
 				add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
 				n_add++;
 			}
@@ -274,18 +256,18 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 			if (tsif->cur_vinfo[i].vid == 0)
 				break;
 
-			if (!ts_is_our_vid(tsif->cur_vinfo[i].vid))
+			if (!ts_is_our_vid(ts, tsif->cur_vinfo[i].vid))
 				del_vinfo[n_del++] = tsif->cur_vinfo[i];
 		}
 
-		for (i = 0; i < ts_num_vids; i++) {
-			add_vinfo[i].vid = ts_all_vids[i];
+		for (i = 0; i < ts->num_vids; i++) {
+			add_vinfo[i].vid = ts->all_vids[i];
 #if 0
 			/* if we want primary vid to be send untagged
 			 * similar like for eth interfaces, but this
 			 * is not MultiAP spec compliant.
 			 */
-			if (add_vinfo[i].vid == ts_primary_vid)
+			if (add_vinfo[i].vid == ts->primary_vid)
 				add_vinfo[i].flags = prim_flags;
 			else
 #endif
@@ -302,51 +284,51 @@ static void ts_set_iface_vlan(struct agent *a, struct ts_iface *tsif)
 
 
 	if (n_del > 0) {
-		ret = send_bridge_vlan_info(a, RTM_DELLINK, &ifi, del_vinfo, n_del);
+		ret = send_bridge_vlan_info(ts, RTM_DELLINK, &ifi, del_vinfo, n_del);
 		if (ret < 0)
 			warn("Failed to remove vlan info %s\n", tsif->name);
 	}
 
 	if (n_add > 0) {
-		ret = send_bridge_vlan_info(a, RTM_SETLINK, &ifi, add_vinfo, n_add);
+		ret = send_bridge_vlan_info(ts, RTM_SETLINK, &ifi, add_vinfo, n_add);
 		if (ret < 0)
 			warn("Failed to add vlan info for %s\n", tsif->name);
 	}
 }
 
-static void ts_set_system(void)
+static void ts_set_system(struct ts_context *ts)
 {
 	char buf[16] = {0};
 	char cmd[128] = {0};
 	uint16_t vid;
 	int i;
 
-	if (ts_primary_vid == 0)
+	if (ts->primary_vid == 0)
 		return;
 
 	strncpy(cmd, "/lib/wifi/multiap ts keep", sizeof(cmd));
 
-	for (i = 0; i < ts_num_vids; i++) {
-		vid = ts_all_vids[i];
+	for (i = 0; i < ts->num_vids; i++) {
+		vid = ts->all_vids[i];
 		warn("/lib/wifi/multiap ts create %u\n",vid);
 		Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts create %u", vid);
 		snprintf(cmd + strlen(cmd),  sizeof(cmd) - strlen(cmd), " %hu", vid);
 	}
 
 	/* remove any stale vids from network config */
-	if (ts_num_vids)
+	if (ts->num_vids)
 		Cmd(buf, sizeof(buf), cmd);
 
 	warn("/lib/wifi/multiap ts reload\n");
 	Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts reload");
 }
 
-static void ts_check_ifi(struct ifinfomsg *ifi, const char *ifname)
+static void ts_check_ifi(struct ts_context *ts, struct ifinfomsg *ifi, const char *ifname)
 {
 	struct ts_iface *tsif;
 
 
-	if (ts_primary_vid == 0)
+	if (ts->primary_vid == 0)
 		return;
 
 /*
@@ -357,9 +339,9 @@ static void ts_check_ifi(struct ifinfomsg *ifi, const char *ifname)
 	if (!(ifi->ifi_flags & IFF_UP))
 		return;
 
-	tsif = ts_find_iface(ifname);
+	tsif = ts_find_iface(ts, ifname);
 	if (tsif) {
-		ts_check_vlan_settings = true;
+		ts->check_tags = true;
 		dbg("found %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
 		return;
 	}
@@ -367,10 +349,10 @@ static void ts_check_ifi(struct ifinfomsg *ifi, const char *ifname)
 	if (!strstr(ifname, "wds") && !strstr(ifname, "sta"))
 		return;
 
-	tsif = ts_configure_iface(ifname, 0);
+	tsif = ts_configure_iface(ts, ifname, 0);
 	if (tsif) {
 		tsif->ifi_index = ifi->ifi_index;
-		ts_check_vlan_settings = true;
+		ts->check_tags = true;
 		dbg("added %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
 	} else {
 		warn("Fail to add %s interface to ts array\n", ifname);
@@ -416,10 +398,11 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 {
 	struct nlmsghdr *nlh = nlmsg_hdr(msg);
 	struct agent *a = (struct agent *) arg;
+	struct ts_context *ts = &a->ts;
 	const char *bridge = a->cfg.al_bridge;
 	bool brcm_setup = a->cfg.brcm_setup;
 
-	ts_check_vlan_settings = false;
+	a->ts.check_tags = false;
 
 	switch (nlh->nlmsg_type) {
 	case RTM_GETLINK:
@@ -448,7 +431,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 			if (!(ifi->ifi_flags & IFF_UP))
 				break;
 */
-			ts_check_ifi(ifi, ifname);
+			ts_check_ifi(ts, ifi, ifname);
 
 			if (!brcm_setup)
 				break;
@@ -516,6 +499,7 @@ static inline bool is_vid_valid(unsigned int vid)
 
 static void ts_configure(struct agent *a)
 {
+	struct ts_context *ts = &a->ts;
 	struct netif_fh *fh;
 	struct netif_bk *bk;
 	struct ts_iface *tsif;
@@ -526,12 +510,12 @@ static void ts_configure(struct agent *a)
 
 	pthread_mutex_lock(&a->nl_mutex);
 
-	ts_primary_vid = a->cfg.pcfg->pvid;
-	memset(ts_all_vids, 0, sizeof(ts_all_vids));
-	ts_num_vids = 0;
+	ts->primary_vid = a->cfg.pcfg->pvid;
+	memset(ts->all_vids, 0, sizeof(ts->all_vids));
+	ts->num_vids = 0;
 
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
-		snprintf(buf, sizeof(buf), "%u", ts_primary_vid);
+		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
 		setenv("PRIMARY_VID", buf, 1);
 	} else
 		unsetenv("PRIMARY_VID");
@@ -546,7 +530,7 @@ static void ts_configure(struct agent *a)
 		if (!is_vid_valid(vid))
 			vid = 1;
 
-		ts_configure_iface(fh->name, vid);
+		ts_configure_iface(ts, fh->name, vid);
 		if (a->cfg.brcm_setup)
 			strncpy(fif_prefix, "wds", sizeof(fif_prefix) - 1);
 		else
@@ -564,7 +548,7 @@ static void ts_configure(struct agent *a)
 	list_for_each_entry(bk, &a->bklist, list) {
 		dbg("BK name %s\n", bk->name);
 
-		tsif = ts_configure_iface(bk->name, 0);
+		tsif = ts_configure_iface(ts, bk->name, 0);
 		if (tsif)
 			tsif->is_bsta = true;
 	}
@@ -598,33 +582,32 @@ void nl_free_main_sock(struct nl_sock *sk)
 
 void nl_check_vlan(struct agent *a, bool reconf)
 {
+	struct ts_context *ts = &a->ts;
 	char *bridge = a->cfg.al_bridge;
 	int ret, i;
 
 	if (reconf) {
-		ts_check_vlan_settings = false;
+		ts->check_tags = false;
 
 		ts_configure(a);
-		ts_need_reconfig = false;
-
-		ts_set_system();
+		ts_set_system(ts);
 	}
 
-	if (ts_check_vlan_settings) {
+	if (ts->check_tags) {
 		dbg("Reading bridge %s vlan config\n", bridge);
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 			int j;
 
 			for (j = 0; j < MAX_VIDS; j++) {
-				ts_iface_array[i].cur_vinfo[j].vid = 0;
+				ts->iface_array[i].cur_vinfo[j].vid = 0;
 			}
 
-			ts_iface_array[i].ifi_index = 0;
+			ts->iface_array[i].ifi_index = 0;
 		}
-		ts_read_bridge_vlan(a, bridge); /* uses bridge-socket GET link */
+		ts_read_bridge_vlan(ts, bridge); /* uses bridge-socket GET link */
 
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
-			struct ts_iface *tsif = &ts_iface_array[i];
+			struct ts_iface *tsif = &ts->iface_array[i];
 
 			if (tsif->name[0] == '\0')
 				break;
@@ -635,19 +618,19 @@ void nl_check_vlan(struct agent *a, bool reconf)
 			/* Add to the bridge if not added already and if not backhaul sta,
 			 * bsta bridging is done by dynamically by other entities.
 			 */
-			if (ts_iface_array[i].ifi_index <= 0 && !tsif->is_bsta) {
+			if (ts->iface_array[i].ifi_index <= 0 && !tsif->is_bsta) {
 				ret = br_addif(bridge, tsif->name);
 				dbg("(re)added %s interface to %s with status %d\n",
 					tsif->name, bridge, ret);
 
-				ts_iface_array[i].ifi_index = if_nametoindex(tsif->name);
+				ts->iface_array[i].ifi_index = if_nametoindex(tsif->name);
 				dbg("get %s index %d\n", tsif->name, tsif->ifi_index);
 
 			}
 
-			if (ts_iface_array[i].ifi_index <= 0)
+			if (ts->iface_array[i].ifi_index <= 0)
 				continue;
-			ts_set_iface_vlan(a, &ts_iface_array[i]); /* uses main-socket DEL/SET link */
+			ts_set_iface_vlan(ts, &ts->iface_array[i]); /* uses main-socket DEL/SET link */
 		}
 	}
 }
@@ -655,10 +638,10 @@ void nl_check_vlan(struct agent *a, bool reconf)
 
 void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 {
-	struct agent *a = container_of(fd, struct agent, nl_sk);
+	struct ts_context *ts = container_of(fd, struct ts_context, nl_sk);
 	int ret;
 
-	ret = nl_recvmsgs_default(a->nl_main_sk);
+	ret = nl_recvmsgs_default(ts->nl_main_sk);
 
         if (ret < 0) {
                 dbg("read error ENETDOWN - rearm uloop fd monitor\n");

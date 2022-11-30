@@ -4,6 +4,9 @@
 #include <unistd.h>
 #include <string.h>
 
+#include <netlink/netlink.h>
+#include <linux/if_bridge.h>
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -36,6 +39,7 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
+#include "nl.h"
 #include "agent.h"
 #include "backhaul.h"
 

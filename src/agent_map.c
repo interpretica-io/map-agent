@@ -19,6 +19,8 @@
 #include <net/if_arp.h>
 #include <pthread.h>
 
+#include <linux/if_bridge.h>
+
 #define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT 7
 
@@ -49,6 +51,7 @@
 #include <easy/utils.h>
 #include <map_module.h>
 
+
 //#include "map_module.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
@@ -56,6 +59,7 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
+#include "nl.h"
 #include "agent.h"
 
 #include "agent_cmdu.h"
@@ -66,7 +70,6 @@
 #include "agent_map.h"
 #include "cmdu_validate.h"
 #include "backhaul.h"
-#include "nl.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -1504,7 +1507,6 @@ int agent_apply_traffic_separation(struct agent *a)
 		return -1;
 	}
 
-	ts_need_reconfig = true;
 	nl_check_vlan(a, true);
 
 	return 0;

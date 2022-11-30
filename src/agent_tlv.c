@@ -15,6 +15,8 @@
 #include <net/if_arp.h>
 #include <pthread.h>
 
+#include <linux/if_bridge.h>
+
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
@@ -42,10 +44,10 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #include "config.h"
+#include "nl.h"
 #include "agent.h"
 #include "agent_tlv.h"
 #include "agent_map.h"
-#include "nl.h"
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 
@@ -2387,7 +2389,6 @@ int agent_fill_8021q_setting(struct agent *a,
 	return 0;
 }
 
-/* TODO before merge - move me? */
 int agent_clear_traffic_sep(struct agent *a)
 {
 	bool reload = false;
@@ -2407,10 +2408,8 @@ int agent_clear_traffic_sep(struct agent *a)
 
 	agent_exec_platform_scripts("ts cleanup");
 
-	if (reload) {
-		ts_need_reconfig = true;
+	if (reload)
 		nl_check_vlan(a, true);
-	}
 
 	return 0;
 }

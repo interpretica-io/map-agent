@@ -14,6 +14,9 @@
 #include <libubus.h>
 #include <uci.h>
 
+#include <netlink/netlink.h>
+#include <linux/if_bridge.h>
+
 #include <cmdu.h>
 #include <1905_tlvs.h>
 
@@ -28,6 +31,7 @@
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "config.h"
+#include "nl.h"
 #include "agent.h"
 #include "agent_map.h"
 #include "agent_ubus.h"

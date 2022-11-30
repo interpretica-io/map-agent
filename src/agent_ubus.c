@@ -16,6 +16,9 @@
 #include <libubus.h>
 #include <uci.h>
 
+#include <netlink/netlink.h>
+#include <linux/if_bridge.h>
+
 #include <cmdu.h>
 #include <1905_tlvs.h>
 
@@ -30,6 +33,7 @@
 
 #include "timer.h"
 #include "wifi.h"
+#include "nl.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "wifi_ubus.h"

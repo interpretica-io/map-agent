@@ -633,7 +633,6 @@ struct agent {
 #endif /* AGENT_ISLAND_PREVENTION */
 
 	/* traffic separation and netlink events */
-	pthread_t nl_thread;
 	pthread_mutex_t nl_mutex;
 
 	/* dynamic backhaul */
@@ -649,9 +648,7 @@ struct agent {
 	struct timespec backhaul_change_t;
 	struct timespec eth_connect_t;
 
-	/* netlink handling */
-	struct nl_sock *nl_main_sk;
-	struct uloop_fd nl_sk;
+	struct ts_context ts;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
