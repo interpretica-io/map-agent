@@ -478,9 +478,10 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 
 static struct wifi_radio_opclass_channel *
 _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
-				    int bandwidth,
+				    int req_bandwidth,
 				    uint8_t *opclass_id,
-				    uint8_t *channel)
+				    uint8_t *channel,
+				    uint8_t *bandwidth)
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;
@@ -491,12 +492,13 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 
 	*opclass_id = 0;
 	*channel = 0;
+	*bandwidth = 0;
 	best = NULL;
 
 	for (i = 0; i < opclass->entry_num; i++) {
 		entry = &opclass->entry[i];
 
-		if (entry->bandwidth != bandwidth)
+		if (req_bandwidth && entry->bandwidth != req_bandwidth)
 			continue;
 
 		for (j = 0; j < entry->channel_num; j++) {
@@ -506,6 +508,7 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 			if (pref > preference) {
 				preference = pref;
 				*opclass_id = entry->id;
+				*bandwidth = entry->bandwidth;
 				*channel = chan->channel;
 				best = chan;
 			}
@@ -517,6 +520,8 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 	if (*opclass_id == 0)
 		return NULL;
 	if (*channel == 0)
+		return NULL;
+	if (*bandwidth == 0)
 		return NULL;
 
 	return best;
@@ -563,12 +568,13 @@ int wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass, int b
 				       uint8_t *opclass_id, uint8_t *channel)
 {
 	struct wifi_radio_opclass_channel *best;
+	uint8_t bw;
 
-	best = _wifi_opclass_get_higest_preference(opclass, bandwidth, opclass_id, channel);
+	best = _wifi_opclass_get_higest_preference(opclass, bandwidth, opclass_id, channel, &bw);
 	if (!best)
 		return -1;
 
-	switch (bandwidth) {
+	switch (bw) {
 	case 160:
 	case 80:
 		*channel = wifi_get_best_ctrl_channel(opclass, best->ctrl_channels, ARRAY_SIZE(best->ctrl_channels));

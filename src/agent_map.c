@@ -2647,7 +2647,6 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio;
 	struct wifi_radio_opclass opclass = {};
-	uint8_t bws[] = {80, 40, 20};
 	uint8_t target_opclass=0;
 	uint8_t target_channel=0;
 	uint32_t match, found = 0;
@@ -2687,17 +2686,15 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	if (found == 0) {
 		memcpy(channel_resp[*channel_resp_nr].radio_id,
 			radio_id, 6);
-		/* Here response code is a Reserved code
-		 * to decline the request
-		 */
-		channel_resp[*channel_resp_nr].response = 0x04;
+		/* No radio found so report preferences changed */
+		channel_resp[*channel_resp_nr].response = 0x01;
 		*channel_resp_nr = *channel_resp_nr + 1;
 
 		return ret;
 	}
 
 	opclass_nr = data[offset++];
-	trace("ch_preference_op_class_nr: %d\n", opclass_nr);
+	trace("[%s]: ch_preference_op_class_nr: %d\n", radio->name, opclass_nr);
 
 	/* Build E-4 table first */
 	memcpy(&opclass, &radio->opclass, sizeof(opclass));
@@ -2739,20 +2736,16 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 
 	/* Switch to best channel */
-	for (i = 0; i < ARRAY_SIZE(bws); i++) {
-		ret = wifi_opclass_get_higest_preference(&opclass, bws[i],
-							 &target_opclass,
-							 &target_channel);
-		if (!ret)
-			break;
-	}
+	ret = wifi_opclass_get_higest_preference(&opclass, 0,
+						 &target_opclass,
+						 &target_channel);
 
-	trace("higest pref bw %d opclass %u chan %u issue channel switch\n",
-	      bws[i], target_opclass, target_channel);
+	trace("[%s]: higest pref opclass %u chan %u issue channel switch\n",
+	      radio->name, target_opclass, target_channel);
 
 	if (ret) {
 		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
-		channel_resp[*channel_resp_nr].response = 0x04;
+		channel_resp[*channel_resp_nr].response = 0x02;
 		*channel_resp_nr = *channel_resp_nr + 1;
 		return 0;
 	}
@@ -2760,7 +2753,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	ret = agent_channel_switch(a, radio_id, target_channel, target_opclass);
 	if (ret) {
 		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
-		channel_resp[*channel_resp_nr].response = 0x04;
+		channel_resp[*channel_resp_nr].response = 0x01;
 	}
 
 	*channel_resp_nr = *channel_resp_nr + 1;
