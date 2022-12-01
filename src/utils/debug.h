@@ -15,7 +15,10 @@ void start_logging(void);
 void stop_logging(void);
 void start_test_logging(void);
 void stop_test_logging(void);
-void log_message(int level, const char *fmt, ...);
+void log_message(int level, const char *fmt, ...)
+#ifdef __GNUC__
+	__attribute__((__format__(__printf__, 2, 3)));
+#endif
 void log_test(int level, void *var, int len);
 void log_cmdu(int level, void *var);
 
