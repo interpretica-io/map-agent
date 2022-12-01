@@ -828,7 +828,7 @@ static int higher_layer_data(struct ubus_context *ctx, struct ubus_object *obj,
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
 	if (hwaddr_aton(blobmsg_data(tb[HLD_AGENT]), agent_mac) == NULL) {
-		dbg("%s(): wrong ADDR!\n", __func__, len);
+		dbg("%s(): wrong ADDR!\n", __func__);
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
 
@@ -858,7 +858,7 @@ static int higher_layer_data(struct ubus_context *ctx, struct ubus_object *obj,
 	len = len / 2;
 	data = calloc(len, sizeof(uint8_t));
 	if (!data) {
-		dbg("%s(): alloc failure!\n", __func__, len);
+		dbg("%s(): alloc failure!\n", __func__);
 		return UBUS_STATUS_UNKNOWN_ERROR;
 	}
 

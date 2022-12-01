@@ -1556,9 +1556,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		if (!fh) {
 			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
 				err("Failed to find valid interface name, probably "\
-						"maximum number of interfaces have "\
-						"been reached\n", MACFMT "!\n",
-						MAC2STR(bssid));
+				    "maximum number of interfaces have "\
+				    "been reached\n" MACFMT "!\n", MAC2STR(bssid));
 				/* TODO: what should be the correct course of action? */
 				break;
 			}
@@ -4631,8 +4630,7 @@ static int issue_channel_scan(struct agent *a,
 			break; /* TODO: calculate offset and continue or break? */
 		}
 
-		trace("Scaning radio %s neighbors\n",
-		      wifi_get_radio_by_mac(a, r->radio));
+		trace("Scaning radio %s neighbors\n", radio->name);
 
 		/* pass all opclasses & channels */
 		for (j = 0; j < r->num_opclass; j++) {

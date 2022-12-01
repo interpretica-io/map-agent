@@ -476,7 +476,7 @@ int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
 	int ret;
 
 	hwaddr_ntoa(macaddr, macaddrstr);
-	trace("[%s] %s %s %s\n", ifname, __func__, macaddrstr);
+	trace("[%s] %s " MACFMT "\n", ifname, __func__, MAC2STR(macaddr));
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
@@ -788,7 +788,7 @@ int wifi_ubus_radio_status(struct ubus_context *ubus_ctx, const char *radio,
 		ret = ctx.status;
 
 out:
-	trace("[%s] %s ret %d ctx status %d\n", radio, __func__, ret);
+	trace("[%s] %s ret %d ctx status %d\n", radio, __func__, ret, ctx.status);
 	return ret;
 }
 
@@ -802,7 +802,7 @@ int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	int ret;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
-	trace("[%s] %s " MACFMT "\n", ifname, __func__, macstr);
+	trace("[%s] %s " MACFMT "\n", ifname, __func__, MAC2STR(macaddr));
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
@@ -834,7 +834,8 @@ int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	void *t;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
-	trace("[%s] restrict sta " MACFMT " %s\n", ifname, macstr, enable ? "enable" : "disable");
+	trace("[%s] restrict sta " MACFMT " %s\n",
+		  ifname, MAC2STR(macaddr), enable ? "enable" : "disable");
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);

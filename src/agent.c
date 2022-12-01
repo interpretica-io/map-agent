@@ -5800,7 +5800,7 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 
 	if (!a->active_cntlr) {
 		/* Cntlr missing - fall back to active autoconfig probing */
-		trace("No active Controller present!\n", __func__, __LINE__);
+		trace("|%s:%d| No active Controller present!\n", __func__, __LINE__);
 		for (i = 0; i < a->num_radios; i++)
 			a->radios[i].state = AUTOCFG_ACTIVE;
 	}
