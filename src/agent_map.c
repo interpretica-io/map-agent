@@ -4925,10 +4925,10 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 		trace("[%s] scan request finished - opclass action on demand\n", radio);
 		action_required = true;
 	} else if (wifi_opclass_expired(&radio_element->opclass, 120)) {
-		trace("[%s] scan request finished - opclass action due to age\n");
+		trace("[%s] scan request finished - opclass action due to age\n", radio);
 		action_required = true;
 	} else {
-		trace("[%s] scan request finished - opclass action skip age\n");
+		trace("[%s] scan request finished - opclass action skip age\n", radio);
 		action_required = false;
 	}
 
