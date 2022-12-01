@@ -865,6 +865,8 @@ set_uplink() {
 	local ifname=$2
 	local hwaddr
 
+	[ ! -d /var/run/multiap ] && mkdir -p /var/run/multiap
+
 	hwaddr="$(ifconfig $ifname | grep -i hwaddr | awk '{print $5}' | awk '{print tolower($0)}')"
 
 	json_init
