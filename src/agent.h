@@ -605,7 +605,7 @@ struct agent {
 
 	/* channel scan */
 	struct cmdu_buff *req_channel_scan_cmdu;
-	uint8_t status_code;
+	uint8_t scan_status_code;
 	int ignore_scan_finished_event;
 	atimer_t available_scan_timer; /* 5 minutes available for scan */
 	struct timespec last_scan_tsp; /* last scan request timestamp */

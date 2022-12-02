@@ -2992,7 +2992,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	offset += 6;
 	t->data[offset++] = op->opclass;	/* opclass */
 	t->data[offset++] = ch->channel;	/* channel */
-	t->data[offset++] = a->status_code;	/* status code */
+	t->data[offset++] = a->scan_status_code;	/* status code */
 
 	if (!agent_ch_scan_succesful(a))
 		goto out;
@@ -3082,7 +3082,7 @@ int agent_gen_non_success_ch_scan_response_tlv(struct agent *a, struct cmdu_buff
 	offset += 6;
 	t->data[offset++] = opclass;	/* opclass */
 	t->data[offset++] = channel;	/* channel */
-	t->data[offset++] = a->status_code; /* status code */
+	t->data[offset++] = a->scan_status_code; /* status code */
 
 	/* update the tlv length */
 	t->len = offset;

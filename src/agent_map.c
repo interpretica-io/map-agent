@@ -4694,13 +4694,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
-	a->status_code = CH_SCAN_STATUS_SUCCESS;
+	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 	/* Scan not supported */
 	if (!scan_supported(a, rx_cmdu, tv[0][0])) {
 		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 
-		a->status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
+		a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
 		scan = false;
 	}
 
@@ -4708,7 +4708,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	if (scan && !timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
 		dbg("[Status code] SCAN TOO SOON\n\n");
 
-		a->status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
+		a->scan_status_code = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
 		scan = false;
 	}
 
@@ -4718,18 +4718,18 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("[Status code] BOOT SCAN ONLY\n\n");
 
 		/* Special status reported in 'boot only' mode for 'fresh scan' */
-		a->status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
+		a->scan_status_code = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
 		scan = false;
 	}
 
 	/* 'Perform Fresh Scan' bit is not set */
 	if (scan && !(query->mode & SCAN_REQUEST_FRESH_SCAN)) {
 		if (a->cfg.scan_on_boot_only && !check_radios_scanned(a, query))
-			/* Some boot scan results missing yet */
-			a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04 //
+			/* Some boot scan results missing yet - 0x04 */
+			a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 			/* TODO: separate status for each op/ch combination */
 		else
-			a->status_code = CH_SCAN_STATUS_SUCCESS;
+			a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 		scan = false;
 	}
@@ -4743,7 +4743,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		if (ret)
 			return -1;
 
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
+		a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 		return 0;
 	}
 
@@ -4753,7 +4753,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 		/* Cancel the timer of available time (5min) */
 		timer_del(&a->available_scan_timer);
-		a->status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
+		a->scan_status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
 
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
@@ -4785,7 +4785,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 		/* Reset old scan values & return */
 		a->ignore_scan_finished_event = 0;
-		a->status_code = CH_SCAN_STATUS_SUCCESS;
+		a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 		return 0;
 	}
@@ -4793,7 +4793,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	/* Unable to issue a scan */
 	trace("Issuing scan failed!\n");
 
-	if (a->status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
+	if (a->scan_status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
 		/* Ongoing scan in progress - only update data */
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 
@@ -4807,14 +4807,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 		dbg("[Status code] RADIO BUSY\n\n");
 
 		/* Send the 'busy' response */
-		a->status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
+		a->scan_status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
 		if (ret)
 			return -1;
 	}
 
 	/* Reset the status code */
-	a->status_code = CH_SCAN_STATUS_SUCCESS;
+	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 	return 0;
 }

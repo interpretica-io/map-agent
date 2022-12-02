@@ -5755,13 +5755,13 @@ static void agent_available_scan_timeout(atimer_t *t)
 	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
-	a->status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; /* 0x04 */
+	a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; /* 0x04 */
 	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
 	if (ret)
 		return;
 
 	/* Initial status code of the scan */
-	a->status_code = CH_SCAN_STATUS_SUCCESS;
+	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 	cmdu_free(a->req_channel_scan_cmdu);
 	a->req_channel_scan_cmdu = NULL;
 	a->ignore_scan_finished_event = query->num_radio;
@@ -6676,8 +6676,8 @@ int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
 
 bool agent_ch_scan_succesful(struct agent *a)
 {
-	if (a->status_code == CH_SCAN_STATUS_SUCCESS ||
-		a->status_code == CH_SCAN_STATUS_BOOT_SCAN_ONLY)
+	if (a->scan_status_code == CH_SCAN_STATUS_SUCCESS ||
+		a->scan_status_code == CH_SCAN_STATUS_BOOT_SCAN_ONLY)
 		return true;
 
 	return false;
