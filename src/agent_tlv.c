@@ -2994,8 +2994,9 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	t->data[offset++] = ch->channel;	/* channel */
 	t->data[offset++] = a->scan_status_code;	/* status code */
 
+	/* Put (non-success) status code only */
 	if (!agent_ch_scan_succesful(a))
-		goto out;
+		goto put_tlv;
 
 	get_timestamp(NULL, tsp);
 	memcpy(ch->tsp, tsp, strlen(tsp));
@@ -3051,7 +3052,8 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	BUF_PUT_BE32(t->data[offset], 0);		/* scan duration */
 	offset += 4;
 	t->data[offset++] = SCAN_RESULT_SCAN_TYPE;	/* scan type */
-out:
+
+put_tlv:
 	/* update the tlv length */
 	t->len = offset;
 

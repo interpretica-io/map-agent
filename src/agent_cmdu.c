@@ -821,8 +821,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	if (!a || !cmdu || !re)
 		return -1;
 
-	if (!agent_ch_scan_succesful(a))
-		return agent_gen_non_success_ch_scan_response_tlv(a, cmdu, re, 0, 0);
+	/* TODO: use scan cache */
 
 	if (!re->scanlist) {
 		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);

@@ -6676,8 +6676,7 @@ int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
 
 bool agent_ch_scan_succesful(struct agent *a)
 {
-	if (a->scan_status_code == CH_SCAN_STATUS_SUCCESS ||
-		a->scan_status_code == CH_SCAN_STATUS_BOOT_SCAN_ONLY)
+	if (a->scan_status_code == CH_SCAN_STATUS_SUCCESS)
 		return true;
 
 	return false;
