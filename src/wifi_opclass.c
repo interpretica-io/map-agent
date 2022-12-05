@@ -780,7 +780,7 @@ bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8
 	if (!entry)
 		return false;
 
-        chan = wifi_opclass_find_ctrl_channel(entry, channel);
+	chan = wifi_opclass_find_ctrl_channel(entry, channel);
 	if (!chan)
 		return false;
 

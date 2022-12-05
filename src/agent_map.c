@@ -4649,8 +4649,10 @@ bool check_radios_scanned(struct agent *a, struct tlv_channel_scan_request *quer
 static int issue_channel_scan(struct agent *a,
 		struct tlv_channel_scan_request *query)
 {
+	trace("%s: --->\n", __func__);
+
 	uint8_t *q_data;
-	int offset, i;
+	int offset, ri;
 	int ret = 0;
 
 	if (!a || !query)
@@ -4659,14 +4661,14 @@ static int issue_channel_scan(struct agent *a,
 	q_data = (uint8_t *)query;
 	offset = 2;
 
-	for (i = 0; i < query->num_radio; i++) {
+	for (ri = 0; ri < query->num_radio; ri++) {
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
 		struct wifi_radio_element *radio;
 		uint32_t opclasses[128] = {};
 		uint32_t channels[128] = {};
 		uint8_t op_idx = 0, ch_idx = 0;
-		int j, k = 0;
+		int i, j, k = 0;
 
 		offset += sizeof(*r);
 		/* TODO: check if valid hwaddr */
@@ -4676,29 +4678,60 @@ static int issue_channel_scan(struct agent *a,
 			break; /* TODO: calculate offset and continue or break? */
 		}
 
-		trace("Scaning radio %s neighbors\n", radio->name);
+		trace("Attempting to scan radio %s neighbors\n", radio->name);
 
 		/* pass all opclasses & channels */
-		for (j = 0; j < r->num_opclass; j++) {
+		for (i = 0; i < r->num_opclass; i++) {
 			struct channel_scan_request_opclass *op =
 				(struct channel_scan_request_opclass *)&q_data[offset];
 
 			/* Update offset */
 			offset += sizeof(*op) + op->num_channel;
 
-			if (op_idx >= ARRAY_SIZE(opclasses))
-				break;
-
-			if (op->classid > 0)
-				opclasses[op_idx++] = op->classid;
-
-			for (k = 0; k < op->num_channel; k++) {
-
+			for (j = 0; j < op->num_channel; j++) {
 				if (ch_idx >= ARRAY_SIZE(channels))
 					break;
 
-				if (op->channel[k] > 0)
-					channels[ch_idx++] = op->channel[k];
+				if (op->channel[j] > 0)
+					channels[ch_idx++] = op->channel[j];
+			}
+
+			if (op->classid == 0)
+				/* only channels provided, skip opclass */
+				continue;
+
+			if (op_idx >= ARRAY_SIZE(opclasses))
+				break;
+
+			opclasses[op_idx++] = op->classid;
+
+			/* num_channel == 0 indicates that the Multi-AP Agent is
+			 * requested to scan on all channels in the Operating Class.
+			 */
+			if (op->num_channel == 0) {
+				struct wifi_radio_opclass_entry *e;
+				struct wifi_radio_opclass_channel *channel;
+				int id = op->classid;
+
+				e = wifi_opclass_find_entry(&radio->opclass, id);
+				if (!e)
+					continue; /* opclass not found */
+
+				for (k = 0; k < e->channel_num; k++) {
+
+					if (ch_idx >= ARRAY_SIZE(channels))
+						break;
+
+					channel = &e->channel[k];
+					if (!wifi_opclass_id_channel_supported(
+							&radio->opclass,
+							id, channel->channel))
+						continue; /* channel unsuported */
+
+					dbg("%s: adding channel %d to scan list\n",
+					    __func__, channel->channel);
+					channels[ch_idx++] = channel->channel;
+				}
 			}
 		}
 

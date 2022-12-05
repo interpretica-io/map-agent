@@ -32,8 +32,10 @@ int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s num_ssid %d num_freq %d\n", radio, __func__,
-		  param->num_ssid, param->num_freq);
+	trace("[%s] %s num_ssid %d num_freq %d num_opclass %d num_channel %d\n",
+		  radio, __func__,
+		  param->num_ssid, param->num_freq,
+		  num_opclass, num_channel);
 
 	/* Get id from radio name */
 	snprintf(name, sizeof(name), "wifi.radio.%s", radio);

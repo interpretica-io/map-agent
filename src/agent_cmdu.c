@@ -976,6 +976,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 				break;
 			offset += opc_offset;
 			opc = (struct channel_scan_request_opclass *)&q_data[offset];
+			/* Include results for opclass given in request */
 			ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re, opc);
 			if (ret)
 				goto free_cmdu; /* err */
