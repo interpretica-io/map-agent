@@ -5031,10 +5031,15 @@ static int get_channel_scan_request_query(struct agent *a,
 static int report_independent_channel_scan(struct agent *a)
 {
 	struct agent_config *cfg = &a->cfg;
-	struct policy_cfg *c = cfg->pcfg;
+	struct policy_cfg *c;
 	int ret;
 
-	if (!c->report_scan)
+	if (!cfg)
+		return -1;
+
+	c = cfg->pcfg;
+
+	if (!c || !c->report_scan)
 		return -1;
 
 	ret = agent_send_ch_scan_response(a, NULL);
