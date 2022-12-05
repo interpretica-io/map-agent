@@ -1378,7 +1378,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				interface_name, "wps_model_number", out->model_number);
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 				interface_name, "wps_serial_number", out->serial_number);
+	}
 
+	if (multi_ap == 0x01) {
 		if (cfg->eth_onboards_wifi_bhs) {
 			struct netif_bkcfg *bk;
 
@@ -1387,7 +1389,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 					continue;
 
 				wifi_apply_iface_cfg(bk->name, auth_type_str,
-						     ssid, network_key);
+							ssid, network_key);
 				uci_set_wireless_interface_option("mapagent",
 								  "radio",
 								  "device",
