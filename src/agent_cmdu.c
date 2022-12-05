@@ -696,12 +696,51 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 //	return NULL;
 }
 
+static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
+		struct wifi_radio_element *re)
+{
+	int i, j, ret;
+	struct wifi_scanres_element *sl;
+	struct wifi_scanres_opclass_element *op;
+	struct wifi_scanres_channel_element *ch;
+
+	if (!a || !cmdu || !re)
+		return -1;
+
+	/* TODO: use scan cache */
+
+	if (!re->scanlist) {
+		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
+		return -1;
+	}
+
+	sl = re->scanlist;
+	for (i = 0; i < sl->num_opclass_scanned; i++) {
+		op = sl->opclass_scanlist + i;
+
+		if (op->bandwidth != 20)
+			continue;
+
+		for (j = 0; j < op->num_channels_scanned; j++) {
+			ch = op->channel_scanlist + j;
+
+			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
+					re->macaddr, op->opclass, ch);
+			if (ret)
+				return ret;
+			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
+			    __func__, __LINE__);
+		}
+	}
+
+	return 0;
+}
+
 struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
 {
 	struct cmdu_buff *cmdu_data;
-	struct wifi_scanres_element *sl;
-	int ri, i, j;
-	int ch_num;
+	struct wifi_radio_element *re;
+	int ri;
 	int ret;
 
 	trace("%s --->\n", __func__);
@@ -717,28 +756,15 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
 
 	ret = agent_gen_timestamp_tlv(a, cmdu_data);
 	if (ret)
-		goto error;
+		goto error; /* err */
 
 	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
 
 	for (ri = 0; ri < a->num_radios; ri++) {
-		sl = a->radios[ri].scanlist;
-
-		for (i = 0; i < sl->num_opclass_scanned; i++) {
-			if (sl->opclass_scanlist[i].bandwidth != 20)
-				continue;
-
-			ch_num = sl->opclass_scanlist[i].num_channels_scanned;
-
-			for (j = 0; j < ch_num; j++) {
-				ret = agent_gen_ch_scan_response_tlv(a,
-							cmdu_data, &a->radios[ri], i, j);
-				if (ret)
-					goto error;
-				dbg("|%s:%d| added MAP_TLV_CHANNEL_SCAN_RES\n",
-				    __func__, __LINE__);
-			}
-		}
+		re = a->radios + ri;
+		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re);
+		if (ret)
+			goto error; /* err */
 	}
 
 	cmdu_put_eom(cmdu_data);
@@ -812,96 +838,64 @@ static int get_channel_scan_request_opclass_offset(
 	return offset;
 }
 
-static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
-		struct wifi_radio_element *re)
+static int agent_gen_ch_scan_response_opc(struct agent *a,
+		struct cmdu_buff *cmdu, struct wifi_radio_element *re,
+		struct channel_scan_request_opclass *req_opc)
 {
-	int i, j, ret;
+	int ci, i, j, ret;
 	struct wifi_scanres_element *sl;
+	struct wifi_scanres_opclass_element *op;
+	struct wifi_scanres_channel_element *ch;
 
-	if (!a || !cmdu || !re)
+	if (!a || !cmdu || !re || !req_opc)
 		return -1;
 
-	/* TODO: use scan cache */
-
-	if (!re->scanlist) {
-		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
-		return -1;
+	/* Number of Channels not specified in request */
+	if (req_opc->num_channel == 0) {
+		/* Results for all channels in the Operating Class */
+		return -1; /* TODO */
 	}
 
-	sl = re->scanlist;
-	for (i = 0; i < sl->num_opclass_scanned; i++) {
-		int num_channel = sl->opclass_scanlist[i].num_channels_scanned;
+	/* For channels specified in the request */
+	for (ci = 0; ci < req_opc->num_channel; ci++) {
 
-		if (sl->opclass_scanlist[i].bandwidth == 20) {
-			for (j = 0; j < num_channel; j++) {
-				ret = agent_gen_ch_scan_response_tlv(a, cmdu, re, i, j);
-				if (ret)
-					return ret;
-				dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-				    __func__, __LINE__);
-			}
-		}
-	}
+		dbg("|%s:%d| Add Channel Scan Result TLV, op: %u, ch: %u\n",
+		    __func__, __LINE__, req_opc->classid, req_opc->channel[ci]);
 
-	return 0;
-}
-
-static int agent_gen_ch_scan_response_opc(struct agent *a, struct cmdu_buff *cmdu,
-		struct wifi_radio_element *re, struct channel_scan_request_opclass *opc)
-{
-	int i, j, k, ret;
-	struct wifi_scanres_element *sl;
-
-	if (!a || !cmdu || !re || !opc)
-		return -1;
-
-	if (!agent_ch_scan_succesful(a)) {
-		if (opc->num_channel == 0) {
-			/* All channels */
-			return agent_gen_non_success_ch_scan_response_tlv(a, cmdu, re,
-					opc->classid, 0);
-		}
-
-		for (i = 0; i < opc->num_channel; i++) {
+		/* Scan failed: add Scan Status only */
+		if (!agent_ch_scan_succesful(a)) {
 			ret = agent_gen_non_success_ch_scan_response_tlv(a, cmdu, re,
-					opc->classid, opc->channel[i]);
+					req_opc->classid, req_opc->channel[ci]);
 			if (ret)
 				return ret;
 
-			dbg("|%s:%d| Add Channel Scan Result TLV, cid=%d ch=%d\n",
-			    __func__, __LINE__, opc->classid, opc->channel[i]);
+			continue;
 		}
 
-		return 0;
-	}
+		/* Scan succesful: add full Channel Scan Result TLV */
+		if (!re->scanlist) {
+			dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
+			return -1;
+		}
+		sl = re->scanlist;
 
-	/* Succesful scan */
-	if (!re->scanlist) {
-		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
-		return -1;
-	}
+		for (i = 0; i < sl->num_opclass_scanned; i++) {
+			op = sl->opclass_scanlist + i;
 
-	sl = re->scanlist;
+			if (req_opc->classid != op->opclass)
+				continue;
 
-	for (i = 0; i < sl->num_opclass_scanned; i++) {
-		int num_channel = sl->opclass_scanlist[i].num_channels_scanned;
+			for (j = 0; j < op->num_channels_scanned; j++) {
+				ch = op->channel_scanlist + j;
 
-		if (opc->classid != sl->opclass_scanlist[i].opclass)
-			continue;
-
-		for (j = 0; j < num_channel; j++) {
-			for (k = 0; k < opc->num_channel; k++) {
-
-				if (sl->opclass_scanlist[i].channel_scanlist[j].channel
-						!= opc->channel[k])
+				if (ch->channel != req_opc->channel[ci])
 					continue;
 
-				ret = agent_gen_ch_scan_response_tlv(a, cmdu, re, i, j);
+				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
+						re->macaddr, op->opclass, ch);
 				if (ret)
 					return ret;
 
-				dbg("|%s:%d| Add Channel Scan Result TLV, %d:%d\n",
-				    __func__, __LINE__, opc->classid, opc->channel[k]);
 			}
 		}
 	}

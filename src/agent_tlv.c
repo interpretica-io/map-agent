@@ -2970,12 +2970,10 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 }
 
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
-			struct wifi_radio_element *radio, uint32_t opclass_index,
-			uint32_t channel_index)
+			uint8_t *radio_mac, uint8_t opclass_id,
+			struct wifi_scanres_channel_element *ch)
 {
 	struct tlv *t;
-	struct wifi_scanres_opclass_element *op = radio->scanlist[0].opclass_scanlist + opclass_index;
-	struct wifi_scanres_channel_element *ch = op->channel_scanlist + channel_index;
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
 	char tsp[32] = {0};
@@ -2985,12 +2983,13 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	if (!t)
 		return -1;
 
-	trace("\t INFO: radio %s, channel %d\n", radio->name, ch->channel);
+	trace("\t INFO: radio " MACFMT ", channel %d\n",
+		  MAC2STR(radio_mac), ch->channel);
 
 	t->type = MAP_TLV_CHANNEL_SCAN_RES;
-	memcpy(&t->data[offset], radio->macaddr, 6);
+	memcpy(&t->data[offset], radio_mac, 6);
 	offset += 6;
-	t->data[offset++] = op->opclass;	/* opclass */
+	t->data[offset++] = opclass_id;		/* opclass */
 	t->data[offset++] = ch->channel;	/* channel */
 	t->data[offset++] = a->scan_status_code;	/* status code */
 
