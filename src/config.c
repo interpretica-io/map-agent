@@ -1348,7 +1348,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "mbo", "1");
 
-	if (multi_ap == 0x01) {
+	if (multi_ap != 0x01) {
 		char device_type[32] = {0};
 		uint16_t category, sub_category;
 
