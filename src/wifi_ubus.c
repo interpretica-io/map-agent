@@ -24,8 +24,8 @@
 
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 		   struct scan_param_ex *param,
-		   int num_opclass, uint32_t *opclass,
-		   int num_channel, uint32_t *channel)
+		   int num_opclass, uint8_t *opclass,
+		   int num_channel, uint8_t *channel)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};

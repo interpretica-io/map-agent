@@ -68,8 +68,8 @@ int wifi_stop_cac(const char *name)
 }
 
 int wifi_scan(const char *name, struct scan_param_ex *param,
-	      int num_opclass, uint32_t *opclass,
-	      int num_channel, uint32_t *channel)
+	      int num_opclass, uint8_t *opclass,
+	      int num_channel, uint8_t *channel)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;

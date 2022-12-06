@@ -4550,8 +4550,8 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 }
 
 static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *ssid,
-		int num_opclass, uint32_t *opclass,
-		int num_channel, uint32_t *channel)
+		int num_opclass, uint8_t *opclass,
+		int num_channel, uint8_t *channel)
 {
 	struct scan_param_ex param = {};
 	int res = 0;
@@ -4665,9 +4665,9 @@ static int issue_channel_scan(struct agent *a,
 		struct channel_scan_request_radio *r =
 				(struct channel_scan_request_radio *)&q_data[offset];
 		struct wifi_radio_element *radio;
-		uint32_t opclasses[128] = {};
-		uint32_t channels[128] = {};
-		uint8_t op_idx = 0, ch_idx = 0;
+		uint8_t opclasses[128] = {};
+		uint8_t channels[128] = {};
+		int op_idx = 0, ch_idx = 0;
 		int i, j, k = 0;
 
 		offset += sizeof(*r);
