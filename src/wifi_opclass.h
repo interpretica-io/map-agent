@@ -69,6 +69,10 @@ int wifi_opclass_id_num_channels_unsupported(struct wifi_radio_opclass *opclass,
 bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel);
 void wifi_opclass_id_set_preferences(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t preference);
 bool wifi_opclass_is_channel_supported(struct wifi_radio_opclass_channel *chan);
+int wifi_opclass_get_supported_ctrl_channels(struct wifi_radio_opclass *opclass,
+			       uint8_t id,
+			       uint8_t ctrl_channels[],
+			       int *num_channels);
 bool wifi_opclass_is_dfs_channel(struct wifi_radio_opclass_channel *chan);
 bool wifi_opclass_dfs_supported(struct wifi_radio_opclass *opclass);
 bool wifi_opclass_id_dfs_supported(struct wifi_radio_opclass *opclass, uint8_t id);
