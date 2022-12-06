@@ -846,26 +846,38 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	struct wifi_scanres_element *sl;
 	struct wifi_scanres_opclass_element *op;
 	struct wifi_scanres_channel_element *ch;
+	uint8_t channels[128];
+	int num_chan;
 
 	if (!a || !cmdu || !re || !req_opc)
 		return -1;
 
-	/* Number of Channels not specified in request */
+	/* No Channels specified in the request */
 	if (req_opc->num_channel == 0) {
-		/* Results for all channels in the Operating Class */
-		return -1; /* TODO */
+		/* Report all supported channels in Operating Class */
+		num_chan = ARRAY_SIZE(channels);
+		wifi_opclass_get_supported_ctrl_channels(&re->opclass,
+				req_opc->classid,
+				channels,
+				&num_chan);
+	}
+	/* Number and list of Channels specified in the request */
+	else {
+		/* Report for channels from the request */
+		num_chan = (req_opc->num_channel < ARRAY_SIZE(channels) ?
+					req_opc->num_channel : ARRAY_SIZE(channels));
+		memcpy(channels, req_opc->channel, num_chan);
 	}
 
-	/* For channels specified in the request */
-	for (ci = 0; ci < req_opc->num_channel; ci++) {
+	for (ci = 0; ci < num_chan ; ci++) {
 
 		dbg("|%s:%d| Add Channel Scan Result TLV, op: %u, ch: %u\n",
-		    __func__, __LINE__, req_opc->classid, req_opc->channel[ci]);
+		    __func__, __LINE__, req_opc->classid, channels[ci]);
 
 		/* Scan failed: add Scan Status only */
 		if (!agent_ch_scan_succesful(a)) {
 			ret = agent_gen_non_success_ch_scan_response_tlv(a, cmdu, re,
-					req_opc->classid, req_opc->channel[ci]);
+					req_opc->classid, channels[ci]);
 			if (ret)
 				return ret;
 
@@ -888,7 +900,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 			for (j = 0; j < op->num_channels_scanned; j++) {
 				ch = op->channel_scanlist + j;
 
-				if (ch->channel != req_opc->channel[ci])
+				if (ch->channel != channels[ci])
 					continue;
 
 				ret = agent_gen_ch_scan_response_tlv(a, cmdu,

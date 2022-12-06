@@ -4668,7 +4668,7 @@ static int issue_channel_scan(struct agent *a,
 		uint8_t opclasses[128] = {};
 		uint8_t channels[128] = {};
 		int op_idx = 0, ch_idx = 0;
-		int i, j, k = 0;
+		int i, j;
 
 		offset += sizeof(*r);
 		/* TODO: check if valid hwaddr */
@@ -4709,29 +4709,12 @@ static int issue_channel_scan(struct agent *a,
 			 * requested to scan on all channels in the Operating Class.
 			 */
 			if (op->num_channel == 0) {
-				struct wifi_radio_opclass_entry *e;
-				struct wifi_radio_opclass_channel *channel;
-				int id = op->classid;
-
-				e = wifi_opclass_find_entry(&radio->opclass, id);
-				if (!e)
-					continue; /* opclass not found */
-
-				for (k = 0; k < e->channel_num; k++) {
-
-					if (ch_idx >= ARRAY_SIZE(channels))
-						break;
-
-					channel = &e->channel[k];
-					if (!wifi_opclass_id_channel_supported(
-							&radio->opclass,
-							id, channel->channel))
-						continue; /* channel unsuported */
-
-					dbg("%s: adding channel %d to scan list\n",
-					    __func__, channel->channel);
-					channels[ch_idx++] = channel->channel;
-				}
+				ch_idx = ARRAY_SIZE(channels);
+				wifi_opclass_get_supported_ctrl_channels(
+						&radio->opclass,
+						op->classid,
+						channels,
+						&ch_idx);
 			}
 		}
 
