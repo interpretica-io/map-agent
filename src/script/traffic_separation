@@ -124,7 +124,7 @@ EOF
 		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
 		restart=""
 
-		[ "$al_brige" = "" ] && al_bridge="br-lan"
+		[ "$al_bridge" = "" ] && al_bridge="br-lan"
 
 		bridge_vlan_teardown() {
 			local section=$1
@@ -163,7 +163,7 @@ EOF
 		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
 		restart=""
 
-		[ "$al_brige" = "" ] && al_bridge="br-lan"
+		[ "$al_bridge" = "" ] && al_bridge="br-lan"
 
 		bridge_device_teardown() {
 			local section=$1
