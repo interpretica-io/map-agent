@@ -560,6 +560,8 @@ struct nl_sock *nl_init_main_sock(struct agent *a)
 {
 	struct nl_sock *sk;
 
+	setenv("AL_BRIDGE", a->cfg.al_bridge, 1);
+
 	sk = nl_socket_alloc();
 	if (!sk)
 		return NULL;
