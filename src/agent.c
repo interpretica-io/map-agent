@@ -6123,7 +6123,7 @@ void run_agent(void)
 	agent_config_init(w, &w->cfg);
 
 	/* used by some ts script handling */
-	setenv("AL_BRIDGE", a->cfg.al_bridge, 1);
+	setenv("AL_BRIDGE", w->cfg.al_bridge, 1);
 
 	agent_init_wsc_attributes(w);
 
