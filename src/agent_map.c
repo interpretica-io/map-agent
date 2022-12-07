@@ -4510,6 +4510,7 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 	struct wifi_radio_element *re;
 	int ch;
 	int i;
+	uint8_t classid;
 
 	offset = 2; /* mode */
 
@@ -4539,8 +4540,13 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 			continue;
 
 		for (ch = 0; ch < op->num_channel; ch++) {
+			classid = (op->classid ? op->classid : wifi_opclass_get_id(
+					&re->opclass,
+					op->channel[ch],
+					20));
+
 			if (!is_channel_supported_by_radio(re,
-							   op->classid,
+							   classid,
 							   op->channel[ch]))
 				return false;
 		}
