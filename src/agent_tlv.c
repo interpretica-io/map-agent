@@ -2501,8 +2501,6 @@ int agent_clear_traffic_sep(struct agent *a)
 	uci_clear_traffic_sep(&a->cfg);
 	pthread_mutex_unlock(&a->nl_mutex);
 
-	agent_exec_platform_scripts("ts cleanup");
-
 	if (reload)
 		nl_check_vlan(a, true);
 
