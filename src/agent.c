@@ -69,7 +69,9 @@
 #define map_plugin	"ieee1905.map"
 
 #define IFACE_TIMEOUT 1
-#define BOOT_UP_TIMER (0 * 1000)
+#define BOOT_UP_SCAN_TIME	(0 * 1000)
+#define BOOT_UP_SCAN_ITV	(2 * 1000)
+#define BOOT_UP_SCAN_MAX_TRY 5
 
 static struct agent *this_agent;
 
@@ -5570,20 +5572,35 @@ static void agent_boot_scan_cb(atimer_t *t)
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = container_of(t, struct agent, boot_scan_scheduler);
+	bool radio_missing = false;
 	int i;
+
+	if (!a)
+		return; /* err */
 
 	dbg("|%s:%d| boot scan %s", __func__, __LINE__,
 	    a->cfg.scan_on_boot_only ? "enabled" : "disabled");
 
-	/* On boot scan */
-	if (a->cfg.scan_on_boot_only) {
-		for (i = 0; i < a->num_radios; i++) {
-			struct wifi_radio_element *re = &a->radios[i];
+	if (!a->cfg.scan_on_boot_only)
+		/* On boot scan disabled */
+		return;
 
-			if (re->enabled && !re->scanned)
-				wifi_radio_scan_req_all(a, re->name);
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *re = &a->radios[i];
+
+		if (!re || !re->enabled) {
+			radio_missing = true;
+			continue;
 		}
+
+		if (!re->scanned)
+			wifi_radio_scan_req_all(a, re->name);
 	}
+
+	if (a->boot_scan_tries++ < BOOT_UP_SCAN_MAX_TRY
+			&& radio_missing)
+		/* one or more radio not available yet, re-try again later */
+		timer_set(&a->boot_scan_scheduler, BOOT_UP_SCAN_ITV * 1000);
 }
 
 static void agent_radio_stats_cb(atimer_t *t)
@@ -6184,7 +6201,8 @@ void run_agent(void)
 	timer_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 	timer_set(&w->autocfg_dispatcher, 0 * 1000);
 	timer_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
-	timer_set(&w->boot_scan_scheduler, BOOT_UP_TIMER * 1000);
+	w->boot_scan_tries = 0;
+	timer_set(&w->boot_scan_scheduler, BOOT_UP_SCAN_TIME * 1000);
 
 	agent_subscribe_for_cmdus(w);
 

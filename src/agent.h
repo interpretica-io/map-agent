@@ -609,6 +609,7 @@ struct agent {
 	int ignore_scan_finished_event;
 	atimer_t available_scan_timer; /* 5 minutes available for scan */
 	struct timespec last_scan_tsp; /* last scan request timestamp */
+	int boot_scan_tries;
 
 	/* i1905 stack subscription */
 	uint32_t map_oid;
