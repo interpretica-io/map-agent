@@ -24,13 +24,29 @@ EOF
 
 	ts_create() {
 		_net_setup() {
+			net_check_for_vlan() {
+				local section=$1
+				local vid=$2
+
+				config_get vlan "$section" vlan
+
+				[ "$vid" = "$vlan" ] && {
+					echo "1"
+					break
+				}
+			}
+
 			local vid=$1
 			local name="vlan${vid}"
 			local br_dev="${AL_BRIDGE/-/_}"
 			local tag=":t"
 			local self_flags="untagged"
 
-			[ -z "$(uci -q get network.${name})" ] || return
+			config_load network
+
+			exists=$(config_foreach net_check_for_vlan bridge-vlan $vid)
+
+			[ -z "$exists" ] || return
 
 			uci -q set network.${name}="bridge-vlan"
 			uci -q set network.${name}.name="${name}"
