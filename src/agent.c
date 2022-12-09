@@ -5245,7 +5245,7 @@ static void parse_ap(struct ubus_request *req, int type,
 
 }
 
-static int agent_radio_apply_scanresults(struct agent *a,
+static int agent_radio_update_scanlist(struct agent *a,
 		struct wifi_radio_element *re, struct wifi_bss *bsss, int bss_num)
 {
 	int i, idx;
@@ -5330,6 +5330,7 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 
 	trace("[%s] radio scanresults\n", re->name);
 
+	/* Get scan results from the driver */
 	ret = wifi_get_scan_results(re->name, bss, &bss_num);
 
 	if (ret) {
@@ -5337,9 +5338,18 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 		return -1;
 	}
 
-	/* Always empty cashed list before applying new scan results */
+	/* Update scan cache */
+	ret = wifi_scanresults_add(&re->scanresults, &re->opclass, bss, bss_num);
+	if (ret) {
+		dbg("[%s] failed to update scan cache\n", re->name);
+		return -1;
+	}
+
+	/* TODO: update scanlist using fresh results from the cache */
+
+	/* Empty scanlist & add most recent results for reporting */
 	free_scanresults_neighbors(re);
-	ret = agent_radio_apply_scanresults(a, re, bss, bss_num);
+	ret = agent_radio_update_scanlist(a, re, bss, bss_num);
 
 	return ret;
 }
