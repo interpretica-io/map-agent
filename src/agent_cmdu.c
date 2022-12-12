@@ -871,10 +871,12 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	if (req_opc->num_channel == 0) {
 		/* Report all supported channels in Operating Class */
 		num_chan = ARRAY_SIZE(channels);
-		wifi_opclass_get_supported_ctrl_channels(&re->opclass,
-				req_opc->classid,
-				channels,
-				&num_chan);
+		ret = wifi_opclass_get_supported_ctrl_channels(&re->opclass,
+					req_opc->classid,
+					channels,
+					&num_chan);
+		if (ret)
+			return -1;
 	}
 	/* Number and list of Channels specified in the request */
 	else {
@@ -996,6 +998,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 			goto put_tlv; /* OK */
 		}
 
+		opc_offset = 0;
 		/* One or more opclasses were listed in the request */
 		for (j = 0; j < reqr->num_opclass; j++) {
 			opc_offset += get_channel_scan_request_opclass_offset(j, reqr);
