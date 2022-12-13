@@ -286,30 +286,6 @@ static int check_supported_role_tlv(struct tlv *t)
 				sizeof(struct tlv_supported_role));
 }
 
-/* Check MultiAP Profile TLV */
-static int check_map_profile_tlv(struct tlv *t)
-{
-	/* profile (1 byte) */
-	return check_serialized_tlv(t,
-				sizeof(struct tlv_map_profile));
-}
-
-/* Check SearchedRole TLV */
-static int check_searched_role_tlv(struct tlv *t)
-{
-	/* role (1 byte) */
-	return check_serialized_tlv(t,
-				sizeof(struct tlv_searched_role));
-}
-
-/* Check AutoconfigFreqBand TLV */
-static int check_autoconfig_freq_band_tlv(struct tlv *t)
-{
-	/* band (1 byte) */
-	return check_serialized_tlv(t,
-				sizeof(struct tlv_autoconfig_band));
-}
-
 /* Check AP Capability TLV */
 static int check_ap_capability_tlv(struct tlv *t)
 {
@@ -774,6 +750,13 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 	return true;
 }
 
+/* 0: 1905.1 AL MAC address type TLV
+ * 1: SearchedRole TLV
+ * 2: AutoconfigFreqBand TLV
+ * 3: SupportedService TLV
+ * 4: SearchedService TLV
+ * 5: MultiAP Profile TLV
+ **/
 bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
 	int ret;
@@ -789,38 +772,20 @@ bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 		return false;
 	}
 
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[5][0]) {
-		dbg("%s: Missing one or more mandatory TLV!\n", __func__);
-		return false;
-	}
-
-	/* Parse 1905.1 AL MAC address type TLV */
-	if (check_al_mac_addr_type_tlv(tv[0][0]))
+	if (tv[3][0] && check_supported_service_tlv(tv[3][0]))
 		return false;
 
-	/* Parse SearchedRole TLV */
-	if (check_searched_role_tlv(tv[1][0]))
-		return false;
-
-	/* Parse AutoconfigFreqBand TLV */
-	if (check_autoconfig_freq_band_tlv(tv[2][0]))
-		return false;
-
-	/* Parse SupportedService TLV */
-	if (check_supported_service_tlv(tv[3][0]))
-		return false;
-
-	/* Parse SearchedService TLV */
-	if (check_searched_service_tlv(tv[4][0]))
-		return false;
-
-	/* Parse MultiAP Profile TLV */
-	if (check_map_profile_tlv(tv[5][0]))
+	if (tv[4][0] && check_searched_service_tlv(tv[4][0]))
 		return false;
 
 	return true;
 }
 
+/* 0: SupportedRole TLV
+ * 1: SupportedFreqBand TLV
+ * 2: SupportedService TLV
+ * 3: MultiAP Profile TLV
+ **/
 bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 {
 	int ret;
@@ -836,27 +801,8 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 		return false;
 	}
 
-	if (!tv[0][0] || !tv[2][0] || !tv[3][0]) {
-		dbg("%s: Missing one or more mandatory TLV!\n", __func__);
+	if (tv[2][0] && check_supported_service_tlv(tv[2][0]))
 		return false;
-	}
-
-	/* Parse SupportedRole TLV */
-	if (check_supported_role_tlv(tv[0][0]))
-		return false;
-
-	/* Parse SupportedFreqBand TLV */
-	if (check_supported_band_tlv(tv[1][0]))
-		return false;
-
-	/* Parse SupportedService TLV */
-	if (check_supported_service_tlv(tv[2][0]))
-		return false;
-
-	/* Parse MultiAP Profile TLV */
-	if (check_map_profile_tlv(tv[3][0]))
-		return false;
-
 
 	return true;
 }

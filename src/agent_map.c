@@ -962,12 +962,14 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 		}
 	}
 
-	for (i = 1; i <= tv[3][0]->data[0]; i++) {
-		if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER)
-			cntlr = true;
-		else if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_AGENT)
-			/* send topology query to the agent to get oper bss */
-			send_topology_query(a, aladdr_origin);
+	if (tv[3][0]) {
+		for (i = 1; i <= tv[3][0]->data[0]; i++) {
+			if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER)
+				cntlr = true;
+			else if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_AGENT)
+				/* send topology query to the agent to get oper bss */
+				send_topology_query(a, aladdr_origin);
+		}
 	}
 
 	if (cntlr) {
@@ -1072,7 +1074,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	if (tv[2][0]->data[0] > 0) {
+	if (tv[2][0]) {
 		for (i = 0; i < tv[2][0]->data[0]; i++) {
 			if (tv[2][0]->data[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
 				cntlr = true;
