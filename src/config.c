@@ -2227,6 +2227,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->encryption |= WPS_AUTH_WPA2PSK;
 			n->encryption |= WPS_AUTH_SAE;
 			n->encryption |= WPS_AUTH_OPEN;
+			n->encryption |= WPS_AUTH_WPA;
+			n->encryption |= WPS_AUTH_WPA2;
+			n->encryption |= WPS_AUTH_WPAPSK;
 		}
 
 		if (tb[WIFI_RADIO_DEDICATED]) {
