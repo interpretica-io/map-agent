@@ -241,76 +241,113 @@ static int dbg_wifi_ap_status(struct ubus_context *ctx, struct ubus_object *obj,
 
 enum {
 	DBG_WIFI_RADIO_SCANRESULTS_RADIO,
+	DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC,
 	_DBG_WIFI_RADIO_SCANRESULTS_MAX
 };
 
 static const struct blobmsg_policy dbg_wifi_radio_scanresults_params[_DBG_WIFI_RADIO_SCANRESULTS_MAX] = {
-	[DBG_WIFI_RADIO_SCANRESULTS_RADIO] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
+	[DBG_WIFI_RADIO_SCANRESULTS_RADIO] = {
+		.name = "radio",
+		.type = BLOBMSG_TYPE_STRING
+	},
+	[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC] = {
+		.name = "radio_mac",
+		.type = BLOBMSG_TYPE_STRING
+	},
 };
+
 static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 				      struct ubus_request_data *req, const char *method,
 				      struct blob_attr *msg)
 {
+	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct wifi_radio_element *re = NULL;
 	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
 	struct wifi_bss bss[128];
 	char bssidstr[18] = {};
+	char mac_str[18] = {};
+	uint8_t radio_mac[6] = {0};
 	int bss_num = ARRAY_SIZE(bss);
 	struct blob_buf bb = {};
-	const char *radio;
+	char *radio;
 	int bandwidth;
-	void *t, *a;
-	int i, ret;
+	void *t, *a, *b;
+	int i, j, ret;
 
 	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX, tb,
 		      blob_data(msg), blob_len(msg));
 
-	if (!tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO])
-		return UBUS_STATUS_UNKNOWN_ERROR;
+	if (tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]) {
+		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
+		re = wifi_ifname_to_radio_element(agent, radio);
+		if (!re) {
+			dbg("failed to get radio by name\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	} else if (tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC]) {
+		strncpy(mac_str,
+				blobmsg_data(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC]),
+							 sizeof(mac_str) - 1);
 
-	radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
+		if (!hwaddr_aton(mac_str, radio_mac)) {
+			dbg("wrongly formated radio MAC\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
 
-	ret = wifi_get_scan_results(radio, bss, &bss_num);
-	if (ret)
-		return UBUS_STATUS_UNKNOWN_ERROR;
+		re = wifi_get_radio_by_mac(agent, radio_mac);
+		if (!re) {
+			dbg("failed to get radio by MAC\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	}
 
 	blob_buf_init(&bb, 0);
 
-	a = blobmsg_open_array(&bb, "accesspoints");
-	for (i = 0; i < bss_num; i++) {
-		hwaddr_ntoa(bss[i].bssid, bssidstr);
+	b = blobmsg_open_array(&bb, "radios");
 
-		switch (bss[i].curr_bw) {
-		case BW20:
-			bandwidth = 20;
-			break;
-		case BW40:
-			bandwidth = 40;
-			break;
-		case BW80:
-			bandwidth = 80;
-			break;
-		case BW160:
-			bandwidth = 160;
-			break;
-		case BW8080:
-			bandwidth = 8080;
-			break;
-		default:
-			bandwidth = 20;
-			break;
+	for (i = 0; i < agent->num_radios; i++) {
+		char macaddrstr[18] = {0};
+		struct wifi_radio_element *c_re = NULL;
+		void *b1;
+
+		c_re = &agent->radios[i];
+
+		if (re && re != c_re)
+			/* other radio requested */
+			continue;
+
+		b1 = blobmsg_open_table(&bb, "");
+
+		hwaddr_ntoa(c_re->macaddr, macaddrstr);
+		blobmsg_add_string(&bb, "macaddr", macaddrstr);
+		bss_num = ARRAY_SIZE(bss);
+		ret = wifi_get_scan_results(c_re->name, bss, &bss_num);
+		if (ret) {
+			dbg("failed to get scan results for radio %s\n", c_re->name);
+			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 
-		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "ssid", (char *) bss[i].ssid);
-		blobmsg_add_string(&bb, "bssid", bssidstr);
-		blobmsg_add_u32(&bb, "channel", bss[i].channel);
-		blobmsg_add_u32(&bb, "bandwidth", bandwidth);
-		blobmsg_add_u32(&bb, "rssi", bss[i].rssi);
-		blobmsg_add_u32(&bb, "load_stas", bss[i].load.sta_count);
-		blobmsg_add_u32(&bb, "load_utilization", bss[i].load.utilization);
-		blobmsg_close_table(&bb, t);
+		a = blobmsg_open_array(&bb, "accesspoints");
+		for (j = 0; j < bss_num; j++) {
+			hwaddr_ntoa(bss[j].bssid, bssidstr);
+			bandwidth = wifi_bw_to_bw(bss[j].curr_bw);
+
+			t = blobmsg_open_table(&bb, "");
+			blobmsg_add_string(&bb, "ssid", (char *) bss[j].ssid);
+			blobmsg_add_string(&bb, "bssid", bssidstr);
+			blobmsg_add_u32(&bb, "channel", bss[j].channel);
+			blobmsg_add_u32(&bb, "bandwidth", bandwidth);
+			blobmsg_add_u32(&bb, "rssi", bss[j].rssi);
+			blobmsg_add_u32(&bb, "load_stas", bss[j].load.sta_count);
+			blobmsg_add_u32(&bb, "load_utilization",
+					bss[j].load.utilization);
+			blobmsg_close_table(&bb, t);
+		}
+		blobmsg_close_array(&bb, a); /* accesspoints */
+		blobmsg_close_table(&bb, b1);
 	}
-	blobmsg_close_array(&bb, a);
+
+	blobmsg_close_array(&bb, b); /* radios */
 
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
