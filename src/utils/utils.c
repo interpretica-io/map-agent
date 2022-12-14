@@ -147,6 +147,14 @@ int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw)
 	return 0;
 }
 
+void timestamp_update(struct timespec *ts)
+{
+	if (clock_gettime(CLOCK_MONOTONIC, ts) < 0) {
+		ts->tv_sec = 0;
+		ts->tv_nsec = 0;
+	}
+}
+
 /* returns difference in ms */
 uint32_t timestamp_diff_ms(struct timespec ts_1,
 		struct timespec ts_2)
@@ -162,6 +170,24 @@ uint32_t timestamp_diff_ms(struct timespec ts_1,
 		return (ms_2 - ms_1);
 	else
 		return (ms_1 - ms_2);
+}
+
+/* Time difference in seconds */
+uint32_t timestamp_elapsed_sec(struct timespec *ts)
+{
+	struct timespec now;
+	uint32_t elapsed;
+
+	if (ts->tv_sec == 0)
+		return -1;
+
+	/* seconds and nanoseconds since the Epoch */
+	if (clock_gettime(CLOCK_MONOTONIC, &now) < 0)
+		now.tv_sec = 0;
+
+	elapsed = now.tv_sec - ts->tv_sec;
+
+	return (elapsed > 0) ? elapsed : 0;
 }
 
 /* check if timestamp expired */
