@@ -82,17 +82,17 @@ int wifi_scanresults_add(struct wifi_scanresults *results,
 	return 0;
 }
 
+/* Check for outdated scan results and mark as 'expired' */
 void wifi_scanresults_mark_expired(struct wifi_scanresults *results)
 {
-	trace("%s: --->\n", __func__);
-
 	int i;
 	struct wifi_scanresults_entry *en;
 
 	for (i = 0; i < results->entry_num; i++) {
 		en = &results->entry[i];
 
-		if (timestamp_expired(&en->tsp, SCANRESULTS_MAX_AGE))
+		if (en->expired == false &&
+				timestamp_expired(&en->tsp, SCANRESULTS_MAX_AGE))
 			en->expired = true;
 	}
 }

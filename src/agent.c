@@ -5658,6 +5658,10 @@ static void agent_radio_stats_cb(atimer_t *t)
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		struct wifi_radio_element *r = &a->radios[i];
 
+		/* mark outdated scanresults */
+		wifi_scanresults_mark_expired(&r->scanresults);
+
+		/* get radio status and update stats */
 		snprintf(r_objname, 31, "wifi.radio.%s", r->name);
 		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
 
