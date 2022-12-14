@@ -457,7 +457,6 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *channel;
-	uint8_t pref;
 	int i, j;
 
 	for (i = 0; i < opclass->entry_num; i++) {
@@ -465,12 +464,6 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 
 		for (j = 0; j < entry->channel_num; j++) {
 			channel = &entry->channel[j];
-
-			/* Skip unsupported channels */
-			pref = (channel->preference & CHANNEL_PREF_MASK) >> 4;
-			if (!pref)
-				continue;
-
 			channel->preference = preference;
 		}
 	}
@@ -1027,4 +1020,27 @@ uint8_t wifi_opclass_find_id_from_channel(struct wifi_radio_opclass *opclass,
 	}
 
 	return 0;
+}
+
+void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int i, j;
+
+	for (i = 0; i < out->entry_num; i++) {
+		entry = &out->entry[i];
+
+		if (!wifi_opclass_id_supported(in, entry->id)) {
+			wifi_opclass_id_set_preferences(out, entry->id, 0x00);
+			continue;
+		}
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (!wifi_opclass_id_channel_supported(in, entry->id, channel->channel))
+				channel->preference = 0x0;
+		}
+	}
 }

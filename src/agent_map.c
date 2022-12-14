@@ -2754,6 +2754,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	/* Build E-4 table first */
 	memcpy(&opclass, &radio->opclass, sizeof(opclass));
 	wifi_opclass_set_preferences(&opclass, 0x0f << 4);
+	wifi_opclass_mark_unsupported(&opclass, &radio->opclass);
 
 	for (i = 0; i < opclass_nr; i++) {
 		struct wifi_radio_opclass_entry *entry;
