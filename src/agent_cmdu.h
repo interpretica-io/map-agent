@@ -55,7 +55,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		uint16_t mid);
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
-					    uint8_t *mac, uint8_t *bssid);
+					    uint8_t *mac, uint8_t *bssid, uint16_t reason);
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 		struct cmdu_buff *rx_cmdu);
 struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,

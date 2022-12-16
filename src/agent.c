@@ -1386,7 +1386,7 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 	return -2;
 }
 
-int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event)
+int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event, uint16_t reason)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -1405,11 +1405,7 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	cmdu_free(cmdu);
 
 	if (!assoc_event) {
-		/* TODO:need to check
-		 * send this event for every disassociation event
-		 * or when s->ref count set to zero.
-		 */
-		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid);
+		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid, reason);
 		if (!cmdu)
 			goto error;
 
@@ -1966,6 +1962,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		};
 		char mac_str[18] = {0};
 		uint8_t mac[6] = {0};
+		uint16_t reason = 1;
 
 		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -1980,13 +1977,33 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		if (add) {
 			assoc_event = 1; // Client has joined the BSS
-			wifi_topology_notification(a, mac, ifname, assoc_event);
+			wifi_topology_notification(a, mac, ifname, assoc_event, reason);
 			wifi_add_sta(a, ifname, mac);
 		} else if (del) {
 			assoc_event = 0; // Client has left the BSS
-			wifi_topology_notification(a, mac, ifname, assoc_event);
+			wifi_topology_notification(a, mac, ifname, assoc_event, reason);
 			wifi_del_sta(a, ifname, mac);
 		}
+	} else if (!strcmp(event, "deauth")) {
+		static const struct blobmsg_policy data_attr[] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "reason", .type = BLOBMSG_TYPE_INT32 },
+		};
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+		uint8_t mac[6] = {};
+		uint16_t reason = 1;
+
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
+			      blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1])
+			return;
+
+		if (!hwaddr_aton(blobmsg_data(data[0]), mac))
+			return;
+
+		reason = blobmsg_get_u32(data[1]);
+		wifi_topology_notification(a, mac, ifname, 0, reason);
 
 	} else if (!strcmp(event, "btm-resp")) {
 		struct blob_attr *data[3];

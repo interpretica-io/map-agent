@@ -1198,17 +1198,12 @@ out:
 }
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
-		uint8_t *mac, uint8_t *bssid)
+		uint8_t *mac, uint8_t *bssid, uint16_t reason_code)
 {
 	uint16_t mid = 0;
 	int ret;
 	struct cmdu_buff *cmdu;
 	struct sta *s;
-
-	/* TODO/hardcoded
-	 * need this data from wifi.sta event
-	 */
-	uint16_t reason_code = 0x00;
 
 	cmdu = cmdu_alloc_simple(CMDU_CLIENT_DISASSOCIATION_STATS, &mid);
 	if (!cmdu) {
@@ -1218,12 +1213,8 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
+	/* We add station only after authorize */
 	s = find_sta_by_mac(a, mac);
-	if (!s) {
-		dbg("sta " MACFMT " is not associated with any BSS\n",
-				MAC2STR(mac));
-		goto error;
-	}
 
 	/* STA MAC Address TLV */
 	ret = agent_gen_sta_mac(a, cmdu, mac);
@@ -1235,11 +1226,12 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 	if (ret)
 		goto error;
 
-	/* Associated STA Traffic Stats TLV */
-	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, s);
-	if (ret)
-		goto error;
-
+	/* Authorized STA Traffic Stats TLV */
+	if (s) {
+		ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, s);
+		if (ret)
+			goto error;
+	}
 	cmdu_put_eom(cmdu);
 
 	return cmdu;
