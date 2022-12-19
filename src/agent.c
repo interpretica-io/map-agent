@@ -3174,6 +3174,11 @@ static void agent_bh_lost_cb(atimer_t *t)
 #endif /* AGENT_ISLAND_PREVENTION */
 
 	agent_exec_platform_scripts("bsta_enable_all");
+
+	a->progress_attempts = 0;
+	if (!a->progressing)
+		timer_set(&a->upgrade_backhaul_scheduler, 60 * 1000);
+
 	agent_config_reload(&a->cfg);
 	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
 		timer_set(&a->bh_reconf_timer,
