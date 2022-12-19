@@ -3212,7 +3212,8 @@ static void agent_disable_unconnected_bsta_cb(atimer_t *t)
 
 		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
 		agent_exec_platform_scripts(fmt);
-		timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
+		if (!a->progressing)
+			timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 	}
 
 	a->progress_attempts = 0;
@@ -3589,7 +3590,8 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 
 	wifi_bsta_disconnect(a, bk->name);
 	cac_time += 20;
-	timer_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
+	if (!a->progressing)
+		timer_set(&a->upgrade_backhaul_scheduler, cac_time * 1000);
 
 	timestamp_update(&bk->cac_start);
 	bk->cac_time = cac_time - 5;
@@ -3603,7 +3605,8 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	/* Start CAC */
 	if (WARN_ON(agent_channel_switch(a, re->macaddr, re->current_channel, re->current_opclass))) {
 		bk->cac_time = 0;
-		timer_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
+		if (!a->progressing)
+			timer_set(&a->upgrade_backhaul_scheduler, 5 * 1000);
 	}
 
 	/* Don't wait - switch bsta */
