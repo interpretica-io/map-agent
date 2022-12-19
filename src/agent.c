@@ -3239,8 +3239,6 @@ static void agent_upgrade_backhaul_cb(atimer_t *t)
 	/* Check CAC */
 	wifi_bsta_check_cac_done(a);
 
-	a->progress_attempts++;
-
 	if (a->progress_attempts == 1)
 		timeout = 60 * 5; /* 5 minutes */
 	else if (a->progress_attempts >= 2)
@@ -3255,6 +3253,7 @@ static void agent_upgrade_backhaul_cb(atimer_t *t)
 	if (!a->progressing) {
 		agent_exec_platform_scripts("bsta_scan_on_enabled");
 		a->progressing = true;
+		a->progress_attempts++;
 		timer_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
 		timestamp_update(&a->dynbh_last_start);
 	} else {
