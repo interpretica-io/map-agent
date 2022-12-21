@@ -452,7 +452,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 							if (!ret)
 								printf("|%s:%d| Successfully brought up interface %s\n",
 								       __func__, __LINE__, ifname);
-							};
+						}
 						break;
 					}
 				}
