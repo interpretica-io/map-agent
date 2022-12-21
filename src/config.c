@@ -2224,6 +2224,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 				} else if (!strcmp(xi->name, "psk-mixed")) {
 					n->encryption |= WPS_AUTH_WPAPSK;
 					n->encryption |= WPS_AUTH_WPA2PSK;
+				} else if (!strcmp(xi->name, "psk")) {
+					n->encryption |= WPS_AUTH_WPAPSK;
 				} else if (!strcmp(xi->name, "wpa")) {
 					n->encryption |= WPS_AUTH_WPA;
 				} else if (!strcmp(xi->name, "wpa2")) {
