@@ -17,8 +17,8 @@ bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -84,8 +84,8 @@ bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 11, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -766,8 +766,8 @@ bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 6, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -795,8 +795,8 @@ bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 4, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -817,8 +817,8 @@ bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -853,8 +853,8 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16])
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 9, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 
 		return false;
 	}
@@ -928,8 +928,8 @@ bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlv
 	const int max_num_of_tlvs = 16;
 
 	if (map_cmdu_parse_tlvs(cmdu, tlvs, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return false;
 	}
 
@@ -957,8 +957,8 @@ bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tlvs[][16], size_t 
 	int ret = map_cmdu_parse_tlvs(cmdu, tlvs, tlvs_size, 4);
 
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return false;
 	}
 

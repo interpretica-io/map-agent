@@ -484,8 +484,8 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
@@ -2308,8 +2308,8 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 7, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
@@ -2893,8 +2893,8 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return ret;
 	}
 
@@ -3918,8 +3918,8 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return ret;
 	}
 
@@ -4281,8 +4281,8 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return ret;
 	}
 
@@ -4339,8 +4339,8 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 	trace("%s: --->\n", __func__);
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
@@ -4483,8 +4483,8 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
@@ -5111,8 +5111,8 @@ static int get_channel_scan_request_query(struct agent *a,
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
@@ -5215,8 +5215,8 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 	trace("%s: --->\n", __func__);
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return ret;
 	}
 
@@ -5296,8 +5296,8 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 	trace("%s: --->\n", __func__);
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return ret;
 	}
 

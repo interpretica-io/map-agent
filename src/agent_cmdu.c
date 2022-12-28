@@ -165,8 +165,8 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return NULL;
 	}
 
@@ -423,8 +423,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return NULL;
 	}
 
@@ -1555,8 +1555,8 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	/* parse received CMDU */
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return NULL;
 	}
 

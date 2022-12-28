@@ -116,8 +116,8 @@ static void bsta_steer_cb(atimer_t *t)
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		goto out;
 	}
 
@@ -3446,8 +3446,8 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		goto out;
 	}
 
@@ -5831,8 +5831,8 @@ static void agent_available_scan_timeout(atimer_t *t)
 
 	ret = map_cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, 1, 2);
 	if (ret) {
-		dbg("%s: cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    ieee1905_error, ieee1905_strerror(ieee1905_error));
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return;
 	}
 	if (!tv[0][0]) {
