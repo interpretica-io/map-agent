@@ -19,7 +19,7 @@ function exec_cmd()
 exec_cmd apt update
 exec_cmd apt install -y iproute2
 
-# libwifi-6.so + libeasy.so
+# libwifi-*.so + libeasy.so
 cd /opt/dev
 rm -fr easy-soc-libs
 mkdir -p /usr/include/easy
@@ -31,7 +31,7 @@ exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h /usr/include/ea
 cd ../libwifi
 exec_cmd make WIFI_TYPE="TEST"
 exec_cmd cp wifi.h /usr/include/
-exec_cmd cp -a libwifi-6*.so* /usr/lib
+exec_cmd cp -a libwifi-*.so* /usr/lib
 
 # wifimngr
 cd /opt/dev

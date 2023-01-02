@@ -25,7 +25,7 @@ CC		= gcc
 MAPAGENT_LIB_DIR	?= $(shell dirname $(PWD))
 MAPAGENT_LIB	= -lmapagent -L$(MAPAGENT_LIB_DIR)
 CMOCKA_LIB	= -l cmocka
-LIBS		= $(MAPAGENT_LIB) $(CMOCKA_LIB) -lwifi-6 -pthread -luci -lubus -lubox -ljson-c -lblobmsg_json -lnl-genl-3 -lnl-3 -ljson-validator -ljson-schema-validator -ljson-editor
+LIBS		= $(MAPAGENT_LIB) $(CMOCKA_LIB) -lwifi-7 -pthread -luci -lubus -lubox -ljson-c -lblobmsg_json -lnl-genl-3 -lnl-3 -ljson-validator -ljson-schema-validator -ljson-editor
 CFLAGS		= -g -Wall -I../..
 LDFLAGS		= $(LIBS) -Wl,-rpath=$(MAPAGENT_LIB_DIR) -I$(MAPAGENT_LIB_DIR)
 UNIT_TESTS	= unit_test_agent
