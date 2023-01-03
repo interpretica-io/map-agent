@@ -377,7 +377,7 @@ root@iopsys-021000000001:~# cat /tmp/dhcp.leases
 
 By using tcpdump, we can now observe that this clients traffic will now have its
 VLAN ID 20 tag intact over **br-lan**, which means it will not egress through from
-**br-lan** as now egress rules are set for VID 20 on **br-lan**.
+**br-lan** as no egress rules are set for VID 20 on **br-lan**.
 
 ```
 root@iopsys-021000000001:~# tcpdump -nei br-lan icmp

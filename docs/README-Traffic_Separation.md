@@ -102,10 +102,10 @@ be appended or untagged at the bridge and each specified port.
 |--------|---------|-------------|
 | name   | string  | Unique section identifier |
 | device | string  | Map to a device section with the same name |
-| vlan   | integer | VLAN ID for which this section dictates tagging ruels |
+| vlan   | integer | VLAN ID for which this section dictates tagging rules |
 | flags  | string  | List of egress and ingress rules for the bridge.<br /> 'untagged' = Packets egress untagged for specified VID<br /> 'pvid' = Add VID tag for ingressing untagged frames |
 | local  | boolean | Whether any tagging rules should be applied at bridge level for this VLAN ID |
-| ports  | string  | List of ports and port desired VLAN ID handling at port level<br /> '*port*:t' = Keep VID tag intact for ingressing and egressing traffic<br /> '*port*:*' = Add VID tag for ingress and remove tag on egress<br /> '*port*' = Add VID tag for ingress and remove tag on egress |
+| ports  | list  | List of ports and port desired VLAN ID handling at port level<br /> '*port*:t' = Keep VID tag intact for ingressing and egressing traffic<br /> '*port*:*' = Add VID tag for ingress and remove tag on egress<br /> '*port*' = Add VID tag for ingress and remove tag on egress |
 
 Map-agent will create these sections for each passed VLAN ID within the Traffic
 Separation TLV. At the Ethernet port level map-agent will add egress and ingress
@@ -189,3 +189,90 @@ tags are dropped. In example above *eth2* will:
 
 For wireless port *wl0.2*:
 * Transfer untagged traffic to vid 50.
+
+
+## Wi-Fi Guest-to-Guest Isolation
+
+With Wi-Fi guest-to-guest isolation enabled, clients within the same guest VLAN
+ID may not send or receive traffic from one another.
+
+Guest-to-guest isolation will set the wireless configuration option `isolate` to
+1 to prevent intra-BSS traffic between STAs. Additionally, `ebtables` filter
+rules are added to prevent communication between WiFi guest STAs connected to
+different devices.
+
+This feature does not affect Wi-Fi clients on the primary VLAN.
+
+### Configuration
+
+This can be enabled with the map-agent UCI configuration's (global section)
+option name 'guest_isolation'.
+
+```
+config agent 'agent'
+        option enabled '1'
+        option brcm_setup '1'
+        option al_bridge 'br-lan'
+        option netdev 'wl'
+        option island_prevention '0'
+        option eth_onboards_wifi_bhs '1'
+        option guest_isolation '1'
+```
+
+### Implementation
+
+When traffic separation is enabled as provided by **Default 802.1Q Settings TLV**
+and **Traffic Separation Policy TLV** and the option `guest_isolation` is set
+map-agent will create ebtables rules as follows:
+
+```
+root@iopsys-44d43771b730:~# ebtables -L
+Bridge table: filter
+
+Bridge chain: INPUT, entries: 0, policy: ACCEPT
+
+Bridge chain: FORWARD, entries: 4, policy: ACCEPT
+-p 802_1Q -i wl0.2 -o wds+ --vlan-id ! 1 -j DROP
+-p 802_1Q -i wds+ -o wl0.2 --vlan-id ! 1 -j DROP
+-p 802_1Q -i wl1.2 -o wds+ --vlan-id ! 1 -j DROP
+-p 802_1Q -i wds+ -o wl1.2 --vlan-id ! 1 -j DROP
+
+Bridge chain: OUTPUT, entries: 0, policy: ACCEPT
+```
+
+These rules are applied for any fronthaul interface with a guest VLAN ID. The
+ebtable rules will drop any traffic with a VLAN ID tag that differs from the
+primary that is egressing over a 4address mode link. And vice versa, any traffic
+with a VLAN ID tag that differs from the primary ingressing over a 4address mode
+link and egressing over a fronthaul interface with a guest VLAN ID will be
+dropped. This prevents any traffic from flowing over the guest network between
+clients connected at different nodes.
+
+To prevent intra-BSS traffic, hostapd `isolate` option is set over the
+guest fronthaul interfaces to prevent client to client traffic.
+
+```
+config wifi-iface 'wl1_2_ap'
+	option ifname 'wl1.2'
+	option ieee80211k '1'
+	option bss_transition '1'
+	option wps '1'
+	option wps_pushbutton '1'
+	option uuid 'c96f5e29-9c4a-4abf-942d-44D43771B730'
+	option network 'lan'
+	option ssid 'iopsys-vid20'
+	option key '1234567890'
+	option encryption 'sae-mixed+aes'
+	option mode 'ap'
+	option device 'wl1'
+	option multi_ap '2'
+	option ieee80211w '1'
+	option disabled '0'
+	option mbo '1'
+	option wps_device_type '6-0050f204-1'
+	option multicast_to_unicast '1'
+	option isolate '1'                                     # isolate traffic
+	option multi_ap_backhaul_ssid 'MAP-44D43771B730-BH-2.4GHz'
+	option multi_ap_backhaul_key '626fb1949a0f05a0643c067f91c66582fe7f20a2531cdd933b2627b3b9c610b'
+
+```

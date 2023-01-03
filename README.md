@@ -884,15 +884,18 @@ available.
 Each backhaul STA can be assigned with a priority from its configuration:
 
 ```
-config radio
-	option device 'wl0'
+config bsta
+	option ifname 'wl0'
 	option band '5'
+	option device 'wl0'
 	option priority '0'
 
-config radio
-	option device 'wl1'
+config bsta
+	option ifname 'wl1'
 	option band '2'
-	option priority '1'
+	option device 'wl1'
+	option priority '2'
+
 ```
 
 Lower priority is better. This is the value which will decide which backhaul STA
@@ -1168,6 +1171,8 @@ For quick start guide see [here](./docs/QUICK_START.md#traffic-separation).
 
 For more detailed guide see [here](./docs/README-Traffic_Separation.md).
 
+For guest-to-guest isolation see [here](./docs/README-Traffic_Separation.md#wi-fi-guest-to-guest-isolation).
+
 For layer 3 setup guide see [here](./docs/layer3_ts.md).
 
 ## Misc
@@ -1193,6 +1198,35 @@ config agent 'agent'
        option brcm_setup '1'
        option al_bridge 'br-lan'
        option netdev 'wl%_%'
+```
+
+### AP Follow Backhaul STA DFS Status
+
+In mac80211 based implementations, a Wi-Fi Repeater may not be able to start
+beaconing on the 5GHz DFS channels on its fronthaul side interfaces, when the
+backhaul STA is connected on a DFS channel, which has not cleared DFS.
+
+A solution is implemented in the map-agent to circumvent the issue. When the
+backhaul STA connects, map-agent in the Repeater will find the channel and
+bandwidth of the upstream AP, and in the case of the channel/bandwidth not
+having cleared the DFS, will disconnect its 5GHz backhaul,
+and reconnect over 2.4GHz (if available). A fresh CAC is performed for the
+desired channel/bandwidth. Upon CAC completion, the Repeater device swaps the
+backhaul connection to 5GHz again, where the fronthaul can also start beaconing
+on the just cleared channel/bandwidth.
+
+This functionality is disabled by default, and is enabled through the
+configuration option 'ap_follow_sta_dfs'.
+
+NOTE: The option is recommended to be set only for mac80211 based driver.
+
+```
+config agent 'agent'
+	option enabled '1'
+	option profile '2'
+	option al_bridge 'br-lan'
+	option netdev 'wl'
+	option ap_follow_sta_dfs '1'
 ```
 
 ## UBUS
