@@ -2484,6 +2484,11 @@ static int agent_config_get_ap(struct agent_config *a,
 			fh->band = BAND_5;
 		else if (band == 6)
 			fh->band = BAND_6;
+	} else {
+		dbg("|%s:%d| FH:%s is missing band option, discarding!\n",
+		    __func__, __LINE__, fh->name);
+		clean_fh(fh);
+		return -1;
 	}
 
 	if (tb[FH_STEER]) {
@@ -2515,6 +2520,11 @@ static int agent_config_get_ap(struct agent_config *a,
 		device = tb[FH_DEVICE]->v.string;
 
 		strncpy(fh->device, device, sizeof(fh->device) - 1);
+	} else {
+		dbg("|%s:%d| FH:%s is missing device option, discarding!\n",
+		    __func__, __LINE__, fh->name);
+		clean_fh(fh);
+		return -1;
 	}
 
 	if (tb[FH_BTM_RETRY])

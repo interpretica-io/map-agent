@@ -20,7 +20,7 @@ The second chapter will setup a repeater device which wil connect to it.
 
 ## Setting up Controller device
 
-In this example, I will be setting up a smarthub3 with wl0 (5GHz) and wl1 (2.4GHz)
+In this example, I will be setting up a device with wl0 (5GHz) and wl1 (2.4GHz)
 
 ### Prerequisites
 
@@ -37,8 +37,6 @@ config ieee1905 'ieee1905'
 also used as an ieee1905 interface, set by uci option `al_bridge`.
 
 #### Notes
-* If ieee1905d is restarted during run time, mapagent and mapcontroller should
-also be restarted.
 * Only mapagent is expected to modify interfaces specified in mapagent config
 
 ### Setting up Mapagent
@@ -112,10 +110,11 @@ config ap
 
 #### Notes
 * `multi_ap` should be set in wireless config on map-agent managed interfaces
+	* If correspodning `ap` section is missing in map-agent config, it will
+	be generated automatically based on `multi_ap` flag in wireless config
 * `brcm_setup` must be used for broadcom platform
 * This default config will not support backhaul connections
 * `radio` sections will be generated automatically by map-agent if absent
-
 
 ### Setting up Mapcontroller
 
@@ -167,7 +166,6 @@ config ap
 ### AP-Autoconfiguration
 
 With these configurations at boot, AP-Autoconfig should automatically trigger.
-However, if setup at runtime, ieee1905d should be started first.
 
 1. ieee1905d &
 2. mapcontroller -d &
@@ -179,8 +177,8 @@ Or via procd:
 2. /etc/init.d/mapagent start
 3. /etc/init.d/mapcontroller start
 
-Order of mapagent and mapcontroller is not important, but by starting mapcontroller
-first we will immediately trigger AP-Autoconfig upon mapagent start.
+Start order is not important, but by starting mapcontroller before map-agent we
+will immediately trigger AP-Autoconfig Search and Response upon mapagent start.
 
 Config files after AP-Autoconfig:
 ```
@@ -346,11 +344,12 @@ map-agent README for more info.
 
 To trigger AP-Autoconfig Renew, credentials in /etc/config/mapcontroller must
 differ from the config loaded in memory by mapcontroller *AND* mapcontroller
-must receive `SIGHUP`.
+must receive a `SIGHUP`.
 
 A `SIGUHP` can be triggered via preferred method, i.e.:
 * `kill -1 \`pidof mapcontroller\``
-* `ubus call uci commit '{"config":"mapcontroller"}'` which will trigger an init.d hook.
+* `ubus call uci commit '{"config":"mapcontroller"}'` which will trigger an
+init.d hook.
 
 Some example steps:
 ```
@@ -365,8 +364,8 @@ BSSID: 0E:10:00:00:00:04	Capability: ESS ShortPre ShortSlot RRM
 
 ## Setting up Repeater Device
 
-In this example, I will be setting up a disc with wl0 (5GHz), wl1 (2.4GHz) and
-wl2 (5GHz).
+In this example, I will be adding another device to the mesh with wl0 (5GHz High
+Power), wl1 (2.4GHz) and wl2 (5GHz Low Power).
 
 ### Prerequisites
 
@@ -378,13 +377,14 @@ config ieee1905 'ieee1905'
 	option extension '1'
 	list extmodule 'map'
 ```
-* Mapagent expects there to be one 'main' bridge in the network, which is
-also used as an ieee1905 interface, set by uci option `al_bridge`.
+* Mapagent expects there to be one 'main' bridge in the network, set by uci
+option `al_bridge`.
 * If wireless connection is to be used, a backhaul STA interface *MUST* be
 present on a radio with the same band and channel range as the controller device.
 * **** Any backhaul STA interface *MUST* be the first interface on the radio. ****
 * For the backhaul STA radio `apsta` option should be set in the wireless
 configuration for the radio.
+
 ```
 config wifi-device 'wl2'
 	option type 'mac80211'
@@ -397,10 +397,7 @@ config wifi-device 'wl2'
 ```
 
 #### Notes
-* If ieee1905d is restarted during run time, mapagent and mapcontroller should
-also be restarted.
 * Only mapagent is expected to modify interfaces specified in mapagent config
-
 
 ### Setting up Mapagent
 
@@ -497,11 +494,11 @@ take place on this radio (optional).
 ### Onboarding
 
 To trigger onboarding, WPS must be triggered with registrar role (default) on
-controller node (smarthub3), on the autoconfigured fronthaul:
+controller node (device 1), on the autoconfigured fronthaul:
 
 * `ubus call wifi.wps start '{"ifname":"wl0"}'`
 
-On the repeater (disc), WPS must be started on the bsta interface, with the
+On the repeater (device 2), WPS must be started on the bsta interface, with the
 enrollee role, as well as providing the multiap IE, this is done by using the
 `bsta role`.
 
@@ -531,6 +528,62 @@ Only one backhaul should be active at any given time, on a device that is alread
 onboarded, plugging an ethernet cable will dynamically swap to that link. Similarily,
 unplugging it will automatically enable the wireless backhaul again.
 
+To observe which connection is the active backhaul either the map-agent UBUS API
+may be used:
+
+```
+root@iopsys-44d43771bd50:~# ubus call map.agent backhaul_info
+{
+	"type": "wifi",
+	"ifname": "wl1",
+	"macaddr": "44:d4:37:71:bd:5e",
+	"backhaul_device_id": "46:d4:37:71:b7:30",
+	"backhaul_macddr": "fa:d4:37:71:b7:3f"
+}
+```
+
+or the multiap.backhaul file directly:
+
+```
+root@iopsys-44d43771bd50:~# cat /var/run/multiap/multiap.backhaul
+{ "type": "wifi", "ifname": "wl1", "macaddr": "44:d4:37:71:bd:5e", "backhaul_device_id": "46:d4:37:71:b7:30", "backhaul_macddr": "fa:d4:37:71:b7:3f" }
+```
+
 ### Controller Discovery
 
-For controller discovery, see map-agent README.
+For controller discovery, see map-agent [README](https://dev.iopsys.eu/iopsys/map-agent#controller-discovery).
+
+### Traffic Separation
+
+To enable Guest WiFi and Easymesh Traffic Segregation, the option 'primary_vid'
+and 'enable_ts' must be set to a non-zero value in the map-controller config's
+global section.
+
+NOTE: Currently, only primary_vid = '1' is supported:
+
+```
+config controller 'controller'
+	option enabled '1'
+	option registrar '5 2'
+	option primary_vid '1'
+	option primary_pcp '0'
+	option enable_ts '1'
+```
+
+To create a Guest WiFi network, a new 'ap' configuration section must be added
+to the map-controller configuration, with a VID different from the primary.
+Alternatively, an existing section may have its VID changed.
+
+```
+config ap
+	option band '5'
+	option ssid 'iopsysWrt-GUEST-5'
+	option encryption 'sae-mixed'
+	option key '1234567890'
+	option vid '10'
+	option type 'fronthaul'
+```
+
+After changing as above, issue a `SIGHUP` to map-controller in order to reload
+the new configuration and propagate them to the map-agents in the Multi-AP
+network.
