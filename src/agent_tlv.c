@@ -286,7 +286,11 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 	t->len = 4;
 
 	data = (struct tlv_profile2_ap_cap *) t->data;
+#if (EASYMESH_VERSION > 2)
+	data->caps |= STATS_UNIT_BYTE;
+#else
 	data->unit = STATS_UNIT_BYTE;
+#endif
 	data->max_vids = (uint8_t) 255;
 
 	if (cmdu_put_tlv(frm, t)) {
