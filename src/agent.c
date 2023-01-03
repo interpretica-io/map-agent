@@ -4672,6 +4672,9 @@ static int enumerate_wifi_objects(struct agent *a)
 	}
 	trace("%s: num of retries = %d\n", __func__, retry);
 
+	if (ret)
+		timer_set(&a->init_ifaces_scheduler, 30 * 1000);
+
 	blob_buf_free(&bb);
 	return 0;
 }
@@ -5430,6 +5433,7 @@ int agent_init_interfaces(struct agent *a)
 
 	if (wifi_obj == WIFI_OBJECT_INVALID) {
 		warn("|%s:%d| Object 'wifi' not present!\n", __func__, __LINE__);
+		timer_set(&a->init_ifaces_scheduler, 30 * 1000);
 		return -1;
 	}
 
