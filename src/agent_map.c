@@ -1316,7 +1316,7 @@ struct netif_fh *wifi_get_first_available_map(struct agent *a, char *device, cha
 		if (!fh->torndown)
 			continue;
 
-		if (strncmp(fh->cfg->device, device, IFNAMSIZ))
+		if (fh->cfg && strncmp(fh->cfg->device, device, IFNAMSIZ))
 			continue;
 
 		strncpy(ifname, fh->name, IFNAMSIZ - 1);
@@ -1605,7 +1605,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		struct wsc_ext exts = {
 			.enabled = true
 		};
-		struct netif_fh *fh;
+		struct netif_fh *fh = NULL;
 
 		fh = wifi_get_first_available_map(a, radio->name, ifname);
 		if (!fh) {
@@ -1616,6 +1616,21 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 				/* TODO: what should be the correct course of action? */
 				break;
 			}
+			/*Add new ifname in the fhlist to aviod readding of ifname*/
+
+			fh = netif_alloc_fh(ifname);
+			if (!fh)
+				return -1;
+
+			fh->wifi = WIFI_OBJECT_INVALID;
+			fh->radio = WIFI_OBJECT_INVALID;
+			fh->agent = a;
+			fh->cfg = NULL;
+			strncpy(fh->radio_name, radio->name, IFNAMSIZ-1);
+			pthread_mutex_lock(&a->nl_mutex);
+			list_add_tail(&fh->list, &a->fhlist);
+			pthread_mutex_unlock(&a->nl_mutex);
+			dbg("[%s %d] new interface added",__func__, __LINE__);
 		}
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
@@ -1633,6 +1648,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 process failure");
+			if (fh) {
+				list_del(&fh->list);
+				free(fh);
+			}
 			return -1;
 		}
 
@@ -1649,6 +1668,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"IOPSYS extension process error");
 			if (ext)
 				free(ext);
+			if (fh) {
+                                list_del(&fh->list);
+                                free(fh);
+                        }
 			return -1;
 		}
 
@@ -1661,6 +1684,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"teardown bit set");
 			if (ext)
 				free(ext);
+			if (fh) {
+				list_del(&fh->list);
+				free(fh);
+			}
 			agent_free_wsc_vendor_ies(&exts);
 			goto teardown;
 		}
@@ -1676,6 +1703,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 					"M2 apply failure");
 			if (ext)
 				free(ext);
+			if (fh) {
+				list_del(&fh->list);
+				free(fh);
+			}
 			agent_free_wsc_vendor_ies(&exts);
 			goto teardown;
 		}

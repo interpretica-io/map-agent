@@ -4724,7 +4724,7 @@ int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
 	return 0;
 }
 
-static struct netif_fh *netif_alloc_fh(const char *ifname)
+struct netif_fh *netif_alloc_fh(const char *ifname)
 {
 	struct netif_fh *n = NULL;
 

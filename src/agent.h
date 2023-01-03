@@ -748,4 +748,5 @@ bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t channel);
 int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query);
 bool agent_ch_scan_succesful(struct agent *a);
+struct netif_fh *netif_alloc_fh(const char *ifname);
 #endif /* AGENT_H */
