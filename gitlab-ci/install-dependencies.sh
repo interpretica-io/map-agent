@@ -29,9 +29,9 @@ exec_cmd make CFLAGS+="-I/usr/include/libnl3"
 exec_cmd cp -a libeasy*.so* /usr/lib
 exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h /usr/include/easy/
 cd ../libwifi
-exec_cmd make WIFI_TYPE="TEST"
-exec_cmd cp wifi.h /usr/include/
-exec_cmd cp -a libwifi-*.so* /usr/lib
+exec_cmd make WIFI_TYPE=TEST
+exec_cmd cp wifidefs.h wifiutils.h wifiops.h wifi.h /usr/include
+exec_cmd cp -a libwifi*.so* /usr/lib
 
 # wifimngr
 cd /opt/dev
