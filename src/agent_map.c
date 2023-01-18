@@ -1308,7 +1308,33 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 }
 
 /* return ifname buffer */
-struct netif_fh *wifi_get_first_available_map(struct agent *a, char *device, char *ifname)
+struct netif_fh *wifi_ssid_to_ifname(struct agent *a, char *device,
+					char *ssid, char *ifname)
+{
+	struct netif_fh *fh = NULL;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		if (!fh->torndown)
+			continue;
+
+		if (!fh->cfg)
+			continue;
+
+		if (strncmp(fh->cfg->device, device, IFNAMSIZ))
+			continue;
+
+		if (strncmp(fh->cfg->ssid, ssid, 32))
+			continue;
+
+		strncpy(ifname, fh->name, IFNAMSIZ - 1);
+		return fh;
+	}
+
+	return NULL;
+}
+
+/* return ifname buffer */
+struct netif_fh *wifi_get_first_available_ifname(struct agent *a, char *device, char *ifname)
 {
 	struct netif_fh *fh = NULL;
 
@@ -1606,32 +1632,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			.enabled = true
 		};
 		struct netif_fh *fh = NULL;
-
-		fh = wifi_get_first_available_map(a, radio->name, ifname);
-		if (!fh) {
-			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
-				err("Failed to find valid interface name, probably "\
-				    "maximum number of interfaces have "\
-				    "been reached\n" MACFMT "!\n", MAC2STR(bssid));
-				/* TODO: what should be the correct course of action? */
-				break;
-			}
-			/*Add new ifname in the fhlist to aviod readding of ifname*/
-
-			fh = netif_alloc_fh(ifname);
-			if (!fh)
-				return -1;
-
-			fh->wifi = WIFI_OBJECT_INVALID;
-			fh->radio = WIFI_OBJECT_INVALID;
-			fh->agent = a;
-			fh->cfg = NULL;
-			strncpy(fh->radio_name, radio->name, IFNAMSIZ-1);
-			pthread_mutex_lock(&a->nl_mutex);
-			list_add_tail(&fh->list, &a->fhlist);
-			pthread_mutex_unlock(&a->nl_mutex);
-			dbg("[%s %d] new interface added",__func__, __LINE__);
-		}
+		char ssid[33] = {0};
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
 				radio->autconfig.m1_size,
@@ -1648,11 +1649,38 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 process failure");
-			if (fh) {
-				list_del(&fh->list);
-				free(fh);
-			}
 			return -1;
+		}
+
+		memcpy(ssid, out.ssid, out.ssidlen);
+		/* try to find good fit for interface*/
+		fh = wifi_ssid_to_ifname(a, radio->name, ssid, ifname);
+		if (!fh)
+			fh = wifi_get_first_available_ifname(a, radio->name, ifname);
+
+		/* no available interface found, try to generate*/
+		if (!fh) {
+			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
+				err("Failed to find valid interface name, probably "\
+				    "maximum number of interfaces have "\
+				    "been reached\n" MACFMT "!\n", MAC2STR(bssid));
+				/* TODO: what should be the correct course of action? */
+				break;
+			}
+
+			fh = netif_alloc_fh(ifname);
+			if (!fh)
+				return -1;
+
+			fh->wifi = WIFI_OBJECT_INVALID;
+			fh->radio = WIFI_OBJECT_INVALID;
+			fh->agent = a;
+			fh->cfg = NULL;
+			strncpy(fh->radio_name, radio->name, IFNAMSIZ-1);
+			pthread_mutex_lock(&a->nl_mutex);
+			list_add_tail(&fh->list, &a->fhlist);
+			pthread_mutex_unlock(&a->nl_mutex);
+			dbg("[%s %d] new interface added",__func__, __LINE__);
 		}
 
 		ret = wsc_get_exts(ext, extlen, &exts);
