@@ -2425,7 +2425,7 @@ static bool may_enable_fhs(struct agent *a)
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
-	struct agent *agent = (struct agent *) c;
+	struct agent *a = (struct agent *) c;
 	struct blob_attr *tb[6];
 	static const struct blobmsg_policy ev_attr[6] = {
 		[0] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
@@ -2458,14 +2458,14 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		scan_finished = !strcmp(action, "scan_finished");
 		if (scan_finished) {
 			struct wifi_radio_element *current_radio =
-				wifi_radio_to_radio_element(agent, radio);
+				wifi_radio_to_radio_element(a, radio);
 
 			if (!current_radio) {
 				dbg("Current radio_element not found.\n");
 				return;
 			}
 			current_radio->scanned = 1;
-			handle_wifi_radio_scan_finished(agent, radio);
+			handle_wifi_radio_scan_finished(a, radio);
 		}
 	}
 
@@ -2481,23 +2481,31 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			* everything and rebuild everything
 			*/
 			/* completely re-init data */
-			timer_set(&agent->init_ifaces_scheduler,
+			timer_set(&a->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 
-			if (may_enable_fhs(agent))
+			if (may_enable_fhs(a))
 				/* Enable fronthauls */
-				timer_set(&agent->enable_fhs_scheduler,
+				timer_set(&a->enable_fhs_scheduler,
 						(IFACE_TIMEOUT + 1) * 1000);
 
 		} else if (!strcmp(event, "ap-disabled")) {
-			timer_set(&agent->init_ifaces_scheduler,
+			timer_set(&a->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 			/* TODO address above TODO and handle cases for
 			 * traffic separation properly
 			 */
 		} else if (!strcmp(event, "ap-updated")) {
-			timer_set(&agent->init_ifaces_scheduler,
+			timer_set(&a->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
+		} else if (!strcmp(event, "radar")) {
+			struct cmdu_buff *cmdu;
+
+			cmdu = agent_gen_channel_preference_report(a, NULL);
+			if (cmdu) {
+				agent_send_cmdu(a, cmdu);
+				cmdu_free(cmdu);
+			}
 		}
 	}
 
@@ -2517,10 +2525,10 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		}
 
 		cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
-		for (radio_index = 0; radio_index < agent->num_radios; radio_index++) {
-			if (strcmp(agent->radios[radio_index].name, blobmsg_data(tb[3])))
+		for (radio_index = 0; radio_index < a->num_radios; radio_index++) {
+			if (strcmp(a->radios[radio_index].name, blobmsg_data(tb[3])))
 				continue;
-			r = agent->radios + radio_index;
+			r = a->radios + radio_index;
 
 			if (r->num_scanresult == 0 || !r->scanlist)
 				continue;
