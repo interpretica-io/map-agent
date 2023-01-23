@@ -378,8 +378,8 @@ teardown_iface() {
 			[ "$ifname" != "$map_ifname" ] && return
 
 			uci -q set wireless.${section}.disabled="1"
-#			uci -q set wireless.${section}.ssid="DISABLED-SSID"
-			uci -q delete wireless.${section}.key
+			#uci -q set wireless.${section}.ssid="DISABLED-SSID"
+			#uci -q delete wireless.${section}.key
 			uci -q delete wireless.${section}.multi_ap_backhaul_ssid
 			uci -q delete wireless.${section}.multi_ap_backhaul_key
 		}
@@ -403,7 +403,7 @@ teardown_iface() {
 		config_get ifname $section ifname
 		uci -q set mapagent.${section}.enabled="0"
 		#uci -q set mapagent.${section}.ssid="DISABLED-SSID"
-		uci -q del mapagent.${section}.key
+		#uci -q del mapagent.${section}.key
 		uci -q del mapagent.${section}.vid
 
 		# subshell in hopes to maintain mapagent config loaded
