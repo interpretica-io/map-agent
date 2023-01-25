@@ -1904,7 +1904,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
 	bool add = false, del = false;
-	uint8_t assoc_event = 0;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
@@ -1924,7 +1923,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		};
 		char mac_str[18] = {0};
 		uint8_t mac[6] = {0};
-		uint16_t reason = 1;
 
 		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -1937,15 +1935,17 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!hwaddr_aton(mac_str, mac))
 			return;
 
+#ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
 		if (add) {
-			assoc_event = 1; // Client has joined the BSS
-			wifi_topology_notification(a, mac, ifname, assoc_event, reason);
+			wifi_topology_notification(a, mac, ifname, 0x01 /* joined */,
+						   0x00 /* success */);
 			wifi_add_sta(a, ifname, mac);
 		} else if (del) {
-			assoc_event = 0; // Client has left the BSS
-			wifi_topology_notification(a, mac, ifname, assoc_event, reason);
+			wifi_topology_notification(a, mac, ifname, 0x00 /* left */,
+						   0x01 /* unspecified reason */);
 			wifi_del_sta(a, ifname, mac);
 		}
+#endif
 	} else if (!strcmp(event, "deauth")) {
 		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
@@ -1988,6 +1988,10 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 				}
 			}
 		}
+#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
+		wifi_topology_notification(a, mac, ifname, 0, reason);
+		wifi_del_sta(a, ifname, mac);
+#endif
 	} else if (!strcmp(event, "btm-resp")) {
 		struct blob_attr *data[3];
 		static const struct blobmsg_policy data_attr[3] = {
@@ -2160,7 +2164,27 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 	} else if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
 		struct json_object *jmsg, *data;
 		char *str;
+#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
+		struct blob_attr *bdata[1];
+		static const struct blobmsg_policy data_attr[1] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		};
+		char mac_str[18] = {0};
+		uint8_t mac[6] = {0};
 
+		blobmsg_parse(data_attr, 1, bdata, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		if (!bdata[0])
+			return;
+
+		strncpy(mac_str, blobmsg_data(bdata[0]), sizeof(mac_str) - 1);
+		hwaddr_aton(mac_str, mac);
+		wifi_add_sta(a, ifname, mac);
+		wifi_topology_notification(a, mac, ifname,
+					   0x01 /* client joined */,
+					   0x00 /* success */);
+#endif
 		trace("%s: ------------>\n", __func__);
 
 		str = blobmsg_format_json(msg, true);
@@ -2183,7 +2207,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		/* parse (re-)assoc message
 		*/
 		wifi_parse_all_frame(a, ifname, data);
-
 
 out_json:
 		json_object_put(jmsg);
