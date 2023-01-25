@@ -1601,7 +1601,7 @@ int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
 }
 
 int agent_gen_assoc_sta_traffic_stats(struct agent *a,
-		struct cmdu_buff *frm, struct sta *s)
+		struct cmdu_buff *frm, uint8_t *mac, struct sta *s)
 {
 	int ret;
 	struct tlv *t;
@@ -1615,15 +1615,20 @@ int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 	t->len = sizeof(*data);
 	data = (struct tlv_assoc_sta_traffic_stats *) t->data;
 
-	memcpy(data->macaddr, s->macaddr, 6);
-	BUF_PUT_BE32(data->tx_bytes, s->tx_bytes);
-	BUF_PUT_BE32(data->rx_bytes, s->rx_bytes);
-	BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
-	BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
-	BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
-	BUF_PUT_BE32(data->rx_err_packets, s->rx_fail_pkts);
-	//TODO:FIXME. align this field
-	BUF_PUT_BE32(data->rtx_packets, 0);
+	memcpy(data->macaddr, mac, 6);
+
+	if (s) {
+		BUF_PUT_BE32(data->tx_bytes, s->tx_bytes);
+		BUF_PUT_BE32(data->rx_bytes, s->rx_bytes);
+		BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
+		BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
+		BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
+		BUF_PUT_BE32(data->rx_err_packets, s->rx_fail_pkts);
+		//TODO:FIXME. align this field
+		BUF_PUT_BE32(data->rtx_packets, 0);
+	} else {
+		memset(data + 6, 0, 58);
+	}
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {

@@ -249,7 +249,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			list_for_each_entry(s, &fh->stalist, list) {
 				if (rcfg->include_sta_stats) {
 					/* Associated STA Traffic Stats TLV */
-					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s);
+					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s->macaddr, s);
 					if (ret)
 						goto out;
 				}
@@ -1213,8 +1213,6 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
-	/* We add station only after authorize */
-	s = find_sta_by_mac(a, mac);
 
 	/* STA MAC Address TLV */
 	ret = agent_gen_sta_mac(a, cmdu, mac);
@@ -1227,11 +1225,11 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 		goto error;
 
 	/* Authorized STA Traffic Stats TLV */
-	if (s) {
-		ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, s);
-		if (ret)
-			goto error;
-	}
+	s = find_sta_by_mac(a, mac); /* NOTE: can be NULL */
+	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, mac, s);
+	if (ret)
+		goto error;
+
 	cmdu_put_eom(cmdu);
 
 	return cmdu;

@@ -96,7 +96,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
 		int radio_index, int bss_index);
 int agent_gen_assoc_sta_traffic_stats(struct agent *a,
-		struct cmdu_buff *frm, struct sta *s);
+		struct cmdu_buff *frm, uint8_t *mac, struct sta *s);
 int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		struct cmdu_buff *frm, struct sta *s, uint8_t *bssid);
 int agent_gen_assoc_sta_ext_link_metric(struct agent *a,

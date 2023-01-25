@@ -1362,6 +1362,14 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	if (!fh)
 		return -1;
 
+	if (!assoc_event) {
+		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid, reason);
+		if (cmdu) {
+			agent_send_cmdu(a, cmdu);
+			cmdu_free(cmdu);
+		}
+	}
+
 	cmdu = agent_gen_topology_notification(a, mac, fh->bssid, assoc_event);
 	if (!cmdu)
 		return -1;
@@ -1369,19 +1377,7 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
-	if (!assoc_event) {
-		cmdu = agent_gen_client_disassoc(a, mac, fh->bssid, reason);
-		if (!cmdu)
-			goto error;
-
-		agent_send_cmdu(a, cmdu);
-		cmdu_free(cmdu);
-	}
-
 	return 0;
-error:
-	cmdu_free(cmdu);
-	return -1;
 }
 
 #if 0	// unused
