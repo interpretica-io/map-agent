@@ -652,8 +652,8 @@ int agent_gen_oper_channel_report(struct agent *a,
 	 */
 	for (j = 0; j < radio->opclass.entry_num; j++) {
 		if (radio->opclass.entry[j].id == radio->current_opclass) {
-			txpower = radio->opclass.entry[j].max_txpower *
-					((radio->current_txpower_percent)/100);
+			txpower = (radio->opclass.entry[j].max_txpower *
+				   radio->current_txpower_percent) / 100;
 			break;
 		}
 	}
