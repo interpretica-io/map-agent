@@ -1656,6 +1656,45 @@ out:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
+		uint8_t *sta, int status_code, int reason_code)
+{
+	uint16_t mid = 0;
+	int ret;
+	struct cmdu_buff *frm = NULL;
+
+	frm = cmdu_alloc_simple(CMDU_FAILED_CONNECTION, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, a->cntlr_almac, 6);
+
+	ret = agent_gen_sta_mac(a, frm, sta);
+	if (ret)
+		goto out;
+
+	ret = agent_gen_status_code(a, frm, status_code);
+	if (ret)
+		goto out;
+
+	if (status_code == 0) {
+		ret = agent_gen_reason_code(a, frm, reason_code);
+		if (ret)
+			goto out;
+	}
+
+
+	cmdu_put_eom(frm);
+
+	return frm;
+
+out:
+	cmdu_free(frm);
+	return NULL;
+}
+
 #if (EASYMESH_VERSION > 2)
 struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 {

@@ -74,6 +74,7 @@ int send_bss_configuration_request(struct agent *agent);
 uint16_t agent_send_cmdu_unish(struct agent *a, struct cmdu_buff *cmdu);
 int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count);
+int send_failed_connection_msg(void *agent, uint8_t *sta, int status_code, int reason_code);
 
 
 //int agent_prepare_traffic_separation(struct agent *a);

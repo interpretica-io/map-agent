@@ -3619,6 +3619,31 @@ int agent_gen_tlv_higher_layer_data(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
+int agent_gen_status_code(struct agent *a, struct cmdu_buff *frm,
+		int status_code)
+{
+	int ret;
+	struct tlv *t;
+	struct tlv_status_code *data;
+
+	t = cmdu_reserve_tlv(frm, 20);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_STATUS_CODE;
+	t->len = sizeof(*data);
+	data = (struct tlv_status_code *) t->data;
+
+	BUF_PUT_BE16(data->code, status_code & 0xffff);
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 #if (EASYMESH_VERSION > 2)
 int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 {

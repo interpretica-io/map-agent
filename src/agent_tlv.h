@@ -141,6 +141,7 @@ int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 		uint8_t result, struct sta *s);
 int agent_gen_vendor_specific_sta_linkmetric_tlv(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_status_code(struct agent *a, struct cmdu_buff *frm, int status_code);
 #if (EASYMESH_VERSION > 2)
 int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm);

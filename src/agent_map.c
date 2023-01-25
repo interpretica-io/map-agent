@@ -373,8 +373,18 @@ int send_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int send_failed_connection_msg(void *agent, struct cmdu_buff *cmdu)
+int send_failed_connection_msg(void *agent, uint8_t *sta, int status_code, int reason_code)
 {
+	struct cmdu_buff *cmdu = NULL;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_failed_connection(a, sta, status_code, reason_code);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
 }
 

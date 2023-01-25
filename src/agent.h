@@ -666,6 +666,10 @@ struct agent {
 		char sw_version[65];
 		char ex_env[65];
 	} device_inventory;
+
+	/* unsuccessful association */
+	struct timespec last_unassoc;
+	uint32_t unassoc_cnt;
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

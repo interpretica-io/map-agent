@@ -1895,6 +1895,7 @@ static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
 }
 
 #define REASON_BSS_TRANSITION_DISASSOC 12
+#define ASSOC_TIMEOUT	60
 
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
@@ -1957,9 +1958,11 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
 		uint8_t mac[6] = {};
 		uint16_t reason = 1;
+		struct agent_config *cfg = &a->cfg;
+		struct policy_cfg *pcfg = cfg->pcfg;
 
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
-			      blobmsg_data_len(tb[2]));
+				blobmsg_data_len(tb[2]));
 
 		if (!data[0] || !data[1])
 			return;
@@ -1968,8 +1971,27 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			return;
 
 		reason = blobmsg_get_u32(data[1]);
-		wifi_topology_notification(a, mac, ifname, 0, reason);
 
+		/* Send failed connection message if the map-agent
+		 * has sent fewer than the maximum number of Send Failed
+		 * Connection messages (as specified in the
+		 * Maximum Reporting Rate element of the Unsuccessful
+		 * Association Policy TLV) in the preceding minute
+		 */
+		if (pcfg->report_sta_assocfails) {
+			if (timestamp_expired(&a->last_unassoc,
+						ASSOC_TIMEOUT * 1000)) {
+
+				timestamp_update(&a->last_unassoc);
+				a->unassoc_cnt = 1;
+				send_failed_connection_msg(a, mac, 0, reason);
+			} else {
+				if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
+					a->unassoc_cnt++;
+					send_failed_connection_msg(a, mac, 0, reason);
+				}
+			}
+		}
 	} else if (!strcmp(event, "btm-resp")) {
 		struct blob_attr *data[3];
 		static const struct blobmsg_policy data_attr[3] = {
@@ -6116,6 +6138,7 @@ int agent_init_defaults(struct agent *a)
 
 	/* don't try to start cntlr right away */
 	timestamp_update(&a->observed_time);
+	timestamp_update(&a->last_unassoc);
 
 	a->cntlr_miss_count = 0;
 	a->active_cntlr = false;
