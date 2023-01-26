@@ -585,9 +585,6 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 	opclass = ctx->opclass;
 	wifi_opclass_reset(opclass);
 
-	/* Fill with default E-4 table */
-	wifi_opclass_e4(opclass);
-
 	blobmsg_parse(pref_opclass_policy, ARRAY_SIZE(pref_opclass_policy), tb, blob_data(msg), blob_len(msg));
 	pref_opclass = tb[0];
 	if (!pref_opclass)
