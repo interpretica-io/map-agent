@@ -1683,7 +1683,6 @@ struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 			goto out;
 	}
 
-
 	cmdu_put_eom(frm);
 
 	return frm;

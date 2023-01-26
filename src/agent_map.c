@@ -277,8 +277,19 @@ int send_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int send_ap_metrics_response(void *agent, struct cmdu_buff *cmdu)
+int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu)
 {
+	trace("%s: --->\n", __func__);
+	struct cmdu_buff *cmdu;
+	struct agent *a = (struct agent *)agent;
+
+	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
 	return 0;
 }
 
@@ -1996,23 +2007,6 @@ error:
 	return NULL;
 }
 
-static int prepare_ap_metrics_response(void *agent,
-		struct cmdu_buff *rx_cmdu)
-{
-	trace("%s: --->\n", __func__);
-	struct cmdu_buff *cmdu;
-	struct agent *a = (struct agent *)agent;
-
-	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
-	if (!cmdu)
-		return -1;
-
-	agent_send_cmdu(a, cmdu);
-	cmdu_free(cmdu);
-
-	return 0;
-}
-
 int handle_1905_ack(void *agent, struct cmdu_buff *cmdu)
 {
 	trace("agent: %s: --->\n", __func__);
@@ -2225,7 +2219,7 @@ static void agent_metric_report_timer_cb(atimer_t *t)
 	if (!cmdu)
 		goto refresh_interval;
 
-	prepare_ap_metrics_response(a, cmdu);
+	send_ap_metrics_response(a, cmdu);
 
 refresh_interval:
 	timer_set(&cfg->metric_report_timer,
@@ -2258,7 +2252,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	if (!cmdu)
 		goto refresh_interval;
 
-	prepare_ap_metrics_response(a, cmdu);
+	send_ap_metrics_response(a, cmdu);
 	cmdu_free(cmdu);
 
 refresh_interval:
@@ -2986,7 +2980,7 @@ int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	trace("%s: --->\n", __func__);
-	prepare_ap_metrics_response(agent, rx_cmdu);
+	send_ap_metrics_response(agent, rx_cmdu);
 	return 0;
 }
 
