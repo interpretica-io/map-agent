@@ -514,11 +514,11 @@ static uint8_t opclass_preferences_recalc_score(uint32_t score)
 
 	/* Unknown/not supported */
 	if (score == 255)
-		pref = 15;
+		pref = 14;
 	else if (score > 100)
-		pref = 15;
+		pref = 14;
 	else
-		pref = (score * 15) / 100;
+		pref = (score * 14) / 100;
 
 	/* preference = 0 - only when not supported by HW */
 	if (!pref && score)

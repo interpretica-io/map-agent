@@ -623,15 +623,15 @@ bool wifi_opclass_id_same_preference(struct wifi_radio_opclass *opclass, uint8_t
 		return false;
 
 	channel = &entry->channel[0];
-	pref = (channel->preference & CHANNEL_PREF_MASK) >> 4;
+	pref = channel->preference;
 
 	for (i = 0; i < entry->channel_num; i++) {
 		channel = &entry->channel[i];
-		if (pref != ((channel->preference & CHANNEL_PREF_MASK) >> 4))
+		if (pref != channel->preference)
 			return false;
 	}
 
-	*preference = channel->preference;
+	*preference = pref;
 	return true;
 }
 

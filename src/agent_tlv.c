@@ -732,10 +732,6 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		uint8_t preference;
 
 		if (wifi_opclass_id_same_preference(&radio->opclass, entry->id, &preference)) {
-			/* skip max pref */
-			if (wifi_opclass_max_preference(preference))
-				continue;
-
 			t->data[offset++] = entry->id;
 			t->data[offset++] = 0;					/* k */
 			t->data[offset++] = preference;
@@ -746,8 +742,9 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		for (j = 0; j < entry->channel_num; j++) {
 			channel = &entry->channel[j];
 
-			/* skip max pref */
-			if (wifi_opclass_max_preference(channel->preference))
+			/* skip max pref for non-DFS channels */
+			if (wifi_opclass_max_preference(channel->preference) &&
+			    channel->dfs == WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE)
 				continue;
 
 			t->data[offset++] = entry->id;
