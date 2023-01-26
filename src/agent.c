@@ -4356,7 +4356,7 @@ static void parse_radio(struct ubus_request *req, int type,
 	}
 
 	if (tb[2])
-		re->anpi = (int) blobmsg_get_u32(tb[2]);
+		re->anpi = wifi_noise_to_anpi((int)blobmsg_get_u32(tb[2]));
 
 	if (tb[3])
 		re->rx_streams = blobmsg_get_u8(tb[3]);
