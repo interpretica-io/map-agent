@@ -469,6 +469,20 @@ struct wifi_radio_element {
 	uint32_t num_unassoc_sta;
 	uint32_t num_bss;
 	uint32_t num_scanresult;
+
+	uint64_t tx_bytes;
+	uint64_t tx_packets;
+	uint64_t tx_error_packets;
+	uint64_t tx_dropped_packets;
+	uint64_t rx_bytes;
+	uint64_t rx_packets;
+	uint64_t rx_error_packets;
+	uint64_t rx_dropped_packets;
+	uint64_t rx_plcp_error_packets;
+	uint64_t rx_fcs_error_packets;
+	uint64_t rx_mac_error_packets;
+	uint64_t rx_unknown_packets;
+
 	struct wifi_backhaul_element bksta;
 
 	/* Device reported opclass */

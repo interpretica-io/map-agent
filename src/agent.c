@@ -4252,6 +4252,65 @@ static int run_agent(struct agent *a)
 }
 #endif
 
+static void parse_radio_stats(struct ubus_request *req, int type,
+			      struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	static const struct blobmsg_policy stats_attr[] = {
+		[0] = { .name = "tx_bytes", .type = BLOBMSG_TYPE_INT64 },
+		[1] = { .name = "tx_packets", .type = BLOBMSG_TYPE_INT64 },
+		[2] = { .name = "tx_error_packets", .type = BLOBMSG_TYPE_INT64 },
+		[3] = { .name = "tx_dropped_packets", .type = BLOBMSG_TYPE_INT64 },
+		[4] = { .name = "rx_bytes", .type = BLOBMSG_TYPE_INT64 },
+		[5] = { .name = "rx_packets", .type = BLOBMSG_TYPE_INT64 },
+		[6] = { .name = "rx_error_packets", .type = BLOBMSG_TYPE_INT64 },
+		[7] = { .name = "rx_dropped_packets", .type = BLOBMSG_TYPE_INT64 },
+		[8] = { .name = "rx_plcp_error_packets", .type = BLOBMSG_TYPE_INT64 },
+		[9] = { .name = "rx_fcs_error_packets", .type = BLOBMSG_TYPE_INT64 },
+		[10] = { .name = "rx_mac_error_packets", .type = BLOBMSG_TYPE_INT64 },
+		[11] = { .name = "rx_unknown_packets", .type = BLOBMSG_TYPE_INT64 },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
+
+	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0])
+		re->tx_bytes = blobmsg_get_u64(tb[0]);
+
+	if (tb[1])
+		re->tx_packets = blobmsg_get_u64(tb[1]);
+
+	if (tb[2])
+		re->tx_error_packets = blobmsg_get_u64(tb[2]);
+
+	if (tb[3])
+		re->tx_dropped_packets = blobmsg_get_u64(tb[3]);
+
+	if (tb[4])
+		re->rx_bytes = blobmsg_get_u64(tb[4]);
+
+	if (tb[5])
+		re->rx_packets = blobmsg_get_u64(tb[5]);
+
+	if (tb[6])
+		re->rx_error_packets = blobmsg_get_u64(tb[6]);
+
+	if (tb[7])
+		re->rx_dropped_packets = blobmsg_get_u64(tb[7]);
+
+	if (tb[8])
+		re->rx_plcp_error_packets = blobmsg_get_u64(tb[8]);
+
+	if (tb[9])
+		re->rx_fcs_error_packets = blobmsg_get_u64(tb[9]);
+
+	if (tb[10])
+		re->rx_mac_error_packets = blobmsg_get_u64(tb[10]);
+
+	if (tb[11])
+		re->rx_unknown_packets = blobmsg_get_u64(tb[11]);
+}
+
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -4271,6 +4330,7 @@ static void parse_radio(struct ubus_request *req, int type,
 		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
 		[12] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
 		[13] = { .name = "vendor_id", .type = BLOBMSG_TYPE_STRING },
+		[14] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE }
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
@@ -4359,6 +4419,9 @@ static void parse_radio(struct ubus_request *req, int type,
 	if (tb[13])
 		strncpy(re->vendor, blobmsg_data(tb[13]),
 				sizeof(re->vendor) - 1);
+
+	if (tb[14])
+		parse_radio_stats(req, type, tb[14]);
 
 	//Put the preference as per the config file
 	agent_config_opclass(re);
