@@ -4394,22 +4394,22 @@ static void parse_radio(struct ubus_request *req, int type,
 
 		blobmsg_parse(radio_diag_attr, 4, tb1, blobmsg_data(tb[11]), blob_len(tb[11]));
 
-		/* scale linearly with 255 */
+		/* get percentage of utilization and scale linearly with 255 */
 		if (tb1[0])
 			re->tx_utilization =
-				((blobmsg_get_u64(tb1[0]) * 255) / 100) & 0xff;
+				(int)((float)((float)blobmsg_get_u64(tb1[0]) / (float)1000000) * 255) & 0xff;
 
 		if (tb1[1])
 			re->rx_utilization =
-				((blobmsg_get_u64(tb1[1]) * 255) / 100) & 0xff;
+				(int)((float)((float)blobmsg_get_u64(tb1[1]) / (float)1000000) * 255) & 0xff;
 
 		if (tb1[2])
 			re->total_utilization =
-				((blobmsg_get_u64(tb1[2]) * 255) / 100) & 0xff;
+				(int)((float)((float)blobmsg_get_u64(tb1[2]) / (float)1000000) * 255) & 0xff;
 
 		if (tb1[3])
 			re->other_utilization =
-				((blobmsg_get_u64(tb1[3]) * 255) / 100) & 0xff;
+				(int)((float)((float)blobmsg_get_u64(tb1[3]) / (float)1000000) * 255) & 0xff;
 
 	}
 

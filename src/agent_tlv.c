@@ -1480,6 +1480,7 @@ int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 	struct tlv *t;
 	struct tlv_radio_metrics *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
+	int total = 0;
 
 	t = cmdu_reserve_tlv(frm, 30);
 	if (!t)
@@ -1494,6 +1495,18 @@ int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 	data->transmit = radio->tx_utilization;
 	data->receive_self = radio->rx_utilization;
 	data->receive_other = radio->other_utilization;
+
+	total = data->transmit + data->receive_self +
+		data->receive_other;
+
+	/* total airtime should not exceed 255 */
+	while (total > 255) {
+		float r = (float) 255 / (float) total;
+
+		data->transmit *= r;
+		data->receive_self *= r;
+		data->receive_other *= r;
+	}
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
