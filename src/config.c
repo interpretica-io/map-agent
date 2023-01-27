@@ -10,7 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <pthread.h>
 
 #include <netlink/netlink.h>
 #include <linux/if_bridge.h>
@@ -1953,7 +1952,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_CNTLR_MAC])
 		hwaddr_aton(tb[A_CNTLR_MAC]->v.string, a->cntlr_almac);
 
-	pthread_mutex_lock(&a->nl_bridge_mutex);
 	if (tb[A_AL_BRIDGE]) {
 		const char *iface;
 
@@ -1961,7 +1959,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		strncpy(a->al_bridge, iface, sizeof(a->al_bridge) - 1);
 	} else /* Default to br-lan if non-specfied */
 		strncpy(a->al_bridge, "br-lan", sizeof(a->al_bridge) - 1);
-	pthread_mutex_unlock(&a->nl_bridge_mutex);
 
 	if (tb[A_IFPREFIX])
 		prefix_idx = A_IFPREFIX;

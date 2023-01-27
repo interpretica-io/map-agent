@@ -17,7 +17,6 @@
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
-#include <pthread.h>
 
 #include <linux/if_bridge.h>
 
@@ -1698,9 +1697,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 			fh->agent = a;
 			fh->cfg = NULL;
 			strncpy(fh->radio_name, radio->name, IFNAMSIZ-1);
-			pthread_mutex_lock(&a->nl_mutex);
 			list_add_tail(&fh->list, &a->fhlist);
-			pthread_mutex_unlock(&a->nl_mutex);
 			dbg("[%s %d] new interface added",__func__, __LINE__);
 		}
 

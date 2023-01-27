@@ -656,9 +656,6 @@ struct agent {
 	atimer_t fh_disable_timer;
 #endif /* AGENT_ISLAND_PREVENTION */
 
-	/* traffic separation and netlink events */
-	pthread_mutex_t nl_mutex;
-
 	/* dynamic backhaul */
 	atimer_t upgrade_backhaul_scheduler;
 	bool progressing;

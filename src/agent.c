@@ -34,8 +34,6 @@
 #include <netinet/in.h>
 #include <net/if.h>
 
-#include <pthread.h>
-
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <easy/easy.h>
@@ -2661,9 +2659,7 @@ static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 			}
 		}
 
-		pthread_mutex_lock(&a->nl_mutex);
 		a->cfg.pcfg->pvid = atoi(buf);
-		pthread_mutex_unlock(&a->nl_mutex);
 
 		/* TODO save pvid in the config file */
 	}
@@ -3445,9 +3441,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		char *ifname = path + 15;
 
 		/* re-init blacklist upon supplicant coming back up*/
-		pthread_mutex_lock(&a->nl_mutex);
 		backhaul_blacklist_update_ifname(agent, ifname);
-		pthread_mutex_unlock(&a->nl_mutex);
 	}
 }
 
@@ -4001,9 +3995,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 				return;
 			}
 		}
-		pthread_mutex_lock(&a->nl_mutex);
 		bk->agent->cfg.pcfg->pvid = vlan;
-		pthread_mutex_unlock(&a->nl_mutex);
 
 		agent_apply_traffic_separation(bk->agent);
 	}
@@ -5589,9 +5581,7 @@ int agent_init_interfaces(struct agent *a)
 			fn->agent = a;
 			strncpy(fn->radio_name, radio_name, IFNAMSIZ-1);
 
-			pthread_mutex_lock(&a->nl_mutex);
 			list_add(&fn->list, &a->fhlist);
-			pthread_mutex_unlock(&a->nl_mutex);
 		}
 
 		snprintf(r_objname, 31, "wifi.radio.%s", radio_name);
@@ -5633,9 +5623,7 @@ int agent_init_interfaces(struct agent *a)
 		if (!bn) {
 			bn = netif_alloc_bk(b->name);
 			if (bn) {
-				pthread_mutex_lock(&a->nl_mutex);
 				list_add(&bn->list, &a->bklist);
-				pthread_mutex_unlock(&a->nl_mutex);
 				bn->cfg = b;
 				bn->agent = a;
 			}
@@ -5691,7 +5679,6 @@ int agent_init_interfaces(struct agent *a)
 		if (a->cfg.ap_follow_sta_dfs) {
 			struct netif_bk *sta;
 
-			pthread_mutex_lock(&a->nl_mutex);
 			list_for_each_entry(sta, &a->bklist, list) {
 				dbg("[%s] connect %s bsta\n", sta->name, sta->cac_time ? "disable" : "enable");
 				if (sta->cac_time)
@@ -5699,7 +5686,6 @@ int agent_init_interfaces(struct agent *a)
 				else
 					config_enable_bsta(sta->cfg);
 			}
-			pthread_mutex_unlock(&a->nl_mutex);
 
 			agent_exec_platform_scripts("bsta_scan_on_enabled");
 		} else {
@@ -6075,9 +6061,7 @@ static void netif_free(struct agent *a, struct netif_fh *n)
 	timer_del(&n->util_threshold_timer);
 	timer_del(&n->una_sta_meas_timer);
 
-	pthread_mutex_lock(&a->nl_mutex);
 	list_del(&n->list);
-	pthread_mutex_unlock(&a->nl_mutex);
 
 	free(n);
 }
@@ -6096,9 +6080,7 @@ void clear_bklist(struct agent *a)
 	struct netif_bk *p, *tmp;
 
 	list_for_each_entry_safe(p, tmp,  &a->bklist, list) {
-		pthread_mutex_lock(&a->nl_mutex);
 		list_del(&p->list);
-		pthread_mutex_unlock(&a->nl_mutex);
 		free(p);
 	}
 }
@@ -6282,8 +6264,6 @@ void run_agent(void)
 	this_agent = w;
 	dbg("Starting wifi_agent... (&agent = %p)\n", w);
 
-	pthread_mutex_init(&w->nl_mutex, NULL);
-	pthread_mutex_init(&w->cfg.nl_bridge_mutex, NULL);
 	agent_init_defaults(w);
 
 	cmdu_ackq_init(&w->cmdu_ack_q);
@@ -6387,8 +6367,6 @@ void run_agent(void)
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
 	clear_bklist(w);
-	pthread_mutex_destroy(&w->nl_mutex);
-	pthread_mutex_destroy(&w->cfg.nl_bridge_mutex);
 	ubus_unregister_event_handler(ctx, &w->evh);
 	plugins_unload(&w->pluginlist);
 	uloop_done();

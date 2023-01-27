@@ -13,7 +13,6 @@
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
-#include <pthread.h>
 
 #include <linux/if_bridge.h>
 

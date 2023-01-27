@@ -4,7 +4,6 @@
 #include <net/if.h>
 #include <uci.h>
 #include <string.h>
-#include <pthread.h>
 #include <errno.h>
 
 #include <netlink/netlink.h>
@@ -507,8 +506,6 @@ static void ts_configure(struct agent *a)
 
 	/* TODO remove interfaces */
 
-	pthread_mutex_lock(&a->nl_mutex);
-
 	ts->primary_vid = a->cfg.pcfg->pvid;
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));
 	ts->num_vids = 0;
@@ -551,8 +548,6 @@ static void ts_configure(struct agent *a)
 		if (tsif)
 			tsif->is_bsta = true;
 	}
-
-	pthread_mutex_unlock(&a->nl_mutex);
 }
 
 struct nl_sock *nl_init_main_sock(struct agent *a)

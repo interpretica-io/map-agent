@@ -13,7 +13,6 @@
 #include <arpa/inet.h>
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
-#include <pthread.h>
 
 #include <linux/if_bridge.h>
 
@@ -2492,10 +2491,7 @@ int agent_clear_traffic_sep(struct agent *a)
 			reload = true;
 	}
 
-
-	pthread_mutex_lock(&a->nl_mutex);
 	uci_clear_traffic_sep(&a->cfg);
-	pthread_mutex_unlock(&a->nl_mutex);
 
 	if (reload)
 		nl_check_vlan(a, true);

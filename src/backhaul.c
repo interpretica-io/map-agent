@@ -190,8 +190,6 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 	if (!agent_get_netif_bk_by_name(a, port))
 		downstream = !!strncmp(bk_ifname, port, 16);
 
-
-	pthread_mutex_lock(&a->nl_mutex);
 	list_for_each_entry(bk, &a->bklist, list) {
 		char *bk_ssid;
 		uint8_t maxlen = 0;
@@ -221,6 +219,5 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 	if (rc)
 		backhaul_blacklist_update(a);
 
-	pthread_mutex_unlock(&a->nl_mutex);
 	return rc;
 }

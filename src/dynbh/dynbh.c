@@ -22,7 +22,6 @@
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
 #include <libubus.h>
-#include <pthread.h>
 
 #include <easy/easy.h>
 #include <easy/utils.h>
