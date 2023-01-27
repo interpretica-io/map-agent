@@ -1941,7 +1941,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	}
 
 	if (tb[A_PROFILE])
-		a->profile = atoi(tb[A_PROFILE]->v.string);
+		a->map_profile = atoi(tb[A_PROFILE]->v.string);
 
 	if (tb[A_BRCM_SETUP])
 		a->brcm_setup = atoi(tb[A_BRCM_SETUP]->v.string);

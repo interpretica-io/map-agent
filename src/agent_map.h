@@ -86,7 +86,9 @@ void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *rad
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report);
 int wifi_radio_scan_req_all(struct agent *a, const char *radio);
 #if (EASYMESH_VERSION > 2)
-int handle_agent_list(void *agent, struct cmdu_buff *cmdu);
+int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif
+int agent_set_link_profile(struct agent *a, struct node *n,
+			   struct cmdu_buff *cmdu);
 
 #endif /* AGENT_MAP_H */

@@ -91,14 +91,16 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
-	ret = agent_gen_map_profile(a, frm, a->cfg.profile);
+	ret = agent_gen_map_profile(a, frm, a->cfg.map_profile);
 	if (ret)
 		goto out;
 
 #if (EASYMESH_VERSION > 2)
-	ret = agent_gen_dpp_chirp(a, frm);
-	if (ret)
-		goto out;
+	if (a->cfg.map_profile > 2) {
+		ret = agent_gen_dpp_chirp(a, frm);
+		if (ret)
+			goto out;
+	}
 #endif
 
 	memcpy(frm->origin, origin, 6);
@@ -154,7 +156,7 @@ out:
 }
 
 struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
-		struct cmdu_buff *rx_cmdu)
+		struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct cmdu_buff *frm;
 	int ret;
@@ -162,7 +164,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	uint16_t mid = 0;
 	struct tlv *tv[2][16] = {0};
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -267,7 +269,8 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				}
 
 #if (EASYMESH_VERSION > 2)
-				if (rcfg->include_wifi6_sta_status) {
+				if (rcfg->include_wifi6_sta_status &&
+				    a->cfg.map_profile > 2) {
 					/* Associated Wi-Fi 6 STA Status Report TLV */
 					ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, s);
 					if (ret)
@@ -407,20 +410,19 @@ error:
 }
 
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
-		struct agent *a, struct cmdu_buff *rx_cmdu)
+		struct agent *a, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	uint16_t mid = 0;
 	struct tlv *tv0;
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
 	struct tlv *tv[1][16];
-
 	struct netif_fh *fh;
 	struct sta *s;
 	bool is_sta_found = false;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -942,8 +944,16 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 	struct tlv *tv[1][16];
 	uint8_t *q_data = NULL;
 	struct tlv_channel_scan_request *request = NULL;
+	struct node *n;
 
-	if (!validate_channel_scan_request(req_cmdu, tv)) {
+	n = agent_find_node(a, req_cmdu->origin);
+	if (!n) {
+		/* should not happen */
+		warn("|%s:%d| no node for query!\n", __func__, __LINE__);
+		return NULL;
+	}
+
+	if (!validate_channel_scan_request(req_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
 		return NULL;
 	}
@@ -1079,7 +1089,7 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	for (i = 0; i < a->num_radios; i++)
 		agent_gen_ap_he_caps(a, resp, i);
 
-	if (a->cfg.profile == 2) {
+	if (a->cfg.map_profile >= 2) {
 		/* Channel Scan Capabilities TLV */
 		ret = agent_gen_ch_scan_cap(a, resp);
 		if (ret)
@@ -1103,16 +1113,17 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION > 2)
 		/* AP WiFi-6 Capabilities TLV */
 		// TODO
+		if (a->cfg.map_profile > 2) {
+			/* Device 1905 Layer Security Capability TLV */
+			ret = agent_gen_device_1905_layer_security_cap(a, resp);
+			if (ret)
+				goto error;
 
-		/* Device 1905 Layer Security Capability TLV */
-		ret = agent_gen_device_1905_layer_security_cap(a, resp);
-		if (ret)
-			goto error;
-
-		/*  Device Inventory TLV */
-		ret = agent_gen_device_inventory(a, resp);
-		if (ret)
-			goto error;
+			/*  Device Inventory TLV */
+			ret = agent_gen_device_inventory(a, resp);
+			if (ret)
+				goto error;
+		}
 #endif
 	}
 
@@ -1300,14 +1311,16 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 #endif /*EASYMESH_VENDOR_EXT*/
 
 #if (EASYMESH_VERSION > 2)
-	/* BSS Configuration Report TLV*/
-	ret = agent_gen_bss_config_report_tlv(a, resp);
-	if (ret)
-		goto error;
+	if (a->cfg.map_profile > 2) {
+		/* BSS Configuration Report TLV*/
+		ret = agent_gen_bss_config_report_tlv(a, resp);
+		if (ret)
+			goto error;
+	}
 #endif
 
 	/* Multi-AP profile */
-	ret = agent_gen_map_profile(a, resp, a->cfg.profile);
+	ret = agent_gen_map_profile(a, resp, a->cfg.map_profile);
 	if (ret)
 		goto error;
 
@@ -1538,7 +1551,7 @@ error:
 }
 
 struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
-		struct cmdu_buff *rx_cmdu)
+		struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	uint8_t result_code = 0x00;
 	uint8_t reason_code = 0x00;
@@ -1550,7 +1563,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	struct tlv *tv[1][16];
 
 	/* parse received CMDU */
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -1705,7 +1718,7 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 	}
 
 	/*  One Multi-AP Profile TLV */
-	if (agent_gen_map_profile(a, req_cmdu, a->cfg.profile)) {
+	if (agent_gen_map_profile(a, req_cmdu, a->cfg.map_profile)) {
 		dbg("%s: agent_gen_map_profile failed.\n", __func__);
 		goto out;
 	}

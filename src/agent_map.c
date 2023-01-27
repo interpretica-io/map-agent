@@ -85,13 +85,33 @@ struct channel_response {
 	uint8_t response;
 };
 
-typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_buff *cmdu);
+typedef int (*map_cmdu_handler_t)(void *agent, struct cmdu_buff *cmdu,
+				  struct node *n);
 typedef int (*map_cmdu_sendfunc_t)(void *agent, struct cmdu_buff *cmdu);
 
-uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type)
+struct tlv *map_cmdu_get_tlv(struct cmdu_buff *cmdu, uint8_t type)
 {
-	return 0;
+	struct tlv *t;
 
+	if (!cmdu || !cmdu->cdata) {
+		map_error = MAP_STATUS_ERR_CMDU_MALFORMED;
+		return NULL;
+	}
+
+	t = cmdu_peek_tlv(cmdu, type);
+	if (!t) {
+		map_error = MAP_STATUS_ERR_CMDU_MALFORMED;
+		return NULL;
+	}
+
+/*
+	if (tlv_length(t) < tlv_minsize(type)) {
+		map_error = MAP_STATUS_ERR_TLV_MALFORMED;
+		return NULL;
+	}
+*/
+
+	return t;
 }
 
 int send_topology_notification(void *agent, struct cmdu_buff *cmdu)
@@ -276,13 +296,14 @@ int send_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu)
+int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu,
+			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
 
-	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu);
+	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
@@ -487,7 +508,8 @@ static const map_cmdu_sendfunc_t agent_maptxftable[] = {
 #endif
 
 
-int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
+int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
+			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -499,18 +521,47 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 	struct tlv *tv[2][16] = {0};
 	int ret = -1;
 	char ul_ifname[16] = {0};
-	struct blob_buf bk = { 0 };
+	struct blob_buf bk = {0};
 	struct blob_attr *tb[3];
+	uint8_t almac[6] = {0};
+	uint8_t hwaddr[6] = {0};
+	struct tlv_aladdr *aladdr;
+	struct tlv *t;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
+	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
+	if (!t) {
+		dbg("|%s:%d| Malformed topology notification!\n", __func__,
+		    __LINE__);
+		return -1;
+	}
+
+	aladdr = (struct tlv_aladdr *) t->data;
+
+	memcpy(almac, aladdr->macaddr, 6);
+
+	if (hwaddr_is_zero(almac)) {
+		trace("%s: Discard topology notification from aladdr = 0!\n",
+			__func__);
+
+		return -1;
+	}
+
+	n = agent_add_node(a, almac);
+	if (!n) {
+		err("|%s:%d| node allocation for "MACFMT" failed!\n",
+		      __func__, __LINE__, MAC2STR(almac));
+		return -1;
+	}
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
-	if (!tv[0][0] || !tv[1][0])
-		return -1;
+
+	memcpy(hwaddr, tv[1][0]->data, 6);
 
 	blob_buf_init(&bk, 0);
 
@@ -527,8 +578,8 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu)
 	strncpy(ul_ifname, blobmsg_data(tb[0]), IFNAMSIZ);
 
 	if (!strncmp(ul_ifname, cmdu->dev_ifname, IFNAMSIZ)) {
-		memcpy(a->ul_dev.ul_almac, tv[0][0]->data, 6);
-		memcpy(a->ul_dev.ul_hwaddr, tv[1][0]->data, 6);
+		memcpy(a->ul_dev.ul_almac, almac, 6);
+		memcpy(a->ul_dev.ul_hwaddr, hwaddr, 6);
 
 		if (!tb[1] || !tb[2]) {
 			runCmd("/lib/wifi/multiap set_uplink_backhaul_info "
@@ -543,18 +594,61 @@ out:
 	return ret;
 }
 
-int handle_topology_notification(void *agent, struct cmdu_buff *cmdu)
+int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
+				 struct node *n)
 {
+	struct agent *a = (struct agent *) agent;
+	uint8_t almac[6] = {0};
+	struct tlv_aladdr *aladdr;
+	struct tlv *t;
 	trace("%s: --->\n", __func__);
+
+	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
+	if (!t) {
+		dbg("|%s:%d| Malformed topology notification!\n", __func__,
+		    __LINE__);
+		return -1;
+	}
+
+	aladdr = (struct tlv_aladdr *) t->data;
+
+	memcpy(almac, aladdr->macaddr, 6);
+
+	if (hwaddr_is_zero(almac)) {
+		trace("%s: Discard topology notification from aladdr = 0!\n",
+			__func__);
+
+		return -1;
+	}
+
+	n = agent_add_node(a, almac);
+	if (!n) {
+		err("|%s:%d| node allocation for "MACFMT" failed!\n",
+		      __func__, __LINE__, MAC2STR(almac));
+		return -1;
+	}
+
+
+#if 0
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return -1;
+	}
+#endif
 	return 0;
 }
 
-int handle_topology_query(void *agent, struct cmdu_buff *cmdu)
+int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *resp;
+	struct agent *a = (struct agent *) agent;
 
-	resp = agent_gen_topology_response(agent, cmdu->origin, cmdu_get_mid(cmdu));
+	agent_set_link_profile(a, n, cmdu);
+
+	resp = agent_gen_topology_response(a, cmdu->origin, cmdu_get_mid(cmdu));
 	if (!resp)
 		return -1;
 
@@ -713,14 +807,17 @@ static int agent_send_ap_caps_query(struct agent *a, uint8_t *origin)
 	return 0;
 }
 
-int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
+int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
+			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[11][16] = {0};
+	struct tlv *tv[12][16] = {0};
 
-	if (!validate_topology_response(cmdu, tv)) {
+	agent_set_link_profile(a, n, cmdu);
+
+	if (!validate_topology_response(cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [TOPOLOGY_RESPONSE] failed\n");
 		return -1;
 	}
@@ -808,7 +905,8 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu)
 }
 
 
-int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
+			   struct node *n)
 {
 	trace("%s: --->\n", __func__);
 #if 0
@@ -951,25 +1049,47 @@ static void agent_trigger_immediate_autocfg(struct agent *a)
 	}
 }
 
-int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
+				struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	bool cntlr = false;
 	int i;
-	uint8_t aladdr_origin[6] = {0};
-	struct tlv *tv[6][16] = {0};
+	uint8_t almac[6] = {0};
+	struct tlv *tv[7][16] = {0};
+	struct tlv_aladdr *aladdr;
+	struct tlv *t;
 
-	if (!validate_ap_autoconfig_search(rx_cmdu, tv)) {
-		dbg("cmdu validation: [AP_AUTOCONFIG_SEARCH] failed\n");
+	t = map_cmdu_get_tlv(rx_cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
+	if (!t) {
+		dbg("|%s:%d| Malformed topology notification!\n", __func__,
+		    __LINE__);
 		return -1;
 	}
 
-	memcpy(aladdr_origin, tv[0][0]->data, 6);
-	if (hwaddr_is_zero(aladdr_origin)) {
-		trace("%s: Discard ap-autoconfig search from aladdr = 0!\n",
+	aladdr = (struct tlv_aladdr *) t->data;
+
+	memcpy(almac, aladdr->macaddr, 6);
+
+	if (hwaddr_is_zero(almac)) {
+		trace("%s: Discard topology notification from aladdr = 0!\n",
 			__func__);
 
+		return -1;
+	}
+
+	n = agent_add_node(a, almac);
+	if (!n) {
+		err("|%s:%d| node allocation for "MACFMT" failed!\n",
+		      __func__, __LINE__, MAC2STR(almac));
+		return -1;
+	}
+
+	agent_set_link_profile(a, n, rx_cmdu);
+
+	if (!validate_ap_autoconfig_search(rx_cmdu, tv, n->map_profile)) {
+		dbg("cmdu validation: [AP_AUTOCONFIG_SEARCH] failed\n");
 		return -1;
 	}
 
@@ -988,7 +1108,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu)
 				cntlr = true;
 			else if (tv[3][0]->data[i] == SUPPORTED_SERVICE_MULTIAP_AGENT)
 				/* send topology query to the agent to get oper bss */
-				send_topology_query(a, aladdr_origin);
+				send_topology_query(a, almac);
 		}
 	}
 
@@ -1050,18 +1170,21 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 			(a->autocfg_interval - elapsed) * 1000);
 }
 
-int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
+				  struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio = NULL;
-	struct tlv *tv[4][16] = {0};
+	struct tlv *tv[7][16] = {0};
 	bool cntlr = false;
 	uint8_t band;
 	int i;
 	struct cmdu_buff *resp;
 
-	if (!validate_ap_autoconfig_response(rx_cmdu, tv)) {
+	agent_set_link_profile(a, n, rx_cmdu);
+
+	if (!validate_ap_autoconfig_response(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [AP_AUTOCONFIG_RESPONSE] failed\n");
 		return -1;
 	}
@@ -1597,7 +1720,8 @@ int agent_apply_traffic_separation(struct agent *a)
 
 #define RELOAD_TIMEOUT 5
 
-int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
+			     struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
 	uint8_t bssid[6];
@@ -1613,7 +1737,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu)
 		return -1;
 	}
 
-	if (!validate_ap_autoconfig_wsc(rx_cmdu, tv)) {
+	if (!validate_ap_autoconfig_wsc(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [AP_AUTOCONFIG_WSC] failed\n");
 		return -1;
 	}
@@ -1794,7 +1918,8 @@ teardown:
 	return 0;
 }
 
-int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
+			       struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -1803,7 +1928,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu)
 	struct tlv_aladdr *aladdr;
 	struct tlv_supported_role *supp_role;
 
-	if (!validate_ap_autoconfig_renew(rx_cmdu, tv)) {
+	if (!validate_ap_autoconfig_renew(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [AP_AUTOCONFIG_RENEW] failed\n");
 		return -1;
 	}
@@ -2004,13 +2129,13 @@ error:
 	return NULL;
 }
 
-int handle_1905_ack(void *agent, struct cmdu_buff *cmdu)
+int handle_1905_ack(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 	return 0;
 }
 
-int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -2029,15 +2154,16 @@ int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 	return ret;
 }
 
-int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
+			  struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *)agent;
-	struct tlv *tv[9][16];
+	struct tlv *tv[13][16];
 	int idx;
 
-	if (!validate_ap_caps_report(rx_cmdu, tv)) {
+	if (!validate_ap_caps_report(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [AP_CAPS_REPORT] failed\n");
 		return -1;
 	}
@@ -2047,7 +2173,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 	while (tv[2][idx]) {
 		struct tlv_ap_ht_cap *tlv;
 		struct netif_fh *p = NULL;
-		struct neighbor *n;
+		struct neighbor *nbr;
 
 		tlv = (struct tlv_ap_ht_cap *)tv[2][idx]->data;
 		if (tlv == NULL)
@@ -2056,18 +2182,18 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 		list_for_each_entry(p, &a->fhlist, list) {
 			bool found = false;
 
-			list_for_each_entry(n, &p->nbrlist, list) {
-				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+			list_for_each_entry(nbr, &p->nbrlist, list) {
+				if (!memcmp(nbr->radio_mac, tlv->radio, 6)) {
 					found = true;
 
 					/* Set HT bit in bssid_info */
-					agent_bssid_info_set(n->nbr.bssid_info,
+					agent_bssid_info_set(nbr->nbr.bssid_info,
 							BSSID_INFO_HT);
 
 					/* Update phy type */
-					n->nbr.phy = PHY_HT;
+					nbr->nbr.phy = PHY_HT;
 
-					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
 				}
 			}
 
@@ -2084,7 +2210,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 	while (tv[3][idx]) {
 		struct tlv_ap_vht_cap *tlv;
 		struct netif_fh *p = NULL;
-		struct neighbor *n;
+		struct neighbor *nbr;
 
 		tlv = (struct tlv_ap_vht_cap *)tv[3][idx]->data;
 		if (tlv == NULL)
@@ -2093,18 +2219,18 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 		list_for_each_entry(p, &a->fhlist, list) {
 			bool found = false;
 
-			list_for_each_entry(n, &p->nbrlist, list) {
-				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+			list_for_each_entry(nbr, &p->nbrlist, list) {
+				if (!memcmp(nbr->radio_mac, tlv->radio, 6)) {
 					found = true;
 
 					/* Set VHT bit in bssid_info */
-					agent_bssid_info_set(n->nbr.bssid_info,
+					agent_bssid_info_set(nbr->nbr.bssid_info,
 							BSSID_INFO_VHT);
 
 					/* Update phy type */
-					n->nbr.phy = PHY_VHT;
+					nbr->nbr.phy = PHY_VHT;
 
-					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
 				}
 			}
 
@@ -2121,7 +2247,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 	while (tv[4][idx]) {
 		struct tlv_ap_he_cap *tlv;
 		struct netif_fh *p = NULL;
-		struct neighbor *n;
+		struct neighbor *nbr;
 
 		tlv = (struct tlv_ap_he_cap *)tv[4][idx]->data;
 		if (tlv == NULL)
@@ -2130,14 +2256,14 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu)
 		list_for_each_entry(p, &a->fhlist, list) {
 			bool found = false;
 
-			list_for_each_entry(n, &p->nbrlist, list) {
-				if (!memcmp(n->radio_mac, tlv->radio, 6)) {
+			list_for_each_entry(nbr, &p->nbrlist, list) {
+				if (!memcmp(nbr->radio_mac, tlv->radio, 6)) {
 					found = true;
 
 					/* Update phy type */
-					n->nbr.phy = PHY_HE;
+					nbr->nbr.phy = PHY_HE;
 
-					n->flags &= ~NBR_FLAG_DRV_UPDATED;
+					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
 				}
 			}
 
@@ -2211,12 +2337,17 @@ static void agent_metric_report_timer_cb(atimer_t *t)
 	struct agent *a = container_of(cfg, struct agent, cfg);
 	struct cmdu_buff *cmdu;
 	char *ifname = NULL;
+	struct node *n;
+
+	n = agent_find_node(a, a->almac);
+	if (!n)
+		goto refresh_interval;
 
 	cmdu = prepare_ap_metrics_query((void *)a, ifname);
 	if (!cmdu)
 		goto refresh_interval;
 
-	send_ap_metrics_response(a, cmdu);
+	send_ap_metrics_response(a, cmdu, n);
 
 refresh_interval:
 	timer_set(&cfg->metric_report_timer,
@@ -2232,6 +2363,11 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	uint8_t curr_util = 0;
 	uint8_t prev_util;
 	struct agent_config_radio *rcfg;
+	struct node *n;
+
+	n = agent_find_node(a, a->almac);
+	if (!n)
+		goto refresh_interval;
 
 	rcfg = get_agent_config_radio(&a->cfg, p->cfg->device);
 	if (!rcfg)
@@ -2249,7 +2385,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	if (!cmdu)
 		goto refresh_interval;
 
-	send_ap_metrics_response(a, cmdu);
+	send_ap_metrics_response(a, cmdu, n);
 	cmdu_free(cmdu);
 
 refresh_interval:
@@ -2323,7 +2459,8 @@ static int agent_process_policy_config(struct agent *a)
 	return 0;
 }
 
-int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
+int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
+			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
@@ -2331,10 +2468,10 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 	struct agent *a = (struct agent *)agent;
 	struct uci_context *ctx;
 	struct uci_package *pkg;
-	struct tlv *tv[7][16] = {0};
+	struct tlv *tv[8][16] = {0};
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 7, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 8, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -2425,7 +2562,8 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
+			      struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
@@ -2904,7 +3042,8 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 }
 
 
-int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
+int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
+			       struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 
@@ -2915,11 +3054,11 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 	int idx;
 	//struct wifi_radio_element *radio;
 	uint32_t pref_tlv_present = 0;
-	struct tlv *tv[2][16];
+	struct tlv *tv[3][16];
 
 	UNUSED(a);
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -2960,12 +3099,13 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu,
+			  struct node *n)
 {
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
 
-	cmdu = agent_gen_sta_caps_response(a, rx_cmdu);
+	cmdu = agent_gen_sta_caps_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
@@ -2974,20 +3114,22 @@ int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
-int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
+			    struct node *n)
 {
 	trace("%s: --->\n", __func__);
-	send_ap_metrics_response(agent, rx_cmdu);
+	send_ap_metrics_response(agent, rx_cmdu, n);
 	return 0;
 }
 
-int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
+				  struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
 
-	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu);
+	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
@@ -3029,7 +3171,7 @@ static struct netif_fh *get_netif_by_sta(struct agent *a,
 
 #define MAX_UNASSOC_STAMACS 10
 int handle_unassoc_sta_link_metrics_query(void *agent,
-		struct cmdu_buff *cmdu)
+		struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -3042,7 +3184,7 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	uint8_t sta[6];
 	int ret = 0;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 
 	if (ret || !tv[0][0])
 		return -1;
@@ -3094,19 +3236,21 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 }
 
 int handle_unassoc_sta_link_metrics_response(void *agent,
-		struct cmdu_buff *cmdu)
+		struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu)
+int handle_beacon_metrics_response(void *agent, struct cmdu_buff *cmdu,
+				   struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
 }
 
-int handle_combined_infra_metrics(void *agent, struct cmdu_buff *cmdu)
+int handle_combined_infra_metrics(void *agent, struct cmdu_buff *cmdu,
+				  struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -3935,7 +4079,8 @@ out:
 	return ret;
 }
 
-int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
+int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
+			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -3944,7 +4089,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu)
 
 	UNUSED(a);
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -4242,7 +4387,8 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 	return ret;
 }
 
-int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
+				struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[1][16] = {0};
@@ -4253,7 +4399,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 
 	trace("%s: --->\n", __func__);
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
 
 	if (ret || !tv[0][0])
 		return -1;
@@ -4300,14 +4446,15 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu)
 	return agent_process_beacon_metrics_query_tlv(a, query, rx_cmdu, fh);
 }
 
-int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu)
+int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
+				     struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
 	int ret = -1, idx;
 	struct tlv *tv[1][16];
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -4347,7 +4494,7 @@ int agent_hld_event(struct agent *a, uint8_t proto, uint8_t *data,
 	return 0;
 }
 
-int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[1][16] = {0};
@@ -4365,7 +4512,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu)
 
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -4494,7 +4641,8 @@ error:
 	return ret;
 }
 
-int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu,
+				      struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -4509,7 +4657,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu)
 	int timeout = BSTA_STEER_TIMEOUT;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -4797,7 +4945,8 @@ static int issue_channel_scan(struct agent *a,
 	return ret;
 }
 
-int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
+int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
+				struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -4809,7 +4958,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu)
 	bool scan = true;
 	int ret;
 
-	if (!validate_channel_scan_request(rx_cmdu, tv)) {
+	if (!validate_channel_scan_request(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
 		return -1;
 	}
@@ -5131,13 +5280,22 @@ static int get_channel_scan_request_query(struct agent *a,
 	struct tlv *tv[1][16];
 	/* The received (request) cmdu */
 	struct cmdu_buff *cmdu;
+	struct node *n;
 
 	if (!a->req_channel_scan_cmdu)
 		return 0;
 
 	cmdu = a->req_channel_scan_cmdu;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	n = agent_find_node(a, cmdu->origin);
+	if (!n) {
+		/* not expected to occur */
+		warn("|%s:%d| Request did not have a node!\n",
+		     __func__, __LINE__);
+		return -1;
+	}
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -5231,7 +5389,7 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	return ret;
 }
 
-int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
+int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
 	struct tlv *tv[1][16];
@@ -5241,7 +5399,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -5312,7 +5470,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
+int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
 	struct tlv *tv[1][16];
@@ -5322,7 +5480,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -5355,7 +5513,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int handle_error_response(void *agent, struct cmdu_buff *cmdu)
+int handle_error_response(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -5439,7 +5597,8 @@ error:
 	return -1;
 }
 
-int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu)
+int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu,
+				   struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
@@ -5457,7 +5616,8 @@ int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu)
 	return ret;
 }
 
-int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu)
+int handle_backhaul_sta_caps_report(void *agent, struct cmdu_buff *cmdu,
+				    struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	return 0;
@@ -5488,23 +5648,16 @@ int agent_process_bss_configuration_response_tlv(struct agent *agent, struct tlv
 	return 0;
 }
 
-int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu)
+int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
+			      struct node *n)
 {
 	// struct agent *a = (struct agent *)agent;
-	struct tlv_policy dpp_cce_policy[] = {
-		[0] = { .type = MAP_TLV_DPP_CCE_INDICATION,
-			.present = TLV_PRESENT_ONE,
-			.minlen = 1,
-			.maxlen = 1
-		},
-	};
-	int n = ARRAY_SIZE(dpp_cce_policy);
-	struct tlv *tv[n][16];
+	struct tlv *tv[1][16];
 	int ret = -1;
 	struct tlv_dpp_cce *data;
 
 	trace("%s: --->\n", __func__);
-	ret = cmdu_parse_tlvs(cmdu, tv, dpp_cce_policy, n);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: parse_tlv failed\n", __func__);
 		return ret;
@@ -5519,7 +5672,8 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu)
+int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
+				      struct node *n)
 {
 	trace("%s: --->\n", __func__);
 
@@ -5530,7 +5684,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu)
 	const int max_num_of_tlvs = 16;
 	struct tlv *tlvs[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
 
-	if (!validate_bss_configuration_response(cmdu, tlvs)) {
+	if (!validate_bss_configuration_response(cmdu, tlvs, n->map_profile)) {
 		dbg("cmdu validation: [BSS_CONFIGURATION_RESPONSE] failed\n");
 		return -1;
 	}
@@ -5841,6 +5995,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	uint16_t resp_type;
 	struct cmdu_ackq_entry *entry;
 	void *cookie;
+	struct node *n;
 
 	trace("%s: ---> cmdu = %04x from "MACFMT" \n", __func__,
 		cmdutype, MAC2STR(origin));
@@ -5871,6 +6026,14 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 		f = i1905ftable;
 	}
 
+	n = agent_find_node(a, origin);
+	if (!n) {
+		if (cmdutype != CMDU_TYPE_TOPOLOGY_DISCOVERY &&
+		    cmdutype != CMDU_TYPE_TOPOLOGY_NOTIFICATION &&
+		    cmdutype != CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH)
+			return -1;
+	}
+
 	if (f[idx]) {
 		dbg("mid pointer prev = %u src = "MACFMT"\n", mid, MAC2STR(src));
 		cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
@@ -5879,7 +6042,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			dbg("mid pointer post = %u src = "MACFMT"\n", mid, MAC2STR(cmdu->origin));
 			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
 			//test_cmdu(cmdu);
-			ret = f[idx](a, cmdu);
+			ret = f[idx](a, cmdu, n);
 			cmdu_free(cmdu);
 		} else {
 			dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
@@ -5942,13 +6105,13 @@ error:
 	return 0xffff;
 }
 #if (EASYMESH_VERSION > 2)
-int handle_agent_list(void *agent, struct cmdu_buff *cmdu)
+int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s:--->\n", __func__);
 
 	struct tlv *tv[1][16] = {0};
 
-	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv))) {
+	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("cmdu validation: [AGENT LIST] failed\n");
 		return -1;
 	}
@@ -5973,3 +6136,23 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 #endif
+
+int agent_set_link_profile(struct agent *a, struct node *n,
+			   struct cmdu_buff *cmdu)
+{
+	int p = a->cfg.map_profile;
+	int np = map_cmdu_get_multiap_profile(cmdu);
+
+	if (p <= MULTIAP_PROFILE_1) {
+		n->map_profile = MULTIAP_PROFILE_1;
+		return n->map_profile;
+	}
+
+	if (np > p) {
+		n->map_profile = p;
+		return p;
+	}
+
+	n->map_profile = np;
+	return np;
+}

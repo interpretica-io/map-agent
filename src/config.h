@@ -193,7 +193,7 @@ struct agent_config {
 	struct list_head radiolist;
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
-	uint8_t profile;
+	uint8_t map_profile;
 	bool brcm_setup;
 	bool configured;
 	bool dyn_cntlr_sync;

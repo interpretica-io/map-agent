@@ -41,6 +41,15 @@ typedef char timestamp_t[32];
 extern const char *ubus_socket;
 extern const char *pidfile;
 
+/* struct node - maps to a 1905 device */
+struct node {
+	uint8_t alid[6];
+	uint8_t map_profile;		   /** profile info of node */
+
+	struct agent *agent;
+	struct list_head list;
+};
+
 /** TODO - refine - preferred neighbor candiate for a STA */
 struct pref_neighbor {
 	uint8_t bssid[6];
@@ -567,6 +576,9 @@ struct agent {
 	struct list_head framelist;
 	struct list_head ethlist;
 
+	int num_nodes;
+	struct list_head nodelist;
+
 	wifi_object_t wifi;
 	int num_radios;
 	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
@@ -690,6 +702,9 @@ void agent_link_ap_to_cfg(struct agent *a);
 extern void run_agent(void);
 
 int agent_exec_platform_scripts(char *arg);
+struct node *agent_find_node(struct agent *c, uint8_t *almac);
+struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
+struct node *agent_add_node(struct agent *a, uint8_t *almac);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta, int bsscnt, unsigned char *bsss,

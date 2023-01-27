@@ -13,11 +13,11 @@
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		struct wifi_radio_element *radio, uint8_t profile);
 struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
-		struct cmdu_buff *rec_cmdu);
+		struct cmdu_buff *rec_cmdu, struct node *n);
 struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 		struct agent *a, char *ifname);
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
-		struct agent *a, struct cmdu_buff *rec_cmdu);
+		struct agent *a, struct cmdu_buff *rec_cmdu, struct node *n);
 struct cmdu_buff *agent_gen_beacon_metrics_query(struct agent *a,
 		uint8_t *agent_mac, uint8_t *sta_addr, uint8_t opclass,
 		uint8_t channel, uint8_t *bssid,
@@ -61,7 +61,7 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data);
 struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
-		struct cmdu_buff *rx_cmdu);
+		struct cmdu_buff *rx_cmdu, struct node *n);
 
 struct cmdu_buff *agent_gen_higher_layer_data(struct agent *a, uint8_t *addr,
 		uint8_t proto, uint8_t *data, int len);

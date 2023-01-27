@@ -86,6 +86,7 @@ static void bsta_steer_cb(atimer_t *t)
 	struct agent *a = bk->agent;
 	char fmt[64] = {0};
 	int ret;
+	struct node *n;
 
 	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
 			"bsta %s\n",
@@ -112,7 +113,11 @@ static void bsta_steer_cb(atimer_t *t)
 	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
 	agent_exec_platform_scripts(fmt);
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	n = agent_find_node(a, cmdu->origin);
+	if (!n)
+		goto out;
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -148,6 +153,63 @@ int agent_exec_platform_scripts(char *arg)
 	warn("/lib/wifi/multiap %s\n", arg);
 	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap %s", arg);
 	return atoi(buf);
+}
+
+/* find node by macaddress */
+struct node *agent_find_node(struct agent *a, uint8_t *almac)
+{
+	struct node *n = NULL;
+
+	list_for_each_entry(n, &a->nodelist, list) {
+		if (!memcmp(n->alid, almac, 6))
+			return n;
+	}
+
+	return NULL;
+}
+
+struct node *agent_alloc_node(struct agent *a, uint8_t *almac)
+{
+	struct node *n;
+
+	n = calloc(1, sizeof(struct node));
+	if (!n) {
+		warn("OOM: node malloc failed!\n");
+		return NULL;
+	}
+
+	n->agent = a;
+	memcpy(n->alid, almac, 6);
+	n->map_profile = MULTIAP_PROFILE_1;
+
+	list_add(&n->list, &a->nodelist);
+	a->num_nodes++;
+
+	dbg("|%s:%d| ------- " MACFMT "\n", __func__, __LINE__, MAC2STR(almac));
+	return n;
+}
+
+struct node *agent_add_node(struct agent *a, uint8_t *almac)
+{
+	struct node *n;
+
+	n = agent_find_node(a, almac);
+	if (!n) {
+		n = agent_alloc_node(a, almac);
+		if (!n) {
+			err("|%s:%d| failed to allocate node "MACFMT"\n",
+			    __func__, __LINE__, MAC2STR(almac));
+			return NULL;
+		}
+	} else {
+		return n;
+	}
+
+	/* Add actions
+	 * 1. Write to UCI?
+	 */
+
+	return n;
 }
 
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
@@ -3452,8 +3514,13 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 	struct tlv_backhaul_steer_resp *p;
 	struct tlv *tv[1][16] = {0};
 	int ret = -1;
+	struct node *n;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, 2);
+	n = agent_find_node(a, cmdu->origin);
+	if (!n)
+		goto out;
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -5907,11 +5974,16 @@ static void agent_available_scan_timeout(atimer_t *t)
 	struct tlv_channel_scan_request *query;
 	struct tlv *tv[1][16] = {0};
 	int ret;
+	struct node *n;
 
 	if (!a->req_channel_scan_cmdu)
 		return;
 
-	ret = map_cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, 1, 2);
+	n = agent_find_node(a, a->req_channel_scan_cmdu->origin);
+	if (!n)
+		return;
+
+	ret = map_cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -6194,6 +6266,8 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->bklist);
 	INIT_LIST_HEAD(&a->ethlist);
 	INIT_LIST_HEAD(&a->framelist);
+	INIT_LIST_HEAD(&a->nodelist);
+
 
 	a->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
 	a->cntlr_select.auto_detect = CONTROLLER_SELECT_AUTODETECT;
