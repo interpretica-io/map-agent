@@ -1499,7 +1499,7 @@ int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 		data->receive_other;
 
 	/* total airtime should not exceed 255 */
-	while (total > 255) {
+	if (total > 255) {
 		float r = (float) 255 / (float) total;
 
 		data->transmit *= r;
