@@ -315,9 +315,10 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 
 	data = (struct tlv_ap_radio_adv_cap *) t->data;
 	memcpy(data->radio, radio->macaddr, 6);
+#if 0 /* Today don't support R1 agents in TS network */
 	if (a->cfg.map_profile == 0x02)
-		data->cap |= RADIO_CAP_COMBINED_P1P2; /* TODO: dummy: assume p2 implies p1 support */
-
+		data->cap |= RADIO_CAP_COMBINED_P1P2;
+#endif
 	if (!hwaddr_is_zero(radio->bksta.macaddr) && radio->num_bss > 0)
 		data->cap |= RADIO_CAP_COMBINED_FHBK;
 
