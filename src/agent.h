@@ -727,7 +727,8 @@ extern int wifiagent_process_cmd_async(struct ubus_context *ctx,
 
 extern int wifiagent_get_status(struct ubus_context *ctx,
 					struct ubus_request_data *req);
-
+int wifiagent_get_nodes(struct ubus_context *ctx,
+		       struct ubus_request_data *req);
 extern int wifiagent_get_info(struct ubus_context *ctx,
 					struct ubus_request_data *req);
 int wifiagent_get_bk_info(struct ubus_context *ctx,

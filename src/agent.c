@@ -6802,6 +6802,38 @@ int wifiagent_get_status(struct ubus_context *ctx,
 	return UBUS_STATUS_OK;
 }
 
+int wifiagent_get_nodes(struct ubus_context *ctx,
+		struct ubus_request_data *req)
+{
+	struct agent *agent = this_agent;
+	struct node *n;
+	struct blob_buf bb;
+	void *a;
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "num_nodes", agent->num_nodes);
+
+	a = blobmsg_open_array(&bb, "nodes");
+	list_for_each_entry(n, &agent->nodelist, list) {
+		char aladdrstr[18] = {0};
+		void *t;
+
+		hwaddr_ntoa(n->alid, aladdrstr);
+		t = blobmsg_open_table(&bb, "");
+
+		blobmsg_add_string(&bb, "almac", aladdrstr);
+		blobmsg_add_u16(&bb, "profile", n->map_profile);
+		blobmsg_close_table(&bb, t);
+	}
+	blobmsg_close_array(&bb, a);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 int wifiagent_get_info(struct ubus_context *ctx,
 		struct ubus_request_data *req)
 {
