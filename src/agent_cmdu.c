@@ -1253,6 +1253,7 @@ struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin)
 {
 	struct cmdu_buff *resp;
 	uint16_t mid = 0;
+	int ret = 0;
 
 	resp = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_QUERY, &mid);
 	if (!resp) {
@@ -1260,9 +1261,16 @@ struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin)
 		return NULL;
 	}
 
+	ret = agent_gen_map_profile(a, resp, a->cfg.map_profile);
+	if (!ret)
+		goto error;
+
 	memcpy(resp->origin, origin, 6);
 	cmdu_put_eom(resp);
 	return resp;
+error:
+	cmdu_free(resp);
+	return NULL;
 }
 
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
