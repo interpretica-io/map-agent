@@ -2644,6 +2644,20 @@ int agent_fill_radio_max_preference(void *agent,
 	return 0;
 }
 
+int get_op_class_sec(int op_class)
+{
+	switch (op_class) {
+	case 83:
+		return 1;
+	case 84:
+		return -1;
+	default:
+		break;
+	}
+
+	return 0;
+}
+
 int get_op_class_bw(int op_class)
 {
 	switch (op_class) {
@@ -2774,6 +2788,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	param.bandwidth = get_op_class_bw(opclass);
 	param.freq = c2f(channel);
 	param.count = 5;
+	param.sec_chan_offset = get_op_class_sec(opclass);
 
 	if (radio->current_channel == channel &&
 	    radio->current_bandwidth == param.bandwidth &&
