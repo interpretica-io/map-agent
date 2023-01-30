@@ -655,9 +655,6 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	agent_send_cmdu(agent, resp);
 	cmdu_free(resp);
 
-	/* TODO find better place for that */
-	send_oper_channel_report(agent, NULL);
-
 	return 0;
 }
 
@@ -2618,9 +2615,6 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
-	/* send a report message for each radio. specifying current operating channels
-	 * as per the spec pg 30*/
-	ret = send_oper_channel_report(agent, rx_cmdu);
 	return ret;
 
 error:
@@ -2783,8 +2777,18 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 
 	if (radio->current_channel == channel &&
 	    radio->current_bandwidth == param.bandwidth &&
-	    !radio->cac_required)
+	    !radio->cac_required) {
+		struct cmdu_buff *cmdu;
+		cmdu = agent_gen_oper_channel_response(a, radio, radio->current_channel,
+						       radio->current_bandwidth, 0);
+		if (WARN_ON(!cmdu))
+			return 0;
+
+		agent_send_cmdu(a, cmdu);
+		cmdu_free(cmdu);
+
 		return 0;
+	}
 
 	/* Check current mode/standard */
 	if (strstr(p->standard, "ax"))
