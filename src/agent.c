@@ -1827,10 +1827,11 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 		frame_ptr = (struct action_frame_container *) frame;
 
-		/* Obtain number of Measurement Reports */
+		/* Count action frame elements (Measurement Reports) */
 		while (pos < tags_len) {
-			if (frame_ptr->tags[pos] != 0x27)
-				goto out_frame;
+			if (frame_ptr->tags[pos] != 0x27) /* EID 39 - Meas Report */
+				warn("|%s:%d| action frame contains unsupported" \
+					 "Element ID\n", __func__, __LINE__);
 			/* +2 for tag_no & tag_len */
 			pos += (frame_ptr->tags[pos+1] + 2);
 			count++;
