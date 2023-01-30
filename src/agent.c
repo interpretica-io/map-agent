@@ -2016,12 +2016,16 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		uint8_t mac[6] = {};
 		uint16_t reason = 1;
 		struct agent_config *cfg = &a->cfg;
-		struct policy_cfg *pcfg = cfg->pcfg;
+		struct policy_cfg *pcfg;
 
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
-		if (!data[0] || !data[1])
+		if (!data[0] || !data[1] || !cfg)
+			return;
+
+		pcfg = cfg->pcfg;
+		if (!pcfg)
 			return;
 
 		if (!hwaddr_aton(blobmsg_data(data[0]), mac))
