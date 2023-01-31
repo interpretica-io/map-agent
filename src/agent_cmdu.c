@@ -828,32 +828,6 @@ static int get_channel_scan_request_radio_offset(
 	return offset;
 }
 
-/* Get offset of given opclass within channel_scan_request_radio */
-static int get_channel_scan_request_opclass_offset(
-		uint8_t opclass_index, struct channel_scan_request_radio *reqr)
-{
-	struct channel_scan_request_opclass *op;
-	uint8_t *q_data = NULL;
-	int offset = 0;
-	int i;
-
-	if (!reqr->num_opclass || opclass_index >= reqr->num_opclass)
-		return -1;
-
-	q_data = (uint8_t *)reqr;
-
-	offset += sizeof(*reqr); /* 7 = radio + num_opclass */
-
-	for (i = 0; i < opclass_index; i++) {
-		op = (struct channel_scan_request_opclass *)&q_data[offset];
-
-		offset += sizeof(*op);
-		offset += op->num_channel;
-	}
-
-	return offset;
-}
-
 static int agent_gen_ch_scan_response_opc(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *re,
 		struct channel_scan_request_opclass *req_opc)
@@ -867,6 +841,9 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 
 	if (!a || !cmdu || !re || !req_opc)
 		return -1;
+
+	trace("|%s:%d| response_opc id %d channels %d\n",
+	      __func__, __LINE__, req_opc->classid, req_opc->num_channel);
 
 	/* No Channels specified in the request */
 	if (req_opc->num_channel == 0) {
@@ -938,7 +915,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 	trace("%s --->\n", __func__);
 	struct wifi_radio_element *re;
 	int i, j, ret;
-	int offset = 0, opc_offset = 0;
+	int offset = 0;
 	uint16_t mid = 0;
 	struct cmdu_buff *cmdu_data; /* The response cmdu */
 	struct tlv *tv[1][16];
@@ -1007,18 +984,18 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 			goto put_tlv; /* OK */
 		}
 
-		opc_offset = 0;
+		offset += sizeof(*reqr); /* 7 = radio + num_opclass */
+
 		/* One or more opclasses were listed in the request */
 		for (j = 0; j < reqr->num_opclass; j++) {
-			opc_offset += get_channel_scan_request_opclass_offset(j, reqr);
-			if (opc_offset < 0)
-				break;
-			offset += opc_offset;
 			opc = (struct channel_scan_request_opclass *)&q_data[offset];
 			/* Include results for opclass given in request */
 			ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re, opc);
 			if (ret)
 				goto free_cmdu; /* err */
+
+			offset += sizeof(*opc);
+			offset += opc->num_channel;
 		}
 	}
 
