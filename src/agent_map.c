@@ -4964,6 +4964,10 @@ static int issue_channel_scan(struct agent *a,
 					channels[ch_idx++] = op->channel[j];
 			}
 
+			/* Someone already put required channels */
+			if (op->num_channel)
+				continue;
+
 			if (op->classid == 0)
 				/* only channels provided, skip opclass */
 				continue;

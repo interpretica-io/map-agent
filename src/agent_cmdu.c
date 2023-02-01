@@ -889,8 +889,21 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 		for (i = 0; i < sl->num_opclass_scanned; i++) {
 			op = sl->opclass_scanlist + i;
 
-			if (req_opc->classid != op->opclass)
+			for (j = 0; j < op->num_channels_scanned; j++) {
+				int k;
+				ch = op->channel_scanlist + j;
+				trace("scan opclass %d channel %d num_neighbors %d\n",
+				    op->opclass, ch->channel, ch->num_neighbors);
+				for (k = 0; k < ch->num_neighbors; k++) {
+					struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + k;
+					trace("trace \tneigh " MACFMT " ssid %s\n", MAC2STR(nbr->bssid), nbr->ssid);
+				}
+			}
+
+			if (req_opc->classid != op->opclass) {
+				trace("skip opclass %d\n", op->opclass);
 				continue;
+			}
 
 			for (j = 0; j < op->num_channels_scanned; j++) {
 				ch = op->channel_scanlist + j;
