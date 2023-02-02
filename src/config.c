@@ -1281,12 +1281,16 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 				"ifname", interface_name, "hidden", "1");
 		} else {
 			if (out->band == BAND_2 || out->band == BAND_5) {
-				uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,	"ifname", interface_name, "wps", "1");
-				uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,	"ifname", interface_name,
-					"wps_pushbutton", "1");
+				char buf[2] = {0};
 
+				if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+								"ifname", interface_name,
+								"wps_pushbutton", buf,
+								sizeof(buf))) {
+					uci_set_wireless_interface_option(UCI_WIRELESS,
+							UCI_WLAN_IFACE,	"ifname", interface_name,
+							"wps_pushbutton", "1");
+				}
 				//TODO: write WPS attributes from M1 to the fronthaul interfaces
 			}
 		}
