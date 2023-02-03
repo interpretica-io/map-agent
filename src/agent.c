@@ -5878,8 +5878,6 @@ static void agent_reload_cb(atimer_t *t)
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_TEARDOWN)) {
 		dbg("|%s:%d| ts teardown\n", __func__, __LINE__);
 		agent_clear_traffic_sep(a);
-		/* need manual reload of wireless to do re-tagging*/
-		uci_reload_services("wireless");
 	}
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_SETUP)) {
