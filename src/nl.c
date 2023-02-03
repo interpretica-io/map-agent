@@ -157,6 +157,63 @@ err:
 	return ret < 0 ? ret : 0;
 }
 
+/*
+Mod: false = dellink
+     true = setlink
+*/
+static void ts_set_mod_vlan(struct ts_context *ts, struct ts_iface *tsif,
+			    struct ifinfomsg *ifi, int n_mod,
+			    struct bridge_vlan_info *mod_vinfo, bool mod)
+{
+	uint8_t action = (mod ?  RTM_SETLINK : RTM_DELLINK);
+
+	if (n_mod > 0) {
+		int ret;
+
+		ret = send_bridge_vlan_info(ts, action, ifi, mod_vinfo, n_mod);
+		if (ret < 0)
+			warn("Failed to %s vlan info for %s\n",
+			     (mod ? "add" : "del"), tsif->name);
+	}
+}
+
+void ts_teardown(struct agent *a, struct ts_context *ts)
+{
+	int i;
+	struct ifinfomsg ifi = { .ifi_family = PF_BRIDGE };
+	int n_del = 0;
+	struct bridge_vlan_info del_vinfo[MAX_VIDS];
+	char *bridge = a->cfg.al_bridge;
+
+	for (i = 0; i < ts->num_vids; i++) {
+		if (!ts->all_vids[i])
+			continue;
+
+		del_vinfo[n_del++].vid = ts->all_vids[i];
+	}
+
+	if (n_del == 0)
+		return;
+
+	ts_read_bridge_vlan(ts, bridge);
+
+	for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
+		struct ts_iface *tsif = &ts->iface_array[i];
+
+		if (tsif->name[0] == '\0')
+			break;
+
+		ifi.ifi_index = tsif->ifi_index;
+		if (ifi.ifi_index <= 0) {
+			warn("|%s:%d| Wrong index %d for %s\n", __func__,
+			     __LINE__, tsif->ifi_index, tsif->name);
+			continue;
+		}
+
+		ts_set_mod_vlan(ts, tsif, &ifi, n_del, del_vinfo, false);
+	}
+}
+
 static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 {
 	const uint16_t prim_flags = BRIDGE_VLAN_INFO_PVID | BRIDGE_VLAN_INFO_UNTAGGED;
@@ -507,6 +564,7 @@ static void ts_configure(struct agent *a)
 	/* TODO remove interfaces */
 
 	ts->primary_vid = a->cfg.pcfg->pvid;
+	ts_teardown(a, ts);
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));
 	ts->num_vids = 0;
 
@@ -598,7 +656,7 @@ void nl_check_vlan(struct agent *a, bool reconf)
 
 			ts->iface_array[i].ifi_index = 0;
 		}
-		ts_read_bridge_vlan(ts, bridge); /* uses bridge-socket GET link */
+		ts_read_bridge_vlan(ts, bridge);
 
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 			struct ts_iface *tsif = &ts->iface_array[i];
