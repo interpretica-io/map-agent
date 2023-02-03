@@ -539,6 +539,8 @@ struct wifi_radio_element {
 	uint8_t device_type[8];         /* <category>0050F204<subcategory> */
 	uint32_t os_version;
 	char vendor[65];
+
+	bool report_oper_channel;
 };
 
 struct wifi_netdev {

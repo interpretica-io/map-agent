@@ -2793,15 +2793,8 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (radio->current_channel == channel &&
 	    radio->current_bandwidth == param.bandwidth &&
 	    !radio->cac_required) {
-		struct cmdu_buff *cmdu;
-		cmdu = agent_gen_oper_channel_response(a, radio, radio->current_channel,
-						       radio->current_bandwidth, 0);
-		if (WARN_ON(!cmdu))
-			return 0;
-
-		agent_send_cmdu(a, cmdu);
-		cmdu_free(cmdu);
-
+		/* Just in case controller don't know our oper channel */
+		radio->report_oper_channel = true;
 		return 0;
 	}
 
@@ -3093,6 +3086,27 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 	return 0;
 }
 
+static void send_operating_channel_report_if_required(struct agent *agent)
+{
+	struct wifi_radio_element *radio;
+	struct cmdu_buff *cmdu;
+	int i;
+
+	for (i = 0; i < agent->num_radios; i++) {
+		radio = &agent->radios[i];
+
+		if (!radio->report_oper_channel)
+			continue;
+		cmdu = agent_gen_oper_channel_response(agent, radio, radio->current_channel,
+						       radio->current_bandwidth, 0);
+		if (WARN_ON(!cmdu))
+			continue;
+
+		agent_send_cmdu(agent, cmdu);
+		cmdu_free(cmdu);
+		radio->report_oper_channel = false;
+	}
+}
 
 int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 			       struct node *n)
@@ -3147,6 +3161,9 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	ret = send_channel_sel_response(agent, cmdu, channel_resp, channel_resp_nr);
+
+	/* Check and send operating channel report */
+	send_operating_channel_report_if_required(agent);
 
 	return ret;
 }
