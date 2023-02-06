@@ -233,9 +233,9 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	n_del = 0;
 	n_add = 0;
 
-	dbg("|%s:%d| ifname:%s type:%s vid:%d\n", __func__, __LINE__,
+	dbg("|%s:%d| ifname:%s type:%s vid:%d primary:%d\n", __func__, __LINE__,
 	    tsif->name, tsif->vid ? "fronthaul" : "backhaul",
-	    tsif->vid);
+	    tsif->vid, ts->primary_vid);
 
 	if (tsif->vid) {
 		/* APs - fronthaul/backhaul bss */
@@ -338,6 +338,12 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	dbg("add %d del %d vids for %s iface %s %d\n", n_add, n_del,
 	    tsif->vid ? "fronthaul" : "backhaul", tsif->name, tsif->ifi_index);
 
+	/* BRIDGE_VLAN_FILTERING will come up with VID 1 as default primary
+	 * if it is not used as pvid, get rid of it.
+	 */
+	if (ts->primary_vid != 1) {
+		del_vinfo[n_del++].vid = (uint16_t )1;
+	}
 
 	if (n_del > 0) {
 		ret = send_bridge_vlan_info(ts, RTM_DELLINK, &ifi, del_vinfo, n_del);
@@ -570,7 +576,7 @@ static void ts_configure(struct agent *a)
 
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
 		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
-		setenv("PRIMARY_VID", buf, 1);
+		setenv("PRIMARY_VID", buf, ts->primary_vid);
 	} else
 		unsetenv("PRIMARY_VID");
 
@@ -582,7 +588,7 @@ static void ts_configure(struct agent *a)
 		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
 		if (!is_vid_valid(vid))
-			vid = 1;
+			vid = ts->primary_vid;
 
 		ts_configure_iface(ts, fh->name, vid);
 		if (a->cfg.brcm_setup)
@@ -593,8 +599,8 @@ static void ts_configure(struct agent *a)
 		add = (a->cfg.guest_isolation && (vid != 1) ? true : false);
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate %s 1 %s %s\n", (add ? "add" : "del"), fh->name, fif_prefix);
-			runCmd("/lib/wifi/multiap ts isolate %s 1 %s %s", (add ? "add" : "del"), fh->name, fif_prefix);
+			dbg("/lib/wifi/multiap ts isolate %s %d %s %s\n", (add ? "add" : "del"), ts->primary_vid, fh->name, fif_prefix);
+			runCmd("/lib/wifi/multiap ts isolate %s %d %s %s", (add ? "add" : "del"), ts->primary_vid, fh->name, fif_prefix);
 		}
 	}
 
