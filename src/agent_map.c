@@ -2911,6 +2911,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio;
 	struct wifi_radio_opclass opclass = {};
+	uint8_t bws[] = {80, 40, 20};
 	uint8_t target_opclass=0;
 	uint8_t target_channel=0;
 	uint32_t match, found = 0;
@@ -2993,6 +2994,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	for (i = 0; i < opclass_nr; i++) {
 		struct wifi_radio_opclass_entry *entry;
 		struct wifi_radio_opclass_channel channel = {};
+		struct wifi_radio_opclass_channel *chan;
 		uint8_t id;
 		uint8_t channel_num;
 		uint8_t preference;
@@ -3011,6 +3013,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 			wifi_opclass_id_set_preferences(&opclass, id, preference);
 		} else {
 			for (j = 0; j < channel_num; j++) {
+				chan = wifi_opclass_find_channel(entry, data[offset]);
+				if (chan)
+					channel = *chan;
 				channel.channel = data[offset++];
 				channel.preference = preference;
 				wifi_opclass_add_channel(entry, &channel);
@@ -3025,9 +3030,14 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 
 	/* Switch to best channel */
-	ret = wifi_opclass_get_higest_preference(&opclass, 0,
-						 &target_opclass,
-						 &target_channel);
+	for (i = 0; i < ARRAY_SIZE(bws); i++) {
+		ret = wifi_opclass_get_higest_preference(&opclass, bws[i],
+							 &target_opclass,
+							 &target_channel);
+
+		if (!ret)
+			break;
+	}
 
 	trace("[%s]: higest pref opclass %u chan %u ret %d\n",
 	      radio->name, target_opclass, target_channel, ret);
