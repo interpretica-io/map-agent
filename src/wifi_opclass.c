@@ -398,17 +398,23 @@ void wifi_opclass_reset(struct wifi_radio_opclass *opclass)
 void wifi_opclass_dump(struct wifi_radio_opclass *opclass)
 {
 	struct wifi_radio_opclass_entry *entry;
-	int i, j;
+	struct wifi_radio_opclass_channel *channel;
+	int i, j, k;
 
 	dbg(">>> opclass num: %d\n", opclass->entry_num);
 	for (i = 0; i < opclass->entry_num; i++) {
 		entry = &opclass->entry[i];
 		dbg("opclass: %u\n", entry->id);
 		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
 			dbg("\tchan %u pref %u reason %u\n",
-			    entry->channel[j].channel,
-			    (entry->channel[j].preference & CHANNEL_PREF_MASK) >> 4,
-			    entry->channel[j].preference & CHANNEL_PREF_REASON);
+			    channel->channel,
+			    (channel->preference & CHANNEL_PREF_MASK) >> 4,
+			    channel->preference & CHANNEL_PREF_REASON);
+			for (k =0; k < ARRAY_SIZE(channel->ctrl_channels); k++) {
+				if (channel->ctrl_channels[k])
+					dbg("\t\t ctrl: %u\n", channel->ctrl_channels[k]);
+			}
 		}
 	}
 	dbg("<<<\n");
