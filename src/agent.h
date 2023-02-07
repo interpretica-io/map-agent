@@ -640,7 +640,8 @@ struct agent {
 	uint16_t autocfg_interval;
 
 	/* channel scan */
-	struct cmdu_buff *req_channel_scan_cmdu;
+	struct cmdu_buff *old_ch_scan_req;
+	struct cmdu_buff *new_ch_scan_req;
 	uint8_t scan_status_code;
 	int ignore_scan_finished_event;
 	atimer_t available_scan_timer; /* 5 minutes available for scan */
@@ -788,7 +789,7 @@ struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query);
+int agent_send_ch_scan_response(struct agent *a);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);
 #endif /* AGENT_H */

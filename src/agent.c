@@ -6091,14 +6091,14 @@ static void agent_available_scan_timeout(atimer_t *t)
 	int ret;
 	struct node *n;
 
-	if (!a->req_channel_scan_cmdu)
+	if (!a->old_ch_scan_req)
 		return;
 
-	n = agent_find_node(a, a->req_channel_scan_cmdu->origin);
+	n = agent_find_node(a, a->old_ch_scan_req->origin);
 	if (!n)
 		return;
 
-	ret = map_cmdu_parse_tlvs(a->req_channel_scan_cmdu, tv, 1, n->map_profile);
+	ret = map_cmdu_parse_tlvs(a->old_ch_scan_req, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -6116,12 +6116,12 @@ static void agent_available_scan_timeout(atimer_t *t)
 	query = (struct tlv_channel_scan_request *)q_data;
 
 	a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; /* 0x04 */
-	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+	ret = agent_send_ch_scan_response(a);
 	if (ret)
 		return;
 
-	cmdu_free(a->req_channel_scan_cmdu);
-	a->req_channel_scan_cmdu = NULL;
+	cmdu_free(a->old_ch_scan_req);
+	a->old_ch_scan_req = NULL;
 	a->ignore_scan_finished_event = query->num_radio;
 }
 
@@ -7049,17 +7049,41 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
-int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
+int agent_send_ch_scan_response(struct agent *a)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (!query)
+	if (!a->old_ch_scan_req && !a->new_ch_scan_req)
 		cmdu_data = agent_gen_independent_ch_scan_response(a);
-	else
-		cmdu_data = agent_gen_ch_scan_response(a, query);
+	else {
+		switch (a->scan_status_code) {
+		case CH_SCAN_STATUS_SCAN_NOT_SUPPORTED:	// 0x01 //
+		case CH_SCAN_STATUS_TOO_SOON:			// 0x02 //
+		case CH_SCAN_STATUS_TOO_BUSY:			// 0x03 //
+		case CH_SCAN_STATUS_BOOT_SCAN_ONLY:		// 0x06 //
+			cmdu_data = agent_gen_ch_scan_response(a, a->new_ch_scan_req);
+			break;
+		case CH_SCAN_STATUS_SCAN_ABORTED:		// 0x05 //
+			/* Respond with abort status on previous request */
+			cmdu_data = agent_gen_ch_scan_response(a, a->old_ch_scan_req);
+			/* Replace the request data with the new one */
+			cmdu_free(a->old_ch_scan_req);
+			a->old_ch_scan_req = NULL;
+			a->old_ch_scan_req = cmdu_clone(a->new_ch_scan_req);
+			/* Reset the timer of available time (5min) */
+			timer_set(&a->available_scan_timer, 300000);
+			break;
+		case CH_SCAN_STATUS_SCAN_NOT_COMPLETED:	// 0x04//
+		case CH_SCAN_STATUS_SUCCESS: // 0x00 //
+			cmdu_data = agent_gen_ch_scan_response(a, a->old_ch_scan_req);
+			break;
+		default:
+			break;
+		}
+	}
 
 	if (!cmdu_data)
 		return -1;

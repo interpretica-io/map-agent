@@ -5104,7 +5104,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	/* Ongoing scan in progress */
-	if (scan && a->req_channel_scan_cmdu != NULL) {
+	if (scan && a->old_ch_scan_req != NULL) {
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 
 		a->scan_status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
@@ -5115,16 +5115,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	timestamp_update(&a->last_scan_tsp);
 
 	if (!scan) {
-		/* Don't scan - just report failure or stored results */
-		if (a->scan_status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
-			/* Respond with abort status on previous request */
-			ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
-			/* Replace the request data with the new one */
-			a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
-			/* Reset the timer of available time (5min) */
-			timer_set(&a->available_scan_timer, 300000);
-		} else
-			ret = agent_send_ch_scan_response(a, rx_cmdu);
+		/* Do not scan - report failure or stored results */
+		a->new_ch_scan_req = cmdu_clone(rx_cmdu);
+
+		ret = agent_send_ch_scan_response(a);
+
+		cmdu_free(a->new_ch_scan_req);
+		a->new_ch_scan_req = NULL;
 
 		if (ret)
 			return -1;
@@ -5146,7 +5143,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 
 		/* Send the 'busy' response */
 		a->scan_status_code = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
-		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		ret = agent_send_ch_scan_response(a);
 		if (ret)
 			return -1;
 
@@ -5159,7 +5156,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	timer_set(&a->available_scan_timer, 300000);
 
 	/* Store the request data */
-	a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
+	a->old_ch_scan_req = cmdu_clone(rx_cmdu);
 
 	/* Reset old scan values & return */
 	a->ignore_scan_finished_event = 0;
@@ -5355,10 +5352,10 @@ static int get_channel_scan_request_query(struct agent *a,
 	struct cmdu_buff *cmdu;
 	struct node *n;
 
-	if (!a->req_channel_scan_cmdu)
+	if (!a->old_ch_scan_req)
 		return 0;
 
-	cmdu = a->req_channel_scan_cmdu;
+	cmdu = a->old_ch_scan_req;
 
 	n = agent_find_node(a, cmdu->origin);
 	if (!n) {
@@ -5389,23 +5386,20 @@ static int get_channel_scan_request_query(struct agent *a,
 	return 0;
 }
 
-static int report_independent_channel_scan(struct agent *a)
+static bool independent_channel_scan_supported(struct agent *a)
 {
 	struct agent_config *cfg = &a->cfg;
 	struct policy_cfg *c;
-	int ret;
 
 	if (!cfg)
-		return -1;
+		return false;
 
 	c = cfg->pcfg;
 
 	if (!c || !c->report_scan)
-		return -1;
+		return false;
 
-	ret = agent_send_ch_scan_response(a, NULL);
-
-	return ret;
+	return true;
 }
 
 int handle_wifi_radio_scan_finished(void *agent, const char *radio)
@@ -5432,9 +5426,11 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 		return -1; /* error condition */
 
 	/* Response only on explicit request */
-	if (!query)
+	if (!query && independent_channel_scan_supported(a)) {
 		/* Independent Channel Scan (scan w/o query) */
-		return report_independent_channel_scan(a);
+		ret = agent_send_ch_scan_response(a);
+		return ret;
+	}
 
 	/* Scan finished, stop waiting */
 	timer_del(&a->available_scan_timer);
@@ -5447,13 +5443,13 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	}
 
 	dbg("All radios have been scanned! mid: %d\n",
-	    cmdu_get_mid(a->req_channel_scan_cmdu));
+	    cmdu_get_mid(a->old_ch_scan_req));
 
 	/* Send the response */
-	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+	ret = agent_send_ch_scan_response(a);
 
-	cmdu_free(a->req_channel_scan_cmdu);
-	a->req_channel_scan_cmdu = NULL;
+	cmdu_free(a->old_ch_scan_req);
+	a->old_ch_scan_req = NULL;
 
 	return ret;
 }
