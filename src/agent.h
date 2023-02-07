@@ -522,8 +522,8 @@ struct wifi_radio_element {
 	uint16_t wsc_mid;
 	uint16_t renew_mid; /* debug purposes */
 
-	/* requested channel scan with event handling */
-	bool scanned;
+	/* radio scan state */
+	enum wifi_scan_state scan_state;
 
 	struct {
 		bool opclass_preferences;

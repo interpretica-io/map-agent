@@ -4861,13 +4861,22 @@ static int wifi_radio_scan_req(struct agent *a, const char *radio, const char *s
 		strncpy(param.ssid[0], ssid, strlen(param.ssid[0]) - 1);
 	}
 
-	if (radio)
+	if (radio) {
+		struct wifi_radio_element *re = wifi_radio_to_radio_element(a, radio);
+
+		if (!re)
+			return -1;
+
+		re->scan_state = SCAN_REQUESTED;
 		return wifi_scan(radio, &param, num_opclass, opclass,
 						num_channel, channel);
+	}
 
-	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
+	for (i = 0; i < ARRAY_SIZE(a->radios); i++) {
+		a->radios[i].scan_state = SCAN_REQUESTED;
 		res |= wifi_scan(a->radios[i].name, &param, num_opclass, opclass,
 						num_channel, channel);
+	}
 
 	return res;
 }
@@ -4891,7 +4900,7 @@ static void mark_radios_unscanned(struct agent *a,
 		for (i = 0; i < a->num_radios; i++) {
 			struct wifi_radio_element *radio = &a->radios[i];
 
-			radio->scanned = 0;
+			radio->scan_state = SCAN_NONE;
 		}
 		return;
 	}
@@ -4905,7 +4914,7 @@ static void mark_radios_unscanned(struct agent *a,
 		if (!re)
 			continue;
 
-		re->scanned = 0;
+		re->scan_state = SCAN_NONE;
 
 		/* Update offset */
 		offset += sizeof(*r);
@@ -4937,7 +4946,7 @@ bool check_radios_scanned(struct agent *a, struct tlv_channel_scan_request *quer
 		}
 
 		re = wifi_get_radio_by_mac(a, r->radio);
-		if (!re->scanned)
+		if (re->scan_state != SCAN_DONE)
 			return false;
 	}
 	return true;
@@ -5090,9 +5099,15 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			/* Some boot scan results missing yet - 0x04 */
 			a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 			/* TODO: separate status for each op/ch combination */
-		else
-			a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
+		scan = false;
+	}
+
+	/* Ongoing scan in progress */
+	if (scan && a->req_channel_scan_cmdu != NULL) {
+		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+
+		a->scan_status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
 		scan = false;
 	}
 
@@ -5100,72 +5115,33 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	timestamp_update(&a->last_scan_tsp);
 
 	if (!scan) {
-		/* Don't scan - just report stored results or failure */
-		ret = agent_send_ch_scan_response(a, rx_cmdu);
+		/* Don't scan - just report failure or stored results */
+		if (a->scan_status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
+			/* Respond with abort status on previous request */
+			ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
+			/* Replace the request data with the new one */
+			a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
+			/* Reset the timer of available time (5min) */
+			timer_set(&a->available_scan_timer, 300000);
+		} else
+			ret = agent_send_ch_scan_response(a, rx_cmdu);
+
 		if (ret)
 			return -1;
 
-		a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 		return 0;
 	}
 
-	/* Ongoing unfinished scan */
-	if (a->req_channel_scan_cmdu != NULL) {
-		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-
-		/* Cancel the timer of available time (5min) */
-		timer_del(&a->available_scan_timer);
-		a->scan_status_code = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
-
-		/* Send the response */
-		ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
-		if (ret)
-			return -1;
-
-		cmdu_free(a->req_channel_scan_cmdu);
-		a->req_channel_scan_cmdu = NULL;
-		a->ignore_scan_finished_event = query->num_radio;
-	}
+	/* SCAN */
 
 	/* Mark all radios unscanned prior to a new scan (only) */
 	mark_radios_unscanned(a, NULL);
-
 	trace("Trying to issue channel scan on the request of mid: %d\n",
 		  cmdu_get_mid(rx_cmdu));
 
 	/* Issue channel scan & check return code */
 	ret = issue_channel_scan(a, query);
-
-	if (!ret) {
-		trace("Scaning started successfully.\n");
-
-		/* Wait (up to 5min) for the results */
-		timer_set(&a->available_scan_timer, 300000); // 0x04 //
-
-		/* Store the request data */
-		a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
-
-		/* Reset old scan values & return */
-		a->ignore_scan_finished_event = 0;
-		a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
-
-		return 0;
-	}
-
-	/* Unable to issue a scan */
-	trace("Issuing scan failed!\n");
-
-	if (a->scan_status_code == CH_SCAN_STATUS_SCAN_ABORTED) {
-		/* Ongoing scan in progress - only update data */
-		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-
-		/* Reset the timer of available time (5min) */
-		timer_set(&a->available_scan_timer, 300000); // 0x04 //
-		a->ignore_scan_finished_event = 0;
-		/* Replace the request data with the new one */
-		a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
-	} else {
-		/* No ongoing scan in progress - radio must be busy */
+	if (ret) {
 		dbg("[Status code] RADIO BUSY\n\n");
 
 		/* Send the 'busy' response */
@@ -5173,8 +5149,20 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		ret = agent_send_ch_scan_response(a, rx_cmdu);
 		if (ret)
 			return -1;
+
+		return 0;
 	}
 
+	trace("Scan started successfully.\n");
+
+	/* Wait (up to 5min) for the results */
+	timer_set(&a->available_scan_timer, 300000);
+
+	/* Store the request data */
+	a->req_channel_scan_cmdu = cmdu_clone(rx_cmdu);
+
+	/* Reset old scan values & return */
+	a->ignore_scan_finished_event = 0;
 	/* Reset the status code */
 	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
@@ -5463,10 +5451,6 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 
 	/* Send the response */
 	ret = agent_send_ch_scan_response(a, a->req_channel_scan_cmdu);
-
-	/* Mark all queried radios as unscanned again */
-	/* TODO: test & remove commented out code as likely redundant */
-	//mark_radios_unscanned(a, query);
 
 	cmdu_free(a->req_channel_scan_cmdu);
 	a->req_channel_scan_cmdu = NULL;

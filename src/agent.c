@@ -2682,7 +2682,8 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				dbg("Current radio_element not found.\n");
 				return;
 			}
-			current_radio->scanned = 1;
+			current_radio->scan_state = SCAN_DONE;
+
 			handle_wifi_radio_scan_finished(a, radio);
 		}
 	}
@@ -5922,7 +5923,7 @@ static void agent_boot_scan_cb(atimer_t *t)
 			continue;
 		}
 
-		if (!re->scanned)
+		if (re->scan_state != SCAN_DONE)
 			wifi_radio_scan_req_all(a, re->name);
 	}
 
@@ -6119,8 +6120,6 @@ static void agent_available_scan_timeout(atimer_t *t)
 	if (ret)
 		return;
 
-	/* Initial status code of the scan */
-	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 	cmdu_free(a->req_channel_scan_cmdu);
 	a->req_channel_scan_cmdu = NULL;
 	a->ignore_scan_finished_event = query->num_radio;
@@ -7068,6 +7067,9 @@ int agent_send_ch_scan_response(struct agent *a, struct cmdu_buff *query)
 	/* Send the response cmdu */
 	agent_send_cmdu(a, cmdu_data);
 	cmdu_free(cmdu_data);
+
+	/* Reset the status code */
+	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 	return 0;
 }
