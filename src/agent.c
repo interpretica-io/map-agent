@@ -7048,6 +7048,22 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
+static bool independent_channel_scan_supported(struct agent *a)
+{
+	struct agent_config *cfg = &a->cfg;
+	struct policy_cfg *c;
+
+	if (!cfg)
+		return false;
+
+	c = cfg->pcfg;
+
+	if (!c || !c->report_scan)
+		return false;
+
+	return true;
+}
+
 int agent_send_ch_scan_response(struct agent *a, uint8_t status)
 {
 	struct cmdu_buff *cmdu_data = NULL;
@@ -7055,37 +7071,22 @@ int agent_send_ch_scan_response(struct agent *a, uint8_t status)
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (!a->old_ch_scan_req && !a->new_ch_scan_req)
-		cmdu_data = agent_gen_independent_ch_scan_response(a);
-	else {
-		switch (status) {
-		case CH_SCAN_STATUS_SCAN_NOT_SUPPORTED:	// 0x01 //
-		case CH_SCAN_STATUS_TOO_SOON:			// 0x02 //
-		case CH_SCAN_STATUS_TOO_BUSY:			// 0x03 //
-		case CH_SCAN_STATUS_BOOT_SCAN_ONLY:		// 0x06 //
-			cmdu_data = agent_gen_ch_scan_response(a,
-							a->new_ch_scan_req, status);
-			break;
-		case CH_SCAN_STATUS_SCAN_ABORTED:		// 0x05 //
-			/* Respond with abort status on previous request */
-			cmdu_data = agent_gen_ch_scan_response(a,
-							a->old_ch_scan_req, status);
-			/* Replace the request data with the new one */
+	if (a->old_ch_scan_req || a->new_ch_scan_req) {
+		cmdu_data = agent_gen_ch_scan_response(a, status);
+
+		if (CH_SCAN_STATUS_SCAN_ABORTED) {
+
+			/* Replace old request data with the new one */
 			cmdu_free(a->old_ch_scan_req);
 			a->old_ch_scan_req = NULL;
 			a->old_ch_scan_req = cmdu_clone(a->new_ch_scan_req);
+
 			/* Reset the timer of available time (5min) */
 			timer_set(&a->available_scan_timer, 300000);
-			break;
-		case CH_SCAN_STATUS_SCAN_NOT_COMPLETED:	// 0x04//
-		case CH_SCAN_STATUS_SUCCESS: // 0x00 //
-			cmdu_data = agent_gen_ch_scan_response(a,
-							a->old_ch_scan_req, status);
-			break;
-		default:
-			break;
 		}
-	}
+	} else if (independent_channel_scan_supported(a))
+		/* Independent Channel Scan (scan w/o query) */
+		cmdu_data = agent_gen_independent_ch_scan_response(a);
 
 	if (!cmdu_data)
 		return -1;

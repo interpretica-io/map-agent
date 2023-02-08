@@ -752,49 +752,6 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	return 0;
 }
 
-struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
-{
-	struct cmdu_buff *cmdu_data;
-	struct wifi_radio_element *re;
-	int ri;
-	int ret;
-
-	trace("%s --->\n", __func__);
-
-	cmdu_data = cmdu_alloc_frame(0x10000);
-	if (!cmdu_data) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-
-	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
-	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
-
-	ret = agent_gen_timestamp_tlv(a, cmdu_data);
-	if (ret)
-		goto error; /* err */
-
-	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
-
-	for (ri = 0; ri < a->num_radios; ri++) {
-		re = a->radios + ri;
-		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
-					CH_SCAN_STATUS_SUCCESS);
-
-		if (ret)
-			goto error; /* err */
-	}
-
-	cmdu_put_eom(cmdu_data);
-	return cmdu_data;
-
-error:
-	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
-	cmdu_free(cmdu_data);
-
-	return NULL;
-}
-
 /* Get offset of given radio within request. Do it in separate funcion
  * to avoid broken offset in case continue got called in main function.
  */
@@ -927,8 +884,50 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	return 0;
 }
 
-struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
-		struct cmdu_buff *req_cmdu, uint8_t status)
+struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
+{
+	struct cmdu_buff *cmdu_data;
+	struct wifi_radio_element *re;
+	int ri;
+	int ret;
+
+	trace("%s --->\n", __func__);
+
+	cmdu_data = cmdu_alloc_frame(0x10000);
+	if (!cmdu_data) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
+	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
+
+	ret = agent_gen_timestamp_tlv(a, cmdu_data);
+	if (ret)
+		goto error; /* err */
+
+	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
+
+	for (ri = 0; ri < a->num_radios; ri++) {
+		re = a->radios + ri;
+		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
+					CH_SCAN_STATUS_SUCCESS);
+
+		if (ret)
+			goto error; /* err */
+	}
+
+	cmdu_put_eom(cmdu_data);
+	return cmdu_data;
+
+error:
+	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
+	cmdu_free(cmdu_data);
+
+	return NULL;
+}
+
+struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, uint8_t status)
 {
 	trace("%s --->\n", __func__);
 	struct wifi_radio_element *re;
@@ -940,6 +939,30 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 	uint8_t *q_data = NULL;
 	struct tlv_channel_scan_request *request = NULL;
 	struct node *n;
+	struct cmdu_buff *req_cmdu;
+
+	switch (status) {
+	case CH_SCAN_STATUS_SCAN_NOT_SUPPORTED:	// 0x01 //
+	case CH_SCAN_STATUS_TOO_SOON:			// 0x02 //
+	case CH_SCAN_STATUS_TOO_BUSY:			// 0x03 //
+	case CH_SCAN_STATUS_BOOT_SCAN_ONLY:		// 0x06 //
+		req_cmdu = a->new_ch_scan_req;
+		break;
+	case CH_SCAN_STATUS_SUCCESS:			// 0x00 //
+	case CH_SCAN_STATUS_SCAN_NOT_COMPLETED:	// 0x04//
+	case CH_SCAN_STATUS_SCAN_ABORTED:		// 0x05 //
+		req_cmdu = a->old_ch_scan_req;
+		break;
+	default:
+		req_cmdu = NULL;
+		break;
+	}
+
+	if (!req_cmdu || !req_cmdu->origin) {
+		/* should not happen */
+		warn("|%s:%d| no query!\n", __func__, __LINE__);
+		return NULL;
+	}
 
 	n = agent_find_node(a, req_cmdu->origin);
 	if (!n) {

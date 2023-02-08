@@ -4817,14 +4817,15 @@ bool scan_supported(struct agent *a, struct cmdu_buff *rx_cmdu, struct tlv *tv)
 
 		op = (struct channel_scan_request_opclass *)&q_data[offset];
 
-		if (op->num_channel == 0)
-			return true;
-
 		/* Update offset */
 		for (i = 0; i < num_opclass; i++) {
 			offset += 2;
 			offset += op->num_channel;
 		}
+
+		/* No channels listed for this radio/opc, OK */
+		if (op->num_channel == 0)
+			continue;
 
 		if (!re)
 			/* No such radio, offset updated, try next */
@@ -5074,14 +5075,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		scan = false;
 	}
 
-	/* Scan too soon */
-	if (scan && !timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
-		dbg("[Status code] SCAN TOO SOON\n\n");
-
-		status = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
-		scan = false;
-	}
-
 	/* 'On boot only' bit was set in Scan Caps TLV & 'Pefrorm Fresh Scan' is set */
 	if (scan && a->cfg.scan_on_boot_only
 			&& query->mode & SCAN_REQUEST_FRESH_SCAN) {
@@ -5102,6 +5095,17 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		scan = false;
 	}
 
+	// TODO: per radio checks of 1 & 2
+	// TODO 1
+	/* Scan too soon */
+	if (scan && !timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
+		dbg("[Status code] SCAN TOO SOON\n\n");
+
+		status = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
+		scan = false;
+	}
+
+	// TODO 2
 	/* Ongoing scan in progress */
 	if (scan && a->old_ch_scan_req != NULL) {
 		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
@@ -5140,8 +5144,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret) {
 		dbg("[Status code] RADIO BUSY\n\n");
 
+		a->new_ch_scan_req = cmdu_clone(rx_cmdu);
+
 		/* Send the 'busy' response */
 		ret = agent_send_ch_scan_response(a, CH_SCAN_STATUS_TOO_BUSY);
+
+		cmdu_free(a->new_ch_scan_req);
+		a->new_ch_scan_req = NULL;
+
 		if (ret)
 			return -1;
 
@@ -5382,22 +5392,6 @@ static int get_channel_scan_request_query(struct agent *a,
 	return 0;
 }
 
-static bool independent_channel_scan_supported(struct agent *a)
-{
-	struct agent_config *cfg = &a->cfg;
-	struct policy_cfg *c;
-
-	if (!cfg)
-		return false;
-
-	c = cfg->pcfg;
-
-	if (!c || !c->report_scan)
-		return false;
-
-	return true;
-}
-
 int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 {
 	/* If the scan was not completed in available time (0x04) */
@@ -5421,31 +5415,28 @@ int handle_wifi_radio_scan_finished(void *agent, const char *radio)
 	if (ret)
 		return -1; /* error condition */
 
-	/* Response only on explicit request */
-	if (!query && independent_channel_scan_supported(a)) {
-		/* Independent Channel Scan (scan w/o query) */
-		ret = agent_send_ch_scan_response(a, CH_SCAN_STATUS_SUCCESS);
-		return ret;
+	if (query) {
+		/* Scan finished, stop waiting */
+		timer_del(&a->available_scan_timer);
+		trace("%s ---> scan_finished\n", __func__);
+
+		/* Send response once all radios from query are scanned */
+		if (!check_radios_scanned(a, query)) {
+			dbg("Not all radios have been scanned.\n");
+			return -1;
+		}
+
+		dbg("All radios have been scanned! mid: %d\n",
+		    cmdu_get_mid(a->old_ch_scan_req));
 	}
-
-	/* Scan finished, stop waiting */
-	timer_del(&a->available_scan_timer);
-	trace("%s ---> scan_finished\n", __func__);
-
-	/* Send response once all radios from query are scanned */
-	if (!check_radios_scanned(a, query)) {
-		dbg("Not all radios have been scanned.\n");
-		return -1;
-	}
-
-	dbg("All radios have been scanned! mid: %d\n",
-	    cmdu_get_mid(a->old_ch_scan_req));
 
 	/* Send the response */
 	ret = agent_send_ch_scan_response(a, CH_SCAN_STATUS_SUCCESS);
 
-	cmdu_free(a->old_ch_scan_req);
-	a->old_ch_scan_req = NULL;
+	if (query) {
+		cmdu_free(a->old_ch_scan_req);
+		a->old_ch_scan_req = NULL;
+	}
 
 	return ret;
 }
