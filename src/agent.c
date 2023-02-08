@@ -6115,8 +6115,7 @@ static void agent_available_scan_timeout(atimer_t *t)
 	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
 	query = (struct tlv_channel_scan_request *)q_data;
 
-	a->scan_status_code = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; /* 0x04 */
-	ret = agent_send_ch_scan_response(a);
+	ret = agent_send_ch_scan_response(a, CH_SCAN_STATUS_SCAN_NOT_COMPLETED);
 	if (ret)
 		return;
 
@@ -7049,7 +7048,7 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
-int agent_send_ch_scan_response(struct agent *a)
+int agent_send_ch_scan_response(struct agent *a, uint8_t status)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
@@ -7059,16 +7058,18 @@ int agent_send_ch_scan_response(struct agent *a)
 	if (!a->old_ch_scan_req && !a->new_ch_scan_req)
 		cmdu_data = agent_gen_independent_ch_scan_response(a);
 	else {
-		switch (a->scan_status_code) {
+		switch (status) {
 		case CH_SCAN_STATUS_SCAN_NOT_SUPPORTED:	// 0x01 //
 		case CH_SCAN_STATUS_TOO_SOON:			// 0x02 //
 		case CH_SCAN_STATUS_TOO_BUSY:			// 0x03 //
 		case CH_SCAN_STATUS_BOOT_SCAN_ONLY:		// 0x06 //
-			cmdu_data = agent_gen_ch_scan_response(a, a->new_ch_scan_req);
+			cmdu_data = agent_gen_ch_scan_response(a,
+							a->new_ch_scan_req, status);
 			break;
 		case CH_SCAN_STATUS_SCAN_ABORTED:		// 0x05 //
 			/* Respond with abort status on previous request */
-			cmdu_data = agent_gen_ch_scan_response(a, a->old_ch_scan_req);
+			cmdu_data = agent_gen_ch_scan_response(a,
+							a->old_ch_scan_req, status);
 			/* Replace the request data with the new one */
 			cmdu_free(a->old_ch_scan_req);
 			a->old_ch_scan_req = NULL;
@@ -7078,7 +7079,8 @@ int agent_send_ch_scan_response(struct agent *a)
 			break;
 		case CH_SCAN_STATUS_SCAN_NOT_COMPLETED:	// 0x04//
 		case CH_SCAN_STATUS_SUCCESS: // 0x00 //
-			cmdu_data = agent_gen_ch_scan_response(a, a->old_ch_scan_req);
+			cmdu_data = agent_gen_ch_scan_response(a,
+							a->old_ch_scan_req, status);
 			break;
 		default:
 			break;
@@ -7091,9 +7093,6 @@ int agent_send_ch_scan_response(struct agent *a)
 	/* Send the response cmdu */
 	agent_send_cmdu(a, cmdu_data);
 	cmdu_free(cmdu_data);
-
-	/* Reset the status code */
-	a->scan_status_code = CH_SCAN_STATUS_SUCCESS;
 
 	return 0;
 }

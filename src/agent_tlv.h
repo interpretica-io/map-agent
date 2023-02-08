@@ -118,9 +118,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		uint8_t *radio_mac, uint8_t opclass_id,
-		struct wifi_scanres_channel_element *ch);
-int agent_gen_non_success_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
-		struct wifi_radio_element *radio, uint32_t opclass, uint32_t channel);
+		struct wifi_scanres_channel_element *ch, uint8_t status);
 int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct cmdu_buff *cmdu);
 int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);

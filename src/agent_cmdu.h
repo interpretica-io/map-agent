@@ -35,7 +35,7 @@ struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a, uint8_t *origin, uint8_t depth);
 struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a);
 struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
-		struct cmdu_buff *req_cmdu);
+		struct cmdu_buff *req_cmdu, uint8_t status);
 struct cmdu_buff *agent_gen_ap_caps_query(struct agent *a, uint8_t *origin);
 struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu);

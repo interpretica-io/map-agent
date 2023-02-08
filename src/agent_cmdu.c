@@ -713,7 +713,7 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 }
 
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
-		struct wifi_radio_element *re)
+		struct wifi_radio_element *re, uint8_t status)
 {
 	int i, j, ret;
 	struct wifi_scanres_element *sl;
@@ -741,7 +741,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 			ch = op->channel_scanlist + j;
 
 			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-					re->macaddr, op->opclass, ch);
+					re->macaddr, op->opclass, ch, status);
 			if (ret)
 				return ret;
 			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
@@ -778,7 +778,9 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
 
 	for (ri = 0; ri < a->num_radios; ri++) {
 		re = a->radios + ri;
-		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re);
+		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
+					CH_SCAN_STATUS_SUCCESS);
+
 		if (ret)
 			goto error; /* err */
 	}
@@ -830,7 +832,7 @@ static int get_channel_scan_request_radio_offset(
 
 static int agent_gen_ch_scan_response_opc(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *re,
-		struct channel_scan_request_opclass *req_opc)
+		struct channel_scan_request_opclass *req_opc, uint8_t status)
 {
 	int ci, i, j, ret;
 	struct wifi_scanres_element *sl;
@@ -870,9 +872,12 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 		    __func__, __LINE__, req_opc->classid, channels[ci]);
 
 		/* Scan failed: add Scan Status only */
-		if (!agent_ch_scan_succesful(a)) {
-			ret = agent_gen_non_success_ch_scan_response_tlv(a, cmdu, re,
-					req_opc->classid, channels[ci]);
+		if (status != CH_SCAN_STATUS_SUCCESS) {
+			struct wifi_scanres_channel_element ch_elem;
+
+			ch_elem.channel = channels[ci];
+			ret = agent_gen_ch_scan_response_tlv(a, cmdu, re->macaddr,
+					req_opc->classid, &ch_elem, status);
 			if (ret)
 				return ret;
 
@@ -912,10 +917,9 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 					continue;
 
 				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-						re->macaddr, op->opclass, ch);
+						re->macaddr, op->opclass, ch, status);
 				if (ret)
 					return ret;
-
 			}
 		}
 	}
@@ -923,7 +927,8 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	return 0;
 }
 
-struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *req_cmdu)
+struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
+		struct cmdu_buff *req_cmdu, uint8_t status)
 {
 	trace("%s --->\n", __func__);
 	struct wifi_radio_element *re;
@@ -990,7 +995,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 		if (reqr->num_opclass == 0
 				|| !(request->mode & SCAN_REQUEST_FRESH_SCAN)) {
 			/* Include all stored results for this radio */
-			ret = agent_gen_ch_scan_response_all(a, cmdu_data, re);
+			ret = agent_gen_ch_scan_response_all(a, cmdu_data, re, status);
 			/* return: */
 			if (ret)
 				goto free_cmdu; /* err */
@@ -1003,7 +1008,8 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a, struct cmdu_buff *
 		for (j = 0; j < reqr->num_opclass; j++) {
 			opc = (struct channel_scan_request_opclass *)&q_data[offset];
 			/* Include results for opclass given in request */
-			ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re, opc);
+			ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re, opc,
+							status);
 			if (ret)
 				goto free_cmdu; /* err */
 
