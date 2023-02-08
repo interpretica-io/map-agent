@@ -120,7 +120,6 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 		goto out;
 	}
 
-	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(ubus_ctx, id, "buildcmdu",
 			b.head, ieee1905_ubus_buildcmdu_cb,
 			&ctx, 2000);
@@ -185,7 +184,8 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 }
 
 int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
-			  struct cmdu_buff *cmdu, uint16_t *msgid)
+			    struct cmdu_buff *cmdu, uint16_t *msgid,
+			    uint16_t vid)
 {
 	struct blob_buf bb = {};
 	char dst_addr[18] = {};
@@ -209,11 +209,13 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	blobmsg_add_string(&bb, "dst", dst_addr);
 	blobmsg_add_u32(&bb, "mid", (uint32_t)cmdu_get_mid(cmdu));
 
-	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|\n",
+	if (vid)
+		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
+
+	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|vid:%u|\n",
 		  __func__, __LINE__,
 		  cmdu_get_type(cmdu),
-		  "TODO", dst_addr, cmdu_get_mid(cmdu), cmdu->datalen);
-
+		  "TODO", dst_addr, cmdu_get_mid(cmdu), cmdu->datalen, vid);
 	if (cmdu->datalen) {
 		char *tlv_str = NULL;
 		uint16_t len = 0;
@@ -274,7 +276,6 @@ int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx,
 		goto out;
 	}
 
-	/* TODO: move to utils/1905_ubus.c */
 	ret = ubus_invoke(ubus_ctx, id, "vlan", b.head, NULL, NULL, 2000);
 	if (ret) {
 		dbg("|%s:%d| ubus call failed for |ieee1905 vlan|",

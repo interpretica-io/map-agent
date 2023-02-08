@@ -6153,7 +6153,7 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 
 	trace("%s: ---> cookie %p\n", __func__, cookie);
 
-	ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid);
+	ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid, a->pvid);
 	if (ret) {
 		err("fail to send cmdu %04x over ubus\n", cmdu_get_type(cmdu));
 		goto error;

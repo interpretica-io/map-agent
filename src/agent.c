@@ -6418,7 +6418,7 @@ static int agent_ackq_timeout_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
 		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
 
 	if (e->resend_cnt-- > 0) {
-		ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid);
+		ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid, a->pvid);
 		if (ret)
 			err("%s fail to send cmdu\n", __func__);
 		dbg("%s CMDU sent, msgid = %d\n", __func__, msgid);
