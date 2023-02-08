@@ -578,6 +578,8 @@ struct agent {
 	struct list_head framelist;
 	struct list_head ethlist;
 
+	uint16_t pvid;
+
 	int num_nodes;
 	struct list_head nodelist;
 

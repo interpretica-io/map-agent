@@ -1969,6 +1969,72 @@ static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
 	return -1;
 }
 
+static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
+					    int len)
+{
+	int i;
+	uint16_t pvid = 0;
+
+	for (i = 0; i < len; i++) {
+		uint8_t *p = frame + i;
+		uint8_t elem_len = 0;
+		uint8_t wfa_oui[4] = {0x50, 0x6f, 0x9a, 0x1b};
+
+		if (*p++ != 0xdd) /* IEEE 802.1 vendor specific element */
+			continue;
+
+		elem_len = *p;
+
+		if (elem_len < 14) { /* At least 14 bytes long */
+			i += elem_len;
+			continue;
+		}
+
+		if (elem_len > len - (i + 2)) {
+			dbg("|%s:%d| WFA Element len exceeds raw frame len!\n", __func__, __LINE__);
+			break;
+		}
+
+
+		p++; /* len */
+		if (memcmp(p, wfa_oui, 4)) {
+			i += elem_len;
+			continue;
+		}
+
+		p += 4; /* wfa oui */
+
+		if (*p++ != 0x06)  { /* multi-ap ext */
+			i += elem_len;
+			continue;
+		}
+
+		p += *p; /* subelem len */
+		p++; /* len */
+
+
+		if (*p++ != 0x07) { /* multi-ap profile */
+			i += elem_len;
+			continue;
+		}
+
+		p += *p; /* subelem len */
+		p++; /* len */
+
+		if (*p++ != 0x08) { /* multi-ap def 8021q */
+			i += elem_len;
+			continue;
+		}
+
+		p++; /* len */
+		memcpy(&pvid, p, 2);
+		dbg("|%s:%d| Found 8021q PVID %d\n", __func__, __LINE__, pvid);
+		break;
+	}
+
+	return pvid;
+}
+
 #define REASON_BSS_TRANSITION_DISASSOC 12
 #define ASSOC_TIMEOUT	60
 
@@ -2247,20 +2313,48 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 	} else if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
 		struct json_object *jmsg, *data;
 		char *str;
-#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
-		struct blob_attr *bdata[1];
-		static const struct blobmsg_policy data_attr[1] = {
+		struct blob_attr *bdata[2];
+		static const struct blobmsg_policy data_attr[2] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "raw", .type = BLOBMSG_TYPE_STRING },
 		};
+		char *framestr;
+		uint8_t *frame;
+		int len;
+		uint16_t pvid;
+#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 		char mac_str[18] = {0};
 		uint8_t mac[6] = {0};
+#endif
 
-		blobmsg_parse(data_attr, 1, bdata, blobmsg_data(tb[2]),
+		blobmsg_parse(data_attr, 2, bdata, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
-		if (!bdata[0])
+		if (!bdata[0] || !bdata[1])
 			return;
 
+		framestr = (char *)blobmsg_data(bdata[1]);
+
+		len = strlen(framestr);
+		len = (len - 1) / 2;
+		frame = calloc(len, sizeof(uint8_t));
+		if (!frame)
+			return;
+
+		if (!strtob(framestr, len, frame)) {
+			free(frame);
+			return;
+		}
+
+		pvid = wifi_process_pvid_assoc_frame(a, frame, len);
+		if (pvid) {
+			agent_fill_8021q_setting(a, pvid, 0);
+			agent_apply_traffic_separation(a);
+		}
+
+		free(frame);
+
+#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 		strncpy(mac_str, blobmsg_data(bdata[0]), sizeof(mac_str) - 1);
 		hwaddr_aton(mac_str, mac);
 		wifi_add_sta(a, ifname, mac);

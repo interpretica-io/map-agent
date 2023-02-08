@@ -1739,7 +1739,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (tv[2][0]) {
 		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[2][0]->data;
 		//uci_apply_default_8021q_settings(tlv);
-		agent_fill_8021q_setting(a, tlv);
+		agent_fill_8021q_setting_from_tlv(a, tlv);
 	}
 
 	memcpy(bssid, tv[0][0]->data, 6);
@@ -2501,7 +2501,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_default_8021q_settings *p =
 			(struct tlv_default_8021q_settings *)tv[2][0]->data;
 
-		agent_fill_8021q_setting(a, p);
+		agent_fill_8021q_setting_from_tlv(a, p);
 	}
 
 	if (tv[3][0]) {
@@ -5780,7 +5780,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	/* Zero or one Default 802.1Q Settings TLV */
 	tlv = tlvs[BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX][0];
 	if (tlv)
-		if (agent_fill_8021q_setting(a, (struct tlv_default_8021q_settings *)tlv->data))
+		if (agent_fill_8021q_setting_from_tlv(a, (struct tlv_default_8021q_settings *)tlv->data))
 			return -1;
 
 	/* Zero or one Traffic Separation Policy TLV */

@@ -41,6 +41,7 @@
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
+#include "utils/1905_ubus.h"
 #include "steer_rules.h"
 #include "config.h"
 #include "nl.h"
@@ -2409,8 +2410,7 @@ int agent_fill_metric_report_policy(struct agent *a,
 	return 0;
 }
 
-int agent_fill_8021q_setting(struct agent *a,
-		struct tlv_default_8021q_settings *p)
+int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 {
 	int ret;
 	struct uci_element *e;
@@ -2448,12 +2448,12 @@ int agent_fill_8021q_setting(struct agent *a,
 		uci_save(ctx, pkg);
 	}
 
-	dbg("Received Primary VID %u\n", BUF_GET_BE16(p->pvid));
+	dbg("Received Primary VID %u\n", pvid);
 
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pvid=%d",
 			pkg->e.name, s->e.name,
-			BUF_GET_BE16(p->pvid));
+			pvid);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2462,9 +2462,14 @@ int agent_fill_8021q_setting(struct agent *a,
 	uci_save(ctx, ptr.p);
 
 	memset(buf, 0, sizeof(buf));
+	snprintf(buf, sizeof(buf), "%d", pvid);
+	set_value_by_string("ieee1905", "ieee1905", "primary_vid", buf, UCI_TYPE_STRING);
+	ieee1905_ubus_set_vid(a->ubus_ctx, a->pvid);
+
+	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pcp_default=%d",
 			pkg->e.name, s->e.name,
-			(p->pcp & PCP_MASK) >> 5);
+			(pcp & PCP_MASK) >> 5);
 	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
 	if (ret != UCI_OK)
 		return -1;
@@ -2475,6 +2480,15 @@ int agent_fill_8021q_setting(struct agent *a,
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
 	return 0;
+}
+
+int agent_fill_8021q_setting_from_tlv(struct agent *a,
+		struct tlv_default_8021q_settings *p)
+{
+	uint16_t pvid = BUF_GET_BE16(p->pvid);;
+	uint8_t pcp = p->pcp;
+
+	return agent_fill_8021q_setting(a, pvid, pcp);
 }
 
 int agent_clear_traffic_sep(struct agent *a)

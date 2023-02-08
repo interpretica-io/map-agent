@@ -254,3 +254,34 @@ out:
 	trace("%s ret %d\n", __func__, ret);
 	return ret;
 }
+
+int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx,
+					uint16_t vid)
+{
+	struct blob_buf b = { 0 };
+	int ret = 0;
+	uint32_t id;
+
+
+	dbg("|%s:%d| Entry\n", __func__, __LINE__);
+
+	blob_buf_init(&b, 0);
+
+	blobmsg_add_u32(&b, "vid", (uint32_t)vid);
+
+	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
+		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);
+		goto out;
+	}
+
+	/* TODO: move to utils/1905_ubus.c */
+	ret = ubus_invoke(ubus_ctx, id, "vlan", b.head, NULL, NULL, 2000);
+	if (ret) {
+		dbg("|%s:%d| ubus call failed for |ieee1905 vlan|",
+					__func__, __LINE__);
+		goto out;
+	}
+out:
+	blob_buf_free(&b);
+	return ret;
+}
