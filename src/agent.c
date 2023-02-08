@@ -555,6 +555,24 @@ void agent_link_ap_to_cfg(struct agent *a)
 	}
 }
 
+void agent_config_load_post_action(struct agent *a)
+{
+	agent_link_ap_to_cfg(a);
+
+	if (a->cfg.pcfg)
+		a->pvid = a->cfg.pcfg->pvid;
+}
+
+int agent_config_reload(struct agent *a)
+{
+	int ret;
+
+	ret = agent_config_load(&a->cfg);
+	agent_config_load_post_action(a);
+
+	return ret;
+}
+
 typedef void (*destructor)(void *);
 
 #define delete_expired_entries(vif, type, h, l, ts_member, tmo, func, _nr) \
@@ -2219,7 +2237,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 						"bsta_swap_to_link %s",
 						bk->name);
 					agent_exec_platform_scripts(fmt);
-					agent_config_reload(&a->cfg);
+					agent_config_reload(a);
 				} else
 					agent_exec_platform_scripts("bsta_enable_all");
 			}
@@ -3208,7 +3226,7 @@ static void agent_bh_reconf_cb(atimer_t *t)
 	}
 
 	agent_exec_platform_scripts("bsta_clear_bssid");
-	agent_config_reload(&a->cfg);
+	agent_config_reload(a);
 }
 
 static void agent_bh_lost_cb(atimer_t *t)
@@ -3256,7 +3274,7 @@ static void agent_bh_lost_cb(atimer_t *t)
 	if (!a->progressing)
 		timer_set(&a->upgrade_backhaul_scheduler, 60 * 1000);
 
-	agent_config_reload(&a->cfg);
+	agent_config_reload(a);
 	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
 		timer_set(&a->bh_reconf_timer,
 				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
@@ -3920,7 +3938,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			snprintf(fmt, sizeof(fmt),
 				 "bsta_disable_lower_priority %s", ifname);
 			agent_exec_platform_scripts(fmt);
-			agent_config_reload(&a->cfg);
+			agent_config_reload(a);
 			timer_set(&a->disable_unconnected_bstas_scheduler,
 					  15 * 1000);
 		}
@@ -5767,7 +5785,7 @@ int agent_init_interfaces(struct agent *a)
 		timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 	}
 
-	agent_config_reload(&a->cfg);
+	agent_config_reload(a);
 
 	agent_init_interfaces_post_actions(a);
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
@@ -6023,7 +6041,7 @@ static void agent_check_bsta_connections(struct agent *a)
 		ubus_call_object(a, bk->wifi, "status", parse_bk, bk);
 
 	/* reloading is costly - only do it once after all parsing is done */
-	agent_config_reload(&a->cfg);
+	agent_config_reload(a);
 
 	list_for_each_entry(bk, &a->bklist, list) {
 		agent_manage_bsta(a, bk);

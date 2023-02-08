@@ -1340,8 +1340,7 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 			f->torndown = true;
 	}
 
-	agent_config_reload(&a->cfg);
-	agent_link_ap_to_cfg(a);
+	agent_config_reload(a);
 	return 0;
 }
 
@@ -1357,9 +1356,7 @@ int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
 		clean_fh(fh);
 	}
 
-	agent_config_reload(&a->cfg);
-	agent_link_ap_to_cfg(a);
-
+	agent_config_reload(a);
 	return 0;
 }
 
@@ -1899,8 +1896,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);
 	agent_exec_platform_scripts("write_credentials");
-	agent_config_reload(&a->cfg);
-	agent_link_ap_to_cfg(a);
+	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
@@ -2553,7 +2549,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 	uci_free_context(ctx);
 
 	/* Reload agent config */
-	agent_config_reload(&a->cfg);
+	agent_config_reload(a);
 
 	agent_process_policy_config(a);
 	return 0;

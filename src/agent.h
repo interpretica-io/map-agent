@@ -700,6 +700,8 @@ struct agent {
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);
+void agent_config_load_post_action(struct agent *a);
+int agent_config_reload(struct agent *a);
 
 extern void run_agent(void);
 

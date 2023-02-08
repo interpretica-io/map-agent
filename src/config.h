@@ -249,7 +249,7 @@ struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 char *agent_config_get_ethwan(char *ifname);
 
 int agent_config_init(struct agent *a, struct agent_config *cfg);
-int agent_config_reload(struct agent_config *cfg);
+int agent_config_load(struct agent_config *cfg);
 int agent_config_clean(struct agent_config *cfg);
 int agent_config_defaults(struct agent *a, struct agent_config *cfg);
 void agent_config_dump(struct agent_config *cfg);

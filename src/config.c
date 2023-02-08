@@ -2684,7 +2684,7 @@ static int agent_config_get_policy_param(struct agent_config *a,
 	return 0;
 }
 
-int agent_config_reload(struct agent_config *cfg)
+int agent_config_load(struct agent_config *cfg)
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
@@ -3324,7 +3324,7 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->radiolist);
 
 	agent_config_prepare(cfg);
-	agent_config_reload(cfg);
+	agent_config_load(cfg);
 
 	if (a->cfg.cscfg) {
 		a->cntlr_select.local = a->cfg.cscfg->local;
