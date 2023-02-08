@@ -222,8 +222,9 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	struct bridge_vlan_info del_vinfo[MAX_VIDS];
 	int n_del, n_add;
 	int i, ret;
+#if 0
 	bool has_vid;
-
+#endif
 	ifi.ifi_index = tsif->ifi_index;
 	if (ifi.ifi_index <= 0) {
 		warn("Wrong index %d for %s\n", tsif->ifi_index, tsif->name);
@@ -239,6 +240,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 
 	if (tsif->vid) {
 		/* APs - fronthaul/backhaul bss */
+#if 0
 		for (i = 0; i < MAX_VIDS; i++) {
 			if (tsif->cur_vinfo[i].vid == 0)
 				break;
@@ -286,8 +288,14 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 		}
 
 		has_vid = false;
+#endif
+		add_vinfo[n_add].vid = tsif->vid;
+		add_vinfo[n_add].flags = prim_flags;
+		n_add++;
+
 		/* Add additional primary vid untagged */
 		if (tsif->vid != ts->primary_vid) {
+#if 0
 			for (i = 0; i < MAX_VIDS; i++) {
 				if (tsif->cur_vinfo[i].vid == 0)
 					break;
@@ -304,10 +312,15 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 				add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
 				n_add++;
 			}
+#endif
+			add_vinfo[n_add].vid = ts->primary_vid;
+			add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
+			n_add++;
 		}
 
 	} else {
 		/* APVLAN (wdsX.X.X or wlanX.staY) and backhaul STA - trunk between bridges/devices */
+#if 0
 		for (i = 0; i < MAX_VIDS; i++) {
 			if (tsif->cur_vinfo[i].vid == 0)
 				break;
@@ -315,18 +328,9 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 			if (!ts_is_our_vid(ts, tsif->cur_vinfo[i].vid))
 				del_vinfo[n_del++] = tsif->cur_vinfo[i];
 		}
-
+#endif
 		for (i = 0; i < ts->num_vids; i++) {
 			add_vinfo[i].vid = ts->all_vids[i];
-#if 0
-			/* if we want primary vid to be send untagged
-			 * similar like for eth interfaces, but this
-			 * is not MultiAP spec compliant.
-			 */
-			if (add_vinfo[i].vid == ts->primary_vid)
-				add_vinfo[i].flags = prim_flags;
-			else
-#endif
 			add_vinfo[i].flags = 0;
 		}
 		n_add = i;
@@ -577,6 +581,8 @@ static void ts_configure(struct agent *a)
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
 		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
 		setenv("PRIMARY_VID", buf, ts->primary_vid);
+		ts->all_vids[0] = ts->primary_vid;
+		ts->num_vids++;
 	} else
 		unsetenv("PRIMARY_VID");
 
