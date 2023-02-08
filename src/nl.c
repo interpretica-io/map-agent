@@ -222,9 +222,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	struct bridge_vlan_info del_vinfo[MAX_VIDS];
 	int n_del, n_add;
 	int i, ret;
-#if 0
-	bool has_vid;
-#endif
+
 	ifi.ifi_index = tsif->ifi_index;
 	if (ifi.ifi_index <= 0) {
 		warn("Wrong index %d for %s\n", tsif->ifi_index, tsif->name);
@@ -240,79 +238,13 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 
 	if (tsif->vid) {
 		/* APs - fronthaul/backhaul bss */
-#if 0
-		for (i = 0; i < MAX_VIDS; i++) {
-			if (tsif->cur_vinfo[i].vid == 0)
-				break;
 
-			/* First check VID */
-			if (tsif->cur_vinfo[i].vid != tsif->vid &&
-			    tsif->cur_vinfo[i].vid != ts->primary_vid) {
-				del_vinfo[n_del++] = tsif->cur_vinfo[i];
-				continue;
-			}
-
-			/* Next check flags */
-			if (tsif->cur_vinfo[i].vid == tsif->vid &&
-			    tsif->cur_vinfo[i].flags != prim_flags) {
-				del_vinfo[n_del++] = tsif->cur_vinfo[i];
-				continue;
-			}
-
-			/* Check primary vid flags */
-			if (tsif->vid != ts->primary_vid &&
-			    tsif->cur_vinfo[i].vid == ts->primary_vid &&
-			    tsif->cur_vinfo[i].flags != BRIDGE_VLAN_INFO_UNTAGGED) {
-				del_vinfo[n_del++] = tsif->cur_vinfo[i];
-				continue;
-			}
-		}
-
-		has_vid = false;
-		/* Add configured vid */
-		for (i = 0; i < MAX_VIDS; i++) {
-			if (tsif->cur_vinfo[i].vid == 0)
-				break;
-
-			if (tsif->cur_vinfo[i].vid == tsif->vid &&
-			    tsif->cur_vinfo[i].flags == prim_flags) {
-				has_vid = true;
-				break;
-			}
-		}
-
-		if (!has_vid) {
-			add_vinfo[n_add].vid = tsif->vid;
-			add_vinfo[n_add].flags = prim_flags;
-			n_add++;
-		}
-
-		has_vid = false;
-#endif
 		add_vinfo[n_add].vid = tsif->vid;
 		add_vinfo[n_add].flags = prim_flags;
 		n_add++;
 
 		/* Add additional primary vid untagged */
 		if (tsif->vid != ts->primary_vid) {
-#if 0
-			for (i = 0; i < MAX_VIDS; i++) {
-				if (tsif->cur_vinfo[i].vid == 0)
-					break;
-
-				if (tsif->cur_vinfo[i].vid == ts->primary_vid &&
-				    tsif->cur_vinfo[i].flags == BRIDGE_VLAN_INFO_UNTAGGED) {
-					has_vid = true;
-					break;
-				}
-			}
-
-			if (!has_vid) {
-				add_vinfo[n_add].vid = ts->primary_vid;
-				add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
-				n_add++;
-			}
-#endif
 			add_vinfo[n_add].vid = ts->primary_vid;
 			add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
 			n_add++;
@@ -320,15 +252,6 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 
 	} else {
 		/* APVLAN (wdsX.X.X or wlanX.staY) and backhaul STA - trunk between bridges/devices */
-#if 0
-		for (i = 0; i < MAX_VIDS; i++) {
-			if (tsif->cur_vinfo[i].vid == 0)
-				break;
-
-			if (!ts_is_our_vid(ts, tsif->cur_vinfo[i].vid))
-				del_vinfo[n_del++] = tsif->cur_vinfo[i];
-		}
-#endif
 		for (i = 0; i < ts->num_vids; i++) {
 			add_vinfo[i].vid = ts->all_vids[i];
 			add_vinfo[i].flags = 0;
@@ -336,7 +259,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 		n_add = i;
 	}
 
-	if (n_add == 0 && n_del == 0)
+	if (n_add == 0)
 		return;
 
 	dbg("add %d del %d vids for %s iface %s %d\n", n_add, n_del,
@@ -565,8 +488,8 @@ static inline bool is_vid_valid(unsigned int vid)
 static void ts_configure(struct agent *a)
 {
 	struct ts_context *ts = &a->ts;
-	struct netif_fh *fh;
-	struct netif_bk *bk;
+	struct netif_fh *fh = NULL;
+	struct netif_bk *bk = NULL;
 	struct ts_iface *tsif;
 	uint16_t vid;
 	char buf[16];
