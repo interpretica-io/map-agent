@@ -2380,6 +2380,8 @@ int agent_fill_metric_report_policy(struct agent *a,
 	}
 
 	if (!is_section_found) {
+		s = NULL;
+
 		/* add a new section 'policy' */
 		ret = uci_add_section(ctx, pkg, "policy", &s);
 		if (ret != UCI_OK)
@@ -2440,6 +2442,8 @@ int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 	}
 
 	if (!is_section_found) {
+		s = NULL;
+
 		/* add a new section 'policy' */
 		ret = uci_add_section(ctx, pkg, "policy", &s);
 		if (ret != UCI_OK)
@@ -2642,6 +2646,8 @@ int agent_fill_ch_scan_rep_policy(struct agent *a,
 	}
 
 	if (!is_section_found) {
+		s = NULL;
+
 		/* add a new section 'policy' */
 		ret = uci_add_section(ctx, pkg, "policy", &s);
 		if (ret != UCI_OK)
@@ -2685,6 +2691,8 @@ int agent_fill_unsuccess_assoc_policy(struct agent *a,
 	}
 
 	if (!is_section_found) {
+		s = NULL;
+
 		/* add a new section 'policy' */
 		ret = uci_add_section(ctx, pkg, "policy", &s);
 		if (ret != UCI_OK)
@@ -2762,6 +2770,8 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 	}
 
 	if (!is_bksec_found) {
+		s = NULL;
+
 		/* Add a new 'bsta section' */
 		ret = uci_add_section(ctx, pkg, "bsta", &s);
 		if (ret != UCI_OK)

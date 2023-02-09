@@ -763,7 +763,7 @@ bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
-	struct uci_section *s;
+	struct uci_section *s = NULL;
 	struct uci_ptr ptr = {0};
 	bool ret = false;
 
