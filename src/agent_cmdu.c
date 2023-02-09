@@ -916,9 +916,7 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 	/* Define the cmdu */
 	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
 
-	// TODO: mid of the req (STORE!)
-	//mid = cmdu_get_mid(req_cmdu);
-	//cmdu_set_mid(cmdu_data, mid);
+	cmdu_set_mid(cmdu_data, req->mid);
 
 	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
 

@@ -572,6 +572,8 @@ struct wifi_scan_request_radio {
 
 #define SCAN_MAX_RADIO 4
 struct wifi_scan_request {
+	uint16_t mid;	/* message id of the request */
+	uint8_t status; // TODO: move to radio
 	uint8_t mode;
 	uint8_t num_radio;
 	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
@@ -808,8 +810,7 @@ struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req,
-		uint8_t status);
+int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);
 #endif /* AGENT_H */

@@ -6091,8 +6091,10 @@ static void agent_available_scan_timeout(atimer_t *t)
 	if (!a->old_ch_scan_req.num_radio)
 		return;
 
-	ret = agent_send_ch_scan_response(a, &a->old_ch_scan_req,
-				CH_SCAN_STATUS_SCAN_NOT_COMPLETED);
+	// TODO: revisit - redundant?
+	a->old_ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+
+	ret = agent_send_ch_scan_response(a, &a->old_ch_scan_req);
 	if (ret)
 		return;
 
@@ -7039,21 +7041,23 @@ static bool independent_channel_scan_supported(struct agent *a)
 	return true;
 }
 
-int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req,
-		uint8_t status)
+int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (req) {
-		cmdu_data = agent_gen_ch_scan_response(a, req, status);
+	if (req && req->num_radio) { // TODO: revisit req->num_radio
+		cmdu_data = agent_gen_ch_scan_response(a, req, req->status);
 
-		if (status == CH_SCAN_STATUS_SCAN_ABORTED) {
+		if (req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
 
 			/* Replace old request data with the new one */
 			a->old_ch_scan_req = *req;
+
+			/* Mark as success only after results available */
+			a->old_ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 
 			/* Reset the timer of available time (5min) */
 			timer_set(&a->available_scan_timer, 300000);
