@@ -2551,8 +2551,7 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			char section_ssid[32] = {0};
 			uint8_t maxlen = 0;
 
-			if (strcmp(s->type, "ap") &&
-					strcmp(s->type, "bsta"))
+			if (strcmp(s->type, "ap"))
 				continue;
 
 			memset(buf, 0, sizeof(buf));
