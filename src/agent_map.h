@@ -90,5 +90,7 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif
 int agent_set_link_profile(struct agent *a, struct node *n,
 			   struct cmdu_buff *cmdu);
+struct tlv_channel_scan_request *alloc_channel_scan_req(struct cmdu_buff *req_cmdu,
+		uint8_t map_profile);
 
 #endif /* AGENT_MAP_H */

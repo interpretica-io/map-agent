@@ -6084,44 +6084,19 @@ static void agent_start_controller_conditionally(struct agent *a)
 static void agent_available_scan_timeout(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED\n\n");
+
 	struct agent *a = container_of(t, struct agent, available_scan_timer);
-	/* The received TLV */
-	struct tlv_channel_scan_request *query;
-	struct tlv *tv[1][16] = {0};
 	int ret;
-	struct node *n;
 
-	if (!a->old_ch_scan_req)
-		return;
-
-	n = agent_find_node(a, a->old_ch_scan_req->origin);
-	if (!n)
+	if (!a->old_ch_scan_req.num_radio)
 		return;
 
-	ret = map_cmdu_parse_tlvs(a->old_ch_scan_req, tv, 1, n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		return;
-	}
-	if (!tv[0][0]) {
-		dbg("|%s:%d| No TLV received!!\n", __func__, __LINE__);
-		return;
-	}
-	if (tv[0][0]->type != MAP_TLV_CHANNEL_SCAN_REQ) {
-		dbg("Wrong received TLV type!\n");
-		return;
-	}
-	uint8_t *q_data = (uint8_t *)tv[0][0]->data;
-	query = (struct tlv_channel_scan_request *)q_data;
-
-	ret = agent_send_ch_scan_response(a, CH_SCAN_STATUS_SCAN_NOT_COMPLETED);
+	ret = agent_send_ch_scan_response(a, &a->old_ch_scan_req,
+				CH_SCAN_STATUS_SCAN_NOT_COMPLETED);
 	if (ret)
 		return;
 
-	cmdu_free(a->old_ch_scan_req);
-	a->old_ch_scan_req = NULL;
-	a->ignore_scan_finished_event = query->num_radio;
+	a->old_ch_scan_req = (const struct wifi_scan_request){ 0 };
 }
 
 static void agent_check_bsta_connections(struct agent *a)
@@ -7064,22 +7039,21 @@ static bool independent_channel_scan_supported(struct agent *a)
 	return true;
 }
 
-int agent_send_ch_scan_response(struct agent *a, uint8_t status)
+int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req,
+		uint8_t status)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (a->old_ch_scan_req || a->new_ch_scan_req) {
-		cmdu_data = agent_gen_ch_scan_response(a, status);
+	if (req) {
+		cmdu_data = agent_gen_ch_scan_response(a, req, status);
 
-		if (CH_SCAN_STATUS_SCAN_ABORTED) {
+		if (status == CH_SCAN_STATUS_SCAN_ABORTED) {
 
 			/* Replace old request data with the new one */
-			cmdu_free(a->old_ch_scan_req);
-			a->old_ch_scan_req = NULL;
-			a->old_ch_scan_req = cmdu_clone(a->new_ch_scan_req);
+			a->old_ch_scan_req = *req;
 
 			/* Reset the timer of available time (5min) */
 			timer_set(&a->available_scan_timer, 300000);
