@@ -40,7 +40,8 @@ extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len);
-extern int handle_wifi_radio_scan_finished(void *agent, const char *radio);
+extern int handle_wifi_radio_scan_finished(void *agent,
+		struct wifi_radio_element *re);
 int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel,
 		uint32_t *opclass_to_move);
@@ -82,7 +83,6 @@ int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);
 
 void update_neighbors_from_scanlist(struct agent *a, struct wifi_radio_element *re);
-void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio);
 int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report);
 int wifi_radio_scan_req_all(struct agent *a, const char *radio);
 #if (EASYMESH_VERSION > 2)

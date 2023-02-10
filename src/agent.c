@@ -2675,16 +2675,16 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		scan_finished = !strcmp(action, "scan_finished");
 		if (scan_finished) {
-			struct wifi_radio_element *current_radio =
+			struct wifi_radio_element *re =
 				wifi_radio_to_radio_element(a, radio);
 
-			if (!current_radio) {
+			if (!re) {
 				dbg("Current radio_element not found.\n");
 				return;
 			}
-			current_radio->scan_state = SCAN_DONE;
+			re->scan_state = SCAN_DONE;
 
-			handle_wifi_radio_scan_finished(a, radio);
+			handle_wifi_radio_scan_finished(a, re);
 		}
 	}
 
@@ -4788,6 +4788,35 @@ error:
 	return -1;
 }
 
+static void agent_available_scan_timeout(atimer_t *t)
+{
+	dbg("[Status code] SCAN NOT COMPLETED\n\n");
+
+	struct agent *a = NULL;
+	struct wifi_radio_element *re;
+	int ret;
+
+	re = container_of(t, struct wifi_radio_element, available_scan_timer);
+
+	if (!re)
+		return;
+
+	if (re->scan_state != SCAN_REQUESTED || !re->scan_req.mid)
+		return;
+
+	// TODO: revisit - maybe redundant
+	re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+
+	// FIXME TODO: get an 'a' !!!
+	//a = container_of(t, struct agent, available_scan_timer);
+
+	ret = agent_send_ch_scan_response(a, re, &re->scan_req);
+	if (ret)
+		return;
+
+	re->scan_req = (const struct wifi_scan_request_radio){ 0 };
+}
+
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -4854,6 +4883,8 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		radio_name = json_object_get_string(radio_obj_name);
 		strncpy(a->ifs[i].radio, radio_name, 15);
 		strncpy(a->radios[i].name, radio_name, 15);
+		timer_init(&a->radios[i].available_scan_timer,
+					agent_available_scan_timeout);
 
 		for (j = 0; j < prev_len; j++) {
 			/* write back apcfg state if any */
@@ -6081,26 +6112,6 @@ static void agent_start_controller_conditionally(struct agent *a)
 	a->cntlr_miss_count = 0;
 }
 
-static void agent_available_scan_timeout(atimer_t *t)
-{
-	dbg("[Status code] SCAN NOT COMPLETED\n\n");
-
-	struct agent *a = container_of(t, struct agent, available_scan_timer);
-	int ret;
-
-	if (!a->old_ch_scan_req.num_radio)
-		return;
-
-	// TODO: revisit - redundant?
-	a->old_ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-
-	ret = agent_send_ch_scan_response(a, &a->old_ch_scan_req);
-	if (ret)
-		return;
-
-	a->old_ch_scan_req = (const struct wifi_scan_request){ 0 };
-}
-
 static void agent_check_bsta_connections(struct agent *a)
 {
 	struct netif_bk *bk;
@@ -6377,7 +6388,6 @@ int agent_init_defaults(struct agent *a)
 	a->is_sta_steer_start = 0;
 	a->sta_steerlist_count = 0;
 	timer_init(&a->sta_steer_req_timer, agent_steering_opp_timeout);
-	timer_init(&a->available_scan_timer, agent_available_scan_timeout);
 
 	return 0;
 }
@@ -7025,49 +7035,39 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
-static bool independent_channel_scan_supported(struct agent *a)
-{
-	struct agent_config *cfg = &a->cfg;
-	struct policy_cfg *c;
-
-	if (!cfg)
-		return false;
-
-	c = cfg->pcfg;
-
-	if (!c || !c->report_scan)
-		return false;
-
-	return true;
-}
-
-int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req)
+int agent_send_ch_scan_response(struct agent *a,
+		struct wifi_radio_element *re,
+		struct wifi_scan_request_radio *req)
 {
 	struct cmdu_buff *cmdu_data = NULL;
 
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (req && req->num_radio) { // TODO: revisit req->num_radio
-		cmdu_data = agent_gen_ch_scan_response(a, req, req->status);
+	if (WARN_ON(!re))
+		return -1;
 
-		if (req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
-
-			/* Replace old request data with the new one */
-			a->old_ch_scan_req = *req;
-
-			/* Mark as success only after results available */
-			a->old_ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-
-			/* Reset the timer of available time (5min) */
-			timer_set(&a->available_scan_timer, 300000);
-		}
-	} else if (independent_channel_scan_supported(a))
-		/* Independent Channel Scan (scan w/o query) */
-		cmdu_data = agent_gen_independent_ch_scan_response(a);
+	if (!req)
+		/* Independent channel scan response */
+		cmdu_data = agent_gen_independent_ch_scan_response(a, re);
+	else
+		cmdu_data = agent_gen_ch_scan_response_radio(a,
+						re, req, req->status);
 
 	if (!cmdu_data)
 		return -1;
+
+	if (req && req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
+
+		/* Replace old request data with the new one */
+		re->scan_req = *req;
+
+		/* Will mark as success when results available */
+		re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+
+		/* Reset the timer of available time (5min) */
+		timer_set(&re->available_scan_timer, 300000);
+	}
 
 	/* Send the response cmdu */
 	agent_send_cmdu(a, cmdu_data);

@@ -749,6 +749,8 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 		}
 	}
 
+	// TODO: missing TLVs (see 'Requested Channel Scan - Stored')
+
 	return 0;
 }
 
@@ -849,11 +851,10 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	return 0;
 }
 
-struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
+struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
+		struct wifi_radio_element *re)
 {
 	struct cmdu_buff *cmdu_data;
-	struct wifi_radio_element *re;
-	int ri;
 	int ret;
 
 	trace("%s --->\n", __func__);
@@ -873,14 +874,11 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a)
 
 	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
 
-	for (ri = 0; ri < a->num_radios; ri++) {
-		re = a->radios + ri;
-		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
-					CH_SCAN_STATUS_SUCCESS);
+	ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
+			CH_SCAN_STATUS_SUCCESS);
 
-		if (ret)
-			goto error; /* err */
-	}
+	if (ret)
+		goto error; /* err */
 
 	cmdu_put_eom(cmdu_data);
 	return cmdu_data;
@@ -892,19 +890,20 @@ error:
 	return NULL;
 }
 
-struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
-		struct wifi_scan_request *req, uint8_t status)
+struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
+		struct wifi_radio_element *re,
+		struct wifi_scan_request_radio *req, uint8_t status)
 {
 	trace("%s --->\n", __func__);
-	struct wifi_radio_element *re;
-	int i, j, ret;
-	//uint16_t mid = 0; // TODO
+
+	int i, ret;
 	struct cmdu_buff *cmdu_data; /* The response cmdu */
 
-	if (!req) {
-		warn("|%s:%d| no request!\n", __func__, __LINE__);
+	if (WARN_ON(!req))
 		return NULL;
-	}
+
+	if (WARN_ON(!re))
+		return NULL;
 
 	/* Allocate the cmdu */
 	cmdu_data = cmdu_alloc_frame(0x10000);
@@ -928,32 +927,25 @@ struct cmdu_buff *agent_gen_ch_scan_response(struct agent *a,
 
 	trace("|%s:%d| Added Timestamp TLV\n", __func__, __LINE__);
 
-	for (i = 0; i < req->num_radio; i++) {
+	/* Opclass not provided or fresh_scan == 0 */
+	if (req->num_opclass == 0) {
+		//	|| !(req->mode & SCAN_REQUEST_FRESH_SCAN) // redundant
+		/* Include all stored results for this radio */
+		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re, status);
+		/* return: */
+		if (ret)
+			goto free_cmdu; /* err */
+		goto put_tlv; /* OK */
+	}
 
-		re = wifi_get_radio_by_mac(a, req->radio[i].radio);
-		if (!re)
-			continue;
-
-		/* Opclass not provided or fresh_scan == 0 */
-		if (req->radio[i].num_opclass == 0
-				|| !(req->mode & SCAN_REQUEST_FRESH_SCAN)) {
-			/* Include all stored results for this radio */
-			ret = agent_gen_ch_scan_response_all(a, cmdu_data, re, status);
-			/* return: */
-			if (ret)
-				goto free_cmdu; /* err */
-			goto put_tlv; /* OK */
-		}
-
-		/* One or more opclasses were listed in the request */
-		for (j = 0; j < req->radio[i].num_opclass; j++) {
-			/* Include results for opclass given in request */
-			ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re,
-							&req->radio[i].opclass[j],
-							status);
-			if (ret)
-				goto free_cmdu; /* err */
-		}
+	/* One or more opclasses were listed in the request */
+	for (i = 0; i < req->num_opclass; i++) {
+		/* Include results for opclass given in request */
+		ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re,
+						&req->opclass[i],
+						status);
+		if (ret)
+			goto free_cmdu; /* err */
 	}
 
 put_tlv:

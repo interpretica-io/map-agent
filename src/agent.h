@@ -451,6 +451,30 @@ enum autocfg_state {
 	AUTOCFG_ACTIVE
 };
 
+#define SCAN_MAX_CHANNEL 8
+struct wifi_scan_request_opclass {
+	uint8_t classid;
+	uint8_t num_channel;
+	uint8_t channel[SCAN_MAX_CHANNEL];
+};
+
+#define SCAN_MAX_OPCLASS 4
+struct wifi_scan_request_radio {
+	uint16_t mid;	/* message id of the request */
+	uint8_t status; /* current status for the request */
+	uint8_t radio[6];
+	uint8_t num_opclass;
+	struct wifi_scan_request_opclass opclass[SCAN_MAX_OPCLASS];
+};
+
+#define SCAN_MAX_RADIO 4
+struct wifi_scan_request {
+	uint8_t status; /* TODO: remove */
+	uint8_t mode;
+	uint8_t num_radio;
+	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
+};
+
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -508,6 +532,13 @@ struct wifi_radio_element {
 	/* Device reported scanresults */
 	struct wifi_scanresults scanresults;
 
+	/* Scan request data recorded for this radio */
+	struct wifi_scan_request_radio scan_req;
+	/* 5 minutes available for scan */
+	atimer_t available_scan_timer;
+	/* Last scan request timestamp */
+	struct timespec last_scan_tsp;
+
 	/* List used to keep track of unassociated STAs with
 	 * their monitor status and current RCPI measurements.
 	 */
@@ -554,29 +585,6 @@ struct wifi_netdev {
 struct wifi_sta_steer_list {
 	uint8_t sta_mac[6];
 	uint8_t complete;
-};
-
-#define SCAN_MAX_CHANNEL 8
-struct wifi_scan_request_opclass {
-	uint8_t classid;
-	uint8_t num_channel;
-	uint8_t channel[SCAN_MAX_CHANNEL];
-};
-
-#define SCAN_MAX_OPCLASS 4
-struct wifi_scan_request_radio {
-	uint8_t radio[6];
-	uint8_t num_opclass;
-	struct wifi_scan_request_opclass opclass[SCAN_MAX_OPCLASS];
-};
-
-#define SCAN_MAX_RADIO 4
-struct wifi_scan_request {
-	uint16_t mid;	/* message id of the request */
-	uint8_t status; // TODO: move to radio
-	uint8_t mode;
-	uint8_t num_radio;
-	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
 };
 
 /** struct agent - wifi agent */
@@ -663,10 +671,7 @@ struct agent {
 	uint16_t autocfg_interval;
 
 	/* channel scan */
-	struct wifi_scan_request old_ch_scan_req;
 	uint8_t scan_status_code;
-	atimer_t available_scan_timer; /* 5 minutes available for scan */
-	struct timespec last_scan_tsp; /* last scan request timestamp */
 	int boot_scan_tries;
 
 	/* i1905 stack subscription */
@@ -810,7 +815,9 @@ struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a, struct wifi_scan_request *req);
+int agent_send_ch_scan_response(struct agent *a,
+		struct wifi_radio_element *re,
+		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);
 #endif /* AGENT_H */

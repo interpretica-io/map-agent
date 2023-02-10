@@ -4788,52 +4788,50 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
-bool scan_supported(struct agent *a, struct wifi_scan_request *req)
+/* Returns false if any of the requested opc/channel is not available
+ * for scan. True otherwise.
+ */
+bool scan_supported(struct agent *a, struct wifi_scan_request_radio *req,
+		struct wifi_radio_element *re)
 {
 	trace("%s: --->\n", __func__);
 
-	struct wifi_radio_element *re;
 	uint8_t classid;
-	int i, j, k;
+	int i, j;
 
-	for (i = 0; i < req->num_radio; i++) {
+	if (!re)
+		/* No such radio */
+		return false;
 
-		re = wifi_get_radio_by_mac(a, req->radio[i].radio);
-		if (!re)
-			/* No such radio, try next */
+	if (req->num_opclass == 0)
+		/* Scan all opclasses */
+		return true;
+
+	for (i = 0; i < req->num_opclass; i++) {
+		if (req->opclass[i].num_channel == 0)
+			/* Scan all channels */
 			continue;
 
-		// TODO: decide
-		//if (req->radio[i].num_opclass == 0)
-		//	/* Scan all opclasses */
-		//	continue;
+		for (j = 0; j < req->opclass[i].num_channel; j++) {
+			uint8_t channel;
 
-		for (j = 0; j < req->radio[i].num_opclass; j++) {
-			if (req->radio[i].opclass[j].num_channel == 0)
-				/* Scan all channels */
-				continue;
+			channel = req->opclass[i].channel[j];
 
-			for (k = 0; k < req->radio[i].opclass[j].num_channel; k++) {
-				uint8_t channel;
-
-				channel = req->radio[i].opclass[j].channel[k];
-				if (req->radio[i].opclass[j].classid)
-					classid = req->radio[i].opclass[j].classid;
-				else
-					classid =
-						wifi_opclass_get_id(
+			if (req->opclass[i].classid)
+				classid = req->opclass[i].classid;
+			else
+				classid =
+					wifi_opclass_get_id(
 							&re->opclass,
 							channel,
 							20);
 
-				if (!is_channel_supported_by_radio(re,
-						classid,
-						channel))
-					// FIXME: scan other channels
-					return false;
-			}
+			if (!is_channel_supported_by_radio(re,
+					classid, channel))
+				return false;
 		}
 	}
+
 	return true;
 }
 
@@ -4877,147 +4875,95 @@ int wifi_radio_scan_req_all(struct agent *a, const char *radio)
 	return wifi_radio_scan_req(a, radio, NULL, 0, NULL, 0, NULL);
 }
 
-static void mark_radios_unscanned(struct agent *a,
-		struct tlv_channel_scan_request *query)
+bool scan_res_present(struct wifi_radio_element *re)
 {
-	uint8_t *q_data;
-	int offset, i, j;
+	if (!re)
+		return false;
 
-	q_data = (uint8_t *)query;
-	offset = sizeof(*query);
+	if (re->scanlist && re->scanlist->num_opclass_scanned)
+		return true;
 
-	if (!query) {
-		/* Unmark all radios */
-		for (i = 0; i < a->num_radios; i++) {
-			struct wifi_radio_element *radio = &a->radios[i];
+	// TODO: use scan cache instead
 
-			radio->scan_state = SCAN_NONE;
-		}
-		return;
-	}
-
-	for (i = 0; i < query->num_radio; i++) {
-		struct channel_scan_request_radio *r =
-				(struct channel_scan_request_radio *)&q_data[offset];
-		struct wifi_radio_element *re;
-
-		re = wifi_get_radio_by_mac(a, r->radio);
-		if (!re)
-			continue;
-
-		re->scan_state = SCAN_NONE;
-
-		/* Update offset */
-		offset += sizeof(*r);
-		for (j = 0; j < r->num_opclass; j++) {
-			struct channel_scan_request_opclass *op =
-				(struct channel_scan_request_opclass *)&q_data[offset];
-			offset += sizeof(*op) + op->num_channel;
-		}
-	}
-}
-
-bool check_radios_scanned(struct agent *a, struct wifi_scan_request *req)
-{
-	int i;
-
-	for (i = 0; i < req->num_radio; i++) {
-		struct wifi_radio_element *re;
-
-		re = wifi_get_radio_by_mac(a, req->radio[i].radio);
-		if (!re)
-			continue;
-
-		if (re->scan_state != SCAN_DONE)
-			return false;
-	}
 	return true;
 }
 
 static int issue_channel_scan(struct agent *a,
-		struct wifi_scan_request *req)
+		struct wifi_radio_element *re,
+		struct wifi_scan_request_radio *req)
 {
 	trace("%s: --->\n", __func__);
 
-	int i, j, k;
+	uint8_t opclasses[128] = {};
+	uint8_t channels[128] = {};
+	int op_idx = 0, ch_idx = 0;
+	int i, j;
 	int ret = 0;
 
-	if (!a || !req)
+	if (!a || !re || !req)
 		return -1;
 
+	trace("Attempting to scan radio %s neighbors\n", re->name);
 
-	for (i = 0; i < req->num_radio; i++) {
-		struct wifi_radio_element *re;
-		uint8_t opclasses[128] = {};
-		uint8_t channels[128] = {};
-		int op_idx = 0, ch_idx = 0;
+	/* pass all opclasses & channels */
+	for (i = 0; i < req->num_opclass; i++) {
 
-		re = wifi_get_radio_by_mac(a, req->radio[i].radio);
-		if (!re) {
-			trace("No radio " MACFMT "\n", MAC2STR(req->radio[i].radio));
-			// TODO: revisit
-			continue;
-		}
-
-		trace("Attempting to scan radio %s neighbors\n", re->name);
-
-		/* pass all opclasses & channels */
-		for (j = 0; j < req->radio[i].num_opclass; j++) {
-
-			for (k = 0; k < req->radio[i].opclass[j].num_channel; k++) {
-				if (ch_idx >= ARRAY_SIZE(channels))
-					break;
-
-				if (req->radio[i].opclass[j].channel[k] > 0)
-					channels[ch_idx++] =
-						req->radio[i].opclass[j].channel[k];
-			}
-
-			/* Channels listed explicitly */
-			if (req->radio[i].opclass[j].num_channel)
-				continue;
-
-			if (req->radio[i].opclass[j].classid == 0)
-				/* only channels provided, skip opclass */
-				// TODO: revisit
-				continue;
-
-			if (op_idx >= ARRAY_SIZE(opclasses))
+		for (j = 0; j < req->opclass[i].num_channel; j++) {
+			if (ch_idx >= ARRAY_SIZE(channels))
 				break;
 
-			opclasses[op_idx++] = req->radio[i].opclass[j].classid;
-
-			/* num_channel == 0 indicates that the Multi-AP Agent is
-			 * requested to scan on all channels in the Operating Class.
-			 */
-			if (req->radio[i].opclass[j].num_channel == 0) {
-				ch_idx = ARRAY_SIZE(channels);
-				wifi_opclass_get_supported_ctrl_channels(
-						&re->opclass,
-						req->radio[i].opclass[j].classid,
-						channels,
-						&ch_idx);
-			}
+			if (req->opclass[i].channel[j] > 0)
+				channels[ch_idx++] =
+					req->opclass[i].channel[j];
 		}
 
-		/* Pass all the opclasses & channels from the request */
-		if (op_idx > 0 || ch_idx > 0)
-			ret = wifi_radio_scan_req(a, re->name,
-				NULL, op_idx, opclasses, ch_idx, channels);
-		else
-			ret = wifi_radio_scan_req_all(a, re->name);
+		/* Channels listed explicitly */
+		if (req->opclass[i].num_channel)
+			continue;
+
+		if (req->opclass[i].classid == 0)
+			/* only channels provided, skip opclass */
+			// TODO: revisit
+			continue;
+
+		if (op_idx >= ARRAY_SIZE(opclasses))
+			break;
+
+		opclasses[op_idx++] = req->opclass[i].classid;
+
+		/* num_channel == 0 indicates that the Multi-AP Agent is
+		 * requested to scan on all channels in the Operating Class.
+		 */
+		if (req->opclass[i].num_channel == 0) {
+			ch_idx = ARRAY_SIZE(channels);
+			wifi_opclass_get_supported_ctrl_channels(
+						&re->opclass,
+						req->opclass[i].classid,
+						channels,
+						&ch_idx);
+		}
 	}
+
+	/* Pass all the opclasses & channels from the request */
+	if (op_idx > 0 || ch_idx > 0)
+		ret = wifi_radio_scan_req(a, re->name, NULL,
+					op_idx, opclasses, ch_idx, channels);
+	else
+		ret = wifi_radio_scan_req_all(a, re->name);
 
 	return ret;
 }
 
-int get_channel_scan_req(struct cmdu_buff *req_cmdu, struct wifi_scan_request *req,
-			uint8_t map_profile)
+int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
+			struct wifi_scan_request *req, uint8_t map_profile)
 {
 	struct tlv *tv[1][16] = {0};
 	uint8_t *t = NULL;
 	int i, j, k;
 	int offset = 0;
+	uint8_t mode;
+	uint16_t mid;
+	uint8_t num_radio;
 
 	if (!validate_channel_scan_request(req_cmdu, tv, map_profile)) {
 		dbg("cmdu validation: [CHANNEL_SCAN_REQ] failed\n");
@@ -5027,40 +4973,49 @@ int get_channel_scan_req(struct cmdu_buff *req_cmdu, struct wifi_scan_request *r
 	t = (uint8_t *)tv[0][0]->data;
 
 	/* store mid of the request */
-	req->mid = cmdu_get_mid(req_cmdu);
+	mid = cmdu_get_mid(req_cmdu);
 
-	req->mode = t[offset++];
-	req->num_radio = t[offset++];
+	mode = t[offset++];
 
-	if (req->num_radio > SCAN_MAX_RADIO)
+	req->mode = mode;
+
+	num_radio = t[offset++];
+	if (WARN_ON(num_radio > SCAN_MAX_RADIO))
 		return -1;
+	req->num_radio = num_radio;
 
-	for (i = 0; i < req->num_radio; i++) {
-		req->radio[i].num_opclass = 0;
+	for (i = 0; i < num_radio; i++) {
+		uint8_t radio_id[6];
+		uint8_t num_opclass;
 
 		/* radio id */
-		memcpy(&req->radio[i].radio, &t[offset], 6);
+		memcpy(&radio_id, &t[offset], 6);
+		memcpy(&req->radio[i].radio, &radio_id, 6);
 		offset += 6;
 
-		/* num opclass */
-		req->radio[i].num_opclass = t[offset++];
+		req->radio[i].mid = mid;
 
-		if (req->radio[i].num_opclass > SCAN_MAX_OPCLASS)
+		/* num opclass */
+		num_opclass = t[offset++];
+		if (WARN_ON(num_opclass > SCAN_MAX_OPCLASS))
 			return -1;
 
-		for (j = 0; j < req->radio[i].num_opclass; j++) {
-			req->radio[i].opclass[j].num_channel = 0;
+		req->radio[i].num_opclass = num_opclass;
+
+		for (j = 0; j < num_opclass; j++) {
+			uint8_t num_channel;
 
 			/* class id */
 			req->radio[i].opclass[j].classid = t[offset++];
 
 			/* num channel */
-			req->radio[i].opclass[j].num_channel = t[offset++];
-
-			if (req->radio[i].opclass[j].num_channel > SCAN_MAX_CHANNEL)
+			num_channel = t[offset++];
+			if (WARN_ON(num_channel > SCAN_MAX_CHANNEL))
 				return -1;
 
-			for (k = 0; k < req->radio[i].opclass[j].num_channel; k++)
+			req->radio[i].opclass[j].num_channel = num_channel;
+
+			for (k = 0; k < num_channel; k++)
 				req->radio[i].opclass[j].channel[k] = t[offset++];
 		}
 	}
@@ -5075,113 +5030,116 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 
 	struct agent *a = (struct agent *) agent;
 	struct wifi_scan_request ch_scan_req = { 0 };
-	bool scan = true;
+	struct wifi_radio_element *re;
 	int ret;
-
-	ret = get_channel_scan_req(rx_cmdu, &ch_scan_req, n->map_profile);
-	if (ret)
-		return -1;
+	int i;
 
 	/* If a Multi-AP Agent receives a Channel Scan Request message,
 	 * it shall respond within one second with a 1905 Ack message.
 	 */
 	send_1905_acknowledge(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu), NULL, 0);
 
-	/* 'Pefrorm Fresh Scan' requested while 'On boot only' set in Scan Caps */
-	if (scan && a->cfg.scan_on_boot_only
-			&& ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN) {
-		dbg("[Status code] BOOT SCAN ONLY\n\n");
+	ret = parse_channel_scan_req(a, rx_cmdu, &ch_scan_req, n->map_profile);
+	if (ret)
+		return -1;
 
-		/* Special status reported in 'boot only' mode for 'fresh scan' */
-		ch_scan_req.status = CH_SCAN_STATUS_BOOT_SCAN_ONLY; // 0x06 //
-		scan = false;
+	for (i = 0; i < ch_scan_req.num_radio; i++) {
+		bool scan = false;
+		struct wifi_scan_request_radio *scan_req;
+
+		scan_req = &ch_scan_req.radio[i];
+
+		re = wifi_radio_id_to_radio_element(a, scan_req->radio);
+		if (!re)
+			continue;
+
+		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
+		if (a->cfg.scan_on_boot_only
+				&& ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN) {
+			dbg("[Scan Status] radio %s: BOOT SCAN ONLY\n\n",
+			    re->name);
+
+			/* Special status in 'boot only' mode for 'fresh scan' */
+			scan_req->status = CH_SCAN_STATUS_BOOT_SCAN_ONLY;
+		}
+		/* Do not 'Perform Fresh Scan' */
+		else if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
+			if (a->cfg.scan_on_boot_only && !scan_res_present(re))
+				/* Some boot scan results missing yet */
+				scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+			else
+				scan_req->status = CH_SCAN_STATUS_SUCCESS;
+		}
+		/* Check all requested opc/chan pairs supported by radio */
+		else if (!scan_supported(a, scan_req, re)) {
+			/* Scan not supported for some opc/channel pairs */
+			dbg("[Status code] SCAN NOT SUPPORTED\n\n");
+
+			//TODO: separate status for individual opc/ch pairs
+
+			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED;
+		}
+		/* Scan too soon */
+		else if (!timestamp_expired(&re->last_scan_tsp,
+						MIN_SCAN_ITV_SEC * 1000)) {
+			dbg("[Status code] SCAN TOO SOON\n\n");
+
+			scan_req->status = CH_SCAN_STATUS_TOO_SOON;
+		}
+		/* Ongoing scan in progress */
+		else if (re->scan_state == SCAN_SCANNING) {
+			dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+
+			scan_req->status = CH_SCAN_STATUS_SCAN_ABORTED;
+		} else
+			scan = true;
+
+		/* Update scan timestamp */
+		timestamp_update(&re->last_scan_tsp);
+
+		if (!scan) {
+			/* Do not scan - report failure or stored results */
+			ret = agent_send_ch_scan_response(a, re, scan_req);
+			if (ret)
+				return -1;
+
+			continue;
+		}
+
+		/* SCAN */
+
+		/* Mark radio unscanned prior to a new scan (only) */
+		re->scan_state = SCAN_NONE;
+
+		trace("Trying to issue channel scan on the request of mid: %d\n",
+			  scan_req->mid);
+
+		/* Issue channel scan & check return code */
+		ret = issue_channel_scan(a, re, scan_req);
+		if (ret) {
+			dbg("[Status code] RADIO BUSY\n\n");
+
+			/* Send the 'busy' response */
+			scan_req->status = CH_SCAN_STATUS_TOO_BUSY;
+			ret = agent_send_ch_scan_response(a, re, scan_req);
+			if (ret)
+				return -1;
+
+			continue;
+		}
+
+		trace("Scan started successfully.\n");
+		re->scan_state = SCAN_REQUESTED;
+
+		/* Wait (up to 5min) for the results */
+		timer_set(&re->available_scan_timer, 300000);
+
+		/* Store the request data */
+		re->scan_req = *scan_req;
+
+		/* Mark as success only after results available */
+		re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 	}
-
-	/* Do not 'Perform Fresh Scan' */
-	if (scan && !(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
-		if (a->cfg.scan_on_boot_only && !check_radios_scanned(a, &ch_scan_req))
-			/* Some boot scan results missing yet */
-			ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED; // 0x04
-		else
-			ch_scan_req.status = CH_SCAN_STATUS_SUCCESS; // 0x00 //
-
-		scan = false;
-	}
-
-	// TODO per opclass & channel pair
-	/* Check all requested channels supported */
-	if (!scan_supported(a, &ch_scan_req)) {
-		/* Scan not supported - discard whole query */
-		dbg("[Status code] SCAN NOT SUPPORTED\n\n");
-
-		ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED; // 0x01 //
-		scan = false;
-	}
-
-	// TODO per radio
-	/* Scan too soon */
-	if (scan && !timestamp_expired(&a->last_scan_tsp, MIN_SCAN_ITV_SEC * 1000)) {
-		dbg("[Status code] SCAN TOO SOON\n\n");
-
-		ch_scan_req.status = CH_SCAN_STATUS_TOO_SOON; // 0x02 //
-		scan = false;
-	}
-
-	// TODO per radio
-	/* Ongoing scan in progress */
-	if (scan && a->old_ch_scan_req.num_radio) {
-		dbg("[Status code] ONGOING SCAN ABORTED\n\n");
-
-		ch_scan_req.status = CH_SCAN_STATUS_SCAN_ABORTED; // 0x05 //
-		scan = false;
-	}
-
-	/* Update scan timestamp */
-	timestamp_update(&a->last_scan_tsp);
-
-	if (!scan) {
-		/* Do not scan - report failure or stored results */
-		ret = agent_send_ch_scan_response(a, &ch_scan_req);
-		if (ret)
-			return -1;
-
-		return 0;
-	}
-
-	/* SCAN */
-
-	// TODO: per radio
-	/* Mark all radios unscanned prior to a new scan (only) */
-	mark_radios_unscanned(a, NULL);
-	trace("Trying to issue channel scan on the request of mid: %d\n",
-		  cmdu_get_mid(rx_cmdu));
-
-	// TODO: per radio
-	/* Issue channel scan & check return code */
-	ret = issue_channel_scan(a, &ch_scan_req);
-	if (ret) {
-		dbg("[Status code] RADIO BUSY\n\n");
-
-		// TODO: per radio
-		/* Send the 'busy' response */
-		ch_scan_req.status = CH_SCAN_STATUS_TOO_BUSY; // 0x03 //
-		ret = agent_send_ch_scan_response(a, &ch_scan_req);
-		if (ret)
-			return -1;
-
-		return 0;
-	}
-
-	trace("Scan started successfully.\n");
-
-	/* Wait (up to 5min) for the results */
-	timer_set(&a->available_scan_timer, 300000);
-
-	/* Store the request data */
-	a->old_ch_scan_req = ch_scan_req;
-
-	/* Mark as success only after results available */
-	a->old_ch_scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 
 	return 0;
 }
@@ -5242,35 +5200,35 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 	return 0;
 }
 
-void handle_wifi_radio_scan_post_action_opclass(struct agent *a, const char *radio)
+static void handle_wifi_radio_scan_post_action_opclass(struct agent *a,
+		struct wifi_radio_element *re)
 {
-	struct wifi_radio_element *radio_element;
 	bool action_required = false;
 
-	trace("[%s] scan request finished - opclass action\n", radio);
-	radio_element = wifi_radio_to_radio_element(a, radio);
-	if (WARN_ON(!radio_element))
-		return;
+	trace("[%s] scan request finished - opclass action\n", re->name);
 
 	/* Update requested on demand or due to age */
-	if (radio_element->post_scan_action.opclass_preferences) {
-		trace("[%s] scan request finished - opclass action on demand\n", radio);
+	if (re->post_scan_action.opclass_preferences) {
+		trace("[%s] scan request finished - opclass action on demand\n",
+			  re->name);
 		action_required = true;
-	} else if (wifi_opclass_expired(&radio_element->opclass, 120)) {
-		trace("[%s] scan request finished - opclass action due to age\n", radio);
+	} else if (wifi_opclass_expired(&re->opclass, 120)) {
+		trace("[%s] scan request finished - opclass action due to age\n",
+			  re->name);
 		action_required = true;
 	} else {
-		trace("[%s] scan request finished - opclass action skip age\n", radio);
+		trace("[%s] scan request finished - opclass action skip age\n",
+			  re->name);
 		action_required = false;
 	}
 
 	if (!action_required)
 		return;
 
-	if (wifi_radio_update_opclass_preferences(a, radio, true))
+	if (wifi_radio_update_opclass_preferences(a, re->name, true))
 		return;
 
-	radio_element->post_scan_action.opclass_preferences = false;
+	re->post_scan_action.opclass_preferences = false;
 }
 
 static void update_neighbor_params(struct agent *a,
@@ -5333,15 +5291,9 @@ void update_neighbors_from_scanlist(struct agent *a,
 }
 
 static void handle_wifi_radio_scan_post_action_scanres(struct agent *a,
-		const char *radio)
+		struct wifi_radio_element *re)
 {
 	trace("%s --->\n", __func__);
-
-	struct wifi_radio_element *re;
-
-	re = wifi_radio_to_radio_element(a, radio);
-	if (WARN_ON(!re))
-		return;
 
 	/* Request scan results from the driver */
 	agent_radio_scanresults(a, re);
@@ -5350,43 +5302,64 @@ static void handle_wifi_radio_scan_post_action_scanres(struct agent *a,
 	update_neighbors_from_scanlist(a, re);
 }
 
-static void handle_wifi_radio_scan_post_actions(struct agent *a, const char *radio)
+static void handle_wifi_radio_scan_post_actions(struct agent *a,
+		struct wifi_radio_element *re)
 {
 	trace("%s --->\n", __func__);
 
-	handle_wifi_radio_scan_post_action_opclass(a, radio);
+	handle_wifi_radio_scan_post_action_opclass(a, re);
 
 	/* Store the result of the last successful scan on each radio
 	 * and operating class and channel combination
 	 */
-	handle_wifi_radio_scan_post_action_scanres(a, radio);
+	handle_wifi_radio_scan_post_action_scanres(a, re);
 }
 
-int handle_wifi_radio_scan_finished(void *agent, const char *radio)
+static bool independent_channel_scan_supported(struct agent *a)
+{
+	struct agent_config *cfg = &a->cfg;
+	struct policy_cfg *c;
+
+	if (!cfg)
+		return false;
+
+	c = cfg->pcfg;
+
+	if (!c || !c->report_scan)
+		return false;
+
+	return true;
+}
+
+int handle_wifi_radio_scan_finished(void *agent,
+		struct wifi_radio_element *re)
 {
 	/* If the scan was not completed in available time (0x04) */
 	struct agent *a = (struct agent *) agent;
-	int ret;
+	int ret = 0;
+
+	if (WARN_ON(!re))
+		return -1;
 
 	/* Post scan actions: get scan results, update scanlist, etc */
-	handle_wifi_radio_scan_post_actions(agent, radio);
+	handle_wifi_radio_scan_post_actions(agent, re);
 
-	if (a->old_ch_scan_req.num_radio) {
+	/* Request induced scan */
+	if (re->scan_req.mid) {
 		/* Scan finished, stop waiting */
-		timer_del(&a->available_scan_timer);
-		trace("%s ---> scan_finished\n", __func__);
-	}
+		timer_del(&re->available_scan_timer);
+		trace("%s ---> scan_finished for radio %s\n",
+			  __func__, re->name);
+		re->scan_req.status = CH_SCAN_STATUS_SUCCESS;
 
-	/* Scan finished succesfully or independent channel scan */
-	a->old_ch_scan_req.status = CH_SCAN_STATUS_SUCCESS;
+		/* Send the response */
+		ret = agent_send_ch_scan_response(a, re, &re->scan_req);
 
-	/* Send the response */
-	ret = agent_send_ch_scan_response(a, &a->old_ch_scan_req);
-
-	/* Clean up stored request */
-	// TODO: add & check flag instead of num_radio
-	if (a->old_ch_scan_req.num_radio)
-		a->old_ch_scan_req = (const struct wifi_scan_request){ 0 };
+		/* Clean up stored request */
+		re->scan_req = (const struct wifi_scan_request_radio){ 0 };
+	} else if (independent_channel_scan_supported(a))
+		/* Independent Channel Scan (scan results w/o query) */
+		ret = agent_send_ch_scan_response(a, re, NULL);
 
 	return ret;
 }
