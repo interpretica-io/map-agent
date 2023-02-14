@@ -268,6 +268,9 @@ struct wifi_radio_opclass_entry *wifi_opclass_find_entry(struct wifi_radio_opcla
 	struct wifi_radio_opclass_entry *entry;
 	int i;
 
+	if (WARN_ON(!opclass))
+		return NULL;
+
 	for (i = 0; i < opclass->entry_num; i++) {
 		entry = &opclass->entry[i];
 		if (entry->id != id)
@@ -849,6 +852,9 @@ int wifi_opclass_get_supported_ctrl_channels(struct wifi_radio_opclass *opclass,
 {
 	struct wifi_radio_opclass_entry *entry;
 	int i;
+
+	if (WARN_ON(!opclass))
+		return -1;
 
 	entry = wifi_opclass_find_entry(opclass, id);
 	if (WARN_ON(!entry))

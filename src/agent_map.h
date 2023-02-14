@@ -40,8 +40,8 @@ extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len);
-extern int handle_wifi_radio_scan_finished(void *agent,
-		struct wifi_radio_element *re);
+int handle_wifi_radio_scan_finished(struct agent *a,
+		struct wifi_netdev *ndev);
 int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel,
 		uint32_t *opclass_to_move);

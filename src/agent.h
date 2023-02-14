@@ -469,7 +469,6 @@ struct wifi_scan_request_radio {
 
 #define SCAN_MAX_RADIO 4
 struct wifi_scan_request {
-	uint8_t status; /* TODO: remove */
 	uint8_t mode;
 	uint8_t num_radio;
 	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
@@ -532,13 +531,6 @@ struct wifi_radio_element {
 	/* Device reported scanresults */
 	struct wifi_scanresults scanresults;
 
-	/* Scan request data recorded for this radio */
-	struct wifi_scan_request_radio scan_req;
-	/* 5 minutes available for scan */
-	atimer_t available_scan_timer;
-	/* Last scan request timestamp */
-	struct timespec last_scan_tsp;
-
 	/* List used to keep track of unassociated STAs with
 	 * their monitor status and current RCPI measurements.
 	 */
@@ -580,6 +572,17 @@ struct wifi_netdev {
 		char name[16];
 		int mode;
 	} iface[WIFI_IFACE_MAX_NUM];
+
+	/* Scan request data recorded for this device */
+	struct wifi_scan_request_radio scan_req;
+	/* 5 minutes available for scan */
+	atimer_t available_scan_timer;
+	/* Last scan request timestamp */
+	struct timespec last_scan_tsp;
+
+	struct wifi_radio_element *re;
+
+	struct agent *agent;
 };
 
 struct wifi_sta_steer_list {
@@ -808,15 +811,18 @@ struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac);
 int agent_switch_according_to_pref(struct agent *a);
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
+struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
+		const char *radio);
 void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
 				     bool opclass_preferences);
+struct wifi_netdev *wifi_radio_id_to_netdev(struct agent *a,
+							  uint8_t *radio_id);
 struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 							  uint8_t *radio_id);
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a,
-		struct wifi_radio_element *re,
+int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);

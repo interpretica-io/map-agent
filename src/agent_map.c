@@ -4792,15 +4792,18 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu,
  * for scan. True otherwise.
  */
 bool scan_supported(struct agent *a, struct wifi_scan_request_radio *req,
-		struct wifi_radio_element *re)
+		struct wifi_netdev *ndev)
 {
 	trace("%s: --->\n", __func__);
 
 	uint8_t classid;
 	int i, j;
 
-	if (!re)
+	if (!ndev)
 		/* No such radio */
+		return false;
+
+	if (WARN_ON(!ndev->re))
 		return false;
 
 	if (req->num_opclass == 0)
@@ -4822,11 +4825,11 @@ bool scan_supported(struct agent *a, struct wifi_scan_request_radio *req,
 			else
 				classid =
 					wifi_opclass_get_id(
-							&re->opclass,
+							&ndev->re->opclass,
 							channel,
 							20);
 
-			if (!is_channel_supported_by_radio(re,
+			if (!is_channel_supported_by_radio(ndev->re,
 					classid, channel))
 				return false;
 		}
@@ -4875,21 +4878,8 @@ int wifi_radio_scan_req_all(struct agent *a, const char *radio)
 	return wifi_radio_scan_req(a, radio, NULL, 0, NULL, 0, NULL);
 }
 
-bool scan_res_present(struct wifi_radio_element *re)
-{
-	if (!re)
-		return false;
-
-	if (re->scanlist && re->scanlist->num_opclass_scanned)
-		return true;
-
-	// TODO: use scan cache instead
-
-	return true;
-}
-
 static int issue_channel_scan(struct agent *a,
-		struct wifi_radio_element *re,
+		struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req)
 {
 	trace("%s: --->\n", __func__);
@@ -4900,10 +4890,10 @@ static int issue_channel_scan(struct agent *a,
 	int i, j;
 	int ret = 0;
 
-	if (!a || !re || !req)
+	if (WARN_ON(!a || !ndev || !ndev->re || !req))
 		return -1;
 
-	trace("Attempting to scan radio %s neighbors\n", re->name);
+	trace("Attempting to scan radio %s neighbors\n", ndev->radio);
 
 	/* pass all opclasses & channels */
 	for (i = 0; i < req->num_opclass; i++) {
@@ -4937,7 +4927,7 @@ static int issue_channel_scan(struct agent *a,
 		if (req->opclass[i].num_channel == 0) {
 			ch_idx = ARRAY_SIZE(channels);
 			wifi_opclass_get_supported_ctrl_channels(
-						&re->opclass,
+						&ndev->re->opclass,
 						req->opclass[i].classid,
 						channels,
 						&ch_idx);
@@ -4946,10 +4936,10 @@ static int issue_channel_scan(struct agent *a,
 
 	/* Pass all the opclasses & channels from the request */
 	if (op_idx > 0 || ch_idx > 0)
-		ret = wifi_radio_scan_req(a, re->name, NULL,
+		ret = wifi_radio_scan_req(a, ndev->radio, NULL,
 					op_idx, opclasses, ch_idx, channels);
 	else
-		ret = wifi_radio_scan_req_all(a, re->name);
+		ret = wifi_radio_scan_req_all(a, ndev->radio);
 
 	return ret;
 }
@@ -5030,7 +5020,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 
 	struct agent *a = (struct agent *) agent;
 	struct wifi_scan_request ch_scan_req = { 0 };
-	struct wifi_radio_element *re;
+	struct wifi_netdev *ndev;
 	int ret;
 	int i;
 
@@ -5049,29 +5039,33 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 
 		scan_req = &ch_scan_req.radio[i];
 
-		re = wifi_radio_id_to_radio_element(a, scan_req->radio);
-		if (!re)
+		ndev = wifi_radio_id_to_netdev(a, scan_req->radio);
+		if (!ndev)
+			continue;
+
+		if (WARN_ON(!ndev->re))
 			continue;
 
 		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
 		if (a->cfg.scan_on_boot_only
 				&& ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN) {
 			dbg("[Scan Status] radio %s: BOOT SCAN ONLY\n\n",
-			    re->name);
+			    ndev->radio);
 
 			/* Special status in 'boot only' mode for 'fresh scan' */
 			scan_req->status = CH_SCAN_STATUS_BOOT_SCAN_ONLY;
 		}
 		/* Do not 'Perform Fresh Scan' */
 		else if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
-			if (a->cfg.scan_on_boot_only && !scan_res_present(re))
+			if (a->cfg.scan_on_boot_only
+					&& ndev->re->scan_state != SCAN_DONE)
 				/* Some boot scan results missing yet */
 				scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 			else
 				scan_req->status = CH_SCAN_STATUS_SUCCESS;
 		}
 		/* Check all requested opc/chan pairs supported by radio */
-		else if (!scan_supported(a, scan_req, re)) {
+		else if (!scan_supported(a, scan_req, ndev)) {
 			/* Scan not supported for some opc/channel pairs */
 			dbg("[Status code] SCAN NOT SUPPORTED\n\n");
 
@@ -5080,14 +5074,14 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED;
 		}
 		/* Scan too soon */
-		else if (!timestamp_expired(&re->last_scan_tsp,
+		else if (!timestamp_expired(&ndev->last_scan_tsp,
 						MIN_SCAN_ITV_SEC * 1000)) {
 			dbg("[Status code] SCAN TOO SOON\n\n");
 
 			scan_req->status = CH_SCAN_STATUS_TOO_SOON;
 		}
 		/* Ongoing scan in progress */
-		else if (re->scan_state == SCAN_SCANNING) {
+		else if (ndev->re->scan_state == SCAN_SCANNING) {
 			dbg("[Status code] ONGOING SCAN ABORTED\n\n");
 
 			scan_req->status = CH_SCAN_STATUS_SCAN_ABORTED;
@@ -5095,11 +5089,11 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			scan = true;
 
 		/* Update scan timestamp */
-		timestamp_update(&re->last_scan_tsp);
+		timestamp_update(&ndev->last_scan_tsp);
 
 		if (!scan) {
 			/* Do not scan - report failure or stored results */
-			ret = agent_send_ch_scan_response(a, re, scan_req);
+			ret = agent_send_ch_scan_response(a, ndev, scan_req);
 			if (ret)
 				return -1;
 
@@ -5109,19 +5103,19 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		/* SCAN */
 
 		/* Mark radio unscanned prior to a new scan (only) */
-		re->scan_state = SCAN_NONE;
+		ndev->re->scan_state = SCAN_NONE;
 
 		trace("Trying to issue channel scan on the request of mid: %d\n",
 			  scan_req->mid);
 
 		/* Issue channel scan & check return code */
-		ret = issue_channel_scan(a, re, scan_req);
+		ret = issue_channel_scan(a, ndev, scan_req);
 		if (ret) {
 			dbg("[Status code] RADIO BUSY\n\n");
 
 			/* Send the 'busy' response */
 			scan_req->status = CH_SCAN_STATUS_TOO_BUSY;
-			ret = agent_send_ch_scan_response(a, re, scan_req);
+			ret = agent_send_ch_scan_response(a, ndev, scan_req);
 			if (ret)
 				return -1;
 
@@ -5129,16 +5123,16 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 
 		trace("Scan started successfully.\n");
-		re->scan_state = SCAN_REQUESTED;
+		ndev->re->scan_state = SCAN_REQUESTED;
 
 		/* Wait (up to 5min) for the results */
-		timer_set(&re->available_scan_timer, 300000);
+		timer_set(&ndev->available_scan_timer, 300000);
 
 		/* Store the request data */
-		re->scan_req = *scan_req;
+		ndev->scan_req = *scan_req;
 
 		/* Mark as success only after results available */
-		re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+		ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 	}
 
 	return 0;
@@ -5331,35 +5325,34 @@ static bool independent_channel_scan_supported(struct agent *a)
 	return true;
 }
 
-int handle_wifi_radio_scan_finished(void *agent,
-		struct wifi_radio_element *re)
+int handle_wifi_radio_scan_finished(struct agent *a,
+		struct wifi_netdev *ndev)
 {
 	/* If the scan was not completed in available time (0x04) */
-	struct agent *a = (struct agent *) agent;
 	int ret = 0;
 
-	if (WARN_ON(!re))
+	if (WARN_ON(!ndev || !ndev->re))
 		return -1;
 
 	/* Post scan actions: get scan results, update scanlist, etc */
-	handle_wifi_radio_scan_post_actions(agent, re);
+	handle_wifi_radio_scan_post_actions(a, ndev->re);
 
 	/* Request induced scan */
-	if (re->scan_req.mid) {
+	if (ndev->scan_req.mid) {
 		/* Scan finished, stop waiting */
-		timer_del(&re->available_scan_timer);
+		timer_del(&ndev->available_scan_timer);
 		trace("%s ---> scan_finished for radio %s\n",
-			  __func__, re->name);
-		re->scan_req.status = CH_SCAN_STATUS_SUCCESS;
+			  __func__, ndev->re->name);
+		ndev->scan_req.status = CH_SCAN_STATUS_SUCCESS;
 
 		/* Send the response */
-		ret = agent_send_ch_scan_response(a, re, &re->scan_req);
+		ret = agent_send_ch_scan_response(a, ndev, &ndev->scan_req);
 
 		/* Clean up stored request */
-		re->scan_req = (const struct wifi_scan_request_radio){ 0 };
+		ndev->scan_req = (const struct wifi_scan_request_radio){ 0 };
 	} else if (independent_channel_scan_supported(a))
 		/* Independent Channel Scan (scan results w/o query) */
-		ret = agent_send_ch_scan_response(a, re, NULL);
+		ret = agent_send_ch_scan_response(a, ndev, NULL);
 
 	return ret;
 }

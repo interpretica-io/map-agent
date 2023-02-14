@@ -234,6 +234,25 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 	return NULL;
 }
 
+struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
+		const char *radio)
+{
+	int i;
+
+	if (!radio)
+		return NULL;
+
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		if (a->ifs[i].radio[0] != '\0' &&
+			!strncmp(a->ifs[i].radio, radio, 15)) {
+
+			return &a->ifs[i];
+		}
+	}
+
+	return NULL;
+}
+
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio)
 {
@@ -248,6 +267,22 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 
 			return &a->radios[i];
 		}
+	}
+
+	return NULL;
+}
+
+struct wifi_netdev *wifi_radio_id_to_netdev(struct agent *a,
+							  uint8_t *radio_id)
+{
+	int i;
+
+	if (!radio_id)
+		return NULL;
+
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		if (!memcmp(a->ifs[i].re->macaddr, radio_id, 6))
+			return &a->ifs[i];
 	}
 
 	return NULL;
@@ -1677,11 +1712,11 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 	}
 }
 
-bool is_channel_supported_by_radio(struct wifi_radio_element *r,
+bool is_channel_supported_by_radio(struct wifi_radio_element *re,
 				   uint8_t opclass,
 				   uint8_t channel)
 {
-	return wifi_opclass_id_channel_supported(&r->opclass, opclass, channel);
+	return wifi_opclass_id_channel_supported(&re->opclass, opclass, channel);
 }
 
 struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
@@ -2675,16 +2710,16 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		scan_finished = !strcmp(action, "scan_finished");
 		if (scan_finished) {
-			struct wifi_radio_element *re =
-				wifi_radio_to_radio_element(a, radio);
+			struct wifi_netdev *ndev =
+				wifi_radio_to_netdev(a, radio);
 
-			if (!re) {
+			if (WARN_ON(!ndev || !ndev->re)) {
 				dbg("Current radio_element not found.\n");
 				return;
 			}
-			re->scan_state = SCAN_DONE;
+			ndev->re->scan_state = SCAN_DONE;
 
-			handle_wifi_radio_scan_finished(a, re);
+			handle_wifi_radio_scan_finished(a, ndev);
 		}
 	}
 
@@ -4792,29 +4827,28 @@ static void agent_available_scan_timeout(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED\n\n");
 
-	struct agent *a = NULL;
-	struct wifi_radio_element *re;
+	struct wifi_netdev *ndev;
 	int ret;
 
-	re = container_of(t, struct wifi_radio_element, available_scan_timer);
+	ndev = container_of(t, struct wifi_netdev, available_scan_timer);
 
-	if (!re)
+	if (WARN_ON(!ndev))
 		return;
 
-	if (re->scan_state != SCAN_REQUESTED || !re->scan_req.mid)
+	if (WARN_ON(!ndev->re))
+		return;
+
+	if (ndev->re->scan_state != SCAN_REQUESTED || !ndev->scan_req.mid)
 		return;
 
 	// TODO: revisit - maybe redundant
-	re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+	ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 
-	// FIXME TODO: get an 'a' !!!
-	//a = container_of(t, struct agent, available_scan_timer);
-
-	ret = agent_send_ch_scan_response(a, re, &re->scan_req);
+	ret = agent_send_ch_scan_response(ndev->agent, ndev, &ndev->scan_req);
 	if (ret)
 		return;
 
-	re->scan_req = (const struct wifi_scan_request_radio){ 0 };
+	ndev->scan_req = (const struct wifi_scan_request_radio){ 0 };
 }
 
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
@@ -4883,8 +4917,10 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		radio_name = json_object_get_string(radio_obj_name);
 		strncpy(a->ifs[i].radio, radio_name, 15);
 		strncpy(a->radios[i].name, radio_name, 15);
-		timer_init(&a->radios[i].available_scan_timer,
-					agent_available_scan_timeout);
+		timer_init(&a->ifs[i].available_scan_timer,
+				agent_available_scan_timeout);
+		a->ifs[i].agent = a;
+		a->ifs[i].re = &a->radios[i];
 
 		for (j = 0; j < prev_len; j++) {
 			/* write back apcfg state if any */
@@ -7035,8 +7071,7 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
-int agent_send_ch_scan_response(struct agent *a,
-		struct wifi_radio_element *re,
+int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req)
 {
 	struct cmdu_buff *cmdu_data = NULL;
@@ -7044,15 +7079,15 @@ int agent_send_ch_scan_response(struct agent *a,
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (WARN_ON(!re))
+	if (WARN_ON(!ndev))
 		return -1;
 
 	if (!req)
 		/* Independent channel scan response */
-		cmdu_data = agent_gen_independent_ch_scan_response(a, re);
+		cmdu_data = agent_gen_independent_ch_scan_response(a, ndev);
 	else
 		cmdu_data = agent_gen_ch_scan_response_radio(a,
-						re, req, req->status);
+						ndev, req, req->status);
 
 	if (!cmdu_data)
 		return -1;
@@ -7060,13 +7095,13 @@ int agent_send_ch_scan_response(struct agent *a,
 	if (req && req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
 
 		/* Replace old request data with the new one */
-		re->scan_req = *req;
+		ndev->scan_req = *req;
 
 		/* Will mark as success when results available */
-		re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+		ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 
 		/* Reset the timer of available time (5min) */
-		timer_set(&re->available_scan_timer, 300000);
+		timer_set(&ndev->available_scan_timer, 300000);
 	}
 
 	/* Send the response cmdu */
