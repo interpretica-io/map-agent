@@ -719,11 +719,10 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	struct wifi_scanres_element *sl;
 	struct wifi_scanres_opclass_element *op;
 	struct wifi_scanres_channel_element *ch;
+	int num_tlv = 0;
 
 	if (!a || !cmdu || !ndev || !ndev->re)
 		return -1;
-
-	/* TODO: use scan cache */
 
 	if (!ndev->re->scanlist) {
 		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
@@ -744,12 +743,27 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 					ndev->re->macaddr, op->opclass, ch, status);
 			if (ret)
 				return ret;
+
 			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
 			    __func__, __LINE__);
+			num_tlv++;
 		}
 	}
 
-	// TODO: missing TLVs (see 'Requested Channel Scan - Stored')
+	if (!num_tlv) {
+		dbg("|%s:%d| No Scan Result TLV added.\n",
+		    __func__, __LINE__);
+		return -1;
+	}
+
+	/* TODO: use scan cache */
+
+	/* Currently scanlist contains all supported opclasses so the
+	 * requirement for 'Requested Channels Scan - Stored' to report
+	 * all opc/ch combinations listed in Channel Scan Caps is met
+	 * but when moving to scan cache, this will no longer be true
+	 * and some opc/ch combinations may be missing. TODO: revisit
+	 */
 
 	return 0;
 }
@@ -764,6 +778,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	struct wifi_scanres_channel_element *ch;
 	uint8_t channels[128];
 	int num_chan;
+	int num_tlv = 0;
 
 	if (!a || !cmdu || !ndev || !ndev->re || !req_opc)
 		return -1;
@@ -805,6 +820,10 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 			if (ret)
 				return ret;
 
+			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
+			    __func__, __LINE__);
+			num_tlv++;
+
 			continue;
 		}
 
@@ -845,8 +864,18 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 						op->opclass, ch, status);
 				if (ret)
 					return ret;
+
+				dbg("|%s:%d| Added Channel Scan Result TLV.\n",
+				    __func__, __LINE__);
+				num_tlv++;
 			}
 		}
+	}
+
+	if (!num_tlv) {
+		dbg("|%s:%d| No Scan Result TLV added.\n",
+		    __func__, __LINE__);
+		return -1;
 	}
 
 	return 0;
