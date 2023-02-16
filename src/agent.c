@@ -7078,10 +7078,142 @@ void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, boo
 	}
 }
 
+/* Allocates channel scan report CMDU and puts Timestamp TLV into it */
+struct cmdu_buff *agent_prepare_scan_cmdu(struct agent *a, struct tlv *tsp)
+{
+	trace("%s --->\n", __func__);
+
+	struct cmdu_buff *cmdu_data;
+
+	/* Allocate new fragment CMDU */
+	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_CMDU_MAX_LEN);
+	if (!cmdu_data) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
+	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
+
+	/* Put timestamp TLV to the fragment CMDU */
+	if (cmdu_copy_tlvs(cmdu_data, &tsp, 1)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return NULL;
+	}
+	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
+
+	return cmdu_data;
+}
+
+/* Splits Channel Scan Report TLVs into fragment CMDUs.
+ * Sends fragmet CMDUs to controller.
+ */
+static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
+{
+	struct tlv_policy d_policy_scan[] = {
+		[0] = {
+			.type = MAP_TLV_CHANNEL_SCAN_RES,
+			.present = TLV_PRESENT_MORE,
+			.minlen = 9
+		}
+	};
+	struct tlv *tv_tsp[1][16];	/* Timestamp TLV */
+	struct tlv *tv_scan[256];	/* Channel Scan Results TLVs */
+	int i;
+	int num_tlv = 256;
+	int ret = 0;
+	int data_len = 0;
+	int tv_tsp_len = 0;
+	struct cmdu_buff *frag_cmdu = NULL;
+
+	if (cmdu->datalen < CH_SCAN_RESP_CMDU_MAX_LEN)
+		/* No fragmentation required, just send the CMDU as is */
+		return agent_send_cmdu(a, cmdu);
+
+	/* If the number of neighbors detected during a channel scan would
+	 * mean that the channel scan report message would not fit within
+	 * one 1905 CMDU, the Multi-AP Agent shall split the channel scan
+	 * report across multiple Channel Scan Result TLVs by splitting
+	 * the information related to sets of neighbor BSSs into separate
+	 * Channel Scan Result TLVs and setting the NumberofNeighbors field
+	 * to the number of neighbors contained in the corresponding TLV.
+	 */
+
+	/* Note: assuming neighbors are already evenly split between TLVs */
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv_tsp, 2, a->cfg.map_profile);
+	if (ret) {
+		dbg("%s: cmdu_parse_tlvs(profile=%d) failed, err = (%d) '%s'\n",
+		    __func__, a->cfg.map_profile, ieee1905_error,
+		    ieee1905_strerror(ieee1905_error));
+		return -1;
+	}
+
+	if (!tv_tsp[0][0]) {
+		dbg("%s: Missing TIMESTAMP_TLV!\n", __func__);
+		return -1;
+	}
+
+	tv_tsp_len = tlv_length(tv_tsp[0][0]);
+	if (WARN_ON(tv_tsp_len > CH_SCAN_RESP_CMDU_MAX_LEN))
+		/* should never happen */
+		return -1;
+
+	ret = cmdu_parse_tlv_single(cmdu, tv_scan, d_policy_scan, &num_tlv);
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n",
+		    __func__, map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	if (!tv_scan[0]) {
+		dbg("%s: Missing CHANNEL SCAN RESULT_TLV!\n", __func__);
+		return -1;
+	}
+
+
+	tv_tsp[0][0]->len = tlv_length(tv_tsp[0][0]); // FIXME
+	frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
+	if (!frag_cmdu)
+		return -1;
+
+	data_len = tv_tsp_len;
+
+	for (i = 0; i < num_tlv; i++) {
+		uint16_t tlv_len = tlv_length(tv_scan[i]);
+
+		if (data_len + tlv_len > CH_SCAN_RESP_CMDU_MAX_LEN) {
+			/* No space left for current TLV in CMDU buffer */
+			cmdu_put_eom(frag_cmdu);
+			agent_send_cmdu(a, frag_cmdu);
+			cmdu_free(frag_cmdu);
+
+			/* Create next fragment and put next TLVs into it */
+			frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
+			data_len = tv_tsp_len;
+		}
+
+		/* Add TLV to CMDU & continue */
+		tv_scan[i]->len = tlv_len; /* FIXME */
+		if (cmdu_copy_tlvs(frag_cmdu, &tv_scan[i], 1))
+			return -1;
+		data_len += tlv_len;
+	}
+
+	if (data_len > tv_tsp_len) {
+		cmdu_put_eom(frag_cmdu);
+		agent_send_cmdu(a, frag_cmdu);
+	}
+
+	cmdu_free(frag_cmdu);
+
+	return 0;
+}
+
 int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req)
 {
 	struct cmdu_buff *cmdu_data = NULL;
+	int ret = 0;
 
 	dbg("%s: called.\n", __func__);
 
@@ -7112,10 +7244,11 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 	}
 
 	/* Send the response cmdu */
-	agent_send_cmdu(a, cmdu_data);
+	ret = agent_send_ch_scan_rsp_frag(a, cmdu_data);
+
 	cmdu_free(cmdu_data);
 
-	return 0;
+	return ret;
 }
 
 bool agent_ch_scan_succesful(struct agent *a)

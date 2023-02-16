@@ -889,7 +889,7 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
 
 	trace("%s --->\n", __func__);
 
-	cmdu_data = cmdu_alloc_frame(0x10000);
+	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_MAX_BYTES);
 	if (!cmdu_data) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
@@ -936,7 +936,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 		return NULL;
 
 	/* Allocate the cmdu */
-	cmdu_data = cmdu_alloc_frame(0x10000);
+	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_MAX_BYTES);
 	if (!cmdu_data) {
 		trace("%s: -ENOMEM\n", __func__);
 		return NULL;
