@@ -36,7 +36,11 @@
 #include "nl.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
+#include "utils/dpp_sock.h"
 #include "wifi_ubus.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "agent.h"
 #include "agent_map.h"

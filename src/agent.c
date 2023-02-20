@@ -52,7 +52,12 @@
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
+#include "utils/dpp_sock.h"
+
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -590,12 +595,25 @@ void agent_link_ap_to_cfg(struct agent *a)
 	}
 }
 
+
 void agent_config_load_post_action(struct agent *a)
 {
 	agent_link_ap_to_cfg(a);
+	/* TODO: agent_link_dpp_to_bkcfg(a); */
 
 	if (a->cfg.pcfg)
 		a->pvid = a->cfg.pcfg->pvid;
+
+#if (EASYMESH_VERSION > 2)
+	/* TODO: perhaps these fit better under agent_init_interface? */
+
+	/* TODO: every single one of these iterates the URI list --
+	 * inefficient, pass URI as argument instead
+	 */
+//	dpp_gen_uri(a);
+//	dpp_chirp(a);
+//	dpp_listen_enrollee(a);
+#endif
 }
 
 int agent_config_reload(struct agent *a)
@@ -1778,7 +1796,7 @@ static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
 		return -1;
 
 	len = strlen(framestr);
-	len = (len - 1) / 2;
+	len = len / 2;
 	frame = calloc(len, sizeof(uint8_t));
 	if (!frame)
 		return -1;
@@ -2683,7 +2701,7 @@ out:
 	return false;
 }
 
-static bool agent_has_active_backhaul(struct agent *a)
+bool agent_has_active_backhaul(struct agent *a)
 {
 	return (agent_is_bsta_connected(a) || is_backhaul_type_eth());
 }
@@ -4286,6 +4304,11 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "ubus.object.add", uobj_add_event_handler },
 		{ "wifi.radio", wifi_chan_change_event_handler },
 		{ "wifi.radio", wifi_cac_event_handler},
+#if (EASYMESH_VERSION > 2)
+		{ "wifi.sta", dpp_sta_event_handler },
+		{ "wifi.ap", dpp_configurator_evh},
+		{ "wifi.bsta", dpp_enrollee_evh}
+#endif
 	};
 
 	str = blobmsg_format_json(msg, true);
@@ -5148,6 +5171,10 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 	n->wifi = WIFI_OBJECT_INVALID;
 	n->radio = WIFI_OBJECT_INVALID;
 
+#if (EASYMESH_VERSION > 2)
+	timer_init(&n->dpp_do_chirp, dpp_period_chirp);
+#endif
+
 	return n;
 }
 
@@ -5865,6 +5892,7 @@ int agent_init_interfaces(struct agent *a)
 	struct agent_config *cfg = &a->cfg;
 	struct netif_fhcfg *f;
 	struct netif_bkcfg *b;
+	struct dpp_uri_cfg *u;
 	wifi_object_t wifi_obj;
 	uint32_t ieee1905_obj = 0;
 	int ret, retry = 0;
@@ -6020,8 +6048,21 @@ int agent_init_interfaces(struct agent *a)
 			re->onboarded = 1;
 			trace("radio (%s) has been onboarded\n", re->name);
 		}
-
 	}
+
+#if (EASYMESH_VERSION > 2)
+	list_for_each_entry(u, &cfg->urilist, list) {
+		struct netif_bk *bn;
+
+		bn = find_bkhaul_by_ifname(a, u->ifname);
+		if (bn)
+			bn->dpp_cfg = u;
+
+		if (timer_remaining_ms(&bn->dpp_do_chirp) == -1) {
+			timer_set(&bn->dpp_do_chirp, 0);
+		}
+	}
+#endif
 
 	if (!agent_has_active_backhaul(a) && timer_remaining_ms(&a->bh_lost_timer) == -1) {
 		if (a->cfg.ap_follow_sta_dfs) {
@@ -6458,6 +6499,8 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 #if (EASYMESH_VERSION > 2)
 			CMDU_BSS_CONFIG_RESPONSE,
 			CMDU_DPP_CCE_INDICATION,
+			CMDU_PROXIED_ENCAP_DPP,
+			CMDU_DPP_BOOTSTRAPING_URI,
 			CMDU_AGENT_LIST,
 #endif
 			-1);
@@ -6499,7 +6542,10 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->ethlist);
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
-
+#if (EASYMESH_VERSION > 2)
+	INIT_LIST_HEAD(&a->enrolleelist);
+	INIT_LIST_HEAD(&a->chirplist);
+#endif
 
 	a->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
 	a->cntlr_select.auto_detect = CONTROLLER_SELECT_AUTODETECT;
@@ -6590,9 +6636,19 @@ void run_agent(void)
 
 	w->ts.nl_sk.cb = nl_event_uloop_cb;
 	w->ts.nl_sk.fd = nl_socket_get_fd(w->ts.nl_main_sk);
-
-
 	uloop_fd_add(&w->ts.nl_sk, ULOOP_READ);
+#if (EASYMESH_VERSION > 2)
+	w->dpp_fd = dpp_create_server(8908);
+	//w->dpp_fd = connect_to_server("0.0.0.0", 8908);
+	if (w->dpp_fd) {
+		int ret;
+
+		w->dpp_sk.cb = dpp_event_uloop_cb;
+		w->dpp_sk.fd = w->dpp_fd;
+		ret = uloop_fd_add(&w->dpp_sk, ULOOP_READ | ULOOP_EDGE_TRIGGER);
+		err("setup dpp_sk!! ret:%d fd:%d\n", ret, w->dpp_fd);
+	}
+#endif
 
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;

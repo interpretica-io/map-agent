@@ -43,6 +43,9 @@
 #include "utils/liblist.h"
 #include "utils/1905_ubus.h"
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -4219,31 +4222,27 @@ int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
-/* TODO: fill the following fields
- * DPP flag,
- * Enrollee MAC & hash
- */
-int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm)
+int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
+			uint8_t *enrollee, uint16_t hashlen, uint8_t *hash)
 {
 	struct tlv *t;
 	int offset = 0;
-	uint8_t flag = 0x00;
-	bool specify_enrollee;
-
-	/* dummy values */
-	uint8_t enrollee[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-	int hashlen = 1;
-	uint8_t hash[1] = { 0xff };
+	uint8_t flags = 0x00;
 
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_DPP_CHIRP_VALUE;
-	t->data[offset++] = flag;
-	specify_enrollee = BIT(7, flag) ? true : false;
-	// specify_enrollee = (flag & DPP_CHIRP_ENROLLEE_MAC_PRESENT) ? true : false;
-	if (specify_enrollee) {
+
+	if (enrollee)
+		flags |= 1 << 7;
+
+	flags |= 1 << 6; /* TODO:  0: purge (when?) -- 1: establish */
+
+	t->data[offset++] = flags;
+
+	if (enrollee) {
 		memcpy(&t->data[offset], enrollee, 6);
 		offset += 6;
 	}
@@ -4309,6 +4308,53 @@ int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
 	memcpy(data->bsta, bksta, 6);
 	memcpy(data->uri, dpp_uri, uri_len);
 
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
+/* TODO: fill the following fields
+ * Encap DPP flag (DPP Frame indicator & MAC addr present)
+ * Enrollee MAC, Frame Type & Encapsulated Frame
+ */
+int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
+				 uint8_t *enrollee, uint8_t frametype,
+				 uint16_t framelen, uint8_t *frame)
+{
+	struct tlv *t;
+	int offset = 0;
+	uint8_t flags = 0x0;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_1905_ENCAP_DPP;
+
+	if (!FRAME_IS_DPP_GAS_FRAME(&frametype))
+		flags |= 1 << 5;//ENCAP_DPP_FRAME_INDICATOR;
+	if (enrollee)
+		flags |= 1 << 7;//ENCAP_DPP_ENROLLEE_MAC_PRESENT
+
+	t->data[offset++] = flags;
+
+	if (enrollee) {
+		memcpy(&t->data[offset], enrollee, 6);
+		offset += 6;
+	}
+
+	/* Frame Type */
+	t->data[offset++] = frametype;
+
+	/* Encapsulated frame length field */
+	BUF_PUT_BE16(t->data[offset], framelen);
+	offset += 2;
+	/* Encapsulated frame */
+	memcpy(&t->data[offset], frame, framelen);
+	offset += framelen;
+
+	t->len = offset;
 	if (cmdu_put_tlv(frm, t))
 		return -1;
 

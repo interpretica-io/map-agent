@@ -85,6 +85,13 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a);
 struct cmdu_buff *agent_gen_dpp_bootstrapping_uri_notification(
 		struct agent *a, uint8_t *radio_id, uint8_t *bssid,
 		uint8_t *bksta, char *dpp_uri, int uri_len);
+struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
+					      uint8_t *enrollee,
+					      uint8_t frametype,
+					      uint16_t framelen,
+					      uint8_t *frame,
+					      uint16_t hashlen,
+					      uint8_t *hash);
 #endif
 
 #endif /* MAPAGENT_CMDU_H */

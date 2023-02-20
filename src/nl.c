@@ -24,6 +24,9 @@
 #include <i1905_wsc.h>
 
 #include "timer.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -630,9 +633,9 @@ void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 	ret = nl_recvmsgs_default(ts->nl_main_sk);
 
-        if (ret < 0) {
-                dbg("read error ENETDOWN - rearm uloop fd monitor\n");
-                uloop_fd_delete(fd);
-                uloop_fd_add(fd, ULOOP_READ);
-        }
+	if (ret < 0) {
+		dbg("read error ENETDOWN - rearm uloop fd monitor\n");
+		uloop_fd_delete(fd);
+		uloop_fd_add(fd, ULOOP_READ);
+	}
 }

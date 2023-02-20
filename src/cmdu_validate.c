@@ -662,6 +662,106 @@ static int check_searched_service_tlv(struct tlv *t)
 }
 
 #if (EASYMESH_VERSION > 2)
+static int check_1905_encap_dpp_tlv(struct tlv *t)
+{
+	const struct tlv_1905_encap_dpp *tlv;
+	const uint8_t *tlv_data;
+	uint16_t tlv_len;
+	int offset = 0;
+	int len;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	if (!tlv_len)
+		return -1;
+
+	tlv_data = t->data;
+	if (!tlv_data)
+		return -1;
+
+	tlv = (struct tlv_1905_encap_dpp *)t->data;
+
+	/* flag (1 byte) */
+	offset = sizeof(tlv->dst);
+	if (offset > tlv_len)
+		return -1;
+
+	if (tlv->dst.flag & (1 << 7)) {
+		/* addr (6 bytes) */
+		offset += sizeof(macaddr_t);
+		if (offset > tlv_len)
+			return -1;
+	}
+
+	/* type + len (3 bytes) */
+	offset += sizeof(tlv->frame);
+	if (offset > tlv_len)
+		return -1;
+
+	len = tlv_data[offset - sizeof(tlv->frame.len)];
+
+	/* encapsulated frame (len bytes) */
+	offset += len;
+	if (offset > tlv_len)
+		return -1;
+
+	/* TODO: Check Encapsulated frame integrity (DPP / GAS) */
+
+	return 0;
+}
+
+static int check_chirp_value_tlv(struct tlv *t)
+{
+	const struct tlv_dpp_chirp *tlv;
+	const uint8_t *tlv_data;
+	uint16_t tlv_len;
+	int hashlen;
+	int offset = 0;
+
+	if (!t)
+		return -1;
+
+	tlv_len = tlv_length(t);
+	if (!tlv_len)
+		return -1;
+
+	tlv_data = t->data;
+	if (!tlv_data)
+		return -1;
+
+	tlv = (struct tlv_dpp_chirp *)t->data;
+
+	/* flag (1 byte) */
+	offset = sizeof(tlv->dst);
+	if (offset > tlv_len)
+		return -1;
+
+	if (tlv->dst.flag & (1 << 7)) {
+		/* addr (6 bytes) */
+		offset += sizeof(macaddr_t);
+		if (offset > tlv_len)
+			return -1;
+	}
+
+	/* hashlen (1 byte) */
+	offset += sizeof(tlv->hashlen);
+	if (offset > tlv_len)
+		return -1;
+
+	hashlen = tlv_data[offset - sizeof(tlv->hashlen)];
+
+	/* hash (hashlen bytes) */
+	offset += hashlen;
+	if (offset > tlv_len)
+		return -1;
+
+	/* TODO: check hash integrity depending on validity flag */
+
+	return 0;
+}
+
 static int check_bss_config_response_tlv(struct tlv *t)
 {
 	const uint16_t tlv_len = tlv_length(t);
@@ -920,6 +1020,46 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8
 }
 
 #if (EASYMESH_VERSION > 2)
+
+bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][16])
+{
+	const int easymesh_rev = 4;
+
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return false;
+	}
+
+	if (check_1905_encap_dpp_tlv(tlvs[PROXIED_ENCAP_1905_ENCAP_DPP_IDX][0])) {
+		dbg("%s: check_1905_encap_dpp_tlv failed.\n", __func__);
+		return false;
+	}
+
+	if (tlvs[PROXIED_ENCAP_CHIRP_VALUE_IDX][0]) /* Zero or One */
+		if (check_chirp_value_tlv(tlvs[PROXIED_ENCAP_CHIRP_VALUE_IDX][0])) {
+			dbg("%s: check_chirp_value_tlv failed.\n", __func__);
+			return false;
+		}
+
+
+	return true;
+}
+
+bool validate_dpp_bootstraping_uri_notification(struct cmdu_buff *cmdu,
+				       struct tlv *tlvs[][16])
+{
+	const int easymesh_rev = 4;
+
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return false;
+	}
+
+	return true;
+}
+
 bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlvs[][16], uint8_t profile)
 {
 	const int easymesh_rev = profile;

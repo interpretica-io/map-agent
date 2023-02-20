@@ -57,6 +57,10 @@
 #include "utils/debug.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#include "utils/dpp_sock.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -5733,6 +5737,168 @@ int agent_process_bss_configuration_response_tlv(struct agent *agent, struct tlv
 	return 0;
 }
 
+int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
+			      struct node *n)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *)agent;
+	struct tlv *t;
+	struct tlv *tv[PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+	struct tlv_1905_encap_dpp *encap;
+	struct encap_dpp_frame *frm;
+	bool mac_present;
+	//bool is_dpp_frame;
+	struct dpp_enrollee *e;
+	uint8_t *enrollee;
+	uint16_t len;
+	bool found_hash = false;
+	int offset = 0;
+	struct dpp_chirp *c;
+	struct dpp_frame *frame;
+
+	if (!validate_proxied_encap_dpp(cmdu, tv)) {
+		dbg("cmdu validation: [PROXIED_ENCAP_DPP] failed\n");
+		return -1;
+	}
+
+	/* One Encap 1905 DPP TLV */
+	t = tv[PROXIED_ENCAP_1905_ENCAP_DPP_IDX][0];
+	encap = (struct tlv_1905_encap_dpp *) t->data;
+
+	/* Flags */
+	mac_present = (encap->dst.flag & (1 << 7));
+	//is_dpp_frame = (encap->dst.flag & (1 << 5));
+
+	offset += sizeof(encap->dst);
+
+	/* Destination STA MAC Address */
+	if (!mac_present) {
+		/* what do we do if there is no mac address?
+		 * for which frames is this applicable?
+		 */
+		err("|%s:%d| mac not included! Dropping for now (TODO)\n", __func__, __LINE__);
+		return -1;
+	}
+
+	offset += 6;
+	enrollee = (uint8_t *) encap->dst.addr;
+
+	e = dpp_enrollee_get(a, enrollee);
+	if (!e) {
+		dbg("|%s:%d| enrollee "MACFMT" is not known!\n", __func__,
+		    __LINE__, MAC2STR(enrollee));
+		return -1;
+	}
+
+	frm = (struct encap_dpp_frame *) &t->data[offset];
+
+	/* Encapsulated frame length */
+	len = BUF_GET_BE16(frm->len);
+	dump(frm->frame, len, "PROXIED CMDU FRAME");
+
+	frame = dpp_enrollee_add_frame(a, e, frm->type, len, frm->frame);
+	if (!frame) {
+		dbg("|%s:%d| frame for type:%d failed to allocate!\n", __func__,
+		    __LINE__, frm->type);
+		return -1;
+	}
+
+	/* Zero or One Chirp Value TLV */
+	if (tv[PROXIED_ENCAP_CHIRP_VALUE_IDX][0]) {
+		struct tlv_dpp_chirp *chirp;
+
+		t = tv[PROXIED_ENCAP_CHIRP_VALUE_IDX][0];
+		chirp = (struct tlv_dpp_chirp *) t->data;
+		mac_present = (chirp->dst.flag & (1 << 7));
+
+		offset = 1;
+		if (mac_present) {
+			uint8_t hashlen;
+			uint8_t *hash;
+			int rc;
+
+			offset += 6;
+			hashlen = t->data[offset++];
+			hash = &t->data[offset];
+			offset += len;
+
+			rc = dpp_enrollee_update_hash(a, e, hashlen, hash);
+			if (!rc)
+				found_hash = true;
+		}
+
+	}
+
+	/* if we did not get hash from chirp, we can extract it
+	 * from presence announcement frames
+	 */
+	if (!found_hash && frm->type == DPP_PA_PRESENCE_ANNOUNCEMENT) {
+		uint8_t *data = frm->frame;
+
+		if (len < 12) {
+			dbg("|%s:%d| Presence Announcement frame must be at least 12 bytes! Invalid frame\n",
+			    __func__, __LINE__);
+			return -1;
+		}
+
+		if (*data == 0x09) {
+			uint8_t *ptr = data;
+			uint16_t attrlen;
+			uint8_t *pos;
+			/* TODO: handling can be more generic (handle any number of attributes)
+			 * copy paste code from map-agent handler
+			 */
+
+			ptr += 1; /* Type */
+			ptr += 3; /* OUI */
+			ptr += 1; /* OUI Type */
+			ptr += 1; /* Crypto suite */
+			ptr += 1; /* frame type */
+
+			pos = dpp_get_attr(ptr, len - 7,
+					   DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
+					   &attrlen);
+			if (pos) {
+				int rc;
+
+				rc = dpp_enrollee_update_hash(a, e,
+						(uint8_t) attrlen, ptr);
+				if (!rc)
+					found_hash = true;
+			}
+		}
+	}
+
+	if (!e->chirp)
+		return -1;
+
+	c = e->chirp;
+
+	if (c->chirp_fd.fd <= 0) {
+		err("|%s:%d| chirp does not have an open fd:%d!\n",
+		    __func__, __LINE__, c->chirp_fd.fd);
+		return -1;
+	}
+
+	if (found_hash) {
+		switch (frm->type) {
+		case DPP_PA_AUTHENTICATION_REQ:
+			c->auth_req = frame;
+			break;
+		case DPP_PA_AUTHENTICATION_CONF:
+		case DPP_PUB_AF_GAS_INITIAL_RESP:
+			socket_send_dpp_tcp_message(c->chirp_fd.fd,
+						    frm->frame,
+						    len);
+			break;
+		default:
+			break;
+		}
+	}
+
+	return 0;
+}
+
 int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
@@ -5802,6 +5968,140 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	return send_bss_configuration_result(a);
+}
+
+char *str2hex(char *cstr, int len, char *hexstr)
+{
+	int i, j;
+
+	for (i = 0, j = 0; i < len; ++i, j += 2)
+		sprintf(hexstr + j, "%02x", cstr[i] & 0xff);
+
+	return hexstr;
+}
+
+int agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
+			   char *hex_ssid, char *hex_key)
+{
+	struct netif_fh *fh;
+	int rc = -1;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		char *ssid;
+		char *key;
+
+		if (!fh->cfg || !(fh->cfg->multi_ap & 0x01))
+			continue;
+
+		if (fh->cfg->band != band)
+			continue;
+
+		ssid = fh->cfg->ssid;
+		key = fh->cfg->key;
+
+		str2hex(ssid, strlen(ssid), hex_ssid);
+		str2hex(key, strlen(key), hex_key);
+
+		rc = 0;
+		break;
+	}
+
+	return rc;
+}
+
+int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
+				      struct node *n)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = (struct agent *) agent;
+	struct tlv *t;
+	struct tlv *tlvs[DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+	const struct tlv_dpp_uri_bootstrap *dpp_uri_notif;
+	uint8_t *enrollee;
+	struct dpp_enrollee *e;
+	int len;
+	struct netif_fh *fh;
+	int rc;
+
+	if (!validate_dpp_bootstraping_uri_notification(cmdu, tlvs)) {
+		dbg("cmdu validation: [DPP_BOOTSTRAP_URI_NOTIF] failed\n");
+		return -1;
+	}
+
+	/* One DPP Bootstraping URI Notification TLV */
+	t = tlvs[DPP_BOOTSTRAP_URI_NOTIF_IDX][0];
+
+	trace("\nTLV type: MAP_TLV_DPP_BOOTSTRAPING_URI_NOTIFICATION\n");
+
+	dpp_uri_notif = (struct tlv_dpp_uri_bootstrap *)t->data;
+
+	/* BSTA/macaddr */
+	enrollee = (uint8_t *) dpp_uri_notif->bsta;
+	trace("\t\tbsta:" MACFMT "\n", MAC2STR(enrollee));
+
+	e = dpp_enrollee_get(a, enrollee);
+	if (!e) {
+		dbg("|%s:%d| no dpp enrollee for mac "MACFMT", allocate\n",
+		__func__, __LINE__, MAC2STR(enrollee));
+		e = dpp_enrollee_alloc(a, enrollee);
+		if (!e) {
+			dbg("|%s:%d| Failed to allocate enrollee for mac "MACFMT"\n",
+			__func__, __LINE__, MAC2STR(enrollee));
+			return -1;
+		}
+	}
+	/* URI length must be calculated based on TLV length */
+	len = BUF_GET_BE16(t->len) - 18;
+
+	/* URI length */
+	trace("\t\turi_len: %d\n", len);
+
+	memcpy(e->uri, (uint8_t *) dpp_uri_notif->uri, len);
+	trace("\t\tframe: %s\n\n", e->uri);
+	trace("\n");
+
+	rc = dpp_parse_uri_chan_list(a, e, e->uri);
+	if (rc < 0) {
+		dbg("Channel must be included in the URI!\n");
+		dpp_enrollee_free(e);
+		return -1;
+	}
+	e->band = wifi_channel_to_band(e->chan[0].channel);
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		char fmt[1024] = {0};
+		char hex_key[129] = {0};
+		char hex_ssid[65] = {0};
+		uint16_t port = 0;
+		enum wifi_band band;
+
+		if (!fh->cfg || !(fh->cfg->multi_ap & 0x02))
+			continue;
+
+		band = fh->cfg->band;
+
+		if (e->band != band)
+			continue;
+
+		if (agent_get_backhaul_hex(a, band, hex_ssid, hex_key))
+			continue;
+
+		if (e->bootstrap_id) {
+			snprintf(fmt, sizeof(fmt), "dpp del_uri_controller %d", e->bootstrap_id);
+			agent_exec_platform_scripts(fmt);
+			e->bootstrap_id = 0;
+		}
+
+		port = dpp_get_controller_tcp_port(a, band);
+
+		/* TODO: may want to split into 2 different CMDs */
+		snprintf(fmt, sizeof(fmt), "dpp set_bootstrap %s \"%s\" %s %s %s %d", fh->name, e->uri, "sae", hex_ssid, hex_key, port);
+		e->bootstrap_id = agent_exec_platform_scripts(fmt);
+	}
+
+
+	return 0;
 }
 #endif //EASYMESH_VERSION > 2
 
@@ -5875,10 +6175,12 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x27] = handle_backhaul_sta_caps_query,
 	[0x28] = handle_backhaul_sta_caps_report,
 #if (EASYMESH_VERSION > 2)
+	[0x29] = handle_proxied_encap_dpp,
 	/* hole */
 	[0x1d] = handle_dpp_cce_indication,
 	[0x2d] = handle_bss_configuration_response,
 	/* hole */
+	[0x31] = handle_dpp_bootstrap_uri,
 	/* [0x33] = handle_failed_connection_msg, */
 	/* hole */
 	[0x35] = handle_agent_list,

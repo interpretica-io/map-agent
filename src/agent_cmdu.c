@@ -41,6 +41,9 @@
 #include "utils/debug.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -94,13 +97,14 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	ret = agent_gen_map_profile(a, frm, a->cfg.map_profile);
 	if (ret)
 		goto out;
-
+#if 0 /* TODO: (zero or more) needs more data for chirp value */
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile > 2) {
-		ret = agent_gen_dpp_chirp(a, frm);
+		ret = agent_gen_dpp_chirp_value(a, frm);
 		if (ret)
 			goto out;
 	}
+#endif
 #endif
 
 	memcpy(frm->origin, origin, 6);
@@ -1884,4 +1888,48 @@ out:
 	cmdu_free(frm);
 	return NULL;
 }
+
+struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
+					      uint8_t *enrollee,
+					      uint8_t frametype,
+					      uint16_t framelen,
+					      uint8_t *frame,
+					      uint16_t hashlen,
+					      uint8_t *hash)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
+
+	frm = cmdu_alloc_simple(CMDU_PROXIED_ENCAP_DPP, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, a->cntlr_almac, 6);
+
+	/* One 1905 Encap DPP TLV */
+	if (agent_gen_1905_encap_dpp_tlv(a, frm, enrollee,
+					 frametype, framelen, frame)) {
+		dbg("%s: agent_gen_1905_encap_dpp_tlv failed.\n", __func__);
+		goto out;
+	}
+
+	/* Zero or One Chirp Value TLV */
+	if (hashlen && hash) {
+		if (agent_gen_dpp_chirp_value(a, frm, enrollee, hashlen, hash)) {
+			dbg("%s: agent_gen_chirp_value_tlv failed.\n", __func__);
+			goto out;
+		}
+	}
+
+	cmdu_put_eom(frm);
+	return frm;
+
+out:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(frm);
+	return NULL;
+}
+
 #endif // EASYMESH_VERSION > 2

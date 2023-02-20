@@ -9,6 +9,7 @@
 . /lib/functions.sh
 . /usr/share/libubox/jshn.sh
 . /lib/wifi/traffic_separation
+. /lib/wifi/dpp
 
 MAPFILE="/var/run/multiap/multiap.backhaul"
 
@@ -926,6 +927,7 @@ case "$func" in
 	bsta_to_wireless) bsta_to_wireless $@;;
 	sync_mapcontroller_from_wireless) sync_mapcontroller_from_wireless $@;;
 	ts) ts_sub $@;;
+	dpp) dpp_sub $@;;
 	bsta_enable_all) bsta_enable_all $@;;
 	bsta_clear_bssid) bsta_clear_bssid $@;;
 	bsta_blacklist_bssid_set) bsta_blacklist_bssid_set $@;;

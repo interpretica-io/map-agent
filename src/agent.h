@@ -287,6 +287,12 @@ struct netif_bk {
 	bool connected;
 	bool wps_active;
 	struct netif_bkcfg *cfg;
+#if (EASYMESH_VERSION > 2)
+	struct dpp_creds creds;
+	enum dpp_responder_state dpp_state;
+	struct dpp_uri_cfg *dpp_cfg;
+	atimer_t dpp_do_chirp;
+#endif
 	/* enum netif_type iftype; */
 	struct list_head list;
 	wifi_object_t wifi;
@@ -634,7 +640,13 @@ struct agent {
 	struct list_head bklist;
 	struct list_head framelist;
 	struct list_head ethlist;
-
+#if (EASYMESH_VERSION > 2)
+	/* TODO: probably need some kind of dpp_context */
+	struct list_head chirplist;
+	struct list_head enrolleelist;
+	struct uloop_fd dpp_sk;
+	int dpp_fd;
+#endif
 	uint16_t pvid;
 
 	int num_nodes;
@@ -828,6 +840,7 @@ void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_fhlist(struct agent *a);
 void clear_bklist(struct agent *a);
+bool agent_has_active_backhaul(struct agent *a);
 int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac);

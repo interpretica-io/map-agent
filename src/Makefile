@@ -8,6 +8,7 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 	utils/1905_ubus.o \
+	utils/dpp_sock.o \
 
 AGENT_OBJS = \
 	timer.o \
@@ -27,7 +28,8 @@ AGENT_OBJS = \
 	config.o \
 	main.o \
 	plugin.o \
-	nl.o
+	nl.o \
+	dpp.o
 
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -leasy
 LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3

@@ -56,6 +56,9 @@
 #include "utils/debug.h"
 #include "utils/utils.h"
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -716,7 +719,7 @@ bool uci_set_wireless_interface_option(char *package_name,
 }
 
 static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
-		char *encrypt_val, size_t elen, int *mfp)
+		char *encrypt_val, size_t elen, int *mfp, uint8_t multiap)
 {
 	if (!encrypt_val)
 		return false;
@@ -752,9 +755,10 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		strncat(encrypt_val, "+tkip+aes", elen);
 	else if (encryption_type & WPS_ENCR_TKIP)
 		strncat(encrypt_val, "+tkip", elen);
+#if 0
 	else if (encryption_type & WPS_ENCR_AES)
 		strncat(encrypt_val, "+aes", elen);
-
+#endif
 	return true;
 }
 
@@ -1164,7 +1168,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		strncpy(multiap_type, "fronthaul", 15);
 
 	if (!get_encryption_value(out->auth_type, out->enc_type,
-			auth_type_str, 20, &mfp)) {
+			auth_type_str, 20, &mfp, multi_ap)) {
 		info("Unsupported encryption or cipher received!!\n");
 		return M2_PROCESS_ERROR;
 	}
@@ -1451,6 +1455,32 @@ static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 	return NULL;
 }
 
+static struct dpp_uri_cfg *get_dpp_uri_by_name(struct agent_config *c,
+		const char *ifname)
+{
+	struct dpp_uri_cfg *p;
+
+	list_for_each_entry(p, &c->urilist, list) {
+		if (!strcmp(ifname, p->ifname))
+			return p;
+	}
+
+	return NULL;
+}
+
+struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
+		enum wifi_band band)
+{
+	struct dpp_controller_cfg *p;
+
+	list_for_each_entry(p, &c->dpp_cntlrlist, list) {
+		if (band == p->band)
+			return p;
+	}
+
+	return NULL;
+}
+
 static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,
 							const char *name)
 {
@@ -1668,6 +1698,67 @@ struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 
 	return new;
 }
+
+#if (EASYMESH_VERSION > 2)
+/* create ap config and initialize with default values */
+struct dpp_uri_cfg *create_dpp_uri_config(struct agent_config *cfg,
+							const char *ifname)
+{
+	struct dpp_uri_cfg *new;
+
+	if (!cfg)
+		return NULL;
+
+	new = calloc(1, sizeof(struct dpp_uri_cfg));
+	if (!new) {
+		warn("OOM! config\n");
+		return NULL;
+	}
+
+	snprintf(new->ifname, 16, "%s", ifname);
+	new->band = BAND_UNKNOWN;
+	new->type = DPP_BOOTSTRAP_QR_CODE;
+	new->chirp_int = 10;
+
+	dbg("%s: %s dpp_uri->cfg = %p\n", __func__, new->ifname, new);
+
+	list_add(&new->list, &cfg->urilist);
+	return new;
+}
+
+/* create ap config and initialize with default values */
+struct dpp_controller_cfg *create_dpp_controller_config(struct agent_config *cfg,
+							enum wifi_band band)
+{
+	struct dpp_controller_cfg *new;
+
+	if (!cfg)
+		return NULL;
+
+	new = calloc(1, sizeof(struct dpp_controller_cfg));
+	if (!new) {
+		warn("OOM! config\n");
+		return NULL;
+	}
+	new->band = band;
+
+	if (new->band == BAND_2)
+		new->port = 8902;
+	else if (new->band == BAND_5)
+		new->port = 8905;
+#if 0 /* TOOD: BAND_6 not yet supported */
+	else if (new->band == BAND_6)
+		new->port = 8906;
+#endif
+	else
+		new->port = 8910; /* default */
+
+	dbg("%s: %s dpp_controller->cfg = %p\n", __func__, new->ifname, new);
+
+	list_add(&new->list, &cfg->dpp_cntlrlist);
+	return new;
+}
+#endif
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 				struct uci_section *s, const char *optname,
@@ -2702,6 +2793,220 @@ static int agent_config_get_policy_param(struct agent_config *a,
 	return 0;
 }
 
+#if (EASYMESH_VERSION > 2)
+static int agent_config_get_dpp_uri(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		DPP_IFNAME,
+		DPP_DEVICE,
+		DPP_BAND,
+		DPP_TYPE,
+		DPP_CHAN,
+		DPP_URI,
+		DPP_CHIRP_INT,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "ifname", .type = UCI_TYPE_STRING },
+		{ .name = "device", .type = UCI_TYPE_STRING },
+		{ .name = "band", .type = UCI_TYPE_STRING },
+		{ .name = "type", .type = UCI_TYPE_STRING },
+		{ .name = "chan", .type = UCI_TYPE_LIST },
+		{ .name = "uri", .type = UCI_TYPE_STRING },
+		{ .name = "chirp_interval", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_POLICIES];
+	const char *ifname;
+	struct dpp_uri_cfg *uri;
+	struct uci_element *xi;
+
+/*
+config dpp_uri
+        option device 'wl1'
+        option band '2'
+        option ifname 'wl1'
+        list chan '81/1'
+        list chan '81/11'
+        option type 'qrcode'
+*/
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[DPP_IFNAME]) {
+		ifname = tb[DPP_IFNAME]->v.string;
+		uri = get_dpp_uri_by_name(a, ifname);
+		if (!uri) {
+			uri = create_dpp_uri_config(a, ifname);
+			if (!uri) {
+				warn("%s: OOM!\n", __func__);
+				return -1;
+			}
+		} else {
+			warn("Duplicate 'dpp uri %s' config!! ignore\n",
+					ifname);
+		}
+	} else {
+		warn("No ifname in dpp uri section!\n");
+		return -1;
+	}
+
+	if (tb[DPP_DEVICE]) {
+		const char *device;
+
+		device = tb[DPP_DEVICE]->v.string;
+		strncpy(uri->device, device, sizeof(uri->device) - 1);
+	}
+
+	if (tb[DPP_BAND]) {
+		int band = atoi(tb[DPP_BAND]->v.string);
+
+		if (band == 2)
+			uri->band = BAND_2;
+		else if (band == 5)
+			uri->band = BAND_5;
+		else if (band == 6)
+			uri->band = BAND_6;
+	}
+
+	if (tb[DPP_TYPE]) {
+		const char *type;
+
+		type = tb[DPP_TYPE]->v.string;
+
+		if (!strcmp(type, "qrcode"))
+			uri->type = DPP_BOOTSTRAP_QR_CODE;
+		else if (!strcmp(type, "pkex"))
+			uri->type = DPP_BOOTSTRAP_PKEX;
+		else if (!strcmp(type, "nfc"))
+			uri->type = DPP_BOOTSTRAP_NFC_URI;
+	}
+
+	if (tb[DPP_CHIRP_INT]) {
+		int c_int = atoi(tb[DPP_CHIRP_INT]->v.string);
+
+		if (c_int >= 0)
+			uri->chirp_int = c_int;
+	}
+
+	uri->num_chan = 0;
+	uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
+		char *p;
+		struct dpp_chan *chan = &uri->chan[uri->num_chan];
+
+		p = strstr(xi->name, "/");
+		if (!p) {
+			warn("|%s:%d| Discarding chan '%s' of invalid format," \
+			     " please use 'opclass/chan', i.e. '81/1'\n",
+			     __func__, __LINE__, xi->name);
+			continue;
+		}
+		*p = '\0';
+
+		chan->opclass = atoi(xi->name);
+		if (!chan->opclass) {
+			warn("|%s:%d| Discarding chan option with invalid "\
+			     "opclass '%u'\n", __func__, __LINE__,
+			     chan->opclass);
+			continue;
+		}
+
+		p++;
+		chan->channel = atoi(p);
+		if (!chan->channel) {
+			warn("|%s:%d| Discarding chan option with invalid "\
+			     "channel '%u'\n", __func__, __LINE__,
+			     chan->channel);
+			continue;
+		}
+
+		warn("|%s:%d| added chan pair '%u/%u'\n", __func__, __LINE__,
+		     chan->opclass, chan->channel);
+
+		uri->num_chan++;
+	}
+
+	return 0;
+}
+
+static int agent_config_get_dpp_controller(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		DPP_IFNAME,
+		DPP_DEVICE,
+		DPP_BAND,
+		DPP_TCP_PORT,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "ifname", .type = UCI_TYPE_STRING },
+		{ .name = "device", .type = UCI_TYPE_STRING },
+		{ .name = "band", .type = UCI_TYPE_STRING },
+		{ .name = "tcp_port", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_POLICIES];
+	struct dpp_controller_cfg *server;
+
+/*
+config dpp_controller
+	option device 'wl1'
+	option band '2'
+	option ifname 'wl1'
+	option tcp_server '8902'
+*/
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[DPP_BAND]) {
+		int bandval = atoi(tb[DPP_BAND]->v.string);
+		enum wifi_band band = BAND_UNKNOWN;
+
+		if (bandval == 2)
+			band = BAND_2;
+		else if (bandval == 5)
+			band = BAND_5;
+		else if (bandval == 6)
+			band = BAND_6;
+
+		server = get_dpp_controller_by_band(a, band);
+		if (!server) {
+			server = create_dpp_controller_config(a, band);
+			if (!server) {
+				warn("%s: OOM!\n", __func__);
+				return -1;
+			}
+		} else {
+			warn("Duplicate 'dpp server %d' config!! ignore\n",
+					bandval);
+		}
+	} else
+		return -1;
+
+	if (tb[DPP_IFNAME]) {
+		const char *ifname;
+
+		ifname = tb[DPP_IFNAME]->v.string;
+		strncpy(server->ifname, ifname, sizeof(server->ifname) - 1);
+	}
+
+	if (tb[DPP_DEVICE]) {
+		const char *device;
+
+		device = tb[DPP_DEVICE]->v.string;
+		strncpy(server->device, device, sizeof(server->device) - 1);
+	}
+
+	if (tb[DPP_TCP_PORT]) {
+		int port = atoi(tb[DPP_TCP_PORT]->v.string);
+
+		server->port = (uint16_t) port;
+	}
+
+	return 0;
+}
+#endif
+
 int agent_config_load(struct agent_config *cfg)
 {
 	struct uci_context *ctx;
@@ -2739,6 +3044,12 @@ int agent_config_load(struct agent_config *cfg)
 			agent_config_get_steer_param(cfg, s);
 		else if (!strcmp(s->type, "policy"))
 			agent_config_get_policy_param(cfg, s);
+#if (EASYMESH_VERSION > 2)
+		else if (!strcmp(s->type, "dpp_uri"))
+			agent_config_get_dpp_uri(cfg, s);
+		else if (!strcmp(s->type, "dpp_controller"))
+			agent_config_get_dpp_controller(cfg, s);
+#endif
 	}
 
 	uci_free_context(ctx);
@@ -3339,6 +3650,10 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 {
 	INIT_LIST_HEAD(&cfg->fhlist);
 	INIT_LIST_HEAD(&cfg->bklist);
+#if (EASYMESH_VERSION > 2)
+	INIT_LIST_HEAD(&cfg->urilist);
+	INIT_LIST_HEAD(&cfg->dpp_cntlrlist);
+#endif
 	INIT_LIST_HEAD(&cfg->radiolist);
 
 	agent_config_prepare(cfg);

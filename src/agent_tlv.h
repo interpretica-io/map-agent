@@ -184,12 +184,15 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 int agent_gen_device_1905_layer_security_cap(struct agent *a,
 		struct cmdu_buff *frm);
 int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
-int agent_gen_dpp_chirp(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
+			uint8_t *enrollee, uint16_t hashlen, uint8_t *hash);
 int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 		struct cmdu_buff *frm, struct sta *s);
 int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *radio_id, uint8_t *bssid,
 		uint8_t *bksta, char *dpp_uri, int uri_len);
+int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
+				 uint8_t *enrollee, uint8_t frametype,
+				 uint16_t framelen, uint8_t *frame);
 #endif
-
 #endif /* MAPAGENT_TLV_H */

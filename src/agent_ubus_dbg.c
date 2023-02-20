@@ -30,6 +30,9 @@
 #include "timer.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -140,6 +143,86 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
         ubus_send_reply(ctx, req, bb.head);
         blob_buf_free(&bb);
 
+	return UBUS_STATUS_OK;
+}
+
+
+
+static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
+			struct ubus_request_data *req, const char *method,
+			struct blob_attr *msg)
+{
+	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct blob_buf bb = {};
+	struct netif_bk *bk = NULL;
+	void *a, *b, *c, *d, *t, *tt;
+
+	blob_buf_init(&bb, 0);
+	a = blobmsg_open_array(&bb, "backhauls");
+	list_for_each_entry(bk, &agent->bklist, list) {
+		char bssidstr[18] = {0};
+		char bssidwanstr[18] = {0};
+		char bssidcfgstr[18] = {0};
+		int i;
+
+		if (!bk->cfg)
+			continue;
+
+		hwaddr_ntoa(bk->bssid, bssidstr);
+		hwaddr_ntoa(bk->wan_bssid, bssidwanstr);
+		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "name", bk->name);
+		blobmsg_add_u8(&bb, "enabled", bk->enabled);
+		blobmsg_add_u8(&bb, "connected", bk->connected);
+		blobmsg_add_string(&bb, "bssid", bssidstr);
+		blobmsg_add_string(&bb, "wan_bssid", bssidwanstr);
+		blobmsg_add_string(&bb, "ssid", bk->ssid);
+		blobmsg_add_u32(&bb, "channel", bk->channel);
+
+#if (EASYMESH_VERSION > 2)
+		d = blobmsg_open_table(&bb, "dpp");
+		blobmsg_add_string(&bb, "responder_state", dpp_state2str(bk->dpp_state));
+		b = blobmsg_open_table(&bb, "dpp_cfg");
+		if (bk->dpp_cfg) {
+			blobmsg_add_string(&bb, "ifname", bk->dpp_cfg->ifname);
+			blobmsg_add_u32(&bb, "band", bk->dpp_cfg->band);
+			blobmsg_add_string(&bb, "device", bk->dpp_cfg->device);
+			blobmsg_add_string(&bb, "uri", bk->dpp_cfg->uri);
+			blobmsg_add_string(&bb, "type", dpp_type2str(bk->dpp_cfg->type));
+			blobmsg_add_u32(&bb, "num_chan", bk->dpp_cfg->num_chan);
+			c = blobmsg_open_array(&bb, "chan");
+			for (i = 0; i < bk->dpp_cfg->num_chan; i++) {
+				tt = blobmsg_open_table(&bb, "");
+				blobmsg_add_u32(&bb, "channel", bk->dpp_cfg->chan[i].channel);
+				blobmsg_add_u32(&bb, "opclass", bk->dpp_cfg->chan[i].opclass);
+				blobmsg_close_table(&bb, tt);
+			}
+			blobmsg_close_array(&bb, c);
+		}
+		blobmsg_close_table(&bb, b);
+		blobmsg_close_table(&bb, d);
+#endif
+
+		b = blobmsg_open_table(&bb, "cfg");
+		blobmsg_add_string(&bb, "name", bk->cfg->name);
+		blobmsg_add_u8(&bb, "enabled", bk->cfg->enabled);
+		blobmsg_add_u32(&bb, "band", bk->cfg->band);
+		blobmsg_add_string(&bb, "device", bk->cfg->device);
+		blobmsg_add_string(&bb, "ssid", bk->cfg->ssid);
+		blobmsg_add_string(&bb, "key", bk->cfg->key);
+		blobmsg_add_string(&bb, "encryption", bk->cfg->encryption);
+		blobmsg_add_u8(&bb, "onboarded", bk->cfg->onboarded);
+		blobmsg_add_string(&bb, "bssid", bssidcfgstr);
+		blobmsg_add_u16(&bb, "priority", (uint16_t) bk->cfg->priority);
+		blobmsg_close_table(&bb, b);
+		blobmsg_close_table(&bb, t);
+	}
+
+	blobmsg_close_array(&bb, a);
+
+        ubus_send_reply(ctx, req, bb.head);
+        blob_buf_free(&bb);
 	return UBUS_STATUS_OK;
 }
 
@@ -747,6 +830,140 @@ static int dbg_wifi_bsta_status(struct ubus_context *ctx, struct ubus_object *ob
 	return UBUS_STATUS_OK;
 }
 
+#if (EASYMESH_VERSION > 2)
+static int dbg_dpp_enrollee(struct ubus_context *ctx, struct ubus_object *obj,
+				 struct ubus_request_data *req, const char *method,
+				 struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct blob_buf bb = {};
+	struct dpp_enrollee *e;
+	void *o, *oo, *t, *tt;
+
+	blob_buf_init(&bb, 0);
+	o = blobmsg_open_array(&bb, "enrollees");
+	list_for_each_entry(e, &a->enrolleelist, list) {
+		struct dpp_frame *frame;
+		char *buf;
+		char macstr[18];
+
+		hwaddr_ntoa(e->mac, macstr);
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "macaddr", macstr);
+		blobmsg_add_string(&bb, "type", dpp_type2str(e->type));
+		blobmsg_add_string(&bb, "uri", e->uri);
+
+		if (e->chirp) {
+			struct dpp_chirp *c = e->chirp;
+
+			blobmsg_add_u32(&bb, "hashlen", 32 /*e->hashlen*/);
+			buf = calloc(1, 32 * 2 + 1);
+			if (buf) {
+				btostr(c->hash, 32/* e->hashlen */, buf);
+				blobmsg_add_string(&bb, "hash", buf);
+				free(buf);
+			}
+		}
+
+		oo = blobmsg_open_array(&bb, "frames");
+		list_for_each_entry(frame, &e->framelist, list) {
+			tt = blobmsg_open_table(&bb, "");
+
+			blobmsg_add_u32(&bb, "type_numerical", frame->type);
+			blobmsg_add_string(&bb, "type", dpp_frame_type2str(frame->type));
+			blobmsg_add_u32(&bb, "len", frame->len);
+
+			buf = calloc(1, frame->len * 2 + 1);
+			if (buf) {
+				btostr(frame->data, frame->len, buf);
+				blobmsg_add_string(&bb, "data", buf);
+				free(buf);
+			}
+
+			blobmsg_close_table(&bb, tt);
+		}
+		blobmsg_close_array(&bb, oo);
+		blobmsg_close_table(&bb, t);
+	}
+
+	blobmsg_close_array(&bb, o);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
+static int dbg_dpp_enrollee_cfg(struct ubus_context *ctx, struct ubus_object *obj,
+				 struct ubus_request_data *req, const char *method,
+				 struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct blob_buf bb = {};
+	struct dpp_uri_cfg *u;
+	void *o, *t, *oo, *tt;
+	int i;
+
+	blob_buf_init(&bb, 0);
+	o = blobmsg_open_array(&bb, "enrollees");
+	list_for_each_entry(u, &a->cfg.urilist, list) {
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "ifname", u->ifname);
+		blobmsg_add_u32(&bb, "band", u->band);
+		blobmsg_add_string(&bb, "device", u->device);
+		blobmsg_add_string(&bb, "uri", u->uri);
+		blobmsg_add_string(&bb, "type", dpp_type2str(u->type));
+		blobmsg_add_u32(&bb, "chirp_interval", u->chirp_int);
+		blobmsg_add_u32(&bb, "num_chan", u->num_chan);
+		oo = blobmsg_open_array(&bb, "chan");
+		for (i = 0; i < u->num_chan; i++) {
+			tt = blobmsg_open_table(&bb, "");
+			blobmsg_add_u32(&bb, "channel", u->chan[i].channel);
+			blobmsg_add_u32(&bb, "opclass", u->chan[i].opclass);
+			blobmsg_add_u32(&bb, "freq", u->chan[i].freq);
+			blobmsg_close_table(&bb, tt);
+		}
+		blobmsg_close_array(&bb, oo);
+
+		blobmsg_close_table(&bb, t);
+	}
+
+	blobmsg_close_array(&bb, o);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
+static int dbg_dpp_controller(struct ubus_context *ctx, struct ubus_object *obj,
+				 struct ubus_request_data *req, const char *method,
+				 struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct blob_buf bb = {};
+	struct dpp_controller_cfg *s;
+	void *o, *t;
+
+	blob_buf_init(&bb, 0);
+	o = blobmsg_open_array(&bb, "servers");
+	list_for_each_entry(s, &a->cfg.dpp_cntlrlist, list) {
+		t = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "ifname", s->ifname);
+		blobmsg_add_u32(&bb, "band", s->band);
+		blobmsg_add_string(&bb, "device", s->device);
+		blobmsg_add_u32(&bb, "port", s->port);
+		blobmsg_close_table(&bb, t);
+	}
+
+	blobmsg_close_array(&bb, o);
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+#endif
 int agent_publish_dbg_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -760,6 +977,12 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 		UBUS_METHOD("wifi_get_station", dbg_wifi_get_station, dbg_wifi_get_station_params),
 		UBUS_METHOD("wifi_bsta_info", dbg_wifi_bsta_status, dbg_wifi_bsta_status_params),
 		UBUS_METHOD_NOARG("opclass", opclass_dump),
+		UBUS_METHOD_NOARG("bsta_dump", dbg_bsta_dump),
+#if (EASYMESH_VERSION > 2)
+		UBUS_METHOD_NOARG("dpp_enrollee_cfg", dbg_dpp_enrollee_cfg),
+		UBUS_METHOD_NOARG("dpp_enrollee", dbg_dpp_enrollee),
+		UBUS_METHOD_NOARG("dpp_controller", dbg_dpp_controller),
+#endif
 	};
 	int num_methods = ARRAY_SIZE(m);
 	struct ubus_object_type *obj_type;

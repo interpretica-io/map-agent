@@ -14,6 +14,7 @@
 #include <easy/easy.h>
 #include "wifidefs.h"
 
+
 #if 0
 enum steer_action {
 	STEER_DISABLE,     /** steer disallowed */
@@ -183,6 +184,30 @@ struct agent_config_radio {
 	struct list_head list;
 };
 
+#if (EASYMESH_VERSION > 2)
+
+/* TODO: this struct should be linked against a bsta? */
+struct dpp_uri_cfg {
+	char ifname[16];
+	enum wifi_band band;
+	char device[16];
+	char uri[128];
+	enum dpp_bootstrap_type type;
+	int num_chan;
+	struct dpp_chan chan[DPP_MAX_CH_OPCLASS];
+	int chirp_int;
+	struct list_head list;
+};
+
+struct dpp_controller_cfg {
+	char ifname[16];
+	enum wifi_band band;
+	char device[16];
+	uint16_t port;
+	struct list_head list;
+};
+#endif
+
 #ifndef IFNAMSIZ
 #define IFNAMSIZ 16
 #endif
@@ -193,6 +218,10 @@ struct agent_config {
 	struct list_head radiolist;
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
+#if (EASYMESH_VERSION > 2)
+	struct list_head urilist;
+	struct list_head dpp_cntlrlist;
+#endif
 	uint8_t map_profile;
 	bool brcm_setup;
 	bool configured;
@@ -244,6 +273,10 @@ int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 
 /* END TODO */
+#if (EASYMESH_VERSION > 2)
+struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
+		enum wifi_band band);
+#endif
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 		const char *ifname);
 char *agent_config_get_ethwan(char *ifname);
