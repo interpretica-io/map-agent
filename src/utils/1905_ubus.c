@@ -207,15 +207,18 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	hwaddr_ntoa(cmdu->origin, dst_addr);
 
 	blobmsg_add_string(&bb, "dst", dst_addr);
+
+	if (strlen(cmdu->dev_ifname))
+		blobmsg_add_string(&bb, "ifname", cmdu->dev_ifname);
+
 	blobmsg_add_u32(&bb, "mid", (uint32_t)cmdu_get_mid(cmdu));
 
 	if (vid)
 		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
 
-	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|vid:%u|\n",
-		  __func__, __LINE__,
-		  cmdu_get_type(cmdu),
-		  "TODO", dst_addr, cmdu_get_mid(cmdu), cmdu->datalen, vid);
+	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
+	      __func__, __LINE__, cmdu_get_type(cmdu), "TODO", dst_addr,
+	      cmdu_get_mid(cmdu), cmdu->datalen, cmdu->dev_ifname, vid);
 	if (cmdu->datalen) {
 		char *tlv_str = NULL;
 		uint16_t len = 0;

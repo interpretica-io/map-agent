@@ -653,6 +653,11 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	if (!resp)
 		return -1;
 
+	if (hwaddr_is_zero(resp->origin)) {
+		memcpy(resp->origin, cmdu->dev_macaddr, 6);
+		strncpy(resp->dev_ifname, cmdu->dev_ifname, 15);
+	}
+
 	agent_send_cmdu(agent, resp);
 	cmdu_free(resp);
 
