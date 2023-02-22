@@ -3040,7 +3040,7 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 {
 	int ret;
 	struct tlv *t;
-	char tsp[64] = {0};
+	char tsp[TIMESTAMP_TLV_MAX_LEN] = {0};
 	struct tlv_timestamp *data;
 	/* Allocate the TLV of the cmdu_data */
 	t = cmdu_reserve_tlv(frm, 256);
@@ -3063,52 +3063,149 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 	return 0;
 }
 
+/* Updates Scan Result TLV's NumberOfNeighbors */
+void scan_result_tlv_update_num_nbr(struct tlv *t, uint32_t num_nbr)
+{
+	uint8_t status;
+	uint8_t ts_len;
+	int offset = 0;
+
+	offset += 6; /* RUID */
+	offset += 1; /* opclass */
+	offset += 1; /* channel */
+	status = t->data[offset];
+	offset += 1; /* status code */
+
+	/* Nothing to update */
+	if (status != CH_SCAN_STATUS_SUCCESS)
+		return;
+
+	ts_len = t->data[offset];
+	offset += 1; /* timestamp len */
+	offset += ts_len; /* timestamp */
+	offset += 1; /* utilization */
+	offset += 1; /* noise */
+	/* num neighbors */
+	BUF_PUT_BE16(t->data[offset], num_nbr);
+}
+
+/* Reserves reserve_len bytes for scan response TLV and fills in repeatable data */
+struct tlv *cmdu_reserve_scan_response_tlv(struct cmdu_buff *cmdu,
+		int reserve_len, char *tsp, uint8_t *radio_mac, uint8_t opclass_id,
+		struct wifi_scanres_channel_element *ch, uint8_t status, int *offset)
+{
+	trace("%s ---->\n", __func__);
+
+	struct tlv *t;
+	*offset = 0;
+
+	t = cmdu_reserve_tlv(cmdu, reserve_len);
+	if (!t)
+		return NULL;
+
+	t->type = MAP_TLV_CHANNEL_SCAN_RES;
+	memcpy(&t->data[*offset], radio_mac, 6);
+	*offset += 6;
+	t->data[*offset] = opclass_id;	/* opclass */
+	*offset += 1;
+	t->data[*offset] = ch->channel;	/* channel */
+	*offset += 1;
+	t->data[*offset] = status;		/* status code */
+	*offset += 1;
+
+	/* Put (non-success) status code only */
+	if (status != CH_SCAN_STATUS_SUCCESS)
+		return t;
+
+	t->data[*offset] = strlen(ch->tsp) + 1;		/* timestamp len */
+	*offset += 1;
+	memcpy(&t->data[*offset], ch->tsp, strlen(ch->tsp));	/* timestamp */
+	*offset += strlen(ch->tsp);
+	t->data[*offset] = '\0';
+	*offset += 1;
+	t->data[*offset] = ch->utilization;	/* utilization */
+	*offset += 1;
+	t->data[*offset] = ch->anpi;		/* noise */
+	*offset += 1;
+	/* num neighbors */
+	BUF_PUT_BE16(t->data[*offset], ch->num_neighbors);
+	*offset += 2;
+
+	return t;
+}
+
+/* Puts Channel Scan Response TLV(s) into CMDU. Splits neighbors evenly
+ * between TLVs so that TLV is always less than CH_SCAN_RESP_MAX_DATALEN.
+ */
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 			uint8_t *radio_mac, uint8_t opclass_id,
 			struct wifi_scanres_channel_element *ch, uint8_t status)
 {
+	trace("%s ---->\n", __func__);
+
+	char tsp[32] = {0};
 	struct tlv *t;
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
-	char tsp[32] = {0};
-	int reserve_len = CH_SCAN_RESP_TLV_MAX_BYTES;
-
-	t = cmdu_reserve_tlv(cmdu, reserve_len);
-	if (!t)
-		return -1;
+	int reserve_len = CH_SCAN_RESP_TLV_MAX_LEN;
+	/* TODO/FIXME
+	 * add the total scan duration for active scan
+	 */
+	uint32_t scan_duration = 0;
+	uint32_t num_nbr = 0;
 
 	trace("\t INFO: radio " MACFMT ", channel %d\n",
 		  MAC2STR(radio_mac), ch->channel);
 
-	t->type = MAP_TLV_CHANNEL_SCAN_RES;
-	memcpy(&t->data[offset], radio_mac, 6);
-	offset += 6;
-	t->data[offset++] = opclass_id;		/* opclass */
-	t->data[offset++] = ch->channel;	/* channel */
-	t->data[offset++] = status;			/* status code */
+	get_timestamp(NULL, tsp);
+	memcpy(ch->tsp, tsp, strlen(tsp));
+	t = cmdu_reserve_scan_response_tlv(cmdu, reserve_len,
+				tsp, radio_mac, opclass_id, ch, status, &offset);
+	if (!t)
+		return -1;
 
 	/* Put (non-success) status code only */
 	if (status != CH_SCAN_STATUS_SUCCESS)
 		goto put_tlv;
 
-	get_timestamp(NULL, tsp);
-	memcpy(ch->tsp, tsp, strlen(tsp));
-	t->data[offset++] = strlen(ch->tsp) + 1;		/* timestamp len */
-	memcpy(&t->data[offset], ch->tsp, strlen(ch->tsp));	/* timestamp */
-	offset += strlen(ch->tsp);
-	t->data[offset++] = '\0';
-	t->data[offset++] = ch->utilization;	/* utilization */
-	t->data[offset++] = ch->anpi;		/* noise */
-	/* num neighbors */
-	BUF_PUT_BE16(t->data[offset], ch->num_neighbors);
-	offset += 2;
 	for (i = 0; i < ch->num_neighbors; i++) {
 		char bw_str[16] = {0};
-
 		struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
 
-		if ((offset + 6 + 1 + strlen(nbr->ssid) + 2) >= reserve_len)
-			goto out_of_mem;
+		snprintf(bw_str, 15, "%u", nbr->bw);
+
+		/* Check if nbr data will fit within TLV limits */
+		if ((offset + 18 + strlen(nbr->ssid) + strlen(bw_str)) >= reserve_len) {
+			/* Always add scan duration and scan type to TLV */
+			BUF_PUT_BE32(t->data[offset], scan_duration);
+			offset += 4;
+			t->data[offset++] = SCAN_RESULT_SCAN_TYPE;
+
+			/* Update the TLV length */
+			t->len = offset;
+			/* Update NumberOfNeighbors */
+			if (num_nbr != ch->num_neighbors)
+				scan_result_tlv_update_num_nbr(t, num_nbr);
+			/* Put intermediate TLV into CMDU ... */
+			ret = cmdu_put_tlv(cmdu, t);
+			if (ret) {
+				fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+				return -1;
+			}
+
+			/* ... and start over */
+			t = cmdu_reserve_scan_response_tlv(cmdu,
+						reserve_len,
+						tsp,
+						radio_mac,
+						opclass_id,
+						ch,
+						status,
+						&offset);
+			if (!t)
+				return -1;
+			num_nbr = 0;
+		}
 
 		memcpy(&t->data[offset], nbr->bssid, 6);	/* bssid */
 		offset += 6;
@@ -3117,10 +3214,6 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		memcpy(&t->data[offset], nbr->ssid, strlen(nbr->ssid));
 		offset += strlen(nbr->ssid);
 		t->data[offset++] = rssi_to_rcpi(nbr->rssi);	/* rcpi */
-		snprintf(bw_str, 15, "%u", nbr->bw);
-
-		if ((offset + strlen(bw_str) + 1) >= reserve_len)
-			goto out_of_mem;
 
 		t->data[offset++] = strlen(bw_str); //+ 1;		/* BW length */
 		memcpy(&t->data[offset], bw_str, strlen(bw_str));
@@ -3134,22 +3227,19 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 			BUF_PUT_BE16(t->data[offset], nbr->num_stations);	/* station count */
 			offset += 2;
 		}
+		num_nbr++;
 	}
 
-	/* TODO/FIXME
-	 * add the total scan duration for active acan
-	 */
-	if ((offset + 5) > reserve_len)
-		goto out_of_mem;
-
-	BUF_PUT_BE32(t->data[offset], 0);		/* scan duration */
+	BUF_PUT_BE32(t->data[offset], scan_duration);	/* scan duration */
 	offset += 4;
 	t->data[offset++] = SCAN_RESULT_SCAN_TYPE;	/* scan type */
 
 put_tlv:
 	/* update the tlv length */
 	t->len = offset;
-
+	/* Update NumberOfNeighbors */
+	if (num_nbr != ch->num_neighbors)
+		scan_result_tlv_update_num_nbr(t, num_nbr);
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
 		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
@@ -3157,9 +3247,6 @@ put_tlv:
 	}
 
 	return 0;
-
-out_of_mem:
-	return -1;
 }
 
 int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct cmdu_buff *cmdu)

@@ -12,8 +12,8 @@
 
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
 
-/* Substract 256 for timestamp and CMDU stuff */
-#define CH_SCAN_RESP_TLV_MAX_BYTES (10000 - 256)
+#define TIMESTAMP_TLV_MAX_LEN 128
+#define CH_SCAN_RESP_TLV_MAX_LEN (1400 - (TIMESTAMP_TLV_MAX_LEN) - 128)
 
 #define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
 

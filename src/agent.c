@@ -7109,6 +7109,8 @@ struct cmdu_buff *agent_prepare_scan_cmdu(struct agent *a, struct tlv *tsp)
  */
 static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 {
+	trace("agent: %s: --->\n", __func__);
+
 	struct tlv_policy d_policy_scan[] = {
 		[0] = {
 			.type = MAP_TLV_CHANNEL_SCAN_RES,
