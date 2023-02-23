@@ -2913,7 +2913,11 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio;
 	struct wifi_radio_opclass opclass = {};
+#ifdef LOCAL_ACS_SERVICE
+	uint8_t bws[] = {80, 20};
+#else
 	uint8_t bws[] = {80, 40, 20};
+#endif
 	uint8_t target_opclass=0;
 	uint8_t target_channel=0;
 	uint32_t match, found = 0;
@@ -3035,6 +3039,18 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 	wifi_opclass_dump(&opclass);
 
+#ifdef LOCAL_ACS_SERVICE
+	if (wifi_opclass_channels_operable(&opclass, 20) > 1) {
+		memcpy(&radio->req_opclass, &opclass, sizeof(opclass));
+		trace("[%s] enable local ACS service, skip chan switch\n", radio->name);
+		radio->report_oper_channel = true;
+		radio->local_acs_enabled = true;
+		goto exit;
+	} else {
+		trace("[%s] disable local ACS service\n", radio->name);
+		radio->local_acs_enabled = false;
+	}
+#endif
 
 	/* Switch to best channel */
 	for (i = 0; i < ARRAY_SIZE(bws); i++) {

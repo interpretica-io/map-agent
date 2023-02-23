@@ -564,6 +564,7 @@ struct wifi_radio_element {
 	char vendor[65];
 
 	bool report_oper_channel;
+	bool local_acs_enabled;
 };
 
 struct wifi_netdev {
