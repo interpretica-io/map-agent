@@ -2577,7 +2577,9 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 	cmdu_free(cmdu);
 
 	/* Send also latest/current channel report */
+#ifndef STRICT_OPER_CHANNEL_REPORT
 	send_oper_channel_report(a, NULL);
+#endif
 
 	return 0;
 }
