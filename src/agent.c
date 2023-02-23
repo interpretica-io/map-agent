@@ -1648,6 +1648,10 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	if (!atoi(chan) || !atoi(bw))
 		return;
 
+	if (radio->reported_channel == atoi(chan) &&
+	    radio->reported_bandwidth == atoi(bw))
+		return;
+
 	radio->current_channel = atoi(chan);
 	radio->current_bandwidth = atoi(bw);
 	radio->current_opclass = wifi_opclass_find_id_from_channel(&radio->opclass,
@@ -1665,6 +1669,9 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
+
+	radio->reported_channel = radio->current_channel;
+	radio->reported_bandwidth = radio->current_bandwidth;
 }
 
 static void wifi_cac_event_handler(void *c, struct blob_attr *msg)

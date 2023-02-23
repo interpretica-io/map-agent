@@ -565,6 +565,9 @@ struct wifi_radio_element {
 
 	bool report_oper_channel;
 	bool local_acs_enabled;
+
+	uint8_t reported_channel;
+	uint32_t reported_bandwidth;
 };
 
 struct wifi_netdev {
