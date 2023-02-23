@@ -3028,6 +3028,11 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	/* Remove unsupported channels */
 	wifi_opclass_mark_unsupported(&opclass, &radio->opclass);
 
+#ifdef CHANSWITCH_SKIP_DFS_UNAVAILABLE
+	/* Check DFS ready also */
+	wifi_opclass_mark_unavailable(&opclass, &radio->opclass);
+#endif
+
 	wifi_opclass_dump(&opclass);
 
 
