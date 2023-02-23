@@ -798,6 +798,36 @@ bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8
 	return true;
 }
 
+bool wifi_opclass_id_channel_available(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel)
+{
+	struct wifi_radio_opclass_entry *entry;
+        struct wifi_radio_opclass_channel *chan;
+	uint8_t pref;
+
+	entry = wifi_opclass_find_entry(opclass, id);
+	if (!entry)
+		return false;
+
+	chan = wifi_opclass_find_ctrl_channel(entry, channel);
+	if (!chan)
+		return false;
+
+	pref = (chan->preference & CHANNEL_PREF_MASK) >> 4;
+	if (!pref)
+		return false;
+
+	switch (chan->dfs) {
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE:
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP:
+	case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC:
+		return false;
+	default:
+		break;
+	}
+
+	return true;
+}
+
 int wifi_opclass_id_num_channels_unsupported(struct wifi_radio_opclass *opclass, uint8_t id)
 {
 	struct wifi_radio_opclass_entry *entry;
@@ -1060,4 +1090,51 @@ void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_r
 				channel->preference = 0x0;
 		}
 	}
+}
+
+void wifi_opclass_mark_unavailable(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int i, j;
+
+	for (i = 0; i < out->entry_num; i++) {
+		entry = &out->entry[i];
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (!wifi_opclass_id_channel_available(in, entry->id, channel->channel))
+				channel->preference = 0x0;
+		}
+	}
+}
+
+int wifi_opclass_channels_operable(struct wifi_radio_opclass *opclass, int bandwidth)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int count = 0;
+	int i, j;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+
+		/* First check bandwidth */
+		if (entry->bandwidth != bandwidth)
+			continue;
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+			uint8_t preference;
+
+			preference = (channel->preference & 0xf0) >> 4;
+			if (preference == 0)
+				continue;
+
+			count++;
+		}
+	}
+
+	return count;
 }
