@@ -2988,9 +2988,6 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		wifi_opclass_id_set_preferences(&opclass, id, 0x0f << 4);
 	}
 
-	/* Remove unsupported channels */
-	wifi_opclass_mark_unsupported(&opclass, &radio->opclass);
-
 	/* Finally check requested preferences */
 	offset = opclass_offset + 1;
 	for (i = 0; i < opclass_nr; i++) {
@@ -3027,6 +3024,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 		offset++;
 	}
+
+	/* Remove unsupported channels */
+	wifi_opclass_mark_unsupported(&opclass, &radio->opclass);
 
 	wifi_opclass_dump(&opclass);
 
@@ -3116,6 +3116,10 @@ static void send_operating_channel_report_if_required(struct agent *agent)
 
 		agent_send_cmdu(agent, cmdu);
 		cmdu_free(cmdu);
+
+		dbg("[%s] oper_channel_response (req) chan %d bw %d opclass %d\n",
+		    radio->name, radio->current_channel, radio->current_bandwidth,
+		    radio->current_opclass);
 		radio->report_oper_channel = false;
 	}
 }
