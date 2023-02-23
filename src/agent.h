@@ -451,14 +451,14 @@ enum autocfg_state {
 	AUTOCFG_ACTIVE
 };
 
-#define SCAN_MAX_CHANNEL 8
+#define SCAN_MAX_CHANNEL 16
 struct wifi_scan_request_opclass {
 	uint8_t classid;
 	uint8_t num_channel;
 	uint8_t channel[SCAN_MAX_CHANNEL];
 };
 
-#define SCAN_MAX_OPCLASS 4
+#define SCAN_MAX_OPCLASS 8
 struct wifi_scan_request_radio {
 	uint16_t mid;	/* message id of the request */
 	uint8_t status; /* current status for the request */
