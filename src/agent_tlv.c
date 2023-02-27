@@ -128,6 +128,96 @@ int agent_gen_ap_he_caps(struct agent *a,
 	return 0;
 }
 
+int agent_gen_ap_wifi6_caps(struct agent *a,
+		struct cmdu_buff *cmdu, struct wifi_radio_element *radio)
+{
+	struct tlv *t;
+	struct netif_fh *fh;
+	int offset = 0;
+	struct tlv_ap_wifi6_caps *caps_data;
+	struct wifi6_agent_role *role_data;
+	struct wifi6_agent_role_other_caps *role_other_caps_data;
+	uint8_t mcs_len = 0;
+	const struct wifi_wifi6_capabilities *src_wifi6_caps = NULL;
+
+	t = cmdu_reserve_tlv(cmdu, 48);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_WIFI6_CAPS;
+	caps_data = (struct tlv_ap_wifi6_caps *) t->data;
+
+	memcpy(caps_data->ruid, radio->macaddr, sizeof(caps_data->ruid));
+	offset += sizeof(caps_data->ruid);
+
+	/* TODO: Currenlty only caps for AGENT_ROLE_AP are populated. */
+	/* Decide whether/how caps for backhaul STA role shall be provided. */
+	caps_data->num_roles = 1;
+	offset += sizeof(caps_data->num_roles);
+
+	fh = wifi_radio_to_ap(a, radio->name);
+	if (!fh)
+		return -1;
+
+	src_wifi6_caps = &fh->caps.wifi6;
+
+	role_data = (struct wifi6_agent_role *)(t->data + offset);
+
+	role_data->caps |= AGENT_ROLE_AP << 6;
+	role_data->caps |= src_wifi6_caps->he160 ? HE160_SUPPORTED : 0;
+	role_data->caps |= src_wifi6_caps->he8080 ? HE8080_SUPPORTED : 0;
+
+	mcs_len = src_wifi6_caps->mcs_nss_len;
+	role_data->caps |= mcs_len & MCS_NSS_LEN_MASK;
+
+	offset += sizeof(role_data->caps);
+
+	if (mcs_len > 0)
+		memcpy(role_data->mcs_nss_12, src_wifi6_caps->mcs_nss_12, mcs_len);
+
+	offset += mcs_len;
+
+	role_other_caps_data =
+		(struct wifi6_agent_role_other_caps *)(t->data + offset);
+
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->su_beamformer ? SU_BEAMFORMER_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->su_beamformee ? SU_BEAMFORMEE_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->mu_beamformer ? MU_B_FORMER_STATUS_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->beamformee_le80 ? B_FORMEE_STS_LE_80_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->beamformee_gt80 ? B_FORMEE_STS_GT_80_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->ul_mumimo ? UL_MU_MIMO_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->ul_ofdma ? UL_OFDMA_SUPPORTED : 0;
+	role_other_caps_data->beamform_caps |= src_wifi6_caps->dl_ofdma ? DL_OFDMA_SUPPORTED : 0;
+
+	role_other_caps_data->max_mu_mimo_users |=
+		(src_wifi6_caps->max_dl_mumimo << 4) & MAX_NUM_USRS_DL_MU_MIMO_MASK;
+	role_other_caps_data->max_mu_mimo_users |=
+		(src_wifi6_caps->max_ul_mumimo << 0) & MAX_NUM_USRS_UL_MU_MIMO_MASK;
+
+	role_other_caps_data->max_dl_ofdma_users = src_wifi6_caps->max_dl_ofdma;
+	role_other_caps_data->max_ul_ofdma_users = src_wifi6_caps->max_ul_ofdma;
+
+	role_other_caps_data->other_caps |= src_wifi6_caps->rts ? RTS_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->mu_rts ? MU_RTS_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->multi_bssid ? MULTI_BSSID_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->mu_edca ? MU_EDCA_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->twt_requester ? TWT_REQUESTER_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->twt_responder ? TWT_RESPONDER_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->spatial_reuse ? SPATIAL_REUSE_SUPPORTED : 0;
+	role_other_caps_data->other_caps |= src_wifi6_caps->anticipated_ch_usage ? ACU_SUPPORTED : 0;
+
+
+	offset += sizeof(struct wifi6_agent_role_other_caps);
+	t->len = offset;
+
+	if (cmdu_put_tlv(cmdu, t)) {
+		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 int agent_gen_ap_caps(struct agent *a,
 		struct cmdu_buff *cmdu)
 {

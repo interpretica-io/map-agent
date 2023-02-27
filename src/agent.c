@@ -5234,8 +5234,9 @@ static void parse_dot11ax(struct netif_fh *fh, struct blob_attr *arg)
 	int max_tx_nss = 0;
 	int mcs_len = 0;
 	int offset = 0;
-	struct blob_attr *tb[26];
-	static const struct blobmsg_policy ap_attr[26] = {
+	struct blob_attr *tb[29];
+	struct wifi_wifi6_capabilities *wifi6_caps = &fh->caps.wifi6;
+	static const struct blobmsg_policy ap_attr[ARRAY_SIZE(tb)] = {
 		[0] = { .name = "dot11ax_5g_160_and_8080", .type = BLOBMSG_TYPE_BOOL },
 		[1] = { .name = "dot11ax_5g_160", .type = BLOBMSG_TYPE_BOOL },
 		[2] = { .name = "dot11ax_su_beamformer", .type = BLOBMSG_TYPE_BOOL },
@@ -5262,9 +5263,12 @@ static void parse_dot11ax(struct netif_fh *fh, struct blob_attr *arg)
 		[23] = { .name = "dot11ax_supp_max_rx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
 		[24] = { .name = "dot11ax_supp_max_tx_mcs_8080", .type = BLOBMSG_TYPE_INT32 },
 		[25] = { .name = "dot11ax_supp_max_tx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
+		[26] = { .name = "dot11ax_su_beamformee", .type = BLOBMSG_TYPE_BOOL },
+		[27] = { .name = "dot11ax_twt_requester", .type = BLOBMSG_TYPE_BOOL },
+		[28] = { .name = "dot11ax_twt_responder", .type = BLOBMSG_TYPE_BOOL },
 	};
 
-	blobmsg_parse(ap_attr, 26, tb, blobmsg_data(arg), blobmsg_data_len(arg));
+	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
 	if (tb[6])
 		parse_dot11ax_mcs(fh->caps.he, &mcs_len,
@@ -5305,7 +5309,7 @@ static void parse_dot11ax(struct netif_fh *fh, struct blob_attr *arg)
 	if (tb[22])
 		parse_dot11ax_mcs(fh->caps.he, &mcs_len,
 				blobmsg_get_u32(tb[22]),
-				blobmsg_get_u32(tb[24]), &max_rx_nss);
+				blobmsg_get_u32(tb[23]), &max_rx_nss);
 
 	if (tb[24])
 		parse_dot11ax_mcs(fh->caps.he, &mcs_len,
@@ -5327,6 +5331,39 @@ static void parse_dot11ax(struct netif_fh *fh, struct blob_attr *arg)
 	fh->caps.he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 3);
 	fh->caps.he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 2);
 	fh->caps.he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 1);
+
+	/* Populate Wi-Fi 6 caps structure */
+	/* HE 160 supported when HE160 TX & RX supported */
+	wifi6_caps->he160 = tb[19] && blobmsg_get_u32(tb[19]) &&
+			    tb[21] && blobmsg_get_u32(tb[21]);
+
+	wifi6_caps->he8080 = tb[23] && blobmsg_get_u32(tb[23]) &&
+			     tb[25] && blobmsg_get_u32(tb[25]);
+
+	/* 4, 8 or 12 bytes of supported MCS & NSS */
+	wifi6_caps->mcs_nss_len = mcs_len;
+	memcpy(wifi6_caps->mcs_nss_12, &fh->caps.he[1], mcs_len);
+
+	wifi6_caps->su_beamformer = tb[2] && blobmsg_get_bool(tb[2]);
+	wifi6_caps->su_beamformee = tb[26] && blobmsg_get_bool(tb[26]);
+	wifi6_caps->mu_beamformer = tb[3] && blobmsg_get_bool(tb[3]);
+	wifi6_caps->beamformee_le80 = false; // todo: ?
+	wifi6_caps->beamformee_gt80 = false; // todo: ?
+	wifi6_caps->ul_mumimo = tb[4] && blobmsg_get_bool(tb[4]);
+	wifi6_caps->ul_ofdma = tb[5] && blobmsg_get_bool(tb[5]);
+	wifi6_caps->dl_ofdma = tb[5] && blobmsg_get_bool(tb[5]);
+	wifi6_caps->max_dl_mumimo = 0;       // todo: ?
+	wifi6_caps->max_ul_mumimo = 0;       // todo: ?
+	wifi6_caps->max_dl_ofdma = 0;        // todo: ?
+	wifi6_caps->max_ul_ofdma = 0;        // todo: ?
+	wifi6_caps->rts = false;             // todo: ?
+	wifi6_caps->mu_rts = false;          // todo: ?
+	wifi6_caps->multi_bssid = false;     // todo: ?
+	wifi6_caps->mu_edca = false;         // todo: ?
+	wifi6_caps->twt_requester = tb[27] && blobmsg_get_bool(tb[27]);
+	wifi6_caps->twt_responder = tb[28] && blobmsg_get_bool(tb[28]);
+	wifi6_caps->spatial_reuse = false;   // todo: ?
+	wifi6_caps->anticipated_ch_usage = false; // todo: ?
 }
 
 static void parse_bk(struct ubus_request *req, int type,
