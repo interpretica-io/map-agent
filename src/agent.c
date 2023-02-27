@@ -5748,7 +5748,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			/* Get & store scan results */
 			agent_radio_scanresults(a, re);
 			/* Finally update neighbor data */
-			update_neighbors_from_scanlist(a, re);
+			update_neighbors_from_scancache(a, &re->scanresults);
 		}
 	}
 }
