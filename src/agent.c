@@ -7121,10 +7121,8 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 	struct tlv *tv_tsp[1][16];	/* Timestamp TLV */
 	struct tlv *tv_scan[256];	/* Channel Scan Results TLVs */
 	int i;
-	int num_tlv = 256;
+	int num_tlv = 256, num_tlv_copied = 0;
 	int ret = 0;
-	int data_len = 0;
-	int tv_tsp_len = 0;
 	struct cmdu_buff *frag_cmdu = NULL;
 
 	if (cmdu->datalen < CH_SCAN_RESP_CMDU_MAX_LEN)
@@ -7155,11 +7153,6 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-	tv_tsp_len = tlv_length(tv_tsp[0][0]);
-	if (WARN_ON(tv_tsp_len > CH_SCAN_RESP_CMDU_MAX_LEN))
-		/* should never happen */
-		return -1;
-
 	ret = cmdu_parse_tlv_single(cmdu, tv_scan, d_policy_scan, &num_tlv);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n",
@@ -7172,36 +7165,38 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-
 	tv_tsp[0][0]->len = tlv_length(tv_tsp[0][0]); // FIXME
 	frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
-	if (!frag_cmdu)
+	if (WARN_ON(!frag_cmdu))
 		return -1;
-
-	data_len = tv_tsp_len;
 
 	for (i = 0; i < num_tlv; i++) {
 		uint16_t tlv_len = tlv_length(tv_scan[i]);
 
-		if (data_len + tlv_len > CH_SCAN_RESP_CMDU_MAX_LEN) {
+		if (tlv_total_length(tv_scan[i]) > frag_cmdu->end - frag_cmdu->tail) {
 			/* No space left for current TLV in CMDU buffer */
 			cmdu_put_eom(frag_cmdu);
 			agent_send_cmdu(a, frag_cmdu);
 			cmdu_free(frag_cmdu);
 
+			num_tlv_copied = 0;
+
 			/* Create next fragment and put next TLVs into it */
 			frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
-			data_len = tv_tsp_len;
 		}
 
 		/* Add TLV to CMDU & continue */
-		tv_scan[i]->len = tlv_len; /* FIXME */
-		if (cmdu_copy_tlvs(frag_cmdu, &tv_scan[i], 1))
+		tv_scan[i]->len = tlv_len; // FIXME: assign len smwhr else
+		if (cmdu_copy_tlvs(frag_cmdu, &tv_scan[i], 1)) {
+			dbg("%s:%d copy TLVs failed, end = %p, tail = %p, len = %d\n",
+			    __func__, __LINE__,
+			    frag_cmdu->end, frag_cmdu->tail, tv_scan[i]->len);
 			return -1;
-		data_len += tlv_len;
+		}
+		num_tlv_copied++;
 	}
 
-	if (data_len > tv_tsp_len) {
+	if (num_tlv_copied) { /* avoid sending timestamp alone */
 		cmdu_put_eom(frag_cmdu);
 		agent_send_cmdu(a, frag_cmdu);
 	}
