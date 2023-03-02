@@ -39,8 +39,10 @@ int agent_gen_ap_ht_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
 int agent_gen_ap_he_caps(struct agent *a,
 		struct cmdu_buff *cmdu, uint32_t radio_index);
+#if (EASYMESH_VERSION > 2)
 int agent_gen_ap_wifi6_caps(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *radio);
+#endif
 int agent_gen_ap_caps(struct agent *a,
 		struct cmdu_buff *cmdu);
 int agent_gen_ap_radio_basic_cap(struct agent *a,

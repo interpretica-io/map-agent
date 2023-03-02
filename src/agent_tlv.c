@@ -128,6 +128,7 @@ int agent_gen_ap_he_caps(struct agent *a,
 	return 0;
 }
 
+#if (EASYMESH_VERSION > 2)
 int agent_gen_ap_wifi6_caps(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *radio)
 {
@@ -217,6 +218,7 @@ int agent_gen_ap_wifi6_caps(struct agent *a,
 
 	return 0;
 }
+#endif /* EASYMESH_VERSION > 2 */
 
 int agent_gen_ap_caps(struct agent *a,
 		struct cmdu_buff *cmdu)
