@@ -59,6 +59,7 @@ int wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass, int b
 				       uint8_t *opclass_id, uint8_t *channel);
 bool wifi_opclass_id_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 uint8_t wifi_opclass_num_supported(struct wifi_radio_opclass *opclass);
+uint8_t wifi_opclass_num_supported_bw20(struct wifi_radio_opclass *opclass);
 bool wifi_opclass_cac_required(struct wifi_radio_opclass *opclass,
 			       int ctrl_channel,
 			       int bandwidth,

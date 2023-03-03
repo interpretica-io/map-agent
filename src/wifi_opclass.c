@@ -672,6 +672,23 @@ uint8_t wifi_opclass_num_supported(struct wifi_radio_opclass *opclass)
 	return opclass_num;
 }
 
+uint8_t wifi_opclass_num_supported_bw20(struct wifi_radio_opclass *opclass)
+{
+	struct wifi_radio_opclass_entry *entry;
+	int opclass_num = 0;
+	int i;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+
+		if (wifi_opclass_id_supported(opclass, entry->id)
+				&& entry->bandwidth == 20)
+			opclass_num++;
+	}
+
+	return opclass_num;
+}
+
 static struct wifi_radio_opclass_channel *
 wifi_opclass_find_opclass_channel(struct wifi_radio_opclass *opclass,
 				  int ctrl_channel,

@@ -535,12 +535,13 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 		BUF_PUT_BE32(t->data[offset], MIN_SCAN_ITV_SEC);
 		offset += 4;
 
-		t->data[offset++] = wifi_opclass_num_supported(opclass);	/* m */
+		t->data[offset++] = wifi_opclass_num_supported_bw20(opclass);	/* m */
 
 		for (j = 0; j < opclass->entry_num; j++) {
 			entry = &opclass->entry[j];
 
-			if (!wifi_opclass_id_supported(opclass, entry->id))
+			if (!wifi_opclass_id_supported(opclass, entry->id)
+					|| entry->bandwidth != 20)
 				continue;
 
 			t->data[offset++] = entry->id;				/* classid */

@@ -5319,8 +5319,8 @@ void update_neighbors_from_scanlist(struct agent *a,
 	if (!srel)
 		return;
 
-	for (i = 0; i < srel->num_opclass_scanned; i++) {
-		for (j = 0; j < srel->opclass_scanlist[i].num_channels_scanned; j++) {
+	for (i = 0; i < srel->num_opclass; i++) {
+		for (j = 0; j < srel->opclass_scanlist[i].num_channels; j++) {
 			ch_scanlist = &srel->opclass_scanlist[i].channel_scanlist[j];
 			for (k = 0; k < ch_scanlist->num_neighbors; k++) {
 				/* Update channel & reg of the neighbor in agent */

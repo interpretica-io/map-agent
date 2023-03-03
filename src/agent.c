@@ -2697,12 +2697,10 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	}; /* TODO: poor solution*/
 
 	int dBm;
-	int radio_index, op_index, ch_index;
+	int radio_index;
 	uint32_t cur_ch;
 
 	struct wifi_radio_element *r;
-	struct wifi_scanres_opclass_element *op;
-	struct wifi_scanres_channel_element *ch;
 
 	blobmsg_parse(ev_attr, 6, tb, blob_data(msg), blob_len(msg));
 
@@ -2787,6 +2785,8 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
 		for (radio_index = 0; radio_index < a->num_radios; radio_index++) {
+			int i;
+
 			if (strcmp(a->radios[radio_index].name, blobmsg_data(tb[3])))
 				continue;
 			r = a->radios + radio_index;
@@ -2794,17 +2794,24 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			if (!r->scanlist)
 				continue;
 
-			for (op_index = 0; op_index < r->scanlist->num_opclass_scanned; op_index++) {
-					op = r->scanlist->opclass_scanlist + op_index;
-				for (ch_index = 0; ch_index < op->num_channels_scanned; ch_index++) {
-					if (op->channel_scanlist[ch_index].channel == cur_ch) {
-						ch = op->channel_scanlist + ch_index;
+			for (i = 0; i < r->scanlist->num_opclass; i++) {
+				struct wifi_scanres_opclass_element *op;
+				int j;
+
+				op = r->scanlist->opclass_scanlist + i;
+
+				for (j = 0; j < op->num_channels; j++) {
+					struct wifi_scanres_channel_element *ch;
+
+					if (op->channel_scanlist[j].channel == cur_ch) {
+						ch = op->channel_scanlist + j;
 						dBm = (int8_t)blobmsg_get_u32(data[1]);
 						ch->anpi = wifi_noise_to_anpi(dBm);
 						ch->utilization = (uint8_t)blobmsg_get_u32(data[2]);
 						return;
 					}
 				}
+
 			}
 		}
 	}
@@ -4646,21 +4653,23 @@ static void parse_radio(struct ubus_request *req, int type,
 	agent_config_opclass(re);
 }
 
-struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
-		struct wifi_radio_element *re, uint8_t ch)
+static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
+		struct wifi_radio_element *re, uint8_t classid, uint8_t ch)
 {
 	int i, j;
 
 	if (!re || !re->scanlist)
 		return NULL;
 
-	for (i = 0; i < re->scanlist->num_opclass_scanned; i++) {
+	for (i = 0; i < re->scanlist->num_opclass; i++) {
 		struct wifi_scanres_opclass_element *op_el;
 
 		op_el = &re->scanlist->opclass_scanlist[i];
-		for (j = 0; j < op_el->num_channels_scanned; j++) {
-			if (op_el->channel_scanlist[j].channel == ch
-					&& op_el->bandwidth == 20)
+		if (op_el->opclass != classid)
+			continue;
+
+		for (j = 0; j < op_el->num_channels; j++) {
+			if (op_el->channel_scanlist[j].channel == ch)
 				return &op_el->channel_scanlist[j];
 		}
 	}
@@ -4681,7 +4690,7 @@ static void free_scanlist(struct wifi_radio_element *re)
 		return;
 
 	scanres_el = re->scanlist;
-	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
+	for (j = 0; j < scanres_el->num_opclass; j++) {
 		int k;
 		struct wifi_scanres_opclass_element *opclass;
 
@@ -4689,7 +4698,7 @@ static void free_scanlist(struct wifi_radio_element *re)
 		if (!opclass)
 			continue;
 
-		for (k = 0; k < opclass->num_channels_scanned; k++) {
+		for (k = 0; k < opclass->num_channels; k++) {
 			struct wifi_scanres_channel_element *ch_el;
 
 			ch_el = &opclass->channel_scanlist[k];
@@ -4731,11 +4740,11 @@ void free_scanlist_neighbors(struct wifi_radio_element *re)
 	if (!scanres_el)
 		return;
 
-	for (j = 0; j < scanres_el->num_opclass_scanned; j++) {
+	for (j = 0; j < scanres_el->num_opclass; j++) {
 		int k;
 		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
 
-		for (k = 0; k < opclass->num_channels_scanned; k++) {
+		for (k = 0; k < opclass->num_channels; k++) {
 			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
 
 			if (ch_el->nbrlist)
@@ -4752,7 +4761,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *channel;
 	struct wifi_radio_element *re;
-	int num_channels_scanned;
+	int num_channels;
 	int opclass_supported;
 	int i, j, k;
 
@@ -4773,8 +4782,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 		return -1;
 	}
 
-	/* FIXME: contains all supported opclasses from start */
-	opclass_supported = wifi_opclass_num_supported(opclass);
+	opclass_supported = wifi_opclass_num_supported_bw20(opclass);
 	re->scanlist->opclass_scanlist =
 		calloc(opclass_supported,
 			sizeof(struct wifi_scanres_opclass_element));
@@ -4784,30 +4792,31 @@ static int init_scanlist(struct agent *a, const char *radio)
 		goto error;
 	}
 
-	re->scanlist->num_opclass_scanned = 0;
+	re->scanlist->num_opclass = 0;
 	for (i = 0; i < opclass->entry_num; i++) {
 		entry = &opclass->entry[i];
 
-		if (!wifi_opclass_id_supported(opclass, entry->id))
+		if (!wifi_opclass_id_supported(opclass, entry->id)
+				|| entry->bandwidth != 20) /* caps */
 			continue;
 
 		re->scanlist->opclass_scanlist[k].opclass = entry->id;
 		re->scanlist->opclass_scanlist[k].bandwidth = entry->bandwidth;
-		/* FIXME contains all supported channels from start */
-		num_channels_scanned = entry->channel_num;;
-		re->scanlist->opclass_scanlist[k].num_channels_scanned =
-				num_channels_scanned;
+		/* Store for all supported channels in that opclass */
+		num_channels = entry->channel_num;
+		re->scanlist->opclass_scanlist[k].num_channels =
+				num_channels;
 
 		re->scanlist->opclass_scanlist[k].channel_scanlist =
-			calloc(num_channels_scanned,
+			calloc(num_channels,
 				sizeof(struct wifi_scanres_channel_element));
 
 		if (!re->scanlist->opclass_scanlist[k].channel_scanlist) {
 			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
 			goto error;
 		}
-		/* FIXME list stores all supported opclasses */
-		re->scanlist->num_opclass_scanned++;
+		/* Store for all supported opclasses */
+		re->scanlist->num_opclass++;
 
 		for (j = 0; j < entry->channel_num; j++) {
 			channel = &entry->channel[j];
@@ -5650,8 +5659,13 @@ static int agent_radio_update_scanlist(struct agent *a,
 	struct wifi_scanres_channel_element *scanres_el;
 
 	for (i = 0; i < bss_num; i++) {
+		uint8_t classid = wifi_opclass_find_id_from_channel(
+					&re->opclass,
+					bsss[i].channel,
+					20); /* caps */
 
-		scanres_el = wifi_get_scanres_ch_element(re, bsss[i].channel);
+		scanres_el = wifi_get_scanres_ch_element(re,
+							classid, bsss[i].channel);
 		if (!scanres_el)
 			continue;
 

@@ -730,13 +730,13 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	}
 
 	sl = ndev->re->scanlist;
-	for (i = 0; i < sl->num_opclass_scanned; i++) {
+	for (i = 0; i < sl->num_opclass; i++) {
 		op = sl->opclass_scanlist + i;
 
-		if (op->bandwidth != 20)
+		if (op->bandwidth != 20) /* caps */
 			continue;
 
-		for (j = 0; j < op->num_channels_scanned; j++) {
+		for (j = 0; j < op->num_channels; j++) {
 			ch = op->channel_scanlist + j;
 
 			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
@@ -834,10 +834,10 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 		}
 		sl = ndev->re->scanlist;
 
-		for (i = 0; i < sl->num_opclass_scanned; i++) {
+		for (i = 0; i < sl->num_opclass; i++) {
 			op = sl->opclass_scanlist + i;
 
-			for (j = 0; j < op->num_channels_scanned; j++) {
+			for (j = 0; j < op->num_channels; j++) {
 				int k;
 				ch = op->channel_scanlist + j;
 				trace("scan opclass %d channel %d num_neighbors %d\n",
@@ -853,7 +853,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 				continue;
 			}
 
-			for (j = 0; j < op->num_channels_scanned; j++) {
+			for (j = 0; j < op->num_channels; j++) {
 				ch = op->channel_scanlist + j;
 
 				if (ch->channel != channels[ci])
