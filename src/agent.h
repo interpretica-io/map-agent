@@ -500,7 +500,7 @@ struct wifi_radio_element {
 	uint32_t num_curr_opclass;
 	uint32_t num_unassoc_sta;
 	uint32_t num_bss;
-	uint32_t num_scanresult;
+	//uint32_t num_scanresult; /* scanresults->entry_num */
 
 	uint64_t tx_bytes;
 	uint64_t tx_packets;
@@ -798,7 +798,7 @@ char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
-void free_scanresults_neighbors(struct wifi_radio_element *re);
+void free_scanlist_neighbors(struct wifi_radio_element *re);
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(struct wifi_radio_element *re,
 		uint8_t ch);

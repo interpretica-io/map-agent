@@ -2791,7 +2791,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				continue;
 			r = a->radios + radio_index;
 
-			if (r->num_scanresult == 0 || !r->scanlist)
+			if (!r->scanlist)
 				continue;
 
 			for (op_index = 0; op_index < r->scanlist->num_opclass_scanned; op_index++) {
@@ -4669,7 +4669,7 @@ struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
 	return NULL;
 }
 
-static void free_scanresults(struct wifi_radio_element *re)
+static void free_scanlist(struct wifi_radio_element *re)
 {
 	trace("agent: %s: --->\n", __func__);
 
@@ -4677,7 +4677,7 @@ static void free_scanresults(struct wifi_radio_element *re)
 	int j;
 
 	/* return if no scanresults to free */
-	if (!re || !re->scanlist || re->num_scanresult == 0)
+	if (!re || !re->scanlist)
 		return;
 
 	scanres_el = re->scanlist;
@@ -4708,7 +4708,6 @@ static void free_scanresults(struct wifi_radio_element *re)
 	scanres_el->opclass_scanlist = NULL;
 	free(scanres_el);
 	scanres_el = NULL;
-	re->num_scanresult = 0;
 }
 
 #define ADD_NBR_TIMER 10
@@ -4723,7 +4722,7 @@ void reschedule_nbrlist_update(struct netif_fh *fh)
 	timer_set(&fh->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
 }
 
-void free_scanresults_neighbors(struct wifi_radio_element *re)
+void free_scanlist_neighbors(struct wifi_radio_element *re)
 {
 	struct wifi_scanres_element *scanres_el;
 	int j;
@@ -4766,15 +4765,11 @@ static int init_scanlist(struct agent *a, const char *radio)
 	opclass = &re->opclass;
 	k = 0;
 
-	if (re->num_scanresult)
-		free_scanresults(re);
+	free_scanlist(re);
 
-	re->num_scanresult = 1;
-
-	re->scanlist = calloc(re->num_scanresult, sizeof(*re->scanlist));
+	re->scanlist = calloc(1, sizeof(*re->scanlist));
 	if (!re->scanlist) {
 		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-		re->num_scanresult = 0;
 		return -1;
 	}
 
@@ -4826,7 +4821,7 @@ static int init_scanlist(struct agent *a, const char *radio)
 	return 0;
 
 error:
-	free_scanresults(re);
+	free_scanlist(re);
 	return -1;
 }
 
@@ -5751,7 +5746,7 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 	/* TODO: update scanlist using fresh results from the cache */
 
 	/* Empty scanlist & add most recent results for reporting */
-	free_scanresults_neighbors(re);
+	free_scanlist_neighbors(re);
 	ret = agent_radio_update_scanlist(a, re, bss, bss_num);
 
 	return ret;
@@ -6652,7 +6647,7 @@ void agent_free_radios(struct agent *a)
 
 		re = &a->radios[i];
 
-		free_scanresults(re);
+		free_scanlist(re);
 
 		free(re->bsslist);
 		re->bsslist = NULL;
