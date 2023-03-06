@@ -712,6 +712,78 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 //	return NULL;
 }
 
+/* Propagate scanlist with results cached in scanresults */
+int agent_scancache_to_scanlist(const struct agent *a,
+		struct wifi_netdev *ndev, bool fresh)
+{
+	int i;
+
+	if (WARN_ON(!a || !ndev))
+		return -1;
+
+	/* Empty the scanlist first */
+	free_scanlist_neighbors(ndev->re);
+
+	for (i = 0; i < ndev->re->scanresults.entry_num; i++) {
+		struct wifi_scanresults_entry *entry;
+		struct wifi_scanres_channel_element *ch;
+		struct wifi_scanres_neighbor_element *nbr;
+		struct wifi_bss *bss;
+		uint8_t classid_bw20;
+
+		entry = &ndev->re->scanresults.entry[i];
+		bss = &entry->bss;
+
+		if (fresh && entry->expired) {
+			/* don't use expired entries if fresh requested */
+			dbg("%s [%d/%d] won't report expired nbr " MACFMT "\n",
+			    __func__, entry->opclass, bss->channel, MAC2STR(bss->bssid));
+			continue;
+		}
+
+		classid_bw20 = wifi_opclass_find_id_from_channel(
+							&ndev->re->opclass,
+							bss->channel,
+							20); /* caps */
+
+		ch = wifi_get_scanres_ch_element(ndev->re, classid_bw20, bss->channel);
+		if (!ch)
+			/* unsupported opclass or channel */
+			continue;
+
+		if (!ch->num_neighbors)
+			nbr = calloc(1, sizeof(*(ch->nbrlist)));
+		else {
+			size_t size = (ch->num_neighbors + 1) * (sizeof(*(ch->nbrlist)));
+
+			nbr = (struct wifi_scanres_neighbor_element *)realloc(
+						ch->nbrlist, size);
+		}
+
+		if (WARN_ON(!nbr))
+			return -ENOMEM;
+
+		/* bssid */
+		memcpy(nbr[ch->num_neighbors].bssid, bss->bssid, 6);
+		/* ssid */
+		strncpy(nbr[ch->num_neighbors].ssid, (char *)bss->ssid,
+				sizeof(nbr[0].ssid) - 1);
+		/* rssi */
+		nbr[ch->num_neighbors].rssi = bss->rssi;
+		/* bw */
+		nbr[ch->num_neighbors].bw = wifi_bw_to_bw(bss->curr_bw);
+		/* utilization */
+		nbr[ch->num_neighbors].utilization = bss->load.utilization;
+		/* num_stations */
+		nbr[ch->num_neighbors].num_stations = bss->load.sta_count;
+
+		ch->nbrlist = nbr;
+		ch->num_neighbors++;
+	}
+
+	return 0;
+}
+
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_netdev *ndev, uint8_t status)
 {
@@ -724,12 +796,17 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	if (!a || !cmdu || !ndev || !ndev->re)
 		return -1;
 
-	if (!ndev->re->scanlist) {
-		dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
-		return -1;
-	}
+	/* The ndev->re->scanlist has been created & filled with entries for all
+	 * supported opclasses and channels upon start. Now the list gets filled
+	 * in with opclasses/channels for which we have actual results stored in
+	 * scan cache (ndev->re->scanresults).
+	 */
+	agent_scancache_to_scanlist(a, ndev, false);
 
 	sl = ndev->re->scanlist;
+	if (WARN_ON(!sl))
+		return -1;
+
 	for (i = 0; i < sl->num_opclass; i++) {
 		op = sl->opclass_scanlist + i;
 
@@ -738,7 +815,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 
 		for (j = 0; j < op->num_channels; j++) {
 			ch = op->channel_scanlist + j;
-
+			// TODO: Report only ch->num_neighbors <> 0
 			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
 					ndev->re->macaddr, op->opclass, ch, status);
 			if (ret)
@@ -755,15 +832,6 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 		    __func__, __LINE__);
 		return -1;
 	}
-
-	/* TODO: use scan cache */
-
-	/* Currently scanlist contains all supported opclasses so the
-	 * requirement for 'Requested Channels Scan - Stored' to report
-	 * all opc/ch combinations listed in Channel Scan Caps is met
-	 * but when moving to scan cache, this will no longer be true
-	 * and some opc/ch combinations may be missing. TODO: revisit
-	 */
 
 	return 0;
 }

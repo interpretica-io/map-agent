@@ -4653,7 +4653,7 @@ static void parse_radio(struct ubus_request *req, int type,
 	agent_config_opclass(re);
 }
 
-static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
+struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
 		struct wifi_radio_element *re, uint8_t classid, uint8_t ch)
 {
 	int i, j;
@@ -5702,28 +5702,7 @@ static int agent_radio_update_scanlist(struct agent *a,
 				sizeof(scanres_el->nbrlist->ssid) - 1);
 
 		scanres_el->nbrlist[idx].rssi = bsss[i].rssi;
-
-		switch (bsss[i].curr_bw) {
-		case BW20:
-			scanres_el->nbrlist[idx].bw = 20;
-			break;
-		case BW40:
-			scanres_el->nbrlist[idx].bw = 40;
-			break;
-		case BW80:
-			scanres_el->nbrlist[idx].bw = 80;
-			break;
-		case BW160:
-			scanres_el->nbrlist[idx].bw = 160;
-			break;
-		case BW8080:
-			scanres_el->nbrlist[idx].bw = 8080;
-			break;
-		default:
-			scanres_el->nbrlist[idx].bw = 20;
-			break;
-		}
-
+		scanres_el->nbrlist[idx].bw = wifi_bw_to_bw(bsss[i].curr_bw);
 		scanres_el->nbrlist[idx].utilization = bsss[i].load.utilization;
 		scanres_el->nbrlist[idx].num_stations = bsss[i].load.sta_count;
 	}
