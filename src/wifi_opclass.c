@@ -1155,3 +1155,14 @@ int wifi_opclass_channels_operable(struct wifi_radio_opclass *opclass, int bandw
 
 	return count;
 }
+
+struct wifi_radio_opclass_channel *wifi_opclass_get_channel(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel)
+{
+	struct wifi_radio_opclass_entry *entry;
+
+	entry = wifi_opclass_find_entry(opclass, id);
+	if (!entry)
+		return NULL;
+
+	return wifi_opclass_find_channel(entry, channel);
+}

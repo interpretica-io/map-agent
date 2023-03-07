@@ -474,6 +474,20 @@ struct wifi_scan_request {
 	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
 };
 
+struct wifi_cac_request {
+	uint8_t channel;
+	uint8_t opclass;
+	enum wifi_bw bw;
+	uint8_t ctrl_channel;
+	enum wifi_cac_method method;
+	uint8_t action;
+
+	bool report_failed;
+	uint8_t report_failed_channel;
+	uint8_t report_failed_opclass;
+	uint8_t report_failed_status;
+};
+
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -568,6 +582,10 @@ struct wifi_radio_element {
 
 	uint8_t reported_channel;
 	uint32_t reported_bandwidth;
+
+	struct agent *agent;
+	struct wifi_cac_request cac_request;
+	atimer_t preference_report_timer;
 };
 
 struct wifi_netdev {

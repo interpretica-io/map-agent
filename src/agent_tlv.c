@@ -925,6 +925,8 @@ int agent_gen_radio_oper_restrict(struct agent *a,
 int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 {
 	int ret, offset = 0;
+	uint8_t *num_radios_ptr;
+	uint8_t num_radios = 0;
 	int i;
 	struct tlv *t;
 
@@ -934,20 +936,101 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 
 	t->type = MAP_TLV_CAC_COMPLETION_REPORT;
 
-	t->data[offset++] = a->num_radios;	/* num radio */
+	num_radios_ptr = &t->data[offset++];
+	*num_radios_ptr = 0;
+
 	for (i = 0; i < a->num_radios; i++) {
 		struct wifi_radio_element *radio = a->radios + i;
+		struct wifi_radio_opclass_channel *channel;
 
-		memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
-		offset += 6;
-		t->data[offset++] = 0x01;	/* TODO dummy value; op class */
-		t->data[offset++] = 0x01;	/* TODO dummy value; channel */
+		/* Check if cac requested */
+		if (!radio->cac_request.channel &&
+		    !radio->cac_request.report_failed)
+			continue;
 
-		/* TODO harcoded value; cac completion status */
-		t->data[offset++] = CAC_COMP_REPORT_STATUS_OTHER;
-		t->data[offset++] = 0;	/* TODO harcoded value; num_pairs */
+		/* Get channel with dfs_state */
+		channel = wifi_opclass_get_channel(&radio->opclass, radio->cac_request.opclass, radio->cac_request.channel);
+
+		/* Now check opclass/channel state */
+		if (radio->cac_request.report_failed) {
+			memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
+			offset += 6;
+			t->data[offset++] = radio->cac_request.report_failed_channel;
+			t->data[offset++] = radio->cac_request.report_failed_opclass;
+
+			t->data[offset++] = radio->cac_request.report_failed_status;
+			t->data[offset++] = 0;
+
+			/* We are done with this request */
+			radio->cac_request.report_failed_channel = 0;
+			radio->cac_request.report_failed_opclass = 0;
+			radio->cac_request.report_failed_status = 0;
+			radio->cac_request.report_failed = false;
+			num_radios++;
+			continue;
+		}
+
+		if (WARN_ON(!channel)) {
+			memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
+			offset += 6;
+			t->data[offset++] = radio->cac_request.channel;
+			t->data[offset++] = radio->cac_request.opclass;
+
+			t->data[offset++] = CAC_COMP_REPORT_STATUS_NON_CONFORMANT;
+			t->data[offset++] = 0;
+
+			/* We are done with this request */
+			memset(&radio->cac_request, 0, sizeof(radio->cac_request));
+			num_radios++;
+			continue;
+		}
+
+		/* Check current dfs state */
+		switch (channel->dfs) {
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE:
+			WARN_ON(1);
+			break;
+		/* Nothing to report */
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE:
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC:
+			timer_set(&radio->preference_report_timer, (channel->cac_time + 10) * 1000);
+			break;
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE:
+			memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
+			offset += 6;
+			t->data[offset++] = radio->cac_request.channel;
+			t->data[offset++] = radio->cac_request.opclass;
+
+			t->data[offset++] = CAC_COMP_REPORT_STATUS_SUCCESSFUL;
+			t->data[offset++] = 0;
+
+			/* We are done with this request */
+			memset(&radio->cac_request, 0, sizeof(radio->cac_request));
+			num_radios++;
+			break;
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP:
+			memcpy(&t->data[offset], radio->macaddr, 6);	/* radio id */
+			offset += 6;
+			t->data[offset++] = radio->cac_request.channel;
+			t->data[offset++] = radio->cac_request.opclass;
+
+			t->data[offset++] = CAC_COMP_REPORT_STATUS_RADAR_DETECTED;
+
+			/* TODO should we report also subclasses? */
+			t->data[offset++] = 1;
+			t->data[offset++] = radio->cac_request.opclass;
+			t->data[offset++] = radio->cac_request.channel;
+
+			/* We are done with this request */
+			memset(&radio->cac_request, 0, sizeof(radio->cac_request));
+			num_radios++;
+			break;
+		default:
+			break;
+		}
 	}
 
+	*num_radios_ptr = num_radios;
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {

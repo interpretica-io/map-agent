@@ -5443,13 +5443,10 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	/* Cast to tlv */
 	cac_request = (struct tlv_cac_request *) tv[0][0]->data;
 
-	/* TODO support more than one - queue the work in agent struct */
-	if (cac_request->num_radio > 1)
-		return -1;
-
 	for (i = 0; i < cac_request->num_radio; i++) {
 		enum wifi_cac_method method;
 		enum wifi_bw bw;
+		uint32_t cac_time;
 		int cac_method;
 		int opclass;
 		int channel;
@@ -5477,6 +5474,27 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 			break;
 		}
 
+		/* Check if CAC ongoing */
+		if (re->cac_request.channel) {
+			/* Already ongoing */
+			if (re->cac_request.channel == channel &&
+			    re->cac_request.opclass == opclass)
+				continue;
+
+			/* Controller should first stop ongoing request */
+			re->cac_request.report_failed = true;
+			re->cac_request.report_failed_channel = channel;
+			re->cac_request.report_failed_opclass = opclass;
+			re->cac_request.report_failed_status = CAC_COMP_REPORT_STATUS_TOO_BUSY;
+			timer_set(&re->preference_report_timer, 0);
+			continue;
+		}
+
+		re->cac_request.channel = channel;
+		re->cac_request.bw = bw;
+		re->cac_request.opclass = opclass;
+		re->cac_request.method = method;
+
 		/* Lower layer expect control channel */
 		switch (opclass) {
 		case 128:
@@ -5490,13 +5508,36 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 			break;
 		}
 
-		ret = wifi_start_cac(re->name, channel, bw, method);
-		if (!ret)
-			break;
-	}
+		re->cac_request.ctrl_channel = channel;
 
-	if (WARN_ON(ret))
-		ret = -1;
+		/* Check if CAC required */
+		if (!wifi_opclass_cac_required(&re->opclass, channel, get_op_class_bw(opclass), &cac_time)) {
+			re->cac_request.report_failed = true;
+			re->cac_request.report_failed_channel = channel;
+			re->cac_request.report_failed_opclass = opclass;
+			re->cac_request.report_failed_status = CAC_COMP_REPORT_STATUS_SUCCESSFUL;
+			re->cac_request.channel = 0;
+			re->cac_request.opclass = 0;
+			timer_set(&re->preference_report_timer, 0);
+			continue;
+		}
+
+		/* Finally run CAC */
+		ret = wifi_start_cac(re->name, channel, bw, method);
+		if (ret) {
+			re->cac_request.report_failed = true;
+			re->cac_request.report_failed_channel = channel;
+			re->cac_request.report_failed_opclass = opclass;
+			re->cac_request.report_failed_status = CAC_COMP_REPORT_STATUS_OTHER;
+			re->cac_request.channel = 0;
+			re->cac_request.opclass = 0;
+			timer_set(&re->preference_report_timer, 0);
+		}
+
+		/* Check cac time */
+		cac_time += 10;
+		timer_set(&re->preference_report_timer, cac_time * 1000);
+	}
 
 	return ret;
 }
@@ -5524,18 +5565,17 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	/* Cast to tlv */
 	cac_term = (struct tlv_cac_termination *) tv[0][0]->data;
 
-	/* TODO support more than one - check queue and terminate */
-	if (cac_term->num_radio > 1)
-		return -1;
-
 	for (i = 0; i < cac_term->num_radio; i++) {
 		re = wifi_radio_id_to_radio_element(a, cac_term->radio[i].radio);
 		if (WARN_ON(!re))
 			continue;
 
 		ret = wifi_stop_cac(re->name);
-		if (!ret)
-			break;
+		if (!ret) {
+			/* We are done with this request */
+			memset(&re->cac_request, 0, sizeof(re->cac_request));
+			timer_del(&re->preference_report_timer);
+		}
 	}
 
 	if (WARN_ON(ret))

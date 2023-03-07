@@ -1622,6 +1622,10 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 		chan = blobmsg_data(data[0]);
 		bw = blobmsg_data(data[1]);
 
+		if (!strcmp(blobmsg_data(data[2]), "radar") ||
+		    !strcmp(blobmsg_data(data[2]), "move-start"))
+			timer_set(&radio->preference_report_timer, 1000);
+
 	} else if (!strcmp(event, "csa-finished")) {
 		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "channel", .type = BLOBMSG_TYPE_STRING },
@@ -3445,6 +3449,20 @@ static void agent_bh_lost_cb(atimer_t *t)
 				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
 }
 
+static void preference_report_timer_cb(atimer_t *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct wifi_radio_element *re = container_of(t, struct wifi_radio_element, preference_report_timer);
+	struct cmdu_buff *cmdu;
+
+	cmdu = agent_gen_channel_preference_report(re->agent, NULL);
+	if (cmdu) {
+		agent_send_cmdu(re->agent, cmdu);
+		cmdu_free(cmdu);
+	}
+}
+
 static void agent_trigger_bsta_sync(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, onboarding_scheduler);
@@ -4953,6 +4971,9 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 				agent_available_scan_timeout);
 		a->ifs[i].agent = a;
 		a->ifs[i].re = &a->radios[i];
+
+		a->radios[i].agent = a;
+		timer_init(&a->radios[i].preference_report_timer, preference_report_timer_cb);
 
 		for (j = 0; j < prev_len; j++) {
 			/* write back apcfg state if any */
@@ -6672,6 +6693,8 @@ void agent_free_radios(struct agent *a)
 		re->autconfig.key = NULL;
 		re->autconfig.m1_frame = NULL;
 		re->num_bss = 0;
+
+		timer_del(&re->preference_report_timer);
 	}
 	a->num_radios = 0;
 	memset(&a->radios, 0, sizeof(a->radios));
