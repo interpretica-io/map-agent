@@ -787,11 +787,14 @@ int agent_scancache_to_scanlist(const struct agent *a,
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_netdev *ndev, uint8_t status)
 {
+	trace("%s --->\n", __func__);
+
 	int i, j, ret;
 	struct wifi_scanres_element *sl;
 	struct wifi_scanres_opclass_element *op;
 	struct wifi_scanres_channel_element *ch;
 	int num_tlv = 0;
+	bool results_missing = false;
 
 	if (!a || !cmdu || !ndev || !ndev->re)
 		return -1;
@@ -807,31 +810,43 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	if (WARN_ON(!sl))
 		return -1;
 
-	for (i = 0; i < sl->num_opclass; i++) {
-		op = sl->opclass_scanlist + i;
+	do {
+		/* do: second iteration to send empty TLVs for all supported opc/ch
+		 * pairs in case there were no nbrs cached on any opc/ch pair.
+		 */
+		for (i = 0; i < sl->num_opclass; i++) {
+			op = sl->opclass_scanlist + i;
 
-		if (op->bandwidth != 20) /* caps */
-			continue;
+			if (op->bandwidth != 20) /* caps */
+				continue;
 
-		for (j = 0; j < op->num_channels; j++) {
-			ch = op->channel_scanlist + j;
-			// TODO: Report only ch->num_neighbors <> 0
-			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-					ndev->re->macaddr, op->opclass, ch, status);
-			if (ret)
-				return ret;
+			for (j = 0; j < op->num_channels; j++) {
+				ch = op->channel_scanlist + j;
 
-			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-			    __func__, __LINE__);
-			num_tlv++;
+				if (!ch->num_neighbors && !results_missing)
+					/* report only non-empty results */
+					continue;
+
+				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
+							ndev->re->macaddr, op->opclass,
+							ch, status);
+
+				if (ret)
+					return ret;
+
+				dbg("|%s:%d| Added Channel Scan Result TLV.\n",
+				    __func__, __LINE__);
+				num_tlv++;
+			}
 		}
-	}
 
-	if (!num_tlv) {
-		dbg("|%s:%d| No Scan Result TLV added.\n",
-		    __func__, __LINE__);
-		return -1;
-	}
+		if (!num_tlv) {
+			dbg("|%s:%d| No Scan Results found.\n",
+			    __func__, __LINE__);
+			/* do send empty TLVs for all supported opc/ch pairs */
+			results_missing = true;
+		}
+	} while (!num_tlv);
 
 	return 0;
 }
