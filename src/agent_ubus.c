@@ -1377,3 +1377,27 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 	blob_buf_free(&b);
 }
 
+void agent_notify_iface_event(struct agent *a, void *ev_ifname,
+		void *ev_type, void *ev_data)
+{
+	struct blob_buf b;
+	void *t;
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+
+	if (ev_ifname)
+		blobmsg_add_string(&b, "ifname", ev_ifname);
+
+	if (ev_type)
+		blobmsg_add_string(&b, "event", ev_type);
+
+	if (ev_data) {
+		t = blobmsg_open_table(&b, "data");
+		blobmsg_add_json_from_string(&b, (char *)ev_data);
+		blobmsg_close_table(&b, t);
+	}
+
+	ubus_send_event(a->ubus_ctx, "map.agent", b.head);
+	blob_buf_free(&b);
+}
