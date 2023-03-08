@@ -2193,7 +2193,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		char mac_str[18] = {0}, bssid_str[18] = {0};
 		uint8_t mac[6] = {0}, bssid[6] = {0};
 		int status;
-
+		char ev_data[512] = {0};
 
 		blobmsg_parse(data_attr, 3, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -2216,6 +2216,17 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		/* status */
 		status = atoi(blobmsg_data(data[2]));
+
+		/* notify event received */
+		snprintf(ev_data, sizeof(ev_data),
+				"{\"macaddr\":\""MACFMT"\""
+				",\"dst_bssid\":\""MACFMT"\"}"
+				",\"status\":%d}",
+				MAC2STR(mac),
+				MAC2STR(bssid),
+				status);
+
+		agent_notify_iface_event(a, ifname, "btm-resp", ev_data);
 
 		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
@@ -3089,6 +3100,16 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 			rcpi = rssi_to_rcpi(s->rssi[0]);
 			if (rcpi < rcfg->report_rcpi_threshold) {
 				struct cmdu_buff *cmdu;
+				char ev_data[512] = {0};
+
+				snprintf(ev_data, sizeof(ev_data),
+					"{\"macaddr\":\""MACFMT"\""
+					",\"low_rcpi_threshold\":%d"
+					",\"rcpi\":%d}",
+					MAC2STR(s->macaddr),
+					rcfg->report_rcpi_threshold, rcpi);
+
+				agent_notify_iface_event(a, fh->name, "sta_low_rcpi", ev_data);
 
 				cmdu = agent_gen_assoc_sta_metric_responsex(a,
 					a->cntlr_almac, s, fh);

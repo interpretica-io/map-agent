@@ -3916,11 +3916,11 @@ static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
 		uint8_t *src_bssid, uint8_t *sta_mac, uint8_t *dst_bssid,
 		struct sta_error_response *sta_resp, int count, uint8_t req_mode)
 {
+	trace("agent: %s: --->\n", __func__);
+
 	uint8_t target_bssid[6] = { 0 };
 	int ret = 0;
 	int i;
-
-	trace("agent: %s: --->\n", __func__);
 
 	dbg("steered STA mac: " MACFMT "\n", MAC2STR(sta_mac));
 	dbg("target bssid: " MACFMT "\n", MAC2STR(dst_bssid));
@@ -3957,6 +3957,19 @@ static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
 	if (!ret) {
 		/* BTM steering */
 		ret = agent_send_request_transition(a, sta_mac, fh, target_bssid, 0);
+		if (!ret) {
+			char ev_data[512] = {0};
+
+			snprintf(ev_data, sizeof(ev_data),
+					"{\"macaddr\":\""MACFMT"\""
+					",\"src_bssid\":\""MACFMT"\""
+					",\"dst_bssid\":\""MACFMT"\"}",
+					MAC2STR(sta_mac),
+					MAC2STR(src_bssid),
+					MAC2STR(target_bssid));
+
+			agent_notify_iface_event(a, fh->name, "request_btm", ev_data);
+		}
 	} else if (ret == 1) {
 		/* BTM disallowed */
 		dbg("Error steering: STA disallowed (BTM)\n");
