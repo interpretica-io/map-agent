@@ -3087,7 +3087,7 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
 
 			rcpi = rssi_to_rcpi(s->rssi[0]);
-			if (rcpi < rcfg->rcpi_threshold) {
+			if (rcpi < rcfg->report_rcpi_threshold) {
 				struct cmdu_buff *cmdu;
 
 				cmdu = agent_gen_assoc_sta_metric_responsex(a,
