@@ -943,14 +943,19 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	if (validity_int)
 		blobmsg_add_u32(&bb, "validity_int", validity_int);
 
-	/* Preferred Candidate List Included */
-	mode |= WIFI_BTMREQ_PREF_INC;
+	if (bss_num)
+		/* Preferred Candidate List Included */
+		mode |= WIFI_BTMREQ_PREF_INC;
+
 	/* Inform client of imminent disassociation */
 	mode |= WIFI_BTMREQ_DISASSOC_IMM;
 	blobmsg_add_u32(&bb, "mode", mode);
 
 	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
 			  NULL, NULL, 2 * 1000);
+	if (ret)
+		warn("[%s] %s request_btm failed!\n", ifname, __func__);
+
 	blob_buf_free(&bb);
 
 out:
