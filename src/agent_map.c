@@ -739,25 +739,55 @@ static int neighbor_list_add(struct netif_fh *fh, struct nbr *nbr,
 	return 0;
 }
 
-static int maybe_add_neighbor(struct agent *a,
-		struct netif_fh *fh, uint8_t *bssid, uint8_t *radio_mac)
+static int maybe_update_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid)
 {
-	dbg("|%s:%d| adding neighbor " MACFMT " for %s\n",
-	    __func__, __LINE__, MAC2STR(bssid), fh->name);
+	trace("%s: --->\n", __func__);
 
-	struct nbr nbr = { 0 };
 	struct neighbor *n = NULL;
-	struct wifi_radio_element *r;
-	int added = 0;
 
 	list_for_each_entry(n, &fh->nbrlist, list) {
 		if (!memcmp(n->nbr.bssid, bssid, 6)) {
-			/* bss already on the nbrlist, refresh last seen */
-			timestamp_update(&n->tsp);
-			added = 0; /* none added */
-			goto out;
+			/* bss found on the nbrlist */
+			struct wifi_radio_element *r;
+			struct wifi_scanresults_entry *e = NULL;
+
+			/* last observed time (topology) */
+			timestamp_update(&n->tsp); // TODO: revisit
+
+			r = wifi_radio_to_radio_element(a, fh->radio_name);
+			if (r)
+				e = wifi_scanresults_get_entry(&r->scanresults, bssid);
+
+			if (e && (n->nbr.reg != e->opclass
+						|| n->nbr.channel != e->bss.channel)) {
+
+				/* update channel and/or opclass */
+				n->nbr.reg = e->opclass;
+				n->nbr.channel = e->bss.channel;
+				/* override with actual scan tsp */
+				n->tsp = e->tsp;
+
+				/* synchronize nbr data in driver */
+				n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				reschedule_nbrlist_update(fh);
+			}
+
+			return 0; /* neighbor updated */
 		}
 	}
+
+	return -1;
+}
+
+static int add_neighbor(struct agent *a,
+		struct netif_fh *fh, uint8_t *bssid, uint8_t *radio_id)
+{
+	struct nbr nbr = { 0 };
+	struct wifi_radio_element *r;
+
+	dbg("|%s:%d| adding neighbor " MACFMT " for %s\n",
+	    __func__, __LINE__, MAC2STR(bssid), fh->name);
 
 	/* add new neighbor to the nbrlist & fill in basic info */
 	memcpy(nbr.bssid, bssid, 6);
@@ -766,34 +796,63 @@ static int maybe_add_neighbor(struct agent *a,
 	nbr.bssid_info = get_basic_bssid_info(fh);
 
 	/* Opclass & channel */
-	r = wifi_get_radio_by_mac(a, radio_mac);
+	r = wifi_get_radio_by_mac(a, radio_id);
 	if (r) {
 		/* own radio */
 		nbr.reg = r->current_opclass;
 		nbr.channel = r->current_channel;
 	} else {
-		/* use scanresults if present, each consecutive radio scan
-		 * will also cause update of reg & chan of neighbor list entries
-		 */
-		nbr.reg = 0;
-		nbr.channel = 0;
+		/* radio of another node */
+		struct wifi_scanresults_entry *e = NULL;
+
 		r = wifi_radio_to_radio_element(a, fh->radio_name);
 		if (r)
-			update_neighbors_from_scancache(a, &r->scanresults);
+			e = wifi_scanresults_get_entry(&r->scanresults, bssid);
+
+		if (e) {
+			nbr.reg = e->opclass;
+			nbr.channel = e->bss.channel;
+		}
 	}
 
 	/* Assume OFDM, will update to HT/VHT/HE based on AP caps */
 	nbr.phy = PHY_OFDM;
 
 	/* Add to the nbrlist */
-	added = !!neighbor_list_add(fh, &nbr, radio_mac);
+	if (neighbor_list_add(fh, &nbr, radio_id))
+		return -1;
 
-	if (added)
-		reschedule_nbrlist_update(fh);
+	/* synchronize nbr list in driver */
+	reschedule_nbrlist_update(fh);
 
-out:
-	return added;
+	return 0;
 }
+
+static int add_or_update_neighbor(struct agent *a, uint8_t *radio_id,
+		uint8_t *bssid, char *ssid, uint8_t len)
+{
+	struct netif_fh *fh = NULL;
+	int num_added = 0;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		uint8_t maxlen = 0;
+
+		maxlen = (strlen(fh->ssid) > len ? strlen(fh->ssid) : len);
+		if (!strncmp(ssid, fh->ssid, maxlen)) {
+			if (!maybe_update_neighbor(a, fh, bssid))
+				dbg("|%s:%d| updated neighbor " MACFMT "\n",
+				    __func__, __LINE__, MAC2STR(bssid));
+			else if (!add_neighbor(a, fh, bssid, radio_id)) {
+				dbg("|%s:%d| added neighbor " MACFMT "\n",
+				    __func__, __LINE__, MAC2STR(bssid));
+				num_added++;
+			}
+		}
+	}
+	return num_added;
+}
+
+
 
 static int agent_send_ap_caps_query(struct agent *a, uint8_t *origin)
 {
@@ -829,7 +888,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_ap_oper_bss *tlv;
 		uint8_t *tv_data;
 		uint16_t i, offset = 0;
-		int updated = 0;
+		int added = 0;
 
 		tlv = (struct tlv_ap_oper_bss *)tv[7][0]->data;
 		if (!tlv)
@@ -855,7 +914,6 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 			for (j = 0; j < num_bss; j++) {
 				uint8_t ssidlen = 0, len = 0;
 				uint8_t bssid[6];
-				struct netif_fh *fh = NULL;
 				char ssid[33] = {0};
 
 				memcpy(bssid, &tv_data[offset], 6);
@@ -876,25 +934,15 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 				offset += ssidlen; /* ssid */
 
-				list_for_each_entry(fh, &a->fhlist, list) {
-					uint8_t maxlen = 0;
-
-					maxlen = (strlen(fh->ssid) > len ?
-						   strlen(fh->ssid) : len);
-					if (!strncmp(ssid, fh->ssid, maxlen)) {
-						dbg("|%s:%d| add neighbor " MACFMT "\n",
-						    __func__, __LINE__, MAC2STR(bssid));
-						updated += maybe_add_neighbor(a, fh,
-							bssid, radio_id);
-					}
-				}
+				added += add_or_update_neighbor(a, radio_id,
+								bssid, ssid, len);
 
 				backhaul_mod_blacklist(a, cmdu->dev_ifname, ssid, len, bssid);
 				/* TODO: add bh neighbors for bsta steering */
 			}
 		}
 
-		if (updated) {
+		if (added) {
 			/* At least one neighbor added for current fh */
 
 			/* Query sender for AP capability to update bssid_info */
@@ -5289,15 +5337,14 @@ static void update_neighbor_params(struct agent *a, uint8_t *bssid,
 					n->tsp = *tsp;
 
 				n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				/* Synchronize nbr list in driver */
 				reschedule_nbrlist_update(p);
 			}
 		}
 	}
 }
 
-/* Uses data collected in scan cache to update neighbor
- * data, in particular opclass and channel information.
- */
+/* Uses data collected in scan cache to update ALL neighbors */
 void update_neighbors_from_scancache(struct agent *a,
 		struct wifi_scanresults *results)
 {
@@ -5311,39 +5358,6 @@ void update_neighbors_from_scancache(struct agent *a,
 				e->opclass,
 				e->bss.channel,
 				&e->tsp);
-	}
-}
-
-/* TODO: deprecate */
-void update_neighbors_from_scanlist(struct agent *a,
-		struct wifi_radio_element *re)
-{
-	trace("%s --->\n", __func__);
-
-	struct wifi_scanres_element *srel;
-	struct wifi_scanres_channel_element *ch_scanlist;
-	int i, j, k;
-
-	if (WARN_ON(!re))
-		return;
-
-	/* Assuming scanlist already updated (agent_radio_scanresults) */
-	srel = re->scanlist;
-	if (!srel)
-		return;
-
-	for (i = 0; i < srel->num_opclass; i++) {
-		for (j = 0; j < srel->opclass_scanlist[i].num_channels; j++) {
-			ch_scanlist = &srel->opclass_scanlist[i].channel_scanlist[j];
-			for (k = 0; k < ch_scanlist->num_neighbors; k++) {
-				/* Update channel & reg of the neighbor in agent */
-				update_neighbor_params(a,
-							ch_scanlist->nbrlist[k].bssid,
-							srel->opclass_scanlist[i].opclass,
-							ch_scanlist->channel,
-							NULL);
-			}
-		}
 	}
 }
 
