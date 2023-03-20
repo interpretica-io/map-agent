@@ -632,14 +632,33 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 			continue;
 
 		memcpy(r->radio, radio->macaddr, 6);
-		r->num_cac = 1;
+		r->num_cac = 0;
 		offset += sizeof(*r);
-		for (j = 0; j < r->num_cac; j++) {
+		for (j = 0; j < 4; j++) {
 			struct cac_cap_cac *c =
 				(struct cac_cap_cac *)&t->data[offset];
 			uint32_t cac_time = 60;
 
-			c->supp_method |= CAC_METHOD_CONTINUOUS_CAC;
+			if ((radio->cac_methods & (1U << j)) == 0)
+				continue;
+
+			switch (j) {
+			case WIFI_CAC_CONTINUOUS:
+				c->supp_method = CAC_METHOD_CONTINUOUS_CAC;
+				break;
+			case WIFI_CAC_DEDICATED:
+				c->supp_method = CAC_METHOD_DEDICATED_RADIO;
+				break;
+			case WIFI_CAC_MIMO_REDUCED:
+				c->supp_method = CAC_METHOD_MIMO_DIM_REDUCED;
+				break;
+			case WIFI_CAC_TIME_SLICED:
+				c->supp_method = CAC_METHOD_TIME_SLICED;
+				break;
+			default:
+				break;
+			}
+
 			/* TODO/revisit for putting data in duration buffer, 3 byte */
 			put_duration_data(c->duration, cac_time);
 			c->num_opclass = wifi_opclass_dfs_num(opclass);
@@ -670,6 +689,8 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 					num++;
 				}
 			}
+
+			r->num_cac++;
 		}
 	}
 

@@ -584,6 +584,7 @@ struct wifi_radio_element {
 	uint32_t reported_bandwidth;
 
 	struct agent *agent;
+	uint32_t cac_methods;			/**< bitmap of wifi_cac_method */
 	struct wifi_cac_request cac_request;
 	atimer_t preference_report_timer;
 };

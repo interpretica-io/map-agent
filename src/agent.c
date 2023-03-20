@@ -4576,6 +4576,28 @@ static void parse_radio_stats(struct ubus_request *req, int type,
 		re->rx_unknown_packets = blobmsg_get_u64(tb[11]);
 }
 
+static void parse_radio_cac_methods(struct ubus_request *req, int type,
+				    struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	struct blob_attr *method;
+	int rem_methods;
+
+	blobmsg_for_each_attr(method, msg, rem_methods) {
+		if (blobmsg_type(method) != BLOBMSG_TYPE_STRING)
+			continue;
+
+		if (!strcmp(blobmsg_data(method), "continous"))
+			re->cac_methods |= 1U << WIFI_CAC_CONTINUOUS;
+		else if (!strcmp(blobmsg_data(method), "mimo-reduced"))
+			re->cac_methods |= 1U << WIFI_CAC_MIMO_REDUCED;
+		else if (!strcmp(blobmsg_data(method), "continous-dedicated"))
+			re->cac_methods |= 1U << WIFI_CAC_DEDICATED;
+		else if (!strcmp(blobmsg_data(method), "time-sliced"))
+			re->cac_methods |= 1U << WIFI_CAC_TIME_SLICED;
+	}
+}
+
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -4595,7 +4617,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[11] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
 		[12] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
 		[13] = { .name = "vendor_id", .type = BLOBMSG_TYPE_STRING },
-		[14] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE }
+		[14] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
+		[15] = { .name = "cac_methods", .type = BLOBMSG_TYPE_ARRAY },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
@@ -4687,6 +4710,9 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[14])
 		parse_radio_stats(req, type, tb[14]);
+
+	if (tb[15])
+		parse_radio_cac_methods(req, type, tb[15]);
 
 	//Put the preference as per the config file
 	agent_config_opclass(re);
