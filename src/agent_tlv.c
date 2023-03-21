@@ -609,6 +609,7 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 	struct wifi_radio_element *radio;
 	struct wifi_radio_opclass *opclass;
 	struct wifi_radio_opclass_entry *entry;
+	int cac;
 
 	t = cmdu_reserve_tlv(cmdu, 512);
 	if (!t)
@@ -625,6 +626,9 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 		struct cac_cap_radio *r =
 			(struct cac_cap_radio *)&t->data[offset];
 
+		/* Today we have 60/600 seconds */
+		uint32_t cac_time[] = {60, 600};
+
 		radio = a->radios + i;
 		opclass = &radio->opclass;
 
@@ -634,63 +638,78 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 		memcpy(r->radio, radio->macaddr, 6);
 		r->num_cac = 0;
 		offset += sizeof(*r);
+
 		for (j = 0; j < 4; j++) {
 			struct cac_cap_cac *c =
 				(struct cac_cap_cac *)&t->data[offset];
-			uint32_t cac_time = 60;
+			int num_opclass = 0;
 
 			if ((radio->cac_methods & (1U << j)) == 0)
 				continue;
 
-			switch (j) {
-			case WIFI_CAC_CONTINUOUS:
-				c->supp_method = CAC_METHOD_CONTINUOUS_CAC;
-				break;
-			case WIFI_CAC_DEDICATED:
-				c->supp_method = CAC_METHOD_DEDICATED_RADIO;
-				break;
-			case WIFI_CAC_MIMO_REDUCED:
-				c->supp_method = CAC_METHOD_MIMO_DIM_REDUCED;
-				break;
-			case WIFI_CAC_TIME_SLICED:
-				c->supp_method = CAC_METHOD_TIME_SLICED;
-				break;
-			default:
-				break;
-			}
+			for (cac = 0; cac < ARRAY_SIZE(cac_time); cac++) {
 
-			/* TODO/revisit for putting data in duration buffer, 3 byte */
-			put_duration_data(c->duration, cac_time);
-			c->num_opclass = wifi_opclass_dfs_num(opclass);
-			offset += sizeof(*c);
-			for (k = 0; k < opclass->entry_num; k++) {
-				entry = &opclass->entry[k];
-				struct cac_cap_opclass *op =
-					(struct cac_cap_opclass *)&t->data[offset];
-				int num = 0;
+				c = (struct cac_cap_cac *)&t->data[offset];
+				num_opclass = 0;
 
-				if (!wifi_opclass_id_dfs_supported(opclass, entry->id))
-					continue;
-
-				op->classid = entry->id;
-				op->num_channel = wifi_opclass_id_dfs_num(opclass, entry->id);
-				offset += sizeof(*op) + op->num_channel;
-
-				for (l = 0; l < entry->channel_num; l++) {
-					if (!wifi_opclass_is_channel_supported(&entry->channel[l]))
-						continue;
-					if (!wifi_opclass_is_dfs_channel(&entry->channel[l]))
-						continue;
-
-					op->channel[num] = entry->channel[l].channel;
-					if (entry->channel[l].cac_time > cac_time)
-						cac_time = entry->channel[l].cac_time;
-					put_duration_data(c->duration, cac_time);
-					num++;
+				switch (j) {
+				case WIFI_CAC_CONTINUOUS:
+					c->supp_method = CAC_METHOD_CONTINUOUS_CAC;
+					break;
+				case WIFI_CAC_DEDICATED:
+					c->supp_method = CAC_METHOD_DEDICATED_RADIO;
+					break;
+				case WIFI_CAC_MIMO_REDUCED:
+					c->supp_method = CAC_METHOD_MIMO_DIM_REDUCED;
+					break;
+				case WIFI_CAC_TIME_SLICED:
+					c->supp_method = CAC_METHOD_TIME_SLICED;
+					break;
+				default:
+					break;
 				}
-			}
 
-			r->num_cac++;
+				/* TODO/revisit for putting data in duration buffer, 3 byte */
+				put_duration_data(c->duration, cac_time[cac]);
+				c->num_opclass = 0;
+				offset += sizeof(*c);
+
+				for (k = 0; k < opclass->entry_num; k++) {
+					entry = &opclass->entry[k];
+					struct cac_cap_opclass *op =
+					(struct cac_cap_opclass *)&t->data[offset];
+					int num = 0;
+
+					if (!wifi_opclass_id_dfs_supported(opclass, entry->id))
+						continue;
+
+					op->classid = entry->id;
+					op->num_channel = 0;
+
+					for (l = 0; l < entry->channel_num; l++) {
+						if (!wifi_opclass_is_channel_supported(&entry->channel[l]))
+							continue;
+						if (!wifi_opclass_is_dfs_channel(&entry->channel[l]))
+							continue;
+						if (entry->channel[l].cac_time != cac_time[cac])
+							continue;
+
+						op->channel[num] = entry->channel[l].channel;
+						num++;
+					}
+
+					if (!num)
+						continue;
+
+					op->num_channel = num;
+					offset += sizeof(*op) + op->num_channel;
+
+					num_opclass++;
+				}
+
+				c->num_opclass = num_opclass;
+				r->num_cac++;
+			}
 		}
 	}
 
