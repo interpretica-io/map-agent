@@ -2697,58 +2697,79 @@ static bool may_enable_fhs(struct agent *a)
 	return agent_has_active_backhaul(a) ? true : false;
 }
 
+static void wifi_radio_handle_survey_evt(struct agent *a, char *radio,
+		struct blob_attr *tb_data)
+{
+	dbg("%s --->\n", __func__);
+
+	struct blob_attr *data[3];
+	static const struct blobmsg_policy supp_attrs[3] = {
+		[0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+		[1] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32 },
+	};
+	struct wifi_radio_element *r;
+	uint32_t cur_ch;
+	int dBm;
+	int i;
+
+	if (!tb_data)
+		return;
+
+	blobmsg_parse(supp_attrs, 3, data,
+		blobmsg_data(tb_data), blobmsg_data_len(tb_data));
+
+	if (!data[0] || !data[1] || !data[2]) {
+		dbg("|%s:%d| Wifi event parse error.\n", __func__, __LINE__);
+		return;
+	}
+	cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
+
+	r = wifi_radio_to_radio_element(a, radio);
+	if (!r || !r->scanlist)
+		return;
+
+	for (i = 0; i < r->scanlist->num_opclass; i++) {
+		struct wifi_scanres_opclass_element *op;
+		int j;
+
+		op = r->scanlist->opclass_scanlist + i;
+
+		for (j = 0; j < op->num_channels; j++) {
+			struct wifi_scanres_channel_element *ch;
+
+			if (op->channel_scanlist[j].channel == cur_ch) {
+				ch = op->channel_scanlist + j;
+				dBm = (int8_t)blobmsg_get_u32(data[1]);
+				ch->anpi = wifi_noise_to_anpi(dBm);
+				ch->utilization = (uint8_t)blobmsg_get_u32(data[2]);
+				return;
+			}
+		}
+	}
+}
+
 static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 {
 	dbg("%s --->\n", __func__);
+
 	struct agent *a = (struct agent *) c;
-	struct blob_attr *tb[6];
+	struct blob_attr *tb[3];
 	static const struct blobmsg_policy ev_attr[6] = {
-		[0] = { .name = "radio", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "action", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
-		[3] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
-		[5] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+		[0] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	}; /* TODO: poor solution*/
 
-	int dBm;
-	int radio_index;
-	uint32_t cur_ch;
+	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
-	struct wifi_radio_element *r;
-
-	blobmsg_parse(ev_attr, 6, tb, blob_data(msg), blob_len(msg));
-
-	/* FIXME: these should be parsed based on event name */
 	if (tb[0] && tb[1]) {
-		char radio[18] = {0}, action[14] = {0};
-		bool scan_finished;
-
-		strncpy(radio, blobmsg_data(tb[0]), sizeof(radio) - 1);
-		strncpy(action, blobmsg_data(tb[1]), sizeof(action) - 1);
-		dbg("%s for %s\n", action, radio);
-
-		scan_finished = !strcmp(action, "scan_finished");
-		if (scan_finished) {
-			struct wifi_netdev *ndev =
-				wifi_radio_to_netdev(a, radio);
-
-			if (WARN_ON(!ndev || !ndev->re)) {
-				dbg("Current radio_element not found.\n");
-				return;
-			}
-			ndev->re->scan_state = SCAN_DONE;
-
-			handle_wifi_radio_scan_finished(a, ndev);
-		}
-	}
-
-	if (tb[2] && tb[3]) {
 		char radio[18] = {0}, event[14] = {0};
 
-		strncpy(radio, blobmsg_data(tb[3]), sizeof(radio) - 1);
-		strncpy(event, blobmsg_data(tb[2]), sizeof(event) - 1);
-		dbg("%s for %s\n", event, radio);
+		strncpy(radio, blobmsg_data(tb[1]), sizeof(radio) - 1);
+		strncpy(event, blobmsg_data(tb[0]), sizeof(event) - 1);
+
+		dbg("%s: Handling %s for %s\n", __func__, event, radio);
 
 		if (!strcmp(event, "ap-enabled")) {
 			/* TODO: do this on event-basis, meaning don't teardown
@@ -2780,55 +2801,23 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				agent_send_cmdu(a, cmdu);
 				cmdu_free(cmdu);
 			}
-		}
-	}
+		} else if (!strcmp(event, "scan_finished")) {
+			struct wifi_netdev *ndev =
+				wifi_radio_to_netdev(a, radio);
 
-	if (tb[3] && tb[4] && tb[5]) {
-		struct blob_attr *data[3];
-		static const struct blobmsg_policy supp_attrs[3] = {
-			[0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
-			[1] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
-			[2] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32 },
-		};
-
-		blobmsg_parse(supp_attrs, 3, data,
-				blobmsg_data(tb[5]), blobmsg_data_len(tb[5]));
-		if (!data[0] || !data[1] || !data[2]) {
-			dbg("Wifi event parse error.\n");
-			return;
-		}
-
-		cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
-		for (radio_index = 0; radio_index < a->num_radios; radio_index++) {
-			int i;
-
-			if (strcmp(a->radios[radio_index].name, blobmsg_data(tb[3])))
-				continue;
-			r = a->radios + radio_index;
-
-			if (!r->scanlist)
-				continue;
-
-			for (i = 0; i < r->scanlist->num_opclass; i++) {
-				struct wifi_scanres_opclass_element *op;
-				int j;
-
-				op = r->scanlist->opclass_scanlist + i;
-
-				for (j = 0; j < op->num_channels; j++) {
-					struct wifi_scanres_channel_element *ch;
-
-					if (op->channel_scanlist[j].channel == cur_ch) {
-						ch = op->channel_scanlist + j;
-						dBm = (int8_t)blobmsg_get_u32(data[1]);
-						ch->anpi = wifi_noise_to_anpi(dBm);
-						ch->utilization = (uint8_t)blobmsg_get_u32(data[2]);
-						return;
-					}
-				}
-
+			if (WARN_ON(!ndev || !ndev->re)) {
+				dbg("%s: Current radio_element not found.\n", __func__);
+				return;
 			}
-		}
+			ndev->re->scan_state = SCAN_DONE;
+
+			handle_wifi_radio_scan_finished(a, ndev);
+		} else if (!strcmp(event, "survey")) {
+			if (!tb[2])
+				return;
+			wifi_radio_handle_survey_evt(a, radio, tb[2]);
+		} else
+			dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 	}
 }
 
