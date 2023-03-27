@@ -21,15 +21,19 @@ exec_cmd apt install -y iproute2
 
 # libwifi-*.so + libeasy.so
 cd /opt/dev
-rm -fr easy-soc-libs
+rm -fr libeasy
 mkdir -p /usr/include/easy
-exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/easy-soc-libs.git
-cd easy-soc-libs/libeasy
+exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libeasy.git
+cd libeasy
 exec_cmd make CFLAGS+="-I/usr/include/libnl3"
 exec_cmd cp -a libeasy*.so* /usr/lib
 exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h /usr/include/easy/
-cd ../libwifi
-exec_cmd make WIFI_TYPE=TEST
+
+cd /opt/dev
+rm -fr libwifi
+exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libwifi.git
+cd libwifi
+exec_cmd make HAS_WIFI=1 WIFI_TYPE=TEST
 exec_cmd cp wifidefs.h wifiutils.h wifiops.h wifi.h /usr/include
 exec_cmd cp -a libwifi*.so* /usr/lib
 
