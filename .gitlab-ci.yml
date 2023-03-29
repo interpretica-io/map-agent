@@ -13,7 +13,7 @@ variables:
 
 run_compile_test:
     stage: compile_test
-    image: iopsys/code-analysis
+    image: dev.iopsys.eu:5050/iopsys/gitlab-ci-pipeline/code-analysis
     allow_failure: false
     script:
         - "./gitlab-ci/install-dependencies.sh"
@@ -28,7 +28,7 @@ run_compile_test:
 
 #run_functional_test:
 #    stage: functional_test
-#    image: iopsys/code-analysis-dev
+#    image: dev.iopsys.eu:5050/iopsys/gitlab-ci-pipeline/code-analysis
 #    allow_failure: false
 #    script:
 #        - "./gitlab-ci/install-dependencies.sh"
