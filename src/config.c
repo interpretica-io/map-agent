@@ -1455,6 +1455,7 @@ static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 	return NULL;
 }
 
+#if (EASYMESH_VERSION > 2)
 static struct dpp_uri_cfg *get_dpp_uri_by_name(struct agent_config *c,
 		const char *ifname)
 {
@@ -1480,6 +1481,7 @@ struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
 
 	return NULL;
 }
+#endif
 
 static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,
 							const char *name)

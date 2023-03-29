@@ -155,7 +155,10 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	struct agent *agent = container_of(obj, struct agent, obj_dbg);
 	struct blob_buf bb = {};
 	struct netif_bk *bk = NULL;
-	void *a, *b, *c, *d, *t, *tt;
+	void *a, *b, *t;
+#if (EASYMESH_VERSION > 2)
+	void  *c, *d, *tt;
+#endif
 
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "backhauls");
@@ -163,8 +166,9 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		char bssidstr[18] = {0};
 		char bssidwanstr[18] = {0};
 		char bssidcfgstr[18] = {0};
+#if (EASYMESH_VERSION > 2)
 		int i;
-
+#endif
 		if (!bk->cfg)
 			continue;
 

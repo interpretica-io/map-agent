@@ -5892,7 +5892,9 @@ int agent_init_interfaces(struct agent *a)
 	struct agent_config *cfg = &a->cfg;
 	struct netif_fhcfg *f;
 	struct netif_bkcfg *b;
+#if (EASYMESH_VERSION > 2)
 	struct dpp_uri_cfg *u;
+#endif
 	wifi_object_t wifi_obj;
 	uint32_t ieee1905_obj = 0;
 	int ret, retry = 0;

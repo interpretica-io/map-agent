@@ -1,7 +1,7 @@
 /*
  * Copyright (C) 2023 IOPSYS Software Solutions AB. All rights reserved.
  */
-
+#if (EASYMESH_VERSION > 2)
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -1212,3 +1212,4 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 	free(test);
 }
+#endif
