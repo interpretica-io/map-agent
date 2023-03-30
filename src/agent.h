@@ -244,7 +244,6 @@ struct netif_fh {
 	int bssload;
 	struct netif_fhcfg *cfg;
 	int nbr_scan;
-	atimer_t rdr_timer; /** radar nop timer */
 	atimer_t nbr_timer; /** refresh neighbor list timer */
 	atimer_t bss_timer; /** refresh own bss timer */
 

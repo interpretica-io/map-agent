@@ -1,10 +1,9 @@
 /*
- * agent.c
- * wifiagent core
+ * agent.c - Multi-AP easymesh agent
  *
- * Copyright (C) 2019 IOPSYS Software Solutions AB. All rights reserved.
+ * Copyright (C) 2019-2023 IOPSYS Software Solutions AB. All rights reserved.
  *
- * Author: anjan.chanda@iopsys.eu
+ * See LICENSE file for licensing information.
  *
  */
 
@@ -2562,92 +2561,6 @@ out_str:
 	free(str);
 }
 
-static void wifi_handle_radar_event_done(atimer_t *t)
-{
-	struct netif_fh *ifptr = container_of(t, struct netif_fh, rdr_timer);
-	char oui[7] = {0};
-
-	if (!btostr((uint8_t *)EASYMESH_VENDOR_EXT_OUI, 3, oui))
-		return;
-
-	wifi_del_vendor_ie(ifptr->name, 1, oui, NULL);
-}
-
-static int wifi_handle_radar_event(struct agent *a, char *ifname)
-{
-	struct netif_fh *ifptr;
-	bool ifready = false;
-	int ret;
-	struct timeval now;
-	char oui[7] = {0};
-	char data[20]= "dd06aa04";
-	unsigned char buf[] = {
-			0xdd, 0x06,
-			0xaa, 0x04, 0x00, 0x00, 0x00, 0x00,
-	};
-
-	if (!btostr((uint8_t *)EASYMESH_VENDOR_EXT_OUI, 3, oui))
-		return -1;
-
-	list_for_each_entry(ifptr, &a->fhlist, list) {
-		if (!strcmp(ifptr->name, ifname)) {
-			ifready = true;
-			break;
-		}
-	}
-	if (!ifready)
-		return -1;
-
-	if (!gettimeofday(&now, NULL))
-		memcpy(&buf[4], (uint32_t *)&now.tv_sec, 4);
-
-	btostr(buf, 8, data);
-
-	ret = wifi_add_vendor_ie(ifname, 1, oui, data);
-
-	timer_init(&ifptr->rdr_timer, wifi_handle_radar_event_done);
-	timer_set(&ifptr->rdr_timer, 1800 * 1000);  /* 30 mins */
-
-	return ret;
-}
-
-static void wifi_dfs_event_handler(void *c, struct blob_attr *msg)
-{
-	struct agent *a = (struct agent *)c;
-	const char *ifdev, *action;
-	struct json_object *jmsg;
-	char *str;
-
-	dbg("%s: ------------>\n", __func__);
-
-	str = blobmsg_format_json(msg, true);
-	if (!str)
-		return;
-
-	jmsg = json_tokener_parse(str);
-	if (!jmsg)
-		goto out_str;
-
-	if (!json_object_is_type(jmsg, json_type_object))
-		goto out_json;
-
-	ifdev = json_get_string(jmsg, "radio");
-	if (!ifdev)
-		goto out_json;
-
-	action = json_get_string(jmsg, "action");
-	if (!action)
-		goto out_json;
-
-	if (!strcmp(action, "radar_detected"))
-		wifi_handle_radar_event(a, (char *)ifdev);
-
-out_json:
-	json_object_put(jmsg);
-out_str:
-	free(str);
-}
-
 uint8_t wifi_noise_to_anpi(int n)
 {
 	if (!n)
@@ -4295,7 +4208,6 @@ static void agent_event_handler(struct ubus_context *ctx,
 	} evs[] = {
 		{ "wifi.sta", wifi_sta_event_handler },
 		{ "wifi.channel", wifi_channel_event_handler },
-		{ "wifi.dfs", wifi_dfs_event_handler },
 		{ "wifi.radio", wifi_radio_event_handler },
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
@@ -6403,7 +6315,6 @@ static void netif_free(struct agent *a, struct netif_fh *n)
 	clear_restrict_stalist(n);
 
 	/* cancel timers */
-	timer_del(&n->rdr_timer);
 	timer_del(&n->nbr_timer);
 	timer_del(&n->bss_timer);
 	timer_del(&n->util_threshold_timer);
