@@ -63,7 +63,7 @@
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
 #include "agent_map.h"
-#include "plugin.h"
+#include "cmdu_extension.h"
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "backhaul.h"
@@ -644,19 +644,36 @@ do {									   \
 	}								   \
 } while (0)
 
-static int agent_load_plugins(struct agent *a)
+#ifdef VENDOR_EXTENSION
+static int agent_load_extensions(struct agent *a)
 {
-	char *argv[] = {"wfa_delm"};
-	int argc = 1;
+#define EXTENSION_PLUGIN_MAX_NUM	8
+	char *argv[EXTENSION_PLUGIN_MAX_NUM] = {0};
+	struct agent_extension_config *e;
+	int argc = 0;
 	int ret;
 
-	INIT_LIST_HEAD(&a->pluginlist);
 
-	info("map-agent: load plugins\n");
-	ret = plugins_load(argc, argv, &a->pluginlist);
+	list_for_each_entry(e, &a->cfg.extlist, list) {
+		argv[argc++] = e->name;
+
+		if (argc >= EXTENSION_PLUGIN_MAX_NUM)
+			break;
+	}
+
+	info("map-agent: load extensions\n");
+	INIT_LIST_HEAD(&a->extlist);
+	ret = load_extensions(argc, argv, &a->extlist);
 
 	return ret;
 }
+
+static void agent_unload_extensions(struct agent *a)
+{
+	if (a)
+		unload_extensions(&a->extlist);
+}
+#endif
 
 int (*compare)(const void *a, const void *b);
 
@@ -4241,16 +4258,18 @@ static void agent_event_handler(struct ubus_context *ctx,
 
 static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 {
-	struct agent *a = (struct agent *)c;
-	char *tlvstr = NULL;
-	uint8_t *tlv = NULL;
-	char in_ifname[16] = {0};
 	char src[18] = { 0 }, src_origin[18] = { 0 };
+	struct agent *a = (struct agent *)c;
 	uint8_t srcmac[6], origin[6];
-	int len = 0;
-	uint16_t type;
-	uint16_t mid = 0;
+	char in_ifname[16] = {0};
 	struct blob_attr *tb[6];
+	char *cmdustr = NULL;
+	uint8_t *cmdu = NULL;
+	int cmdu_strlen = 0;
+	uint16_t mid = 0;
+	int cmdulen = 0;
+	uint16_t type;
+	int ret;
 	static const struct blobmsg_policy cmdu_attrs[6] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT16 },
 		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT16 },
@@ -4294,27 +4313,36 @@ static void ieee1905_cmdu_event_handler(void *c, struct blob_attr *msg)
 	}
 
 	if (tb[5]) {
-		len = blobmsg_data_len(tb[5]) - 16;
-		tlvstr = calloc(len + 1, sizeof(char));
-		if (!tlvstr)
+		cmdu_strlen = blobmsg_data_len(tb[5]);
+		cmdulen = (cmdu_strlen - 1) / 2;
+
+		cmdustr = calloc(cmdu_strlen + 1, sizeof(char));
+		if (!cmdustr)
 			return;
 
-		strncpy(tlvstr, blobmsg_data(tb[5]) + 16, len);
-		len = (len - 1) / 2;
-		tlv = calloc(len, sizeof(uint8_t));
-		if (!tlv) {
-			free(tlvstr);
+		strncpy(cmdustr, blobmsg_data(tb[5]), cmdu_strlen);
+		cmdu = calloc(cmdulen, sizeof(uint8_t));
+		if (!cmdu) {
+			free(cmdustr);
 			return;
 		}
 
-		strtob(tlvstr, len, tlv);
-
-		free(tlvstr);
-
+		strtob(cmdustr, cmdulen, cmdu);
+		free(cmdustr);
 	}
 
-	agent_handle_map_event(a, type, mid, in_ifname, srcmac, origin, tlv, len);
-	free(tlv);
+	ret = CMDU_HOOK(a, type, mid,
+			srcmac,
+			cmdu, cmdulen,
+			CMDU_RX);
+	if (ret == CMDU_DROP) {
+		warn("[%s]: cmdu 0x%04X dropped by extension at Rx\n", __func__, type);
+		goto out;
+	}
+
+	agent_handle_map_event(a, type, mid, in_ifname, srcmac, origin, cmdu + 8, cmdulen - 8);
+out:
+	free(cmdu);
 }
 
 static void sync_neighbor_lists(struct netif_fh *fh)
@@ -6618,7 +6646,9 @@ void run_agent(void)
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
 	agent_publish_dbg_object(w, MAPAGENT_DBG_OBJECT);
-	agent_load_plugins(w);
+#ifdef VENDOR_EXTENSION
+	agent_load_extensions(w);
+#endif
 
 	//run_agent(w);
 
@@ -6643,7 +6673,9 @@ void run_agent(void)
 	clear_fhlist(w);
 	clear_bklist(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
-	plugins_unload(&w->pluginlist);
+#ifdef VENDOR_EXTENSION
+	agent_unload_extensions(w);
+#endif
 	uloop_done();
 	nl_free_main_sock(w->ts.nl_main_sk);
 out_ubus:

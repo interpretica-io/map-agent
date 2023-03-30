@@ -58,7 +58,7 @@
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
 #include "agent_map.h"
-#include "plugin.h"
+#include "cmdu_extension.h"
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "backhaul.h"

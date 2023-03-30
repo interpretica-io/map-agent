@@ -1322,7 +1322,7 @@ error:
 }
 
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
-	uint16_t mid)
+						uint16_t mid)
 {
 	struct cmdu_buff *resp = NULL, *ext = NULL;
 	int ret;
@@ -1374,7 +1374,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 			goto error;
 	}
 #endif
-
 	/* Multi-AP profile */
 	ret = agent_gen_map_profile(a, resp, a->cfg.map_profile);
 	if (ret)

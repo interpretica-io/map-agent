@@ -50,8 +50,6 @@
 #include <easy/utils.h>
 #include <map_module.h>
 
-
-//#include "map_module.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
@@ -73,6 +71,8 @@
 #include "agent_map.h"
 #include "cmdu_validate.h"
 #include "backhaul.h"
+
+#include "cmdu_extension.h"
 
 #define UBUS_TIMEOUT            1000
 
@@ -127,12 +127,22 @@ int send_topology_query(void *agent, uint8_t *origin)
 {
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
+	int ret;
 
 	cmdu = agent_gen_topology_query(a, origin);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(agent, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(agent, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -177,12 +187,22 @@ int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 {
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
+	int ret;
 
 	cmdu = agent_gen_oper_channel_response(a, NULL, 0, 0, 1);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(agent, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(agent, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -195,6 +215,7 @@ int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
+	int ret;
 
 	cmdu = cmdu_alloc_simple(CMDU_STEERING_COMPLETED, &mid);
 	if (!cmdu) {
@@ -218,7 +239,17 @@ int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 	}
 
 	cmdu_put_eom(cmdu);
-	agent_send_cmdu(a, cmdu);
+
+	ret = CMDU_HOOK(agent, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -231,9 +262,9 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
+	int ret = 0, all_complete = 1;
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
-	int ret = 0, all_complete = 1;
 
 	cmdu = cmdu_alloc_simple(CMDU_CLIENT_STEERING_BTM_REPORT, &mid);
 	if (!cmdu) {
@@ -252,7 +283,17 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 	}
 
 	cmdu_put_eom(cmdu);
-	ret = agent_send_cmdu(a, cmdu);
+
+	ret = CMDU_HOOK(agent, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(agent, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	trace("is_steer is %d steer count %d\n",
@@ -304,14 +345,24 @@ int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
 	trace("%s: --->\n", __func__);
-	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
+	struct cmdu_buff *cmdu;
+	int ret;
 
 	cmdu = agent_gen_ap_metrics_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -350,7 +401,17 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	}
 
 	cmdu_put_eom(cmdu);
-	ret = agent_send_cmdu(a, cmdu);
+
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return ret;
@@ -360,20 +421,29 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint8_t report_elems_nr, uint8_t *report_elem,
 		uint16_t elem_len)
 {
-	struct cmdu_buff *response;
+	struct cmdu_buff *resp;
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
 
 	trace("agent: %s: --->\n", __func__);
 
-	response = agent_gen_cmdu_beacon_metrics_resp(a, sta_addr,
-					report_elems_nr, report_elem, elem_len);
-
-	if (!response)
+	resp = agent_gen_cmdu_beacon_metrics_resp(a, sta_addr,
+						  report_elems_nr, report_elem,
+						  elem_len);
+	if (!resp)
 		return -1;
 
-	ret = agent_send_cmdu(a, response);
-	cmdu_free(response);
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
 
 	return ret;
 }
@@ -412,12 +482,22 @@ int send_failed_connection_msg(void *agent, uint8_t *sta, int status_code, int r
 {
 	struct cmdu_buff *cmdu = NULL;
 	struct agent *a = (struct agent *)agent;
+	int ret;
 
 	cmdu = agent_gen_failed_connection(a, sta, status_code, reason_code);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -437,13 +517,21 @@ int send_bss_configuration_request(struct agent *agent)
 
 	memcpy(req_cmdu->origin, agent->cntlr_almac, sizeof(req_cmdu->origin));
 
-	ret = agent_send_cmdu(agent, req_cmdu);
-	if (ret == 0xffff) {
-		ret = -1;
-		dbg("%s: agent_send_cmdu failed.\n", __func__);
+	ret = CMDU_HOOK(agent, cmdu_get_type(req_cmdu), cmdu_get_mid(req_cmdu),
+			req_cmdu->origin, req_cmdu->cdata, cmdu_size(req_cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(agent, req_cmdu);
+		if (ret == 0xffff) {
+			ret = -1;
+			dbg("%s: agent_send_cmdu failed.\n", __func__);
+		} else {
+			ret = 0;
+			dbg("%s: bss configuration request sent.\n", __func__);
+		}
 	} else {
-		ret = 0;
-		dbg("%s: bss configuration request sent.\n", __func__);
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(req_cmdu));
 	}
 
 	cmdu_free(req_cmdu);
@@ -452,26 +540,35 @@ int send_bss_configuration_request(struct agent *agent)
 
 int send_bss_configuration_result(struct agent *agent)
 {
-	struct cmdu_buff *result_cmdu;
+	struct cmdu_buff *resp;
 	int ret;
 
-	result_cmdu = agent_gen_bss_configuration_result(agent);
-	if (!result_cmdu) {
+	resp = agent_gen_bss_configuration_result(agent);
+	if (!resp) {
 		dbg("%s: agent_gen_bss_configuration_result failed.\n", __func__);
 		return -1;
 	}
 
-	memcpy(result_cmdu->origin, agent->cntlr_almac, sizeof(result_cmdu->origin));
-	ret = agent_send_cmdu(agent, result_cmdu);
-	if (ret == 0xffff) {
-		ret = -1;
-		dbg("%s: agent_send_cmdu failed.\n", __func__);
+	memcpy(resp->origin, agent->cntlr_almac, sizeof(resp->origin));
+
+	ret = CMDU_HOOK(agent, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(agent, resp);
+		if (ret == 0xffff) {
+			ret = -1;
+			dbg("%s: agent_send_cmdu failed.\n", __func__);
+		} else {
+			ret = 0;
+			dbg("%s: bss configuration result sent.\n", __func__);
+		}
 	} else {
-		ret = 0;
-		dbg("%s: bss configuration result sent.\n", __func__);
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
 	}
 
-	cmdu_free(result_cmdu);
+	cmdu_free(resp);
 	return ret;
 }
 #endif //EASYMESH_VERSION > 2
@@ -649,6 +746,7 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *resp;
 	struct agent *a = (struct agent *) agent;
+	int ret;
 
 #if 0 // Disable due to ieee1905 topology plugin sending without profile
 	agent_set_link_profile(a, n, cmdu);
@@ -662,7 +760,16 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		strncpy(resp->dev_ifname, cmdu->dev_ifname, 15);
 	}
 
-	agent_send_cmdu(agent, resp);
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+		        cmdu->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
 	cmdu_free(resp);
 
 	return 0;
@@ -861,13 +968,22 @@ static int add_or_update_neighbor(struct agent *a, uint8_t *radio_id,
 static int agent_send_ap_caps_query(struct agent *a, uint8_t *origin)
 {
 	struct cmdu_buff *resp;
+	int ret;
 
 	resp = agent_gen_ap_caps_query(a, origin);
-
 	if (!resp)
 		return -1;
 
-	agent_send_cmdu(a, resp);
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+		        resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			__func__, cmdu_get_type(resp));
+	}
+
 	cmdu_free(resp);
 
 	return 0;
@@ -1232,10 +1348,11 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio = NULL;
 	struct tlv *tv[7][16] = {0};
+	struct cmdu_buff *resp;
 	bool cntlr = false;
 	uint8_t band;
+	int ret;
 	int i;
-	struct cmdu_buff *resp;
 
 	agent_set_link_profile(a, n, rx_cmdu);
 
@@ -1335,11 +1452,20 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		if (!resp)
 			return -1;
 
-		mid = agent_send_cmdu(a, resp);
-		if (mid) {
-			radio->wsc_mid = mid;
-			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+		ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+				resp->origin, resp->cdata, cmdu_size(resp),
+				CMDU_PRE_TX);
+		if (ret != CMDU_DROP) {
+			mid = agent_send_cmdu(a, resp);
+			if (mid) {
+				radio->wsc_mid = mid;
+				trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+			}
+		} else {
+			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+				__func__, cmdu_get_type(resp));
 		}
+
 		cmdu_free(resp);
 		agent_reschedule_heartbeat_autocfg(a, a->cntlr_select.probe_int);
 	} else if (radio->state == AUTOCFG_HEARTBEAT) {
@@ -1974,10 +2100,11 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int i;
+	struct tlv_supported_role *supp_role;
 	struct tlv *tv[3][16] = {0};
 	struct tlv_aladdr *aladdr;
-	struct tlv_supported_role *supp_role;
+	int ret;
+	int i;
 
 	if (!validate_ap_autoconfig_renew(rx_cmdu, tv, n->map_profile)) {
 		dbg("cmdu validation: [AP_AUTOCONFIG_RENEW] failed\n");
@@ -2025,10 +2152,18 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 		if (!resp)
 			continue;
 
-		mid = agent_send_cmdu(a, resp);
-		if (mid) {
-			radio->wsc_mid = mid;
-			trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+		ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+				resp->origin, resp->cdata, cmdu_size(resp),
+				CMDU_PRE_TX);
+		if (ret != CMDU_DROP) {
+			mid = agent_send_cmdu(a, resp);
+			if (mid) {
+				radio->wsc_mid = mid;
+				trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
+			}
+		} else {
+			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			     __func__, cmdu_get_type(resp));
 		}
 
 		cmdu_free(resp);
@@ -2190,17 +2325,24 @@ int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int ret;
-	/* The response cmdu */
 	struct cmdu_buff *resp;
+	int ret;
 
 	/* Generate cmdu */
 	resp = agent_gen_ap_caps_response(a, rx_cmdu);
 	if (!resp)
 		return -1;
 
-	/* Send cmdu */
-	ret = agent_send_cmdu(a, resp);
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
 	cmdu_free(resp);
 	return ret;
 }
@@ -2617,15 +2759,24 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 			      struct node *n)
 {
 	trace("%s: --->\n", __func__);
-
-	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
+	struct cmdu_buff *cmdu;
+	int ret;
 
 	cmdu = agent_gen_channel_preference_report(a, rx_cmdu);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	/* Send also latest/current channel report */
@@ -2668,7 +2819,17 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	cmdu_put_eom(cmdu);
-	agent_send_cmdu(a, cmdu);
+
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return ret;
@@ -3177,6 +3338,7 @@ static void send_operating_channel_report_if_required(struct agent *agent)
 {
 	struct wifi_radio_element *radio;
 	struct cmdu_buff *cmdu;
+	int ret;
 	int i;
 
 	for (i = 0; i < agent->num_radios; i++) {
@@ -3189,7 +3351,16 @@ static void send_operating_channel_report_if_required(struct agent *agent)
 		if (WARN_ON(!cmdu))
 			continue;
 
-		agent_send_cmdu(agent, cmdu);
+		ret = CMDU_HOOK(agent, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+				cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+				CMDU_PRE_TX);
+		if (ret != CMDU_DROP) {
+			agent_send_cmdu(agent, cmdu);
+		} else {
+			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			     __func__, cmdu_get_type(cmdu));
+		}
+
 		cmdu_free(cmdu);
 
 		dbg("[%s] oper_channel_response (req) chan %d bw %d opclass %d\n",
@@ -3262,14 +3433,24 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu,
 			  struct node *n)
 {
-	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
+	struct cmdu_buff *cmdu;
+	int ret;
 
 	cmdu = agent_gen_sta_caps_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 	return 0;
 }
@@ -3288,12 +3469,22 @@ int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
+	int ret;
 
 	cmdu = agent_gen_assoc_sta_metric_response(a, rx_cmdu, n);
 	if (!cmdu)
 		return -1;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -3653,19 +3844,29 @@ int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bs
 	return 0;
 }
 
-int send_1905_acknowledge(void *agent,
-	uint8_t *origin, uint16_t mid,
-	struct sta_error_response *sta_resp, uint32_t sta_count)
+int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
+			  struct sta_error_response *sta_resp,
+			  uint32_t sta_count)
 {
 	struct cmdu_buff *resp;
 	struct agent *a = (struct agent *) agent;
+	int ret;
 
 	trace("agent: %s: --->\n", __func__);
 	resp = agent_gen_cmdu_1905_ack(a, origin, mid, sta_resp, sta_count);
 	if (!resp)
 		return -1;
 
-	agent_send_cmdu(agent, resp);
+	ret = CMDU_HOOK(agent, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(agent, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
 	cmdu_free(resp);
 
 	return 0;
@@ -5236,6 +5437,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 	struct wifi_radio_element *radio_element;
 	int send_pref_report = 0;
 	struct cmdu_buff *cmdu;
+	int ret;
 
 	radio_element = wifi_radio_to_radio_element(a, radio);
 	if (WARN_ON(!radio_element))
@@ -5280,7 +5482,16 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 	if (WARN_ON(!cmdu))
 		return 0;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 
 	return 0;
@@ -5621,6 +5832,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 	uint8_t bss_mac[6] = { 0 };
 	int len;
 	int index;
+	int ret;
 
 	if (!framestr)
 		return -1;
@@ -5658,7 +5870,16 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 	if (!cmdu)
 		goto error;
 
-	agent_send_cmdu(a, cmdu);
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
 	cmdu_free(cmdu);
 	free(frame);
 
@@ -5691,17 +5912,25 @@ int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu,
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct cmdu_buff *cmdu_data;
+	struct cmdu_buff *resp;
 	int ret;
 
 	/* Generate response cmdu */
-	cmdu_data = agent_gen_bk_caps_response(a, cmdu);
-	if (!cmdu_data)
+	resp = agent_gen_bk_caps_response(a, cmdu);
+	if (!resp)
 		return -1;
 
-	/* Send cmdu */
-	ret = agent_send_cmdu(a, cmdu_data);
-	cmdu_free(cmdu_data);
+	ret = CMDU_HOOK(agent, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
 	return ret;
 }
 
@@ -6386,6 +6615,7 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 
 	trace("%s: ---> cmdu = %04x from "MACFMT" \n", __func__,
 		cmdutype, MAC2STR(origin));
+
 
 	/* If request CMDU is from us, do not process is. This is for
 	 * situation where controller and agent are on the same device,

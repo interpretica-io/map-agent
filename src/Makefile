@@ -1,7 +1,10 @@
+CC ?= gcc
 EXECS = mapagent dynbh/dynbhd
 CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
 CFLAGS += -I/usr/include/libnl3
+
+CFLAGS += -DVENDOR_EXTENSION
 
 OBJS = \
 	utils/debug.o \
@@ -27,23 +30,26 @@ AGENT_OBJS = \
 	cmdu_validate.o \
 	config.o \
 	main.o \
-	plugin.o \
 	nl.o \
 	dpp.o
+
+ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
+AGENT_OBJS += extension.o
+endif
 
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -leasy
 LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl
 LIBS += -lieee1905 -lmaputil -lm
 
-plugin_subdirs ?= $(wildcard plugins/*)
+plugin_subdirs ?= $(wildcard extensions/*)
 plugin_sofile = $(wildcard $(d)/*.so)
 plugin_files = $(foreach d, $(plugin_subdirs), $(plugin_sofile))
 
 
-.PHONY: all check clean plugins FORCE
+.PHONY: all check clean extensions FORCE
 
-all: $(EXECS) plugins
+all: $(EXECS) extensions
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c -o $@ $<
@@ -54,7 +60,7 @@ mapagent: $(OBJS) $(AGENT_OBJS)
 dynbh/dynbhd: dynbh/dynbh.o dynbh/dbh_nl.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-plugins:
+extensions:
 	@echo "$(plugin_subdirs)"
 	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i all; done
 

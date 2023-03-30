@@ -18,12 +18,41 @@
 #include <map_module.h>
 #include <linux/if_bridge.h>
 
-// TODO: TODO: fixme: remove this include
-//#include <ieee1905/1905_tlvs.h>
-
 #ifndef EASYMESH_VENDOR_EXT_OUI
 #define EASYMESH_VENDOR_EXT_OUI         (uint8_t *)"\x00\x11\x22"
 #endif
+
+#ifdef VENDOR_EXTENSION
+struct registered_plugin {
+	void *plugin;
+	struct list_head list;
+};
+
+extern int load_extensions(int argc, char *argv[], struct list_head *plugins);
+extern int unload_extensions(struct list_head *plugins);
+
+int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src,
+			   void *cmdu, size_t cmdulen, int hooktype);
+
+#else
+
+static inline int load_extensions(int argc, char *argv[], struct list_head *plugins)
+{
+	return 0;
+}
+
+static inline int unload_extensions(struct list_head *plugins)
+{
+	return 0;
+}
+
+static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src,
+			    void *cmdu, size_t cmdulen, int hooktype)
+{
+	return 0;
+}
+#endif	/* VENDOR_EXTENSION */
+
 
 #define MAPAGENT_OBJECT		"map.agent"
 #define MAPAGENT_DBG_OBJECT	"map.agent.dbg"
@@ -635,6 +664,7 @@ struct agent {
 	atimer_t boot_scan_scheduler;
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
+
 	struct list_head fhlist;
 	struct list_head bklist;
 	struct list_head framelist;
@@ -681,7 +711,10 @@ struct agent {
 	void *privkey;
 
 	/* plugins */
-	struct list_head pluginlist;
+#ifdef VENDOR_EXTENSION
+	/* list of vendor extension plugins */
+	struct list_head extlist;
+#endif
 
 	/* steering opportunity */
 	bool is_sta_steer_start; /* To know whether STA steering is on going */
@@ -810,8 +843,6 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 #define wifiagent_notify_event(a, e, d)
 #endif
 
-extern int plugins_load(int argc, char *argv[], struct list_head *plugins);
-extern int plugins_unload(struct list_head *plugins);
 struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
 struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name);
@@ -861,4 +892,6 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);
+
+
 #endif /* AGENT_H */

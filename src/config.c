@@ -2003,6 +2003,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_FOLLOW_STA_DFS,
 		A_GUEST_ISOLATION,
 		A_ON_BOOT_ONLY_SCAN,
+		A_EXTENSION_PLUGIN,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2022,6 +2023,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
 		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
 		{ .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
+		{ .name = "extplugin", .type = UCI_TYPE_LIST },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2107,6 +2109,21 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->scan_on_boot_only = !!atoi(tb[A_ON_BOOT_ONLY_SCAN]->v.string);
 	else
 		a->scan_on_boot_only = false;
+
+#ifdef VENDOR_EXTENSION
+	if (tb[A_EXTENSION_PLUGIN]) {
+		struct uci_element *e;
+		struct agent_extension_config *n;
+
+		uci_foreach_element(&tb[A_EXTENSION_PLUGIN]->v.list, e) {
+			n = calloc(1, sizeof(*n));
+			if (n) {
+				strncpy(n->name, e->name, 31);
+				list_add_tail(&n->list, &a->extlist);
+			}
+		}
+	}
+#endif
 
 	return 0;
 }
@@ -3658,6 +3675,9 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 #endif
 	INIT_LIST_HEAD(&cfg->radiolist);
 
+#ifdef VENDOR_EXTENSION
+	INIT_LIST_HEAD(&cfg->extlist);
+#endif
 	agent_config_prepare(cfg);
 	agent_config_load(cfg);
 
@@ -3733,6 +3753,9 @@ int clean_all_radios(struct agent_config *cfg)
 
 int agent_config_clean(struct agent_config *cfg)
 {
+#ifdef VENDOR_EXTENSION
+	list_flush(&cfg->extlist, struct agent_extension_config, list);
+#endif
 	clean_all_fh(cfg);
 	clean_all_bk(cfg);
 	clean_all_radios(cfg);

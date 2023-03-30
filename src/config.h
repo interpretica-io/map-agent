@@ -211,6 +211,14 @@ struct dpp_controller_cfg {
 #ifndef IFNAMSIZ
 #define IFNAMSIZ 16
 #endif
+
+#ifdef VENDOR_EXTENSION
+struct agent_extension_config {
+	char name[32];
+	struct list_head list;
+};
+#endif
+
 struct agent_config {
 	bool enabled;
 	int debug_level;
@@ -236,6 +244,10 @@ struct agent_config {
 	bool guest_isolation;
 	bool scan_on_boot_only;
 
+#ifdef VENDOR_EXTENSION
+	/* list of extension plugins */
+	struct list_head extlist;
+#endif
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */

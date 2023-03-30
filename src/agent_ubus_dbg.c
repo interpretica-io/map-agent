@@ -25,7 +25,9 @@
 #include <map_module.h>
 #include <easymesh.h>
 #include <i1905_wsc.h>
+#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
+#endif
 
 #include "timer.h"
 #include "utils/utils.h"
