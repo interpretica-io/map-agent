@@ -29,6 +29,14 @@
 #include <cntlrsync.h>
 #endif
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 #include "timer.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
@@ -842,13 +850,14 @@ static int dbg_dpp_enrollee(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct blob_attr *msg)
 {
 	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct dpp_context *dpp = &a->dpp_ctx;
 	struct blob_buf bb = {};
 	struct dpp_enrollee *e;
 	void *o, *oo, *t, *tt;
 
 	blob_buf_init(&bb, 0);
 	o = blobmsg_open_array(&bb, "enrollees");
-	list_for_each_entry(e, &a->enrolleelist, list) {
+	list_for_each_entry(e, &dpp->enrolleelist, list) {
 		struct dpp_frame *frame;
 		char *buf;
 		char macstr[18];

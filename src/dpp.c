@@ -42,16 +42,24 @@
 #include <easymesh.h>
 #include <dirent.h>
 
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+
+
 #include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/dpp_sock.h"
+#include "utils/keygen.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
-#if (EASYMESH_VERSION > 2)
+
 #include "dpp.h"
-#endif
+
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
@@ -64,6 +72,46 @@
 #include "backhaul.h"
 
 static void dpp_fd_timeout(atimer_t *t);
+
+char *str2hex(char *cstr, int len, char *hexstr)
+{
+	int i, j;
+
+	for (i = 0, j = 0; i < len; ++i, j += 2)
+		sprintf(hexstr + j, "%02x", cstr[i] & 0xff);
+
+	return hexstr;
+}
+
+/* TODO: a bit large scope for one function */
+char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
+			   char *encryption, char *hex_ssid, char *hex_key)
+{
+	struct netif_fh *fh;
+	char *ifname = NULL;
+
+	list_for_each_entry(fh, &a->fhlist, list) {
+		char *ssid;
+		char *key;
+
+		if (!fh->cfg || !(fh->cfg->multi_ap & 0x01))
+			continue;
+
+		if (fh->cfg->band != band)
+			continue;
+
+		ssid = fh->cfg->ssid;
+		key = fh->cfg->key;
+
+		str2hex(ssid, strlen(ssid), hex_ssid);
+		str2hex(key, strlen(key), hex_key);
+		strncpy(encryption, fh->cfg->encryption, 32);
+		ifname = (char *)fh->cfg->name;
+		break;
+	}
+
+	return ifname;
+}
 
 uint8_t *dpp_get_attr(uint8_t *buf, size_t len, uint16_t req_id, uint16_t *ret_len)
 {
@@ -175,11 +223,12 @@ uint8_t dpp_get_gas_frame_type(const uint8_t *frame, uint16_t framelen)
 	return *frame;
 }
 
+
 struct dpp_enrollee *dpp_enrollee_get(struct agent *a, uint8_t *mac)
 {
 	struct dpp_enrollee *e;
 
-	list_for_each_entry(e, &a->enrolleelist, list) {
+	list_for_each_entry(e, &a->dpp_ctx.enrolleelist, list) {
 		if (!memcmp(e->mac, mac, 6)) {
 			return e;
 		}
@@ -193,7 +242,7 @@ struct dpp_enrollee *dpp_enrollee_get_hash(struct agent *a, uint8_t *hash)
 {
 	struct dpp_enrollee *e;
 
-	list_for_each_entry(e, &a->enrolleelist, list) {
+	list_for_each_entry(e, &a->dpp_ctx.enrolleelist, list) {
 		if (e->hash && !memcmp(e->hash, hash, 32)) {
 			return e;
 		}
@@ -217,7 +266,7 @@ struct dpp_enrollee *dpp_enrollee_alloc(struct agent *a, uint8_t *mac)
 	e->a = a;
 	memcpy(e->mac, mac, 6);
 	INIT_LIST_HEAD(&e->framelist);
-	list_add(&e->list, &a->enrolleelist);
+	list_add(&e->list, &a->dpp_ctx.enrolleelist);
 	return e;
 }
 
@@ -239,7 +288,7 @@ struct dpp_chirp *dpp_chirp_get(struct agent *a, uint8_t *hash)
 {
 	struct dpp_chirp *c;
 
-	list_for_each_entry(c, &a->chirplist, list) {
+	list_for_each_entry(c, &a->dpp_ctx.chirplist, list) {
 		if (!memcmp(c->hash, hash, 32)) {
 			return c;
 		}
@@ -261,7 +310,7 @@ struct dpp_chirp *dpp_chirp_alloc(struct agent *a, uint8_t *hash)
 
 	c->a = a;
 	memcpy(c->hash, hash, 32);
-	list_add(&c->list, &a->chirplist);
+	list_add(&c->list, &a->dpp_ctx.chirplist);
 	timer_init(&c->timeout, dpp_fd_timeout);
 
 	return c;
@@ -271,10 +320,13 @@ struct dpp_chirp *dpp_chirp_alloc(struct agent *a, uint8_t *hash)
 /* ENROLLEE MODE FUNC */
 int dpp_gen_uri(struct netif_bk *bk)
 {
+	struct agent *a = bk->agent;
+	struct dpp_context *dpp = &a->dpp_ctx;
 	struct dpp_uri_cfg *p = bk->dpp_cfg;
 	char buf[256] = {0};
 	char macstr[13] = {0};
 	char chanstr[128] = {0}; /* at most (3+1+3+1)*16 - 1 = 127 characters */
+	char *key;
 	int i;
 
 	if (!btostr(bk->bssid, 6, macstr)) {
@@ -295,7 +347,13 @@ int dpp_gen_uri(struct netif_bk *bk)
 	if (strlen(chanstr) && chanstr[strlen(chanstr) - 1] == ',')
 		chanstr[strlen(chanstr) - 1] = '\0';
 
-	Cmd(buf, sizeof(buf), "/lib/wifi/multiap dpp gen_uri %s %s %s %s", p->ifname, dpp_type2str(p->type), macstr, chanstr);
+	key = calloc(1, (dpp->ec_len * 2) + 1);
+	if (!key)
+		return -1;
+
+	btostr(dpp->ec_key, dpp->ec_len, key);
+
+	Cmd(buf, sizeof(buf), "/lib/wifi/multiap dpp gen_uri %s %s %s %s %s", p->ifname, dpp_type2str(p->type), macstr, chanstr, key);
 	warn("|%s:%d| /lib/wifi/multiap dpp gen_uri %s %s %s %s", __func__, __LINE__, p->ifname, dpp_type2str(p->type), macstr, chanstr);
 	if (!strlen(buf))
 		return -1;
@@ -580,7 +638,7 @@ bool dpp_band_has_uri(struct agent *a, enum wifi_band band)
 {
 	struct dpp_enrollee *e;
 
-	list_for_each_entry(e, &a->enrolleelist, list) {
+	list_for_each_entry(e, &a->dpp_ctx.enrolleelist, list) {
 		if (e->band == band)
 			return true;
 	}
@@ -655,6 +713,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		if (*frame == 0x04) {
 			struct dpp_enrollee *e;
 			uint8_t *ptr = frame;
+			struct dpp_frame *dppf;
 
 			e = dpp_enrollee_get(a, enrollee);
 			if (!e) {
@@ -683,6 +742,14 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				frametype = dpp_get_pub_af_type(frame + 1, framelen - 1);
 				if (frametype == 255)
 					goto out;
+
+				dppf = dpp_enrollee_get_frame(a, e, frametype);
+				if (dppf && !timestamp_expired(&dppf->time, 500) &&
+				    framelen == dppf->len && !memcmp(dppf->data, frame, framelen)) {
+					warn("|%s:%d| identical frame handled withing last 500ms from enrolle:"MACFMT" dropping frame type:%d\n",
+					     __func__, __LINE__, MAC2STR(enrollee), frametype);
+					goto out;
+				}
 
 				ptr++; /* frame type */
 				if (frametype == DPP_PA_PRESENCE_ANNOUNCEMENT) {
@@ -715,6 +782,8 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 							socket_send_dpp_tcp_message(c->chirp_fd.fd,
 								auth_req->data,
 								auth_req->len);
+							warn("|%s:%d| already have assoc req frame!\n", __func__, __LINE__);
+							goto out;
 						}
 
 					}
@@ -843,6 +912,7 @@ struct dpp_frame *dpp_enrollee_add_frame(struct agent *a, struct dpp_enrollee *e
 		return NULL;
 	}
 
+	timestamp_update(&frame->time);
 	memcpy(frame->data, data, len);
 
 	frame->len = len;
@@ -875,14 +945,14 @@ void dpp_configurator_evh(void *agent, struct blob_attr *msg)
 	data =  blobmsg_data(tb[2]);
 
 	if (!strcmp(event, "dpp-connector")) {
-		warn("|%s:%d| connector:%s\n", __func__, __LINE__, data);
-		runCmd("hostapd -i %s set dpp_connector %s", ifname, data);
+		warn("|%s:%d| ifname:%s dpp_connector:%s\n", __func__, __LINE__, ifname, data);
+		runCmd("hostapd_cli -i %s set dpp_connector \"%s\"", ifname, data);
 	} else if (!strcmp(event, "dpp-c-sign-key")) {
-		warn("|%s:%d| dpp-c-sign-key:%s\n", __func__, __LINE__, data);
-		runCmd("hostapd -i %s set dpp_csign %s", ifname, data);
+		warn("|%s:%d| ifname:%s dpp-c-sign-key:%s\n", __func__, __LINE__, ifname, data);
+		runCmd("hostapd_cli -i %s set dpp_csign \"%s\"", ifname, data);
 	} else if (!strcmp(event, "dpp-net-access-key")) {
-		warn("|%s:%d| dpp-net-access-key:%s\n", __func__, __LINE__, data);
-		runCmd("hostapd -i %s set dpp_netaccesskey %s", ifname, data);
+		warn("|%s:%d| ifname:%s dpp-net-access-key:%s\n", __func__, __LINE__, ifname, data);
+		runCmd("hostapd_cli -i %s set dpp_netaccesskey \"%s\"", ifname, data);
 	}
 
 	UNUSED(a);
@@ -1000,6 +1070,7 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 
 		strncpy(creds->connector, data, len);
 		creds->stored |= DPP_CONNECTOR;
+		timer_set(&bk->dpp_do_chirp, 60 * 1000);
 	} else if (!strcmp(event, "dpp-c-sign-key")) {
 		int len = strlen(data);
 
@@ -1044,7 +1115,7 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 		wifi_apply_iface_cfg(bk->name, creds->akm,
 				     creds->ssid, creds->key);
 		timer_set(&a->onboarding_scheduler, 5 * 1000);
-		creds->stored = 0;
+		creds->stored = creds->stored & ~(DPP_CONFOBJ_SSID | DPP_CONFOBJ_KEY | DPP_CONFOBJ_AKM);
 
 		bk->cfg->onboarded = true;
 		re = wifi_ifname_to_radio_element(a, bk->name);
@@ -1057,10 +1128,202 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 		rcfg = get_agent_config_radio(&a->cfg, bk->cfg->device);
 		if (rcfg)
 			rcfg->onboarded = 1;
+	} else if ((creds->stored & (DPP_NETACCESSKEY | DPP_CONNECTOR | DPP_CSIGN))) {
+		struct wifi_radio_element *re;
+		struct agent_config_radio *rcfg;
+
+		warn("|%s:%d| DPP creds received for ifname:%s!\n", __func__, __LINE__, bk->name);
+
+		//timer_set(&a->onboarding_scheduler, 5 * 1000);
+		creds->stored = creds->stored & ~(DPP_NETACCESSKEY | DPP_CONNECTOR | DPP_CSIGN);
+
+		bk->cfg->dpp_onboarded = true;
+		re = wifi_ifname_to_radio_element(a, bk->name);
+		if (re)
+			re->dpp_onboarded = 1;
+		uci_set_wireless_interface_option("mapagent", "radio", "device",
+						  bk->cfg->device, "dpp_onboarded",
+						  "1");
+
+		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
+						  bk->cfg->name, "dpp_onboarded",
+						  "1");
+
+		rcfg = get_agent_config_radio(&a->cfg, bk->cfg->device);
+		if (rcfg)
+			rcfg->dpp_onboarded = 1;
 	}
 
 
 	return;
+}
+
+int dpp_get_keys(struct agent *a)
+{
+	struct dpp_context *dpp = &a->dpp_ctx;
+	struct blob_buf keys = { 0 };
+	struct blob_attr *key;
+	int rem;
+	int rc = -1;
+	static const struct blobmsg_policy attr[] = {
+		[0] = { .name = "keys", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(attr)];
+
+	blob_buf_init(&keys, 0);
+
+	if (!blobmsg_add_json_from_file(&keys, DPP_KEY_FILE)) {
+		warn("Failed to parse %s\n", DPP_KEY_FILE);
+		goto out;
+	}
+
+	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blob_data(keys.head), blob_len(keys.head));
+	if (!tb[0])
+		goto out;
+
+	blobmsg_for_each_attr(key, tb[0], rem) {
+		static const struct blobmsg_policy uri_attr[4] = {
+			[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "key", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb1[ARRAY_SIZE(uri_attr)];
+		char *key_str;
+		char *type;
+		uint8_t *key_buf;
+		int len;
+
+		blobmsg_parse(uri_attr, ARRAY_SIZE(uri_attr), tb1, blobmsg_data(key), blob_len(key));
+		if (!tb1[0] || !tb1[1])
+			continue;
+
+		type = blobmsg_data(tb1[0]);
+		if (!type)
+			continue;
+
+		key_str = blobmsg_data(tb1[1]);
+		if (!key_str)
+			continue;
+
+		len = strlen(key_str) / 2;
+
+		key_buf = calloc(1, len);
+		if (!key_buf)
+			continue;
+
+		strtob(key_str, len, key_buf);
+
+		if (!strcmp(type, "ec_priv")) {
+			dpp->ec_len = len;
+			dpp->ec_key = key_buf;
+		} else
+			free(key_buf);
+	}
+
+out:
+	blob_buf_free(&keys);
+	return rc;
+}
+
+int dpp_append_key_file(struct agent *a, uint8_t *key, int key_len, char *type)
+{
+	struct json_object *key_json, *arr, *val, *new;
+	int rv, len, i;
+	char *key_str;
+
+	key_str = calloc(1, (key_len * 2) + 1);
+	if (!key_str)
+		return -1;
+
+	btostr(key, key_len, key_str);
+
+	key_json = json_object_from_file(DPP_KEY_FILE);
+	if (!key_json) {
+		warn("|%s:%d| failed to read json:%s error:%s. "\
+		     "Try to generate new\n", __func__, __LINE__, DPP_KEY_FILE,
+		     json_util_get_last_err());
+
+		key_json = json_object_new_object();
+		if (!key_json)
+			goto out;
+
+		arr = json_object_new_array();
+		if (!arr)
+			goto out_uri;
+
+		json_object_object_add(key_json, "keys", arr);
+	}
+
+	rv = json_object_object_get_ex(key_json, "keys", &arr);
+	if (!rv || !arr)
+		goto out_uri;
+
+	if (!json_object_is_type(arr, json_type_array)) {
+		warn("|%s:%d| file:%s is not expected format\n", __func__,
+		     __LINE__, DPP_KEY_FILE);
+		goto out_uri;
+	}
+
+	len = json_object_array_length(key_json);
+	for (i = 0; i < len; i++) {
+		struct json_object *t;
+		const char *p;
+
+		t = json_object_array_get_idx(arr, i);
+		if (!t) {
+			warn("|%s:%d| couldn't get entry:%d from uri array",
+			     __func__, __LINE__, i);
+			continue;
+		}
+
+		p = json_get_string(t, "type");
+		if (strncmp(p, type, 32)) /* arbitrary length */
+			continue;
+
+		/* hash already exists in file */
+		/* TODO: possibly type has changed? */
+		goto out;
+	}
+
+	new = json_object_new_object();
+	if (!new)
+		goto out_uri;
+
+	val = json_object_new_string(key_str);
+	if (!val) {
+		json_object_put(new);
+		goto out_uri;
+	}
+
+	json_object_object_add(new, "key", val);
+
+	val = json_object_new_string(type);
+	if (!val) {
+		json_object_put(new);
+		goto out_uri;
+	}
+
+	json_object_object_add(new, "type", val);
+	json_object_array_add(arr, new);
+	json_object_to_file(DPP_KEY_FILE, key_json);
+out_uri:
+	json_object_put(key_json);
+out:
+	free(key_str);
+	return 0;
+}
+
+int dpp_gen_keypair(struct agent *a)
+{
+	struct dpp_context *dpp = &a->dpp_ctx;
+	int rc;
+
+	rc = ec_gen_keypair(&dpp->ec_key, &dpp->ec_len);
+	if (rc < 0)
+		return rc;
+
+	dpp_append_key_file(a, dpp->ec_key, dpp->ec_len, "ec_priv");
+
+	return 0;
 }
 
 uint16_t dpp_get_controller_tcp_port(struct agent *a, enum wifi_band band)
@@ -1100,7 +1363,9 @@ void dpp_period_chirp(atimer_t *t)
 		return;
 	}
 
-	if (!bk->cfg->onboarded || (!agent_has_active_backhaul(a) && timestamp_expired(&a->disconnect_t, 60))) {
+	if ((!bk->cfg->onboarded && !bk->cfg->dpp_onboarded) /* backhaul has not been onboarded */ ||
+	    (!agent_has_active_backhaul(a) && timestamp_expired(&a->disconnect_t, 60)) /* we have had no uplink for over 60s */ ||
+	    (!agent_has_active_backhaul(a) && bk->cfg->dpp_onboarded && !bk->cfg->onboarded ) /* DPP was used for uplink and connection is lost */ ) {
 		/* TODO: URI gen should probably be elsewhere OR this should be agent wide, not per bsta */
 		dpp_gen_uri(bk);
 		dpp_chirp(bk);
@@ -1138,16 +1403,17 @@ void dpp_client_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 {
-	struct agent *a = container_of(fd, struct agent, dpp_sk);
+	struct dpp_context *dpp = container_of(fd, struct dpp_context, dpp_sk);
+	struct agent *a = container_of(dpp, struct agent, dpp_ctx);
 	int client_fd;
 	uint8_t *test;
 	int len;
 	uint8_t frametype;
 
 	err("|%s:%d| Receiving new tcp message (chirp?) from fd:%d!\n",
-	    __func__, __LINE__, a->dpp_sk.fd);
+	    __func__, __LINE__, dpp->dpp_sk.fd);
 
-	client_fd = socket_dpp_tcp_server_rx(a->dpp_sk.fd);
+	client_fd = socket_dpp_tcp_server_rx(dpp->dpp_sk.fd);
 	if (client_fd < 0)
 		return;
 

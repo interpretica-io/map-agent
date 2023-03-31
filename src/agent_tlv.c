@@ -37,6 +37,14 @@
 #include <uci.h>
 #include <map_module.h>
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 //#include "map_module.h"
 #include "utils/utils.h"
 #include "utils/debug.h"

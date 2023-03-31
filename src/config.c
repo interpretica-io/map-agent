@@ -43,6 +43,14 @@
 #include <libubus.h>
 #include <uci.h>
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 #include <i1905_wsc.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>
@@ -719,7 +727,7 @@ bool uci_set_wireless_interface_option(char *package_name,
 }
 
 static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
-		char *encrypt_val, size_t elen, int *mfp, uint8_t multiap)
+		char *encrypt_val, size_t elen, int *mfp)
 {
 	if (!encrypt_val)
 		return false;
@@ -1167,8 +1175,16 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	else
 		strncpy(multiap_type, "fronthaul", 15);
 
+#if (EASYMESH_VERSION > 2)
+	/* TODO: may be done after instead but right now its hard-coded as dpp+sae is supported */
+	if (cfg->bbss_append_dpp_akm && multi_ap & 0x01)
+		strncpy(auth_type_str, "dpp+", sizeof(auth_type_str) - 1);
+	else if (cfg->fbss_append_dpp_akm && multi_ap & 0x02)
+		strncpy(auth_type_str, "dpp+", sizeof(auth_type_str) - 1);
+#endif
+
 	if (!get_encryption_value(out->auth_type, out->enc_type,
-			auth_type_str, 20, &mfp, multi_ap)) {
+			auth_type_str, 20, &mfp)) {
 		info("Unsupported encryption or cipher received!!\n");
 		return M2_PROCESS_ERROR;
 	}
@@ -2234,6 +2250,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_INCLUDE_STA_STATS,
 		WIFI_RADIO_INCLUDE_STA_METRIC,
 #if (EASYMESH_VERSION > 2)
+		WIFI_RADIO_DPP_ONBOARDED,
 		WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS,
 #endif
 		WIFI_RADIO_RCPI_HYSTERESIS_MARGIN,
@@ -2253,6 +2270,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION > 2)
+		{ .name = "dpp_onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "include_wifi6_sta_status", .type = UCI_TYPE_STRING },
 #endif
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
@@ -2391,6 +2409,11 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 				atoi(tb[WIFI_RADIO_INCLUDE_STA_METRIC]->v.string);
 
 #if (EASYMESH_VERSION > 2)
+		if (tb[WIFI_RADIO_DPP_ONBOARDED]) {
+			n->dpp_onboarded = atoi(tb[WIFI_RADIO_DPP_ONBOARDED]->v.string) == 1 ?
+									true : false;
+		}
+
 		if (tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS])
 			n->include_wifi6_sta_status =
 				atoi(tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS]->v.string);
@@ -2414,6 +2437,9 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		BK_ENCRYPTION,
 		BK_BSSID,
 		BK_PRIORITY,
+#if (EASYMESH_VERSION > 2)
+		BK_DPP_ONBOARDED,
+#endif
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2426,7 +2452,10 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "key", .type = UCI_TYPE_STRING },
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "bssid", .type = UCI_TYPE_STRING },
-		{ .name = "priority", .type = UCI_TYPE_STRING }
+		{ .name = "priority", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION > 2)
+		{ .name = "dpp_onboarded", .type = UCI_TYPE_STRING },
+#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2464,6 +2493,13 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 
 	if (tb[BK_ONBOARDED])
 		bk->onboarded = atoi(tb[BK_ONBOARDED]->v.string);
+
+#if (EASYMESH_VERSION > 2)
+	if (tb[BK_DPP_ONBOARDED]) {
+		bk->dpp_onboarded = atoi(tb[BK_DPP_ONBOARDED]->v.string) == 1 ?
+								true : false;
+	}
+#endif
 
 	if (tb[BK_BAND]) {
 		int band = atoi(tb[BK_BAND]->v.string);
@@ -2813,6 +2849,43 @@ static int agent_config_get_policy_param(struct agent_config *a,
 }
 
 #if (EASYMESH_VERSION > 2)
+static int agent_config_get_dpp(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		DPP_PERSIST_URI,
+		DPP_FBSS_DPP_AKM,
+		DPP_BBSS_DPP_AKM,
+		NUM_POLICIES
+	};
+	const struct uci_parse_option opts[] = {
+		{ .name = "persist_uri", .type = UCI_TYPE_STRING },
+		{ .name = "fbss_append_dpp_akm", .type = UCI_TYPE_STRING },
+		{ .name = "bbss_append_dpp_akm", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_POLICIES];
+
+/*
+config dpp
+	option persist_uri '1'
+	option fbss_append_dpp_akm '1'
+	option bbss_append_dpp_akm '1'
+*/
+
+	uci_parse_section(s, opts, NUM_POLICIES, tb);
+
+	if (tb[DPP_PERSIST_URI])
+		a->persist_uri = atoi(tb[DPP_PERSIST_URI]->v.string);
+
+	if (tb[DPP_FBSS_DPP_AKM])
+		a->fbss_append_dpp_akm = atoi(tb[DPP_FBSS_DPP_AKM]->v.string);
+
+	if (tb[DPP_BBSS_DPP_AKM])
+		a->bbss_append_dpp_akm = atoi(tb[DPP_BBSS_DPP_AKM]->v.string);
+
+	return 0;
+}
+
 static int agent_config_get_dpp_uri(struct agent_config *a,
 		struct uci_section *s)
 {
@@ -3064,6 +3137,8 @@ int agent_config_load(struct agent_config *cfg)
 		else if (!strcmp(s->type, "policy"))
 			agent_config_get_policy_param(cfg, s);
 #if (EASYMESH_VERSION > 2)
+		else if (!strcmp(s->type, "dpp"))
+			agent_config_get_dpp(cfg, s);
 		else if (!strcmp(s->type, "dpp_uri"))
 			agent_config_get_dpp_uri(cfg, s);
 		else if (!strcmp(s->type, "dpp_controller"))

@@ -20,6 +20,14 @@
 
 #include <linux/if_bridge.h>
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 #define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT 7
 
@@ -6113,7 +6121,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 		switch (frm->type) {
 		case DPP_PA_AUTHENTICATION_REQ:
 			c->auth_req = frame;
-			break;
+			//break;
 		case DPP_PA_AUTHENTICATION_CONF:
 		case DPP_PUB_AF_GAS_INITIAL_RESP:
 			socket_send_dpp_tcp_message(c->chirp_fd.fd,
@@ -6199,44 +6207,6 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	return send_bss_configuration_result(a);
 }
 
-char *str2hex(char *cstr, int len, char *hexstr)
-{
-	int i, j;
-
-	for (i = 0, j = 0; i < len; ++i, j += 2)
-		sprintf(hexstr + j, "%02x", cstr[i] & 0xff);
-
-	return hexstr;
-}
-
-int agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
-			   char *hex_ssid, char *hex_key)
-{
-	struct netif_fh *fh;
-	int rc = -1;
-
-	list_for_each_entry(fh, &a->fhlist, list) {
-		char *ssid;
-		char *key;
-
-		if (!fh->cfg || !(fh->cfg->multi_ap & 0x01))
-			continue;
-
-		if (fh->cfg->band != band)
-			continue;
-
-		ssid = fh->cfg->ssid;
-		key = fh->cfg->key;
-
-		str2hex(ssid, strlen(ssid), hex_ssid);
-		str2hex(key, strlen(key), hex_key);
-
-		rc = 0;
-		break;
-	}
-
-	return rc;
-}
 
 int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 				      struct node *n)
@@ -6298,12 +6268,17 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 	}
 	e->band = wifi_channel_to_band(e->chan[0].channel);
 
+	if (memcmp(a->cntlr_almac, a->almac, 6))
+		return 0;
+
 	list_for_each_entry(fh, &a->fhlist, list) {
 		char fmt[1024] = {0};
+		char encryption[32] = {0};
 		char hex_key[129] = {0};
 		char hex_ssid[65] = {0};
 		uint16_t port = 0;
 		enum wifi_band band;
+		char *ifname;
 
 		if (!fh->cfg || !(fh->cfg->multi_ap & 0x02))
 			continue;
@@ -6313,7 +6288,8 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 		if (e->band != band)
 			continue;
 
-		if (agent_get_backhaul_hex(a, band, hex_ssid, hex_key))
+		ifname = agent_get_backhaul_hex(a, band, encryption, hex_ssid, hex_key);
+		if (!ifname)
 			continue;
 
 		if (e->bootstrap_id) {
@@ -6325,8 +6301,15 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 		port = dpp_get_controller_tcp_port(a, band);
 
 		/* TODO: may want to split into 2 different CMDs */
-		snprintf(fmt, sizeof(fmt), "dpp set_bootstrap %s \"%s\" %s %s %s %d", fh->name, e->uri, "sae", hex_ssid, hex_key, port);
+		snprintf(fmt, sizeof(fmt),
+			 "dpp set_bootstrap %s \"%s\" %s %s %s %d",
+			 fh->name, e->uri, encryption, hex_ssid, hex_key, port);
 		e->bootstrap_id = agent_exec_platform_scripts(fmt);
+		warn("|%s:%d|\n", __func__, __LINE__);
+		if (!strcmp(encryption, "dpp")) {
+			snprintf(fmt, sizeof(fmt), "dpp csign_gen %s %s %s", ifname, encryption, hex_ssid);
+			agent_exec_platform_scripts(fmt);
+		}
 	}
 
 

@@ -24,6 +24,7 @@ EOF
 		type=$2
 		mac=$3
 		chan=$4
+		key=$5
 
 		[ -z "$ifname" -o -z "$type" -o -z "$mac" -o -z "$chan" ] && return
 
@@ -33,7 +34,11 @@ EOF
 			return
 		}
 
-		uri=$(wpa_cli -i $ifname dpp_bootstrap_gen type=$type mac=$mac chan=$chan)
+		cmd="wpa_cli -i $ifname dpp_bootstrap_gen type=$type mac=$mac chan=$chan"
+
+		[ "$key" != "" ] && cmd="${cmd} key=$key"
+
+		uri=$($cmd)
 		[ "$uri" == "FAIL" ] && return
 
 		uri=$(wpa_cli -i $ifname dpp_bootstrap_get_uri 1)
@@ -97,6 +102,29 @@ EOF
 		wpa_cli -i $ifname dpp_listen $freq 2>&1 > /dev/null
 	}
 
+	dpp_csign_gen() {
+		ifname=$1
+		encryption=$2
+		ssid=$3
+
+		# seems its not possible to start from config
+		hostapd_cli -i $ifname dpp_controller_start tcp_port=$port role=configurator
+
+		[ -z "$ifname" -o -z "$encryption" -o -z "$ssid" ] && return
+
+		configurator=$(hostapd_cli -i $ifname dpp_configurator_get 1)
+		[ "$configurator" == "FAIL" ] && {
+			hostapd_cli -i $ifname dpp_configurator_add
+		}
+
+		case "$encryption" in
+			*"dpp"*)
+				hostapd_cli -i $ifname dpp_configurator_sign conf=ap-dpp configurator=1 ssid=$ssid
+			;;
+		esac
+	}
+
+
 	dpp_chirp() {
 		ifname=$1
 		num=$2
@@ -122,6 +150,7 @@ EOF
 		del_uri_en_controller) dbg "del_uri_en_controller $@"; dpp_del_uri_en_controller $@;;
 		set_bootstrap) dbg "set_bootstrap $@"; dpp_set_bootstrap $@;;
 		listen) dbg "listen $@"; dpp_listen $@;;
+		csign_gen) dbg "csign_gen $@"; dpp_csign_gen $@;;
 		chirp) dbg "chirp $@"; dpp_chirp $@;;
 		reload) dbg "reload $@"; dpp_reload $@;;
 		cleanup) dbg "cleanup $@"; dpp_cleanup $@;;

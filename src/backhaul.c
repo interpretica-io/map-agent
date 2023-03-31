@@ -20,6 +20,14 @@
 #include <libubox/utils.h>
 #include <libubus.h>
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 #include <i1905_wsc.h>
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>

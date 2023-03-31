@@ -122,6 +122,9 @@ struct netif_bkcfg {
 	char encryption[32];
 	bool enabled;
 	bool onboarded;
+#if (EASYMESH_VERSION > 2)
+	bool dpp_onboarded;
+#endif
 	uint8_t priority;
 	uint8_t bssid[6];
 	/* TODO: others as needed */
@@ -180,6 +183,7 @@ struct agent_config_radio {
 	bool include_sta_metric;
 #if (EASYMESH_VERSION > 2)
 	bool include_wifi6_sta_status;
+	bool dpp_onboarded;
 #endif
 	struct list_head list;
 };
@@ -227,8 +231,12 @@ struct agent_config {
 	struct list_head fhlist;  /* list of netif_fhcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
 #if (EASYMESH_VERSION > 2)
+	/* TODO: could be moved to a dpp context struct */
 	struct list_head urilist;
 	struct list_head dpp_cntlrlist;
+	bool persist_uri;
+	bool fbss_append_dpp_akm;
+	bool bbss_append_dpp_akm;
 #endif
 	uint8_t map_profile;
 	bool brcm_setup;

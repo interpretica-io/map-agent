@@ -27,6 +27,14 @@
 #include <sys/ioctl.h>
 #include <net/if_arp.h>
 
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
+
 #include <linux/if_bridge.h>
 #include <netlink/socket.h>
 
@@ -51,10 +59,11 @@
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
-#include "utils/dpp_sock.h"
 
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#include "utils/dpp_sock.h"
+#include "utils/keygen.h"
 #include "dpp.h"
 #endif
 #include "config.h"
@@ -3648,6 +3657,62 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		/* re-init blacklist upon supplicant coming back up*/
 		backhaul_blacklist_update_ifname(agent, ifname);
 	}
+#if (EASYMESH_VERSION > 2)
+	else if (!strncmp(path, "hostapd.", 8)) {
+		char *ifname = path + 8;
+		struct netif_fh *fh;
+		struct dpp_enrollee *e;
+
+		if (memcmp(a->cntlr_almac, a->almac, 6))
+			return;
+
+		/* need to re-do csign etc. upon hostapd going up/down */
+		/* we actually need to re-do all uris etc. */
+		warn("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
+
+		fh = get_netif_by_name(a, ifname);
+		if (!fh)
+			return;
+
+		list_for_each_entry(e, &a->dpp_ctx.enrolleelist, list) {
+			char fmt[1024] = {0};
+			char encryption[64] = {0};
+			char hex_key[129] = {0};
+			char hex_ssid[65] = {0};
+			uint16_t port = 0;
+			enum wifi_band band;
+			char *ifname;
+
+			if (!fh->cfg || !(fh->cfg->multi_ap & 0x02))
+				continue;
+
+			band = fh->cfg->band;
+
+			if (e->band != band)
+				continue;
+
+			ifname = agent_get_backhaul_hex(a, band, encryption, hex_ssid, hex_key);
+			if (!ifname)
+				continue;
+
+			if (e->bootstrap_id) {
+				snprintf(fmt, sizeof(fmt), "dpp del_uri_controller %d", e->bootstrap_id);
+				agent_exec_platform_scripts(fmt);
+				e->bootstrap_id = 0;
+			}
+
+			port = dpp_get_controller_tcp_port(a, band);
+
+			/* TODO: may want to split into 2 different CMDs */
+			snprintf(fmt, sizeof(fmt), "dpp set_bootstrap %s \"%s\" %s %s %s %d", fh->name, e->uri, encryption, hex_ssid, hex_key, port);
+			e->bootstrap_id = agent_exec_platform_scripts(fmt);
+			if (!strcmp(encryption, "dpp")) {
+				snprintf(fmt, sizeof(fmt), "dpp csign_gen %s %s %s", ifname, encryption, hex_ssid);
+				agent_exec_platform_scripts(fmt);
+			}
+		}
+	}
+#endif
 }
 
 int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
@@ -3728,6 +3793,10 @@ static bool wifi_is_band_onboarded(struct agent *a, enum wifi_band band)
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
 		if (rcfg->onboarded && rcfg->band == band)
 			return true;
+#if (EASYMESH_VERSION > 2)
+		if (rcfg->dpp_onboarded && rcfg->band == band)
+			return true;
+#endif
 	}
 
 	return false;
@@ -3928,10 +3997,15 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	memcpy(bk->wan_bssid, bssid, 6);
 
-	/* assign bssid to configs */
-	wifi_set_iface_bssid(bk, bssid);
-	snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
-	agent_exec_platform_scripts(fmt);
+	/* Assign bssid to configs
+	 * If a bsta is solely onboarded using DPP, do not write anything
+	 * as rest of DPP creds cannot persist
+	 */
+	if (bk->cfg->onboarded) {
+		wifi_set_iface_bssid(bk, bssid);
+		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
+		agent_exec_platform_scripts(fmt);
+	}
 
 	//backhaul_blacklist_clear(a);
 
@@ -6484,8 +6558,8 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
 #if (EASYMESH_VERSION > 2)
-	INIT_LIST_HEAD(&a->enrolleelist);
-	INIT_LIST_HEAD(&a->chirplist);
+	INIT_LIST_HEAD(&a->dpp_ctx.enrolleelist);
+	INIT_LIST_HEAD(&a->dpp_ctx.chirplist);
 #endif
 
 	a->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
@@ -6571,6 +6645,8 @@ void run_agent(void)
 		return;
 	}
 
+	agent_config_init(w, &w->cfg);
+
 	w->ts.nl_main_sk = nl_init_main_sock(w);
 	if (!w->ts.nl_main_sk)
 		goto out_ubus;
@@ -6579,15 +6655,24 @@ void run_agent(void)
 	w->ts.nl_sk.fd = nl_socket_get_fd(w->ts.nl_main_sk);
 	uloop_fd_add(&w->ts.nl_sk, ULOOP_READ);
 #if (EASYMESH_VERSION > 2)
-	w->dpp_fd = dpp_create_server(8908);
-	//w->dpp_fd = connect_to_server("0.0.0.0", 8908);
-	if (w->dpp_fd) {
+	w->dpp_ctx.dpp_fd = dpp_create_server(8908);
+	//w->dpp_ctx.dpp_fd = connect_to_server("0.0.0.0", 8908);
+	if (w->dpp_ctx.dpp_fd) {
 		int ret;
 
-		w->dpp_sk.cb = dpp_event_uloop_cb;
-		w->dpp_sk.fd = w->dpp_fd;
-		ret = uloop_fd_add(&w->dpp_sk, ULOOP_READ | ULOOP_EDGE_TRIGGER);
-		err("setup dpp_sk!! ret:%d fd:%d\n", ret, w->dpp_fd);
+		w->dpp_ctx.dpp_sk.cb = dpp_event_uloop_cb;
+		w->dpp_ctx.dpp_sk.fd = w->dpp_ctx.dpp_fd;
+		ret = uloop_fd_add(&w->dpp_ctx.dpp_sk, ULOOP_READ | ULOOP_EDGE_TRIGGER);
+		err("setup dpp_sk!! ret:%d fd:%d\n", ret, w->dpp_ctx.dpp_fd);
+	}
+
+	if (w->cfg.persist_uri) {
+		/* attempt to read ec private key */
+		dpp_get_keys(w);
+
+		/* if no found, generate one and write to the file */
+		if (!w->dpp_ctx.ec_key)
+			dpp_gen_keypair(w);
 	}
 #endif
 
@@ -6595,8 +6680,6 @@ void run_agent(void)
 	w->evh.cb = agent_event_handler;
 
 	ubus_add_uloop(ctx);
-
-	agent_config_init(w, &w->cfg);
 
 	/* used by some ts script handling */
 	setenv("AL_BRIDGE", w->cfg.al_bridge, 1);

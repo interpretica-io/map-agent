@@ -593,6 +593,10 @@ struct wifi_radio_element {
 	uint16_t wsc_mid;
 	uint16_t renew_mid; /* debug purposes */
 
+#if (EASYMESH_VERSION > 2)
+	bool dpp_onboarded;
+#endif
+
 	/* radio scan state */
 	enum wifi_scan_state scan_state;
 
@@ -669,12 +673,9 @@ struct agent {
 	struct list_head bklist;
 	struct list_head framelist;
 	struct list_head ethlist;
+
 #if (EASYMESH_VERSION > 2)
-	/* TODO: probably need some kind of dpp_context */
-	struct list_head chirplist;
-	struct list_head enrolleelist;
-	struct uloop_fd dpp_sk;
-	int dpp_fd;
+	struct dpp_context dpp_ctx;
 #endif
 	uint16_t pvid;
 

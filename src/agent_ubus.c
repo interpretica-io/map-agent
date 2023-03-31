@@ -30,6 +30,13 @@
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
 #endif
+#if (EASYMESH_VERSION >2)
+#include <openssl/err.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/x509.h>
+#include <openssl/ec.h>
+#endif
 
 #include "timer.h"
 #include "wifi.h"
@@ -39,6 +46,7 @@
 #include "utils/dpp_sock.h"
 #include "wifi_ubus.h"
 #if (EASYMESH_VERSION > 2)
+#include "utils/keygen.h"
 #include "dpp.h"
 #endif
 #include "config.h"
@@ -1271,11 +1279,37 @@ static int bss_config_request(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct ubus_request_data *req, const char *method,
 			      struct blob_attr *msg)
 {
-	struct agent *agent = container_of(obj, struct agent, obj);
+	struct agent *a = container_of(obj, struct agent, obj);
 
-	if (send_bss_configuration_request(agent))
+	if (send_bss_configuration_request(a))
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
+	return UBUS_STATUS_OK;
+}
+
+static int print_ec_key(struct ubus_context *ctx, struct ubus_object *obj,
+			      struct ubus_request_data *req, const char *method,
+			      struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct dpp_context *dpp = &a->dpp_ctx;
+	char *buf;
+	struct blob_buf bb;
+
+	buf = calloc(1, (dpp->ec_len * 2) + 1);
+	if (!buf) {
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	btostr(dpp->ec_key, dpp->ec_len, buf);
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "ec_priv_key", buf);
+	ubus_send_reply(ctx, req, bb.head);
+
+	blob_buf_free(&bb);
+	free(buf);
 	return UBUS_STATUS_OK;
 }
 #endif /*EASYMESH_VERSION > 2*/
@@ -1312,6 +1346,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("backhaul_blacklist", agent_backhaul_blacklist),
 #if (EASYMESH_VERSION > 2)
 		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
+		UBUS_METHOD_NOARG("ec_key", print_ec_key),
 #endif
 	};
 

@@ -23,6 +23,8 @@
 		((type == DPP_PA_AUTHENTICATION_REQ) || \
 		 (type == DPP_PA_AUTHENTICATION_CONF))
 
+#define DPP_KEY_FILE "/etc/multiap/dpp_keys.json"
+
 enum dpp_public_action_frame_type {
 	DPP_PA_AUTHENTICATION_REQ = 0,
 	DPP_PA_AUTHENTICATION_RESP = 1,
@@ -99,6 +101,7 @@ struct dpp_frame {
 	uint8_t type;
 	uint16_t len;
 	uint8_t *data;
+	struct timespec time;
 
 	struct list_head list;
 };
@@ -162,11 +165,24 @@ struct dpp_enrollee {
 	struct list_head list;
 };
 
+struct dpp_context {
+	struct uloop_fd dpp_sk;
+	int dpp_fd;
+
+	int ec_len;
+	uint8_t *ec_key;
+
+	struct list_head chirplist;
+	struct list_head enrolleelist;
+};
+
 struct netif_bk;
 struct agent;
 
-uint8_t *dpp_get_attr(uint8_t *buf, size_t len, uint16_t req_id, uint16_t *ret_len);
+char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
+			   char *encryption, char *hex_ssid, char *hex_key);
 
+uint8_t *dpp_get_attr(uint8_t *buf, size_t len, uint16_t req_id, uint16_t *ret_len);
 
 const char *dpp_type2str(enum dpp_bootstrap_type type);
 const char *dpp_frame_type2str(uint8_t type);
@@ -202,6 +218,10 @@ struct dpp_frame *dpp_enrollee_add_frame(struct agent *a,
 					 struct dpp_enrollee *e,
 					 uint8_t type, uint16_t len,
 					 uint8_t *data);
+
+
+int dpp_get_keys(struct agent *a);
+int dpp_gen_keypair(struct agent *a);
 
 void dpp_period_chirp(atimer_t *t);
 
