@@ -49,6 +49,9 @@
 #include "utils/debug.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
+#if (EASYMESH_VERSION > 2)
+#include "dpp.h"
+#endif
 #include "config.h"
 #include "nl.h"
 #include "cmdu_extension.h"
