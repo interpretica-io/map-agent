@@ -6645,7 +6645,13 @@ void run_agent(void)
 		return;
 	}
 
+	w->ubus_ctx = ctx;
+	w->evh.cb = agent_event_handler;
+
 	agent_config_init(w, &w->cfg);
+#ifdef VENDOR_EXTENSION
+	agent_load_extensions(w);
+#endif
 
 	w->ts.nl_main_sk = nl_init_main_sock(w);
 	if (!w->ts.nl_main_sk)
@@ -6675,9 +6681,6 @@ void run_agent(void)
 			dpp_gen_keypair(w);
 	}
 #endif
-
-	w->ubus_ctx = ctx;
-	w->evh.cb = agent_event_handler;
 
 	ubus_add_uloop(ctx);
 
@@ -6729,9 +6732,6 @@ void run_agent(void)
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
 	agent_publish_dbg_object(w, MAPAGENT_DBG_OBJECT);
-#ifdef VENDOR_EXTENSION
-	agent_load_extensions(w);
-#endif
 
 	//run_agent(w);
 
