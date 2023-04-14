@@ -2612,8 +2612,8 @@ static bool agent_is_bsta_connected(struct agent *a)
 
 static bool is_backhaul_type_eth(void)
 {
-	struct blob_buf bk = { 0 };
-	char *type;
+	struct blob_buf bk = {0};
+	char type[8] = {0};
 	struct blob_attr *tb[1];
 	static const struct blobmsg_policy bk_attr[1] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING }
@@ -2631,7 +2631,7 @@ static bool is_backhaul_type_eth(void)
 	if (!tb[0])
 		goto out;
 
-	type = blobmsg_data(tb[0]);
+	strncpy(type, blobmsg_data(tb[0]), sizeof(type) - 1);
 
 	blob_buf_free(&bk);
 	return !strncmp(type, "eth", 4);
