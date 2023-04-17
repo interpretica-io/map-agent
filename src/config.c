@@ -740,21 +740,27 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 	} else if (auth_type & WPS_AUTH_SAE) {
 		strncat(encrypt_val, "sae", elen);
 		*mfp = 2;
-	} else if ((auth_type & WPS_AUTH_WPAPSK) && (auth_type & WPS_AUTH_WPA2PSK))
+	} else if ((auth_type & WPS_AUTH_WPAPSK) && (auth_type & WPS_AUTH_WPA2PSK)) {
 		strncat(encrypt_val, "psk-mixed", elen);
-	else if ((auth_type & WPS_AUTH_WPA) && (auth_type & WPS_AUTH_WPA2))
+		*mfp = 1;
+	} else if ((auth_type & WPS_AUTH_WPA) && (auth_type & WPS_AUTH_WPA2)) {
 		strncat(encrypt_val, "wpa-mixed", elen);
-	else if (auth_type & WPS_AUTH_WPAPSK)
+		*mfp = 1;
+	} else if (auth_type & WPS_AUTH_WPAPSK) {
 		strncat(encrypt_val, "psk", elen);
-	else if (auth_type & WPS_AUTH_WPA2PSK)
+		*mfp = 1;
+	} else if (auth_type & WPS_AUTH_WPA2PSK) {
 		strncat(encrypt_val, "psk2", elen);
-	else if (auth_type & WPS_AUTH_WPA)
+		*mfp = 1;
+	} else if (auth_type & WPS_AUTH_WPA) {
 		strncat(encrypt_val, "wpa", elen);
-	else if (auth_type & WPS_AUTH_WPA2)
+		*mfp = 1;
+	} else if (auth_type & WPS_AUTH_WPA2) {
 		strncat(encrypt_val, "wpa2", elen);
-	else if (auth_type & WPS_AUTH_OPEN)
+		*mfp = 1;
+	} else if (auth_type & WPS_AUTH_OPEN) {
 		strncat(encrypt_val, "none", elen);
-	else
+	} else
 		return false;
 
 	//Check for the encryption type
