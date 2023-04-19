@@ -2025,7 +2025,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_FOLLOW_STA_DFS,
 		A_GUEST_ISOLATION,
 		A_ON_BOOT_ONLY_SCAN,
+#ifdef VENDOR_EXTENSION
 		A_EXTENSION_PLUGIN,
+#endif
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2045,7 +2047,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
 		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
 		{ .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
+#ifdef VENDOR_EXTENSION
 		{ .name = "extplugin", .type = UCI_TYPE_LIST },
+#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;

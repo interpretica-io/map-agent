@@ -6756,7 +6756,7 @@ void run_agent(void)
 	clear_fhlist(w);
 	clear_bklist(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
-#ifdef 0 /* VENDOR_EXTENSION */
+#if 0 /* VENDOR_EXTENSION */
 	agent_unload_extensions(w);
 #endif
 	uloop_done();
