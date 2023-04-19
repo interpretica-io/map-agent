@@ -677,11 +677,13 @@ static int agent_load_extensions(struct agent *a)
 	return ret;
 }
 
+#if 0
 static void agent_unload_extensions(struct agent *a)
 {
 	if (a)
 		unload_extensions(&a->extlist);
 }
+#endif
 #endif
 
 int (*compare)(const void *a, const void *b);
