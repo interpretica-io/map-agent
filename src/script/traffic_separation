@@ -2,12 +2,13 @@
 
 . /lib/functions.sh
 
+MAPDIR="/etc/multiap/"
 AL_BRIDGE=${AL_BRIDGE-"br-lan"}
 PRIMARY_VID=${PRIMARY_VID-1}
 
 ### Traffic Separation ###
 
-dbg() {
+ts_dbg() {
 	logger -t traffic_separation $@
 }
 
@@ -23,6 +24,66 @@ EOF
 	}
 
 	ts_create() {
+		_dhcp_setup() {
+			local name=$1
+
+			[ -n "$(uci -q get dhcp.${name})" ] && return
+
+			uci -q set dhcp.${name}=dhcp
+			uci -q set dhcp.${name}.interface="${name}"
+			uci -q set dhcp.${name}.start="100"
+			uci -q set dhcp.${name}.limit="150"
+			uci -q set dhcp.${name}.leasetime="1h"
+			uci -q set dhcp.${name}.dhcpv4="server"
+			uci -q set dhcp.${name}.dhcpv6="server"
+			uci -q set dhcp.${name}.ra="server"
+			uci -q set dhcp.${name}.ra_slaac="1"
+			uci -q add_list dhcp.${name}.ra_flags="managed-config"
+			uci -q add_list dhcp.${name}.ra_flags="other-config"
+
+			uci -q commit dhcp
+		}
+
+
+		_firewall_setup() {
+			local name=$1
+			local network=$1
+			local exists=0
+
+			config_load firewall
+
+			_process_zone() {
+				local section=$1
+				local new_name=$2
+				local val=$3
+				local name
+
+				config_get name $section $val
+
+				[ "$name" == "$new_name" ] && exists=1
+			}
+
+			config_foreach _process_zone zone $name "name"
+			[ "$exists" != "0" ] && return
+
+			uci -q add firewall zone
+			uci -q set firewall.@zone[-1].name="$name"
+			uci -q add_list firewall.@zone[-1].network="$network"
+			uci -q set firewall.@zone[-1].input='DROP'
+			uci -q set firewall.@zone[-1].output='ACCEPT'
+			uci -q set firewall.@zone[-1].forward='ACCEPT'
+
+			exists=0
+			config_foreach _process_zone forwarding $name "src"
+			[ "$exists" != "0" ] && return
+
+			uci -q add firewall forwarding
+			uci -q set firewall.@forwarding[-1].src="$name"
+			uci -q set firewall.@forwarding[-1].dest="wan"
+
+			uci -q commit firewall
+		}
+
 		_net_setup() {
 			net_check_for_vlan() {
 				local section=$1
@@ -36,37 +97,113 @@ EOF
 				}
 			}
 
+			net_check_for_network() {
+				local section=$1
+				local vid=$2
+
+				config_get device "$section" device
+
+				[ "${AL_BRIDGE}.$vid" = "$device" ] && {
+					echo "1"
+					break
+				}
+			}
+
+			net_set_primary() {
+				local section=$1
+				local pvid=$2
+
+				config_get device "$section" device
+
+				[ "${AL_BRIDGE}" = "$device" ] && {
+					uci -q set network.${section}.device="${AL_BRIDGE}.${pvid}"
+					uci -q commit network
+					diff="1"
+					break;
+				}
+			}
 			local vid=$1
-			local name="vlan${vid}"
-			local br_dev="${AL_BRIDGE/-/_}"
-			local tag=":t"
-			local self_flags="untagged"
+			diff=""
 
 			config_load network
 
+			[ ! -f $MAPDIR/network.old ] && cp /etc/config/network $MAPDIR/network.old
+
+			config_foreach net_set_primary interface $PRIMARY_VID
+
 			exists=$(config_foreach net_check_for_vlan bridge-vlan $vid)
+			[ -z "$exists" ] && {
+				local name="vlan${vid}"
+				local br_dev="${AL_BRIDGE/-/_}"
+				local tag=":t"
+				local self_flags="untagged"
 
-			[ -z "$exists" ] || return
+				uci -q set network.${name}="bridge-vlan"
+				uci -q set network.${name}.name="${name}"
+				uci -q set network.${name}.device="$AL_BRIDGE"
+				uci -q set network.${name}.vlan="$vid"
 
-			uci -q set network.${name}="bridge-vlan"
-			uci -q set network.${name}.name="${name}"
-			uci -q set network.${name}.device="$AL_BRIDGE"
-			uci -q set network.${name}.vlan="$vid"
+				[ "${vid}" = "${PRIMARY_VID}" ] && {
+#					self_flags="untagged pvid"
+					tag=":*"
+				}
 
-			[ "${vid}" = "${PRIMARY_VID}" ] && {
-				self_flags="untagged pvid"
-				tag=":*"
+#				uci -q set network.${name}.flags="${self_flags}"
+				uci -q set network.${name}.local='1'
+
+				for port in $(uci -q get network.${br_dev}.ports) ; do
+					uci -q get network.${name}.ports | grep -q "${port}${tag}" && continue
+					uci -q add_list network.${name}.ports="${port}${tag}"
+				done
+
+				uci -q commit network
+				diff="1"
 			}
 
-			uci -q set network.${name}.flags="${self_flags}"
-			uci -q set network.${name}.local='1'
+			exists=$(config_foreach net_check_for_network interface $vid)
+			[ -z "$exists" -a "$PRIMARY_VID" != "$vid" -a -x "/usr/sbin/mapcontroller" ] && {
+				net_get_albridge_ip() {
+					local section=$1
 
-			for port in $(uci -q get network.${br_dev}.ports) ; do
-				uci -q get network.${name}.ports | grep -q "${port}${tag}" && continue
-				uci -q add_list network.${name}.ports="${port}${tag}"
-			done
+					config_get device "$section" device
 
-			uci -q commit network
+					[ "${AL_BRIDGE}" = "$device" -o "${AL_BRIDGE}.${PRIMARY_VID}" = "$device" ] && {
+						ipaddr="$(uci -q get network.${section}.ipaddr)"
+						netmask="$(uci -q get network.${section}.netmask)"
+						break;
+					}
+				}
+				local name="guest${vid}"
+				local br_dev="${AL_BRIDGE/-/_}"
+				local tag=":t"
+				local self_flags="untagged"
+				local subnet=$(($vid % 255))
+				netmask="255.255.255.0"
+				ipaddr="192.168.1.1"
+
+				config_load network
+
+				config_foreach net_get_albridge_ip interface $PRIMARY_VID
+
+				# replace third octet of the ip with $subnet
+				ipaddr=$(echo $ipaddr | sed "s/\(\([0-9]\{1,3\}\.\)\{2\}\)[0-9]\{1,3\}/\1${subnet}/")
+
+				uci -q set network.${name}="interface"
+				uci -q set network.${name}.device="${AL_BRIDGE}.$vid"
+				uci -q set network.${name}.ipaddr="$ipaddr"
+				uci -q set network.${name}.netmask="$netmask"
+				uci -q set network.${name}.proto="static"
+
+				uci -q commit network
+				diff="1"
+			}
+
+			[ -n "$diff" ] && {
+				patchnum=$(ls -la $MAPDIR/network*.patch | wc -l)
+				patchnum=$((patchnum+1))
+				diff -u $MAPDIR/network.old /etc/config/network > $MAPDIR/network${patchnum}.patch
+				cp /etc/config/network $MAPDIR/network.old
+			}
 		}
 
 		vid=$1
@@ -80,6 +217,11 @@ EOF
 
                 logger -t vlan "setup ts vid $vid"
                 _net_setup ${vid}
+
+		[ -x "/usr/sbin/mapcontroller" -a "$PRIMARY_VID" != "$vid" ] && {
+			_dhcp_setup guest${vid}
+			_firewall_setup guest${vid}
+		}
 
                 # Disable pktfwd here and flush FlowCache rules
                 echo 0 > /proc/pktfwd_dhd/enable
@@ -122,13 +264,20 @@ EOF
 
 		[ -n "dhcp_reload" ] && /etc/init.d/dnsmasq reload
 		if [ "$restart" = "1" ]; then
-			dbg "trigger network restart"
+			ts_dbg "trigger network restart"
 			/etc/init.d/network restart
 		else
 			ubus call uci commit '{"config":"network"}'
 		fi
 		/etc/init.d/firewall reload
 
+		diff=$(diff -u $MAPDIR/network.old /etc/config/network | grep '+	option macaddr ')
+		[ -n "$diff" ] && {
+			patchnum=$(ls -la $MAPDIR/network*.patch | wc -l)
+			patchnum=$((patchnum+1))
+			diff -u $MAPDIR/network.old /etc/config/network > $MAPDIR/network${patchnum}.patch
+			cp /etc/config/network $MAPDIR/network.old
+		}
 
 		#for sink in $(ubus list network.interface.sink*) ; do
 		#	local sink_vlan=${sink/network.interface./}_vlan
@@ -170,35 +319,41 @@ EOF
 
 		if [ "$restart" = "1" ]; then
 			uci commit network
-			dbg "trigger network restart"
+			ts_dbg "trigger network restart"
 			/etc/init.d/network restart
 		fi
 	}
 
 	ts_cleanup() {
-		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
-		restart=""
-
-		[ "$al_bridge" = "" ] && al_bridge="br-lan"
-
-		bridge_device_teardown() {
+		guest_teardown() {
 			local section=$1
-			local bridge=$2
-			config_get device "$section" device
+			local config=$2
+			local val=$3
+			local option=$4
 
-			[ "$bridge" != "$device" ] && continue
+			config_get name "$section" "$option"
 
-			uci -q delete network.$section
+			[ "$val" != "$name" ] && continue
+
+			uci delete ${config}.${section}
+			uci commit ${config}
 			restart="1"
 		}
+		local vid=$1
+		restart=""
 
-		config_load network
-		config_foreach bridge_device_teardown bridge-vlan $al_bridge
+		if [ -x "/usr/sbin/mapcontroller" ]; then
+			[ -n "$(uci -q get dhcp.guest${vid})" ] && {
+				uci -q delete dhcp.guest${vid}
+				uci commit dhcp
+				/etc/init.d/dnsmasq reload
+			}
+			config_load firewall
+			config_foreach guest_teardown forwarding "firewall" guest${vid} "src" #delete firewall section with name = guest${vid}
+			config_load firewall
+			config_foreach guest_teardown zone "firewall" guest${vid} "name" #delete firewall section with name = guest${vid}
 
-		if [ "$restart" = "1" ]; then
-			uci commit network
-			dbg "trigger network restart"
-			/etc/init.d/network restart
+			[ "$restart" = "1" ] && /etc/init.d/firewall reload
 		fi
 
 		# enable pktfwd again and flush FlowCache rules
@@ -234,15 +389,32 @@ EOF
 
 	}
 
+	ts_revert() {
+		local restart=""
+
+		cd $MAPDIR/ 2>/dev/null || return 0
+		files="$(ls -r network*.patch)"
+		[ -z "$files" ] && return 0
+		for file in $files; do
+			patch -p0 -R -i $file
+			[ "$?" == 0 ] && restart="1"
+			rm -rf $file
+		done
+		rm $MAPDIR/network.old
+
+		[ "$restart" != "" ] && /etc/init.d/network restart
+	}
+
 	local func=$1
 	shift
 
 	case "$func" in
-		create) dbg "create $@"; ts_create $@;;
-		keep) dbg "keep $@"; ts_keep $@;;
-		reload) dbg "reload $@"; ts_reload $@;;
-		cleanup) dbg "cleanup $@"; ts_cleanup $@;;
-		isolate) dbg "isolate $@"; ts_isolate $@;;
+		create) ts_dbg "create $@"; ts_create $@;;
+		keep) ts_dbg "keep $@"; ts_keep $@;;
+		reload) ts_dbg "reload $@"; ts_reload $@;;
+		cleanup) ts_dbg "cleanup $@"; ts_cleanup $@;;
+		isolate) ts_dbg "isolate $@"; ts_isolate $@;;
+		revert) ts_dbg "revert $@"; ts_revert $@;;
 		--help|help) ts_usage;;
 		*) ts_usage; exit 1;;
 	esac

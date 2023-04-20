@@ -2725,7 +2725,14 @@ int agent_fill_8021q_setting_from_tlv(struct agent *a,
 int agent_clear_traffic_sep(struct agent *a)
 {
 	bool reload = false;
+	struct netif_fhcfg *fcfg = NULL;
 
+	list_for_each_entry(fcfg, &a->cfg.fhlist, list) {
+		char fmt[68] = {0};
+
+		snprintf(fmt, sizeof(fmt), "ts cleanup %u", fcfg->vid);
+		agent_exec_platform_scripts(fmt);
+	}
 	/* if pvid was previously enabled, disable and wake nl */
 	if (a->cfg.pcfg) {
 		int pvid = a->cfg.pcfg->pvid;
@@ -2735,6 +2742,8 @@ int agent_clear_traffic_sep(struct agent *a)
 	}
 
 	uci_clear_traffic_sep(&a->cfg);
+
+	agent_exec_platform_scripts("ts revert");
 
 	if (reload)
 		nl_check_vlan(a, true);

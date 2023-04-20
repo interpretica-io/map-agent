@@ -942,7 +942,7 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 
 	/* remove from cfg */
 	list_for_each_entry(fh, &cfg->fhlist, list) {
-		fh->vid = 0;
+		fh->vid = 1;
 		uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			fh->name, "vid", "");
 	}
@@ -2731,7 +2731,7 @@ static int agent_config_get_ap(struct agent_config *a,
 	if (tb[FH_VID])
 		fh->vid = atoi(tb[FH_VID]->v.string);
 	else
-		fh->vid = 0;
+		fh->vid = 1;
 
 	if (tb[FH_TYPE]) {
 		const char *type = tb[FH_TYPE]->v.string;

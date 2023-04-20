@@ -229,8 +229,8 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 {
 	const uint16_t prim_flags = BRIDGE_VLAN_INFO_PVID | BRIDGE_VLAN_INFO_UNTAGGED;
 	struct ifinfomsg ifi = { .ifi_family = PF_BRIDGE };
-	struct bridge_vlan_info add_vinfo[MAX_VIDS];
-	struct bridge_vlan_info del_vinfo[MAX_VIDS];
+	struct bridge_vlan_info add_vinfo[MAX_VIDS] = {0};
+	struct bridge_vlan_info del_vinfo[MAX_VIDS] = {0};
 	int n_del, n_add;
 	int i, ret;
 
@@ -255,12 +255,11 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 		n_add++;
 
 		/* Add additional primary vid untagged */
-		if (tsif->vid != ts->primary_vid) {
-			add_vinfo[n_add].vid = ts->primary_vid;
-			add_vinfo[n_add].flags = BRIDGE_VLAN_INFO_UNTAGGED;
-			n_add++;
+		if (tsif->vid != ts->primary_vid && ts->primary_vid) {
+			del_vinfo[n_del].vid = ts->primary_vid;
+			del_vinfo[n_del].flags = 0;
+			n_del++;
 		}
-
 	} else {
 		/* APVLAN (wdsX.X.X or wlanX.staY) and backhaul STA - trunk between bridges/devices */
 		for (i = 0; i < ts->num_vids; i++) {
@@ -279,7 +278,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	/* BRIDGE_VLAN_FILTERING will come up with VID 1 as default primary
 	 * if it is not used as pvid, get rid of it.
 	 */
-	if (ts->primary_vid != 1) {
+	if (ts->primary_vid > 1) {
 		del_vinfo[n_del++].vid = (uint16_t )1;
 	}
 
@@ -503,7 +502,6 @@ static void ts_configure(struct agent *a)
 	struct netif_bk *bk = NULL;
 	struct ts_iface *tsif;
 	uint16_t vid;
-	char buf[16];
 
 	/* TODO remove interfaces */
 
@@ -513,6 +511,8 @@ static void ts_configure(struct agent *a)
 	ts->num_vids = 0;
 
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
+		char buf[16] = {0};
+
 		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
 		setenv("PRIMARY_VID", buf, ts->primary_vid);
 		ts->all_vids[0] = ts->primary_vid;

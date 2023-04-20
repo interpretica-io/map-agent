@@ -405,7 +405,7 @@ teardown_iface() {
 		uci -q set mapagent.${section}.enabled="0"
 		#uci -q set mapagent.${section}.ssid="DISABLED-SSID"
 		#uci -q del mapagent.${section}.key
-		uci -q del mapagent.${section}.vid
+		#uci -q del mapagent.${section}.vid
 
 		# subshell in hopes to maintain mapagent config loaded
 		(mapagent_teardown_wireless $ifname)

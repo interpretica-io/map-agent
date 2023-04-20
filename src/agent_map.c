@@ -6195,14 +6195,13 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	/* Zero or one Traffic Separation Policy TLV */
 	tlv = tlvs[BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX][0];
 	if (tlv) {
-		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
-		if (agent_fill_traffic_sep_policy(a, (struct tlv_traffic_sep_policy *)tlv->data))
-			return -1;
-	} else {
-		dbg("|%s:%d| TS policy is going to be cleared\n", __func__, __LINE__);
-		if (agent_clear_traffic_sep(a))
-			return -1;
-	}
+		struct tlv_traffic_sep_policy *ts_tlv = (struct tlv_traffic_sep_policy *) tlv->data;
+
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+		agent_fill_traffic_sep_policy(a, ts_tlv);
+	} else
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 
 	return send_bss_configuration_result(a);
 }
