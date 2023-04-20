@@ -5823,7 +5823,7 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 	int bss_num = ARRAY_SIZE(bss);
 	int ret;
 
-	if (!re || !re->name || !strlen(re->name))
+	if (!re || !strlen(re->name))
 		return -1;
 
 	trace("[%s] radio scanresults\n", re->name);
