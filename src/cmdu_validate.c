@@ -769,9 +769,6 @@ static int check_bss_config_response_tlv(struct tlv *t)
 	json_object *jsobj;
 	int result;
 
-	if (!t->data)
-		return -1;
-
 	if (!t->len)
 		return -1;
 
