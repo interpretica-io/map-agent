@@ -89,6 +89,7 @@ static struct agent *this_agent;
 static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_check_bsta_connections(struct agent *a);
 static void wifi_bsta_check_cac_done(struct agent *a);
+static void agent_free_nodes(struct agent *a);
 
 static void bsta_steer_cb(atimer_t *t)
 {
@@ -6739,11 +6740,10 @@ void run_agent(void)
 	clear_fhlist(w);
 	clear_bklist(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
-#if 0 /* VENDOR_EXTENSION */
 	agent_unload_extensions(w);
-#endif
 	uloop_done();
 	nl_free_main_sock(w->ts.nl_main_sk);
+	agent_free_nodes(w);
 out_ubus:
 	ubus_free(ctx);
 	free(w);
@@ -6759,6 +6759,16 @@ struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc)
 	}
 
 	return NULL;
+}
+
+static void agent_free_nodes(struct agent *a)
+{
+	struct node *n, *tmp;
+
+	list_for_each_entry_safe(n, tmp, &a->nodelist, list) {
+		list_del(&n->list);
+		free(n);
+	}
 }
 
 void agent_free_radios(struct agent *a)
