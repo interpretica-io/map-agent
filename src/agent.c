@@ -678,13 +678,11 @@ static int agent_load_extensions(struct agent *a)
 	return ret;
 }
 
-#if 0
 static void agent_unload_extensions(struct agent *a)
 {
 	if (a)
 		unload_extensions(&a->extlist);
 }
-#endif
 #endif
 
 int (*compare)(const void *a, const void *b);
@@ -6740,7 +6738,9 @@ void run_agent(void)
 	clear_fhlist(w);
 	clear_bklist(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
+#ifdef VENDOR_EXTENSION
 	agent_unload_extensions(w);
+#endif
 	uloop_done();
 	nl_free_main_sock(w->ts.nl_main_sk);
 	agent_free_nodes(w);
