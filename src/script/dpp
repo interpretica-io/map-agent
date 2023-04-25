@@ -4,7 +4,7 @@
 
 ### DPP platform script ###
 
-dbg() {
+dpp_dbg() {
 	logger -t dpp $@
 }
 
@@ -145,15 +145,15 @@ EOF
 	shift
 
 	case "$func" in
-		gen_uri) dbg "gen_uri $@"; dpp_gen_uri $@;;
-		del_uri_enrollee) dbg "del_uri_enrollee $@"; dpp_del_uri_enrollee $@;;
-		del_uri_en_controller) dbg "del_uri_en_controller $@"; dpp_del_uri_en_controller $@;;
-		set_bootstrap) dbg "set_bootstrap $@"; dpp_set_bootstrap $@;;
-		listen) dbg "listen $@"; dpp_listen $@;;
-		csign_gen) dbg "csign_gen $@"; dpp_csign_gen $@;;
-		chirp) dbg "chirp $@"; dpp_chirp $@;;
-		reload) dbg "reload $@"; dpp_reload $@;;
-		cleanup) dbg "cleanup $@"; dpp_cleanup $@;;
+		gen_uri) dpp_dbg "gen_uri $@"; dpp_gen_uri $@;;
+		del_uri_enrollee) dpp_dbg "del_uri_enrollee $@"; dpp_del_uri_enrollee $@;;
+		del_uri_en_controller) dpp_dbg "del_uri_en_controller $@"; dpp_del_uri_en_controller $@;;
+		set_bootstrap) dpp_dbg "set_bootstrap $@"; dpp_set_bootstrap $@;;
+		listen) dpp_dbg "listen $@"; dpp_listen $@;;
+		csign_gen) dpp_dbg "csign_gen $@"; dpp_csign_gen $@;;
+		chirp) dpp_dbg "chirp $@"; dpp_chirp $@;;
+		reload) dpp_dbg "reload $@"; dpp_reload $@;;
+		cleanup) dpp_dbg "cleanup $@"; dpp_cleanup $@;;
 		--help|help) dpp_usage;;
 		*) dpp_usage; exit 1;;
 	esac
