@@ -5863,11 +5863,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	}
 }
 
-/* Fetch Device Info
- * serail_number, software_version, environment_variable
- * using 'router.system info' method
- */
-int agent_get_router_system_info(struct agent *a)
+int agent_get_system_info(struct agent *a)
 {
 
 	char buf[68] = {0};
@@ -6714,7 +6710,7 @@ void run_agent(void)
 	/* switch to the channel according to the prefrence */
 	//agent_switch_according_to_pref(w);
 
-	agent_get_router_system_info(w);
+	agent_get_system_info(w);
 
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
