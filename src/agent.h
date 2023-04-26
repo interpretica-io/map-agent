@@ -257,8 +257,6 @@ typedef uint32_t wifi_object_t;
 
 #define WIFI_OBJECT_INVALID	((uint32_t)-1)
 
-#define TS_VID_INVALID 0x0FFF
-
 /* fronthaul wifi (ap) interface */
 struct netif_fh {
 	char name[16];

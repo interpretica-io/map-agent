@@ -161,4 +161,9 @@ bool is_local_cntlr_running(void);
 int writeto_configfile(const char *filename, void *in, size_t len);
 int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen);
 
+
+#define TS_VID_INVALID 0x0FFF
+bool is_vid_valid(unsigned int vid);
+
+
 #endif /* UTILS_H */

@@ -367,15 +367,44 @@ EOF
 	}
 
 	ts_isolate() {
+		ts_isolate_radio() {
+			local section=$1
+			local action=$2
+			local band=$3
+			local vid=$4
+			local ifname=$5
+
+			config_get apband "$section" band
+			[ "$band" = "$apband" ] && continue
+
+			config_get apvid "$section" vid
+			[ "$vid" != "$apvid" ] && continue
+
+			config_get apifname "$section" ifname
+			[ "$ifname" = "$apifname" ] && continue # this should never happen
+
+			ebtables -D FORWARD -i $ifname --o $apifname -j DROP > /dev/null 2>&1
+
+			[ "$action" != "add" ] && continue
+
+			ebtables -A FORWARD -i $ifname --o $apifname -j DROP > /dev/null 2>&1
+		}
 		local action=$1
 		shift
 		local pvid=$1 # pvid
+		shift
+		local vid=$1 # vid
+		shift
+		local band=$1 # band
 		shift
 		local ifname=$1 # guest fbss name
 		shift
 		local ifprefix=$@ # 4addr mode ifname prefix
 
 		[ -z "$pvid" -o -z "$ifprefix" -o -z "$ifname" ] && return
+
+		config_load mapagent
+		config_foreach ts_isolate_radio ap $action $band $vid $ifname
 
 		for prefix in $@; do
 			ebtables -D FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
@@ -385,8 +414,6 @@ EOF
 			ebtables -A FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
 			ebtables -A FORWARD -i ${prefix}+ --o ${ifname} --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
 		done
-
-
 	}
 
 	ts_revert() {

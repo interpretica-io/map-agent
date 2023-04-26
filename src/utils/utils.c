@@ -30,6 +30,7 @@
 
 #include <1905_tlvs.h>
 #include "debug.h"
+#include "utils.h"
 
 #ifndef IEEE80211_FREQUENCY_BAND_6_GHZ
 #define IEEE80211_FREQUENCY_BAND_6_GHZ	0x04
@@ -601,4 +602,9 @@ int writeto_configfile(const char *filename, void *in, size_t len)
 
 	close(fp);
 	return 0;
+}
+
+bool is_vid_valid(unsigned int vid)
+{
+        return (vid < TS_VID_INVALID) && (vid > 0);
 }

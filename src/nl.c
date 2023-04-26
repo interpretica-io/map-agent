@@ -31,6 +31,7 @@
 #include <easymesh.h>
 #include <i1905_wsc.h>
 
+#include "utils/utils.h"
 #include "timer.h"
 #if (EASYMESH_VERSION > 2)
 #include "dpp.h"
@@ -484,17 +485,6 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
-static inline bool is_vid_valid(unsigned int vid)
-{
-#if 0
-	dbg("%s: vid %u\n", __func__,  vid);
-
-	if (vid > TS_VID_INVALID)
-		abort();
-#endif
-	return (vid < TS_VID_INVALID) && (vid > 0);
-}
-
 static void ts_configure(struct agent *a)
 {
 	struct ts_context *ts = &a->ts;
@@ -539,8 +529,19 @@ static void ts_configure(struct agent *a)
 		add = (a->cfg.guest_isolation && (vid != 1) ? true : false);
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate %s %d %s %s\n", (add ? "add" : "del"), ts->primary_vid, fh->name, fif_prefix);
-			runCmd("/lib/wifi/multiap ts isolate %s %d %s %s", (add ? "add" : "del"), ts->primary_vid, fh->name, fif_prefix);
+			int band = 0;
+
+			if (fh->cfg->band == BAND_2)
+				band = 2;
+			else if (fh->cfg->band == BAND_5)
+				band = 5;
+			else if (fh->cfg->band == BAND_6)
+				band = 6;
+			else
+				continue;
+
+			dbg("/lib/wifi/multiap ts isolate %s %d %u %d %s %s\n", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name, fif_prefix);
+			runCmd("/lib/wifi/multiap ts isolate %s %d %u %d %s %s", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name, fif_prefix);
 		}
 	}
 

@@ -1857,17 +1857,6 @@ int agent_prepare_traffic_separation(struct agent *a)
 }
 #endif
 
-static inline bool is_vid_valid(unsigned int vid)
-{
-#if 0
-	dbg("%s: vid %u\n", __func__,  vid);
-
-	if (vid > TS_VID_INVALID)
-		abort();
-#endif
-	return (vid < TS_VID_INVALID) && (vid > 0);
-}
-
 /* Set up Traffic Separation rules */
 int agent_apply_traffic_separation(struct agent *a)
 {
