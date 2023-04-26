@@ -3580,28 +3580,6 @@ static void parse_i1905_info(struct ubus_request *req, int type,
 	}
 }
 
-static void router_system_info_cb(struct ubus_request *req, int type,
-		struct blob_attr *msg)
-{
-	struct agent *a = (struct agent *)req->priv;
-	static const struct blobmsg_policy rsys_attr[] = {
-		[0] = { .name = "serial_number", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "software_version", .type = BLOBMSG_TYPE_STRING },
-	};
-	struct blob_attr *tb[ARRAY_SIZE(rsys_attr)];
-
-	blobmsg_parse(rsys_attr, ARRAY_SIZE(rsys_attr), tb,
-			blob_data(msg), blob_len(msg));
-
-	if (tb[0])
-		strncpy(a->device_inventory.serial_number, blobmsg_data(tb[0]),
-				sizeof(a->device_inventory.serial_number) - 1);
-
-	if (tb[1])
-		strncpy(a->device_inventory.sw_version, blobmsg_data(tb[1]),
-				sizeof(a->device_inventory.sw_version) - 1);
-}
-
 static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 {
 	char path[32] = {0};
@@ -5891,14 +5869,21 @@ void agent_init_interfaces_post_actions(struct agent *a)
  */
 int agent_get_router_system_info(struct agent *a)
 {
-	int ret;
-	uint32_t rsys_obj = 0;
 
-	ret = ubus_lookup_id(a->ubus_ctx, "router.system", &rsys_obj);
-	if (ret)
-		return -1;
+	char buf[68] = {0};
 
-	ubus_call_object(a, rsys_obj, "info", router_system_info_cb, a);
+	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap db_get device.deviceinfo.SerialNumber");
+
+	strncpy(a->device_inventory.serial_number, buf,
+		sizeof(a->device_inventory.serial_number) - 1);
+
+	chrCmd(buf, sizeof(buf), "/lib/wifi/multiap db_get device.deviceinfo.SoftwareVersion");
+
+	strncpy(a->device_inventory.sw_version, buf,
+		sizeof(a->device_inventory.sw_version) - 1);
+
+	dbg("|%s:%d| serial number:%s software version:%s\n", __func__, __LINE__, a->device_inventory.serial_number,
+		a->device_inventory.sw_version);
 	return 0;
 }
 

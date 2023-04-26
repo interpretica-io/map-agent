@@ -911,6 +911,10 @@ unset_uplink() {
 	) 200>/var/lock/map.backhaul.lock
 }
 
+db_get() {
+	db -q get $@
+}
+
 func=$1
 shift
 
@@ -939,6 +943,7 @@ case "$func" in
 	set_uplink) set_uplink $@;;
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;
+	db_get) db_get $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac
