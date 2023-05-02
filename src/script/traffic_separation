@@ -69,7 +69,7 @@ EOF
 			uci -q add firewall zone
 			uci -q set firewall.@zone[-1].name="$name"
 			uci -q add_list firewall.@zone[-1].network="$network"
-			uci -q set firewall.@zone[-1].input='DROP'
+			uci -q set firewall.@zone[-1].input='ACCEPT'
 			uci -q set firewall.@zone[-1].output='ACCEPT'
 			uci -q set firewall.@zone[-1].forward='ACCEPT'
 
