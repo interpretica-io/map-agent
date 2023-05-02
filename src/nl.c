@@ -194,7 +194,7 @@ void ts_teardown(struct agent *a, struct ts_context *ts)
 	int i;
 	struct ifinfomsg ifi = { .ifi_family = PF_BRIDGE };
 	int n_del = 0;
-	struct bridge_vlan_info del_vinfo[MAX_VIDS];
+	struct bridge_vlan_info del_vinfo[MAX_VIDS] = {0};
 	char *bridge = a->cfg.al_bridge;
 
 	for (i = 0; i < ts->num_vids; i++) {
