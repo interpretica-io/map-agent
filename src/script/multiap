@@ -731,8 +731,6 @@ bsta_blacklist_bssid_set() {
 	shift
 	local bssid="$@"
 
-	return
-
 	wpa_cli -i "$ifname" set_network 0 bssid_ignore "$bssid" > /dev/null 2>&1
 	wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 }
@@ -744,8 +742,6 @@ bsta_blacklist_bssid_clear() {
 		wpa_cli -i "$ifname" set_network 0 bssid_ignore "" > /dev/null 2>&1
 		wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 	}
-
-	return
 
 	config_load mapagent
 	config_foreach mapagent_blacklist_by_band bsta
