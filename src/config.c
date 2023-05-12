@@ -1302,25 +1302,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,	"ifname",
 				interface_name, "bss_transition", "1");
 
-		if (multi_ap == 0x01) {
-			uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-				"ifname", interface_name, "hidden", "1");
-		} else {
-			if (out->band == BAND_2 || out->band == BAND_5) {
-				char buf[2] = {0};
-
-				if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-								"ifname", interface_name,
-								"wps_pushbutton", buf,
-								sizeof(buf))) {
-					uci_set_wireless_interface_option(UCI_WIRELESS,
-							UCI_WLAN_IFACE,	"ifname", interface_name,
-							"wps_pushbutton", "1");
-				}
-				//TODO: write WPS attributes from M1 to the fronthaul interfaces
-			}
-		}
-
 		do {
 			char buf[512] = {0};
 			char basemacstr[18] = {0};
@@ -1351,6 +1332,33 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 					"ifname", interface_name, "uuid", buf);
 		} while(0);
+	}
+
+	if (multi_ap == 0x01) {
+		char buf[2] = {0};
+
+		if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+						"ifname", interface_name,
+						"hidden", buf,
+						sizeof(buf))) {
+			uci_set_wireless_interface_option(UCI_WIRELESS,
+					UCI_WLAN_IFACE,	"ifname", interface_name,
+					"hidden", "1");
+		}
+	} else {
+		char buf[2] = {0};
+
+		if (out->band == BAND_2 || out->band == BAND_5) {
+			if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+							"ifname", interface_name,
+							"wps_pushbutton", buf,
+							sizeof(buf))) {
+				uci_set_wireless_interface_option(UCI_WIRELESS,
+						UCI_WLAN_IFACE,	"ifname", interface_name,
+						"wps_pushbutton", "1");
+			}
+			//TODO: write WPS attributes from M1 to the fronthaul interfaces
+		}
 	}
 
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
