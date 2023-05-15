@@ -4078,10 +4078,9 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 					continue;
 
 				/* Here the in use flag is 0 and not in use flag is 1*
-				 * So if it is backhaul the fronthaul flag is 1*/
+				 * So if it is backhaul the fronthaul flag is 1
+				 */
 				if (fh->cfg->multi_ap == 0x01 || fh->cfg->multi_ap == 0x03) {
-					if (fh->cfg->multi_ap == 0x01)
-						report = report | 0x40;
 					/*As the R1 or R2 disallow will only happen in backhaul*/
 					if (fh->cfg->bsta_disallow == 0x01)
 						report = report | 0x20;
@@ -4091,8 +4090,15 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 						report = report | 0x20;
 						report = report | 0x10;
 					}
-				} else if (fh->cfg->multi_ap == 0x02)
+				}
+
+				/* Backhaul BSS 'in use' flag */
+				if (fh->cfg->multi_ap & 0x01)
 					report = report | 0x80;
+
+				/* Fronthaul BSS 'in use' flag */
+				if (fh->cfg->multi_ap & 0x02)
+					report = report | 0x40;
 
 				/*TODO BSS_CONFIG_MBSSID*/
 				/*TOD0 BSS_CONFIG_TX_MBSSID*/
