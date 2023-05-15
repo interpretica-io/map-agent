@@ -130,7 +130,7 @@ EOF
 
 			[ ! -f $MAPDIR/network.old ] && cp /etc/config/network $MAPDIR/network.old
 
-			[ -x "/usr/sbin/mapcontroller" ] && config_foreach net_set_primary interface $PRIMARY_VID
+			#[ -x "/usr/sbin/mapcontroller" ] && config_foreach net_set_primary interface $PRIMARY_VID
 
 			exists=$(config_foreach net_check_for_vlan bridge-vlan $vid)
 			[ -z "$exists" ] && {
@@ -146,7 +146,7 @@ EOF
 
 				[ "${vid}" = "${PRIMARY_VID}" ] && {
 #					self_flags="untagged pvid"
-					[ ! -x "/usr/sbin/mapcontroller" ] && uci -q set network.${name}.flags="untagged pvid"
+					uci -q set network.${name}.flags="untagged pvid"
 					tag=":*"
 				}
 
