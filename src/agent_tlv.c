@@ -2869,8 +2869,6 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			uci_save(ctx, ptr.p);
 
 			/* if guest isolation is set, set isolate for guest VIDs */
-			if (strcmp(s->type, "ap"))
-				continue;
 
 			if (vid == a->cfg.pcfg->pvid)
 				continue;
