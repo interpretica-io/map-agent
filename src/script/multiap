@@ -857,6 +857,40 @@ set_uplink_backhaul_info() {
 	) 200>/var/lock/map.backhaul.lock
 }
 
+
+
+update_isolate_ebtables() {
+	parse_fh() {
+		local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+		local guest_isolate="$(uci -q get mapagent.agent.guest_isolation)"
+		local pvid="$(uci -q get mapagent.@policy[0].pvid)"
+		local section=$1
+		local prefix="TODO"
+		local action="del"
+
+		config_get vid $section vid
+		config_get band $section band
+		config_get ifname $section ifname
+
+		[ $vid -gt 4094 -o $vid -lt 1 ] && vid=$pvid
+		[ "$guest_isolate" = "1" -a "$vid" != "$pvid" ] && action="add"
+		if [ "$brcm_setup" = "1" ]; then
+			prefix="wds"
+		else
+			#todo
+			break;
+		fi
+
+		ts_sub "isolate" "$action" "$pvid" "$vid" "$band" "$ifname" "$prefix"
+
+	}
+	config_load mapagent
+
+
+	config_foreach parse_fh ap
+
+}
+
 set_uplink() {
 	local type=$1
 	local ifname=$2
@@ -876,8 +910,7 @@ set_uplink() {
 	) 200>/var/lock/map.backhaul.lock
 	json_cleanup
 
-	config_load mapagent
-
+	update_isolate_ebtables
 	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
 
 	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
@@ -888,8 +921,6 @@ set_uplink() {
 
 unset_uplink() {
 	local type=${1:-wifi}
-
-	config_load mapagent
 
 	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
 
@@ -905,6 +936,7 @@ unset_uplink() {
 
 		[ "$type" = "$bk_type" ] && rm -f "$MAPFILE" > /dev/null 2>&1
 	) 200>/var/lock/map.backhaul.lock
+	#update_isolate_ebtables
 }
 
 db_get() {
