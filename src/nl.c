@@ -526,7 +526,7 @@ static void ts_configure(struct agent *a)
 		else
 			strncpy(fif_prefix, "TODO", sizeof(fif_prefix) - 1); /* FIXME: non brcm platforms, one for each bbss */
 
-		add = (a->cfg.guest_isolation && (vid != 1) ? true : false);
+		add = (a->cfg.guest_isolation && (vid != ts->primary_vid) ? true : false);
 
 		if (a->cfg.brcm_setup) {
 			int band = 0;
