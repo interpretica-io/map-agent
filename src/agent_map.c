@@ -2069,6 +2069,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 
+		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 		agent_fill_traffic_sep_policy(a, tlv);
 	} else
@@ -2707,6 +2708,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 
 		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
 		agent_fill_traffic_sep_policy(a, p);
+		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
@@ -6186,6 +6188,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	if (tlv) {
 		struct tlv_traffic_sep_policy *ts_tlv = (struct tlv_traffic_sep_policy *) tlv->data;
 
+		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 		agent_fill_traffic_sep_policy(a, ts_tlv);
 	} else
