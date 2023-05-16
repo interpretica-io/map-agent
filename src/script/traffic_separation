@@ -415,26 +415,26 @@ EOF
 		json_cleanup
 
 		for prefix in $@; do
-			ebtables -D FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
-			ebtables -D FORWARD -i ${prefix}+ --o $ifname --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+			ebtables -D FORWARD -i $ifname --o ${prefix}+ -j DROP > /dev/null 2>&1
+			ebtables -D FORWARD -i ${prefix}+ --o $ifname -j DROP > /dev/null 2>&1
 
 			# isolate eth interfaces
 			for port in $(uci -q get network.${br_dev}.ports) ; do
 					ebtables -D FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
 					ebtables -D FORWARD -i $port --o $ifname -j DROP  > /dev/null 2>&1
-					ebtables -D FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
-					ebtables -D FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
+					#ebtables -D FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
+					#ebtables -D FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
 
 					[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
 					ebtables -A FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
 					ebtables -A FORWARD -i $port --o $ifname -j DROP > /dev/null 2>&1
-					ebtables -A FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
-					ebtables -A FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
+					#ebtables -A FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
+					#ebtables -A FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
 			done
 
 			[ "$action" != "add" ] && continue
-			ebtables -A FORWARD -i $ifname --o ${prefix}+ --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
-			ebtables -A FORWARD -i ${prefix}+ --o $ifname --vlan-id ! $pvid -j DROP -p 802_1Q > /dev/null 2>&1
+			ebtables -A FORWARD -i $ifname --o ${prefix}+ -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i ${prefix}+ --o $ifname -j DROP > /dev/null 2>&1
 		done
 	}
 
