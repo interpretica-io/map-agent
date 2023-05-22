@@ -527,7 +527,7 @@ int dpp_parse_uri_chan_list(struct agent *a, struct dpp_enrollee *e, char *uri)
 
 	e->num_chan = 0;
 
-	err("%s %d uri=%s\n", __func__, __LINE__, uri);
+	dbg("|%s:%d| uri:%s\n", __func__, __LINE__, uri);
 
 	pos = strstr(uri, "C:");
 	if (!pos) {
@@ -545,7 +545,6 @@ int dpp_parse_uri_chan_list(struct agent *a, struct dpp_enrollee *e, char *uri)
 
 		chan = &e->chan[e->num_chan];
 
-		err("%s %d\n", __func__, __LINE__);
 		pos2 = pos;
 		while (*pos2 >= '0' && *pos2 <= '9')
 			pos2++;
@@ -560,9 +559,9 @@ int dpp_parse_uri_chan_list(struct agent *a, struct dpp_enrollee *e, char *uri)
 			goto fail;
 		while (*pos >= '0' && *pos <= '9')
 			pos++;
-		err("%s %d\n", __func__, __LINE__);
+
 		freq = ieee80211_chan_to_freq(opclass, channel);
-		err("DPP: URI channel-list: opclass=%d channel=%d ==> freq=%d",
+		dbg("DPP: URI channel-list: opclass=%d channel=%d ==> freq=%d",
 			   opclass, channel, freq);
 
 		chan->opclass = opclass;
@@ -580,59 +579,6 @@ int dpp_parse_uri_chan_list(struct agent *a, struct dpp_enrollee *e, char *uri)
 fail:
 	return 0;
 }
-
-#if 0
-int dpp_pa_frame_handler(struct agent *a, struct dpp_enrollee *e,
-			 uint8_t *enrollee, uint8_t *frame,
-			 uint16_t framelen)
-{
-	uint8_t frametype;
-	uint8_t *ptr = frame;
-
-	ptr += 2 + 3 + 1 + 1; /* type + oui + oui type + crypto suite */
-
-	frametype = *ptr;
-	ptr++; /* frame type */
-
-	if (FRAME_DST_ENROLLEE(frametype)) {
-		struct netif_bk *bk;
-/*
-ubus send "wifi.sta" '{"ifname":"wl1","event":"action","data":{"macaddr":"44:d4:37:71:bb:2e","raw":"0409506f9a1a01010010010000021020000fb2ff2b44432fc5a014408ed8ac38c4fca15d77ac359c856b25a79f75a72b7b09104000cf5c29afee43bb7f9eea5fac7cd4b08b644167f4c973e909483df287a7033fdc16931e9076bc33cb902673115cfa1f05b846f6122906a79947bf9396432be7461910010002041075005378360b52540483e4c864b44fe21ecacdcd45c0f4804a65b0d39321c22bcf4457ffe92fdb529996c56fc3a2c247e560fdb7b2083ead75def40a5699fa55c07872d42db57965588532220eb7180bd93a958df344cd600d5582fd7d720de5a1bb23b1cc670ddb43542dcda78dce5ec2df3b602bf63f"}}'
-*/
-		bk = find_bkhaul_by_bssid(a, enrollee);
-		if (!bk || !bk->dpp_cfg) {
-			dbg("|%s:%d| No bsta (or dpp cfg) "\
-			    "found for "MACFMT"\n", __func__,
-			    __LINE__, MAC2STR(enrollee));
-			return -1;
-		}
-
-		if (frametype == DPP_PA_AUTHENTICATION_REQ)
-			bk->dpp_state = DPP_AUTHENTICATING;
-		else if (frametype == DPP_PA_AUTHENTICATION_CONF)
-			bk->dpp_state = DPP_AUTHENTICATED;
-	} else { /* frame is for proxy agent */
-		if (frametype == DPP_PA_PRESENCE_ANNOUNCEMENT) {
-			uint16_t attrlen = 0;
-			uint8_t *pos;
-
-			pos = dpp_get_attr(ptr,
-					   framelen - labs(ptr - frame),
-					   DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
-					   &attrlen);
-			if (pos) {
-				dpp_enrollee_update_hash(a, e,
-						(uint8_t) attrlen,
-						pos);
-			}
-		} else {
-			/* todo? */
-		}
-	}
-
-	return frametype;
-}
-#endif
 
 bool dpp_band_has_uri(struct agent *a, enum wifi_band band)
 {
@@ -804,13 +750,11 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 						cmdu_free(cmdu);
 					}
 				}
-				err("%s %d\n", __func__, __LINE__);
 				dpp_enrollee_add_frame(a, e, frametype, framelen, frame);
 			} else if (FRAME_IS_DPP_GAS_FRAME(ptr)) {
 				struct cmdu_buff *cmdu;
 				int frametype;
 
-				err("%s %d\n", __func__, __LINE__);
 
 				ptr++;
 
@@ -918,12 +862,6 @@ struct dpp_frame *dpp_enrollee_add_frame(struct agent *a, struct dpp_enrollee *e
 	frame->len = len;
 	return frame;
 }
-
-/*
-{ "wifi.ap": {"ifname":"wl1.1","event":"dpp-connector","data":"eyJ0eXAiOiJkcHBDb24iLCJraWQiOiJ4TmFQNEpLZmxDVHhCM0dScjN5MllRTGNLNFVkVTJSLUU3X1NBcWctbURJIiwiYWxnIjoiRVMyNTYifQ.eyJncm91cHMiOlt7Imdyb3VwSWQiOiIqIiwibmV0Um9sZSI6ImFwIn1dLCJuZXRBY2Nlc3NLZXkiOnsia3R5IjoiRUMiLCJjcnYiOiJQLTI1NiIsIngiOiItUXlFR2xWMlBBbXE1bGV3WFlzTHJteG9aOGxYeEFsV1NZYXZmaUdfRU9nIiwieSI6ImV4Si03aUR6ODFXazdNY0hUVmRLVllsWk1nZkhfMC1YcFY5VXBzcUVXYTAifX0.CRCECNFFl8W-7chUjjFf5EMcFFhof2fF05Nbux2WD6P2xkjXCHjb-LeOFgkQGpuwI7oJpms-aw2Y3m3PlkCtCw"} }
-{ "wifi.ap": {"ifname":"wl1.1","event":"dpp-c-sign-key","data":"3039301306072a8648ce3d020106082a8648ce3d030107032200035b428e82840e777eded3dba2620ab4079337a6de9b4f3c00a093302ae5089165"} }
-{ "wifi.ap": {"ifname":"wl1.1","event":"dpp-net-access-key","data":"307702010104209e122f776e99d36da990d375edfda34459c53a7c1e7fa36846b118b14c4ce6f0a00a06082a8648ce3d030107a14403420004f90c841a55763c09aae657b05d8b0bae6c6867c957c409564986af7e21bf10e87b127eee20f3f355a4ecc7074d574a5589593207c7ff4f97a55f54a6ca8459ad"} }
-*/
 
 void dpp_configurator_evh(void *agent, struct blob_attr *msg)
 {
@@ -1381,17 +1319,17 @@ void dpp_client_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 	uint8_t *test;
 	int len;
 
-	err("|%s:%d| Receiving enrollee tcp message from fd:%d!\n", __func__,
+	dbg("|%s:%d| Receiving enrollee tcp message from fd:%d!\n", __func__,
 	    __LINE__, c->chirp_fd.fd);
 	len = dpp_recv_tcp_data(c->chirp_fd.fd, &test);
 	if (len < 0) {
-		err("Read error! Close socket:%d\n", c->chirp_fd.fd);
+		dbg("Read error! Close socket:%d\n", c->chirp_fd.fd);
 		socket_close(&c->chirp_fd.fd);
 		uloop_fd_delete(&c->chirp_fd);
 		timer_del(&c->timeout);
 		return;
 	} else if (len == 0) {
-		err("No data to be read on socket:%d\n", c->chirp_fd.fd);
+		dbg("No data to be read on socket:%d\n", c->chirp_fd.fd);
 		return;
 	}
 
@@ -1410,7 +1348,7 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 	int len;
 	uint8_t frametype;
 
-	err("|%s:%d| Receiving new tcp message (chirp?) from fd:%d!\n",
+	dbg("|%s:%d| Receiving new tcp message (chirp?) from fd:%d!\n",
 	    __func__, __LINE__, dpp->dpp_sk.fd);
 
 	client_fd = socket_dpp_tcp_server_rx(dpp->dpp_sk.fd);
@@ -1419,7 +1357,7 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 	len = dpp_recv_tcp_data(client_fd, &test);
 	if (len <= 0) {
-		err("No data was read!\n");
+		dbg("No data was read!\n");
 		return;
 	}
 
@@ -1427,7 +1365,7 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 	frametype = dpp_get_pub_af_type(test, len);
 	if (frametype == 255) {
-		err("Error getting frame type!\n");
+		dbg("Error getting frame type!\n");
 		return;
 	}
 
@@ -1444,7 +1382,7 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 				   DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
 				   &attrlen);
 		if (!pos) {
-			err("did not find hash, exit!\n");
+			dbg("did not find hash, exit!\n");
 			return;
 		}
 
@@ -1468,10 +1406,10 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 			c->chirp_fd.fd = client_fd;
 			ret = uloop_fd_add(&c->chirp_fd, ULOOP_READ);
 			timer_set(&c->timeout, 20 * 1000); /* 20s */
-			err("|%s:%d| setup dpp_sk -- ret:%d fd:%d\n", __func__,
+			dbg("|%s:%d| setup dpp_sk -- ret:%d fd:%d\n", __func__,
 			    __LINE__, ret, c->chirp_fd.fd);
 		} else {
-			err("|%s:%d| chirp already has fd!! fd:%d\n", __func__,
+			dbg("|%s:%d| chirp already has fd!! fd:%d\n", __func__,
 			    __LINE__, c->chirp_fd.fd);
 		}
 	}
