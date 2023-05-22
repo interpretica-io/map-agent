@@ -393,7 +393,7 @@ int dpp_chirp(struct netif_bk *bk)
 
 int dpp_listen_enrollee(struct netif_bk *bk)
 {
-	struct dpp_uri_cfg *p = bk ->dpp_cfg;
+	struct dpp_uri_cfg *p = bk->dpp_cfg;
 	char freqstr[128] = {0}; /* at most (4+1)*16 = 80 characters  */
 	int i;
 
