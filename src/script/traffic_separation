@@ -101,7 +101,7 @@ EOF
 				uci set firewall.${name}_dhcp.src="${name}"
 				uci set firewall.${name}_dhcp.src_port="68"
 				uci set firewall.${name}_dhcp.dest_port="67"
-				uci set firewall.${name}_dhcp.proto="tcp udp"
+				uci set firewall.${name}_dhcp.proto="udp"
 				uci set firewall.${name}_dhcp.family="ipv4"
 				uci set firewall.${name}_dhcp.target="ACCEPT"
 				diff=1
