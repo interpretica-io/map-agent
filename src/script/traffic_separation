@@ -107,6 +107,17 @@ EOF
 				diff=1
 			}
 
+			[ -z "$(uci -q get firewall.${name}_ping)" ] && {
+				uci set firewall.${name}_ping=rule
+				uci set firewall.${name}_ping.name="Allow-Ping-${name}"
+				uci set firewall.${name}_ping.src="${name}"
+				uci set firewall.${name}_ping.proto="icmp"
+				uci set firewall.${name}_ping.icmp_type="echo-request"
+				uci set firewall.${name}_ping.family="ipv4"
+				uci set firewall.${name}_ping.target="ACCEPT"
+				diff=1
+			}
+
 			[ $diff -eq 1 ] && uci -q commit firewall
 		}
 
@@ -383,6 +394,11 @@ EOF
 
 			[ -n "$(uci -q get firewall.guest${vid}_dhcp)" ] && {
 				uci -q delete firewall.guest${vid}_dhcp
+				uci commit firewall
+			}
+
+			[ -n "$(uci -q get firewall.guest${vid}_ping)" ] && {
+				uci -q delete firewall.guest${vid}_ping
 				uci commit firewall
 			}
 
