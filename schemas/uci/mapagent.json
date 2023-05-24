@@ -529,6 +529,55 @@
                     "description": "Channels to which the preference applies"
                 }
             ]
+        },
+        {
+            "section": "dpp_uri",
+            "required": "no",
+            "description": "Values necessary for proper DPP bootstrap URI generation and chirping",
+            "multi": true,
+            "options": [{
+                    "name": "device",
+                    "type": "string",
+                    "required": "no",
+                    "default": "",
+                    "description": "The radio of that of the corresponding interface that wpa_supplicant is running on."
+                },
+                {
+                    "name": "band",
+                    "type": "integer",
+                    "required": "yes",
+                    "default": "Unknown (0x10)",
+                    "description": "Band of the radio of the radio at which wpa_supplicant is running on."
+                },
+                {
+                    "name": "ifname",
+                    "type": "string",
+                    "required": "yes",
+                    "default": "",
+                    "description": "Interface name of the backhaul station interface."
+                },
+                {
+                    "name": "chan",
+                    "type": "list",
+                    "required": "yes",
+                    "default": "",
+                    "description": "Channel opclass pair provided in the format of '<channel>/<opclass> used for the DPP bootstrap URI."
+                },
+                {
+                    "name": "type",
+                    "type": "string",
+                    "required": "no",
+                    "default": "qrcode",
+                    "description": "Type of the URI (qrcode, pkex nfc). NOTE: Today only qrcode is supported."
+                },
+                {
+                    "name": "chirp_interval",
+                    "type": "integer",
+                    "required": "no",
+                    "default": "10",
+                    "description": "The interval at which to send DPP chirp messages."
+                }
+            ]
         }
     ]
 }
