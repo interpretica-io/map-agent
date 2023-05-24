@@ -909,48 +909,6 @@ static int dbg_dpp_enrollee(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
-static int dbg_dpp_enrollee_cfg(struct ubus_context *ctx, struct ubus_object *obj,
-				 struct ubus_request_data *req, const char *method,
-				 struct blob_attr *msg)
-{
-	struct agent *a = container_of(obj, struct agent, obj_dbg);
-	struct blob_buf bb = {};
-	struct dpp_uri_cfg *u;
-	void *o, *t, *oo, *tt;
-	int i;
-
-	blob_buf_init(&bb, 0);
-	o = blobmsg_open_array(&bb, "enrollees");
-	list_for_each_entry(u, &a->cfg.urilist, list) {
-		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "ifname", u->ifname);
-		blobmsg_add_u32(&bb, "band", u->band);
-		blobmsg_add_string(&bb, "device", u->device);
-		blobmsg_add_string(&bb, "uri", u->uri);
-		blobmsg_add_string(&bb, "type", dpp_type2str(u->type));
-		blobmsg_add_u32(&bb, "chirp_interval", u->chirp_int);
-		blobmsg_add_u32(&bb, "num_chan", u->num_chan);
-		oo = blobmsg_open_array(&bb, "chan");
-		for (i = 0; i < u->num_chan; i++) {
-			tt = blobmsg_open_table(&bb, "");
-			blobmsg_add_u32(&bb, "channel", u->chan[i].channel);
-			blobmsg_add_u32(&bb, "opclass", u->chan[i].opclass);
-			blobmsg_add_u32(&bb, "freq", u->chan[i].freq);
-			blobmsg_close_table(&bb, tt);
-		}
-		blobmsg_close_array(&bb, oo);
-
-		blobmsg_close_table(&bb, t);
-	}
-
-	blobmsg_close_array(&bb, o);
-
-	ubus_send_reply(ctx, req, bb.head);
-	blob_buf_free(&bb);
-
-	return UBUS_STATUS_OK;
-}
-
 static int dbg_dpp_controller(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct ubus_request_data *req, const char *method,
 				 struct blob_attr *msg)
@@ -994,7 +952,6 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("opclass", opclass_dump),
 		UBUS_METHOD_NOARG("bsta_dump", dbg_bsta_dump),
 #if (EASYMESH_VERSION > 2)
-		UBUS_METHOD_NOARG("dpp_enrollee_cfg", dbg_dpp_enrollee_cfg),
 		UBUS_METHOD_NOARG("dpp_enrollee", dbg_dpp_enrollee),
 		UBUS_METHOD_NOARG("dpp_controller", dbg_dpp_controller),
 #endif
