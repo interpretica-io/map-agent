@@ -2930,6 +2930,7 @@ static int agent_config_get_dpp_uri(struct agent_config *a,
 	const char *ifname;
 	struct dpp_uri_cfg *uri;
 	struct uci_element *xi;
+	bool has_chan = false;
 
 /*
 config dpp_uri
@@ -2977,7 +2978,8 @@ config dpp_uri
 			uri->band = BAND_5;
 		else if (band == 6)
 			uri->band = BAND_6;
-	}
+	} else
+		goto out_error;
 
 	if (tb[DPP_TYPE]) {
 		const char *type;
@@ -3000,43 +3002,55 @@ config dpp_uri
 	}
 
 	uri->num_chan = 0;
-	uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
-		char *p;
-		struct dpp_chan *chan = &uri->chan[uri->num_chan];
 
-		p = strstr(xi->name, "/");
-		if (!p) {
-			warn("|%s:%d| Discarding chan '%s' of invalid format," \
-			     " please use 'opclass/chan', i.e. '81/1'\n",
-			     __func__, __LINE__, xi->name);
-			continue;
+	if (tb[DPP_CHAN]) {
+		uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
+			warn("|%s:%d|", __func__, __LINE__);
+
+			char *p;
+			struct dpp_chan *chan = &uri->chan[uri->num_chan];
+
+			p = strstr(xi->name, "/");
+			if (!p) {
+				warn("|%s:%d| Discarding chan '%s' of invalid format," \
+				" please use 'opclass/chan', i.e. '81/1'\n",
+				__func__, __LINE__, xi->name);
+				continue;
+			}
+			*p = '\0';
+
+			chan->opclass = atoi(xi->name);
+			if (!chan->opclass) {
+				warn("|%s:%d| Discarding chan option with invalid "\
+				"opclass '%u'\n", __func__, __LINE__,
+				chan->opclass);
+				continue;
+			}
+
+			p++;
+			chan->channel = atoi(p);
+			if (!chan->channel) {
+				warn("|%s:%d| Discarding chan option with invalid "\
+				"channel '%u'\n", __func__, __LINE__,
+				chan->channel);
+				continue;
+			}
+
+			warn("|%s:%d| added chan pair '%u/%u'\n", __func__, __LINE__,
+			chan->opclass, chan->channel);
+
+			uri->num_chan++;
+			has_chan = true;
 		}
-		*p = '\0';
-
-		chan->opclass = atoi(xi->name);
-		if (!chan->opclass) {
-			warn("|%s:%d| Discarding chan option with invalid "\
-			     "opclass '%u'\n", __func__, __LINE__,
-			     chan->opclass);
-			continue;
-		}
-
-		p++;
-		chan->channel = atoi(p);
-		if (!chan->channel) {
-			warn("|%s:%d| Discarding chan option with invalid "\
-			     "channel '%u'\n", __func__, __LINE__,
-			     chan->channel);
-			continue;
-		}
-
-		warn("|%s:%d| added chan pair '%u/%u'\n", __func__, __LINE__,
-		     chan->opclass, chan->channel);
-
-		uri->num_chan++;
 	}
 
+	if (!has_chan)
+		goto out_error;
+
 	return 0;
+out_error:
+	clean_dpp_uri(uri);
+	return -1;
 }
 
 static int agent_config_get_dpp_controller(struct agent_config *a,
@@ -3844,10 +3858,32 @@ int clean_all_radios(struct agent_config *cfg)
 	return 0;
 }
 
+#if (EASYMESH_VERSION > 2)
+int clean_dpp_uri(struct dpp_uri_cfg *uri)
+{
+	list_del(&uri->list);
+	free(uri);
+	return 0;
+}
+
+int clean_all_dpp_uris(struct agent_config *cfg)
+{
+	struct dpp_uri_cfg *p, *tmp;
+
+	list_for_each_entry_safe(p, tmp, &cfg->urilist, list)
+		clean_dpp_uri(p);
+
+	return 0;
+}
+#endif
+
 int agent_config_clean(struct agent_config *cfg)
 {
 #ifdef VENDOR_EXTENSION
 	list_flush(&cfg->extlist, struct agent_extension_config, list);
+#endif
+#if (EASYMESH_VERSION > 2)
+	clean_all_dpp_uris(cfg);
 #endif
 	clean_all_fh(cfg);
 	clean_all_bk(cfg);

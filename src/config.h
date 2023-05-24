@@ -344,6 +344,11 @@ int clean_all_bk(struct agent_config *cfg);
 void clean_fh(struct netif_fhcfg *p);
 int clean_all_fh(struct agent_config *cfg);
 
+#if (EASYMESH_VERSION > 2)
+int clean_dpp_uri(struct dpp_uri_cfg *uri);
+int clean_all_dpp_uris(struct agent_config *cfg);
+#endif
+
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		struct wps_credential *out, bool onboarded, struct wsc_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
