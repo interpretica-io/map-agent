@@ -4584,6 +4584,10 @@ static int agent_monitor_checkadd_sta(struct agent *a,
 
 	trace("agent: %s: --->\n", __func__);
 
+	/* Always call driver's 'add' api */
+	agent_sent_request_monitor_add(a, fh, macaddr);
+
+	/* Now take care of internal list of unassoc stas */
 	if (num_sta && radio->unassoc_stalist) {
 		for (i = 0; i < num_sta; i++) {
 			if (!memcmp(radio->unassoc_stalist[i].macaddr, macaddr, 6)) {
@@ -4596,8 +4600,6 @@ static int agent_monitor_checkadd_sta(struct agent *a,
 			}
 		}
 	}
-
-	agent_sent_request_monitor_add(a, fh, macaddr);
 
 	/* STA not on the list yet - add */
 	unassoc_stalist = realloc(radio->unassoc_stalist,
