@@ -725,13 +725,14 @@ static int topology_query(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
+#define STEER_PREFLIST_MAX_NUM 32
 static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)
 {
 	unsigned char sta_macaddr[6] = {0};
 	unsigned char bss_macaddr[6] = {0};
-	unsigned char bsslist[72] = {0};
+	struct pref_neighbor preflist[STEER_PREFLIST_MAX_NUM] = {0};
 	struct blob_attr *tb[_STEER_MAX];
 	struct blob_attr *attr;
 	char ifname[16] = {0};
@@ -740,7 +741,7 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	unsigned int optime = 0;
 	char sta[18] = {0};
 	char bss[18] = {0};
-	int i = 0;
+	int prefcnt = 0;
 	int rem;
 
 	blobmsg_parse(steer_params, _STEER_MAX, tb, blob_data(msg),
@@ -788,26 +789,15 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 						"Use 00:10:22:..\n", __func__);
 				return UBUS_STATUS_INVALID_ARGUMENT;
 			}
-			memcpy(&bsslist[i*6], bss_macaddr, 6);
-			if (++i > 9)
+			memcpy(&preflist[prefcnt].bssid, bss_macaddr, 6);
+			if (++prefcnt > STEER_PREFLIST_MAX_NUM)
 				break;
 		}
 	}
 
-#ifdef DEBUG
-	{
-		int l;
+	dbg("%s: bssid pref count = %d\n", __func__, prefcnt);
 
-		for (l = 0; l < i; l++)
-			dbg("bsslist[%d] = %02x:%02x:%02x:%02x:%02x:%02x\n",
-				l,
-				bsslist[0 + l*6], bsslist[1 + l*6],
-				bsslist[2 + l*6], bsslist[3 + l*6],
-				bsslist[4 + l*6], bsslist[5 + l*6]);
-	}
-#endif
-
-	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, i, bsslist, optime))
+	if (wifiagent_steer_sta(ctx, ifname, sta_macaddr, prefcnt, preflist, optime))
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;

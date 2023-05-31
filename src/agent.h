@@ -150,7 +150,7 @@ struct wifi_assoc_frame {
 
 typedef struct cntlr_preflist {
 	int num;
-	unsigned char bsss[];
+	struct pref_neighbor pref[];
 } cntlr_preflist_t;
 
 enum sta_steer_policy {
@@ -817,7 +817,8 @@ struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
 struct node *agent_add_node(struct agent *a, uint8_t *almac);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
-		unsigned char *sta, int bsscnt, unsigned char *bsss,
+		unsigned char *sta,
+		int pref_cnt, struct pref_neighbor *pref,
 		int optime);
 
 extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,

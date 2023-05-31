@@ -1069,7 +1069,8 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 {
 	struct netif_fh *vif = s->vif;
 	struct agent *a = vif->agent;
-	struct pref_neighbor *pref_bss;
+	struct pref_neighbor *wifi_nbr_el;
+	struct nbr pref_nbr_el = {};
 	int ret = 0;
 
 	s->steer_secs++;
@@ -1077,7 +1078,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 				MAC2STR(s->macaddr), s->steer_secs);
 
 	if (pref_nbr) {
-		pref_bss = pref_nbr;
+		wifi_nbr_el = pref_nbr;
 	} else {
 		if (list_empty(&s->pref_nbrlist)) {
 			trace("No better BSS for STA " MACFMT " found\n",
@@ -1085,14 +1086,21 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			return 0;
 		}
 
-		pref_bss = list_first_entry(&s->pref_nbrlist,
+		wifi_nbr_el = list_first_entry(&s->pref_nbrlist,
 						struct pref_neighbor, list);
 	}
 
-	if (!pref_bss) {
-		warn("Unexpected! pref_bss is NULL or empty!\n");
+	if (!wifi_nbr_el) {
+		warn("Unexpected! wifi_nbr_el is NULL or empty!\n");
 		return -1;
 	}
+
+	/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
+	memcpy(pref_nbr_el.bssid, wifi_nbr_el->bssid, 6);
+	pref_nbr_el.bssid_info = wifi_nbr_el->bssid_info;
+	pref_nbr_el.reg = wifi_nbr_el->reg;
+	pref_nbr_el.channel = wifi_nbr_el->channel;
+	pref_nbr_el.phy = wifi_nbr_el->phy;
 
 	/* btm steer ? */
 	if (!s->steer_btm_cnt) {
@@ -1100,10 +1108,10 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1, pref_bss->bssid, 0);
+		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1, &pref_nbr_el, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->name,
-					"steer_btmreq", pref_bss->bssid);
+					"steer_btmreq", pref_nbr_el.bssid);
 		} else  {
 			warn("Failed to send BTM request to " MACFMT "\n",
 					MAC2STR(s->macaddr));
@@ -1121,10 +1129,11 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-			ret = wifi_req_bss_transition(vif->name, s->macaddr, 1, pref_bss->bssid, 0);
+			ret = wifi_req_bss_transition(vif->name, s->macaddr,
+						1, &pref_nbr_el, 0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->name,
-						"steer_btmreq", pref_bss->bssid);
+						"steer_btmreq", pref_nbr_el.bssid);
 			else
 				warn("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
@@ -1143,9 +1152,9 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 }
 
 static void rebuild_cntlr_preflist(struct agent *a, struct sta *s,
-					int cnt, unsigned char *bsss)
+					int cnt, struct pref_neighbor *pref)
 {
-	int sz = sizeof(int) + cnt * 6;	/* #define macaddr_sz 6 */
+	int sz = sizeof(int) + cnt * sizeof(*pref);
 
 	if (s->cntlr_preflist)
 		free(s->cntlr_preflist);
@@ -1154,7 +1163,7 @@ static void rebuild_cntlr_preflist(struct agent *a, struct sta *s,
 	if (s->cntlr_preflist) {
 		memset(s->cntlr_preflist, 0, sz);
 		s->cntlr_preflist->num = cnt;
-		memcpy(s->cntlr_preflist->bsss, bsss, cnt * 6);
+		memcpy(s->cntlr_preflist->pref, pref, cnt);
 	} else
 		warn("OOM: cntlr_preflist\n");
 }
@@ -6994,10 +7003,13 @@ int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 int wifiagent_steer_sta(struct ubus_context *ctx,
 			char *ifname,
 			unsigned char *sta,
-			int bsscnt, unsigned char *bsss, int optime)
+			int prefcnt, struct pref_neighbor *pref, int optime)
 {
 	struct agent *a = this_agent;
 	struct sta *s;
+	struct nbr *pref_nbr_list = NULL;
+	int i;
+	int ret = 0;
 
 	UNUSED(ctx);
 
@@ -7015,7 +7027,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 	if (optime) {
 		s->steer_policy |= STA_STEER_OPPORTUNITY;
 		if (!timer_pending(&s->sta_steer_timer)) {
-			rebuild_cntlr_preflist(a, s, bsscnt, bsss);
+			rebuild_cntlr_preflist(a, s, prefcnt, pref);
 			/* (Re)start steer opportunity timer.
 			 * In the opportunity time window constantly check
 			 * every second for this sta's steering opportinity.
@@ -7034,13 +7046,28 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 		return steer_sta_legacy(s);
 	}
 
-	if (wifi_req_bss_transition(ifname, s->macaddr, bsscnt, bsss, 0) != 0) {
-		dbg("Failed to send BTM request to " MACFMT "\n",
-						MAC2STR(s->macaddr));
-		return -1;
+	/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
+	pref_nbr_list = calloc(prefcnt, sizeof(struct nbr));
+	if (WARN_ON(!pref_nbr_list))
+		return -ENOMEM;
+
+	for (i = 0; i < prefcnt; i++) {
+		memcpy(pref_nbr_list[i].bssid, pref[i].bssid, 6);
+		pref_nbr_list[i].bssid_info = pref[i].bssid_info;
+		pref_nbr_list[i].reg = pref[i].reg;
+		pref_nbr_list[i].channel = pref[i].channel;
+		pref_nbr_list[i].phy = pref[i].phy;
 	}
 
-	return 0;
+	ret = wifi_req_bss_transition(ifname, s->macaddr, prefcnt, pref_nbr_list, 0);
+
+	if (ret)
+		dbg("Failed to send BTM request to " MACFMT "\n",
+		    MAC2STR(s->macaddr));
+
+	free(pref_nbr_list);
+
+	return ret;
 }
 
 int wifiagent_process_cmd(struct ubus_context *ctx,

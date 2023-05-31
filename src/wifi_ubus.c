@@ -910,7 +910,7 @@ out:
 }
 
 int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
-				 uint8_t bss_num, uint8_t *bss, int validity_int)
+				 uint8_t pref_num, struct nbr *pref, int validity_int)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
@@ -932,11 +932,11 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "sta", macstr);
 	t = blobmsg_open_array(&bb, "target_ap");
-	for (i = 0; i < bss_num; i++) {
+	for (i = 0; i < pref_num; i++) {
 		void *tt;
 
 		tt = blobmsg_open_table(&bb, "");
-		snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(&bss[i * 6]));
+		hwaddr_ntoa(pref[i].bssid, macstr);
 		blobmsg_add_string(&bb, "bssid", macstr);
 		blobmsg_close_table(&bb, tt);
 	}
@@ -945,7 +945,7 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	if (validity_int)
 		blobmsg_add_u32(&bb, "validity_int", validity_int);
 
-	if (bss_num)
+	if (pref_num)
 		/* Preferred Candidate List Included */
 		mode |= WIFI_BTMREQ_PREF_INC;
 

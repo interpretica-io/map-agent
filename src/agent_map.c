@@ -3808,13 +3808,13 @@ out:
 }
 
 int agent_send_request_transition(void *agent, uint8_t *client_sta,
-	struct netif_fh *fh, uint8_t *bssid, uint32_t timeout)
+	struct netif_fh *fh, struct nbr *pref, uint32_t timeout)
 {
 	trace("agent: %s: --->\n", __func__);
-	if (!client_sta || !bssid)
+	if (!client_sta || !pref)
 		return -1;
 
-	return wifi_req_bss_transition(fh->name, client_sta, 1, bssid, timeout);
+	return wifi_req_bss_transition(fh->name, client_sta, 1, pref, timeout);
 }
 
 /*TODO: 11.4 Multi-AP Agent determination of target BSS
@@ -4207,8 +4207,14 @@ static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
 	/* Check if STA is disallowed from BTM steering */
 	ret = agent_sta_disallowed(a, sta_mac, STA_DISALLOWED_BTM);
 	if (!ret) {
+		struct nbr pref;
+
+		memcpy(pref.bssid, target_bssid, 6);
+
+		/* TODO: pref.channel & pref.reg from controller */
+
 		/* BTM steering */
-		ret = agent_send_request_transition(a, sta_mac, fh, target_bssid, 0);
+		ret = agent_send_request_transition(a, sta_mac, fh, &pref, 0);
 		if (!ret) {
 			char ev_data[512] = {0};
 
@@ -5895,9 +5901,13 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 			}
 		}
 
-		if (is_fh_found)
+		if (is_fh_found) {
+			struct nbr pref;
+
+			memcpy(pref.bssid, bss_mac, 6);
 			agent_send_request_transition(a, sta_mac,
-					fh, bss_mac, 0);
+					fh, &pref, 0);
+		}
 	}
 
 	return 0;

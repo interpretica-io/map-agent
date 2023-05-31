@@ -238,13 +238,13 @@ int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason)
 }
 
 int wifi_req_bss_transition(const char *ifname, unsigned char *sta,
-			    int bsss_nr, unsigned char *bsss,
+			    uint8_t pref_num, struct nbr *pref,
 			    unsigned int tmo)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_request_transition(ctx, ifname, sta, bsss_nr, bsss, tmo);
+	ret = wifi_ubus_request_transition(ctx, ifname, sta, pref_num, pref, tmo);
 
 	ubus_free(ctx);
 	return ret;

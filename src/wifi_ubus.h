@@ -36,7 +36,7 @@ int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
 int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *name, uint8_t *macaddr,
 		      int bsss_nr, uint8_t *bsss, struct wifi_btmreq *req);
 int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
-				 uint8_t bss_num, uint8_t *bss, int timeout);
+				 uint8_t pref_num, struct nbr *pref, int validity_int);
 int wifi_ubus_add_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, int mgmt,
 			    char *oui, char *data);
 int wifi_ubus_del_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, int mgmt,
