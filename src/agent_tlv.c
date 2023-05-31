@@ -1900,12 +1900,16 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 	for (i = 0; i < data->num_bss; i++) {
 		struct assoc_sta_link_metrics_bss *b =
 			(struct assoc_sta_link_metrics_bss *)&t->data[offset];
+		uint64_t mb_tx_thput, mb_rx_thput;
+
+		mb_tx_thput = ((s->tx_thput << 3) / (1000 * 1000));
+		mb_rx_thput = ((s->rx_thput << 3) / (1000 * 1000));
 
 		memcpy(b->bssid, bssid, 6);
 		BUF_PUT_BE32(b->time_delta,
 				timestamp_diff_ms(curr_ts, s->last_update));
-		BUF_PUT_BE32(b->dl_thput, s->rx_thput);
-		BUF_PUT_BE32(b->ul_thput, s->tx_thput);
+		BUF_PUT_BE32(b->dl_thput, mb_rx_thput);
+		BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
 		b->ul_rcpi = rssi_to_rcpi(s->rssi[0]);
 		offset += sizeof(*b);
 	}
