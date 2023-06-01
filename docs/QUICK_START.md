@@ -559,8 +559,6 @@ To enable Guest WiFi and Easymesh Traffic Segregation, the option 'primary_vid'
 and 'enable_ts' must be set to a non-zero value in the map-controller config's
 global section.
 
-NOTE: Currently, only primary_vid = '1' is supported:
-
 ```
 config controller 'controller'
 	option enabled '1'

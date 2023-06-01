@@ -2,16 +2,20 @@
 
 The EasyMesh R2 specification only specifies behavior for layer 2 traffic
 separation, which IOPSYS Multi-AP components support and will automatically
-setup necessary configuration for when it is enabled.
+setup necessary configuration for when it is enabled. This includes separate
+subnets and network zones but not adding interfaces to a guest bridge.
 
-However, using the same solution layer 3 traffic separation is supported but
+Using the existing solution layer 3 traffic separation is supported but
 must be configured manually. This primarily refers to the creation of **bridge-vlan** sections,
 which dictates bridge and Ethernet port tagging rules. If a Traffic Separation
 TLV is received for which the necessary **bridge-vlan** sections are already
 present, map-agent will not setup any additional configuration or modify the
 existing rules. Map-agent will still be responsible for setting up tagging
 rules on the wireless interfaces as dictated by the EasyMesh specification and
-passed map-controller configuration.
+passed map-controller configuration. However, any custom rules that are made
+must be made with a different naming conventiton used by map-agent.
+
+**** Specificy all naming conventions as example of how not to name *****
 
 This leaves users with flexibility to setup layer 3 traffic separation
 or any other configuration as they require.
