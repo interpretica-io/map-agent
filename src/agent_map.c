@@ -3822,7 +3822,7 @@ int agent_send_request_transition(void *agent, uint8_t *client_sta,
  * & channel utilization.
  */
 int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bssid,
-		uint8_t *out_bssid)
+		struct pref_neighbor *best_target)
 {
 	struct netif_fh *p;
 	int ret = 0;
@@ -3835,11 +3835,11 @@ int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bs
 		/* FIXME: using first non-self fh bssid */
 		ret = memcmp(src_bssid, p->bssid, 6);
 		if (ret != 0) {
-			memcpy(out_bssid, p->bssid, 6);
+			memcpy(best_target->bssid, p->bssid, 6);
 			return 0;
 		}
 	}
-	memcpy(out_bssid, src_bssid, 6);
+	memcpy(best_target->bssid, src_bssid, 6);
 	return 0;
 }
 
@@ -4165,17 +4165,20 @@ static int agent_sta_disallowed(struct agent *a,
 }
 
 static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
-		uint8_t *src_bssid, uint8_t *sta_mac, uint8_t *dst_bssid,
+		uint8_t *src_bssid, uint8_t *sta_mac, struct pref_neighbor *pref_target,
 		struct sta_error_response *sta_resp, int count, uint8_t req_mode)
 {
 	trace("agent: %s: --->\n", __func__);
 
-	uint8_t target_bssid[6] = { 0 };
+	struct pref_neighbor target = {};
 	int ret = 0;
 	int i;
 
 	dbg("steered STA mac: " MACFMT "\n", MAC2STR(sta_mac));
-	dbg("target bssid: " MACFMT "\n", MAC2STR(dst_bssid));
+	if (pref_target)
+		dbg("target bssid: " MACFMT "\n", MAC2STR(pref_target->bssid));
+	else
+		dbg("target bssid unspecified!\n");
 
 	/* Check if STA is allowed for steering */
 	ret = agent_sta_disallowed(a, sta_mac, STA_DISALLOWED_LOCAL);
@@ -4195,23 +4198,22 @@ static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
 			return -1;
 	}
 
-	/* Calculate target bssid for this STA */
-	if (is_wildcard_bssid(dst_bssid))
-		ret = agent_find_best_bssid_for_sta(a, sta_mac, src_bssid, target_bssid);
-	else
-		memcpy(target_bssid, dst_bssid, 6);
-
-	if (ret)
-		return -1;
+	if (pref_target && !is_wildcard_bssid(pref_target->bssid))
+		/* Target specified directly in Steering Request TLV */
+		memcpy(&target, pref_target, sizeof(struct pref_neighbor));
+	else {
+		/* Best target BSSID for this STA has to be found */
+		ret = agent_find_best_bssid_for_sta(a, sta_mac, src_bssid, &target);
+		if (ret)
+			return -1;
+	}
 
 	/* Check if STA is disallowed from BTM steering */
 	ret = agent_sta_disallowed(a, sta_mac, STA_DISALLOWED_BTM);
 	if (!ret) {
-		struct nbr pref;
+		struct nbr pref = {};
 
-		memcpy(pref.bssid, target_bssid, 6);
-
-		/* TODO: pref.channel & pref.reg from controller */
+		agent_pref_neighbor_to_nbr(&target, &pref);
 
 		/* BTM steering */
 		ret = agent_send_request_transition(a, sta_mac, fh, &pref, 0);
@@ -4224,7 +4226,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_fh *fh,
 					",\"dst_bssid\":\""MACFMT"\"}",
 					MAC2STR(sta_mac),
 					MAC2STR(src_bssid),
-					MAC2STR(target_bssid));
+					MAC2STR(target.bssid));
 
 			agent_notify_iface_event(a, fh->name, "request_btm", ev_data);
 		}
@@ -4251,7 +4253,6 @@ int agent_process_steer_request_tlv(void *agent,
 	struct sta *s;
 	struct sta_error_response sta_resp[MAX_STA];
 	uint32_t count = 0;
-	uint8_t wildcard[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 	uint8_t mode = 0x00;
 	uint8_t req_mode = 0x00;
 	uint16_t op_window;
@@ -4259,11 +4260,7 @@ int agent_process_steer_request_tlv(void *agent,
 	uint8_t num_sta;
 	uint8_t *stalist = NULL;
 	uint8_t num_bss;
-	struct bss_data{
-		uint8_t bssid[6];
-		uint8_t opclass;
-		uint8_t channel;
-	} *barray = NULL;
+	struct pref_neighbor *pref_arr = NULL;
 	uint8_t *data = (uint8_t *)p;
 
 	memcpy(bssid, &data[offset], 6);
@@ -4348,8 +4345,8 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 	if (num_bss > 0) {
-		barray = calloc(num_bss, sizeof(struct bss_data));
-		if (!barray) {
+		pref_arr = calloc(num_bss, sizeof(struct pref_neighbor));
+		if (!pref_arr) {
 			dbg("%s:%d -ENOMEM\n", __func__, __LINE__);
 			ret = -1;
 			goto out;
@@ -4357,10 +4354,14 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 	for (i = 0; i < num_bss; i++) {
-		memcpy(barray[i].bssid, &data[offset], 6);
+		memcpy(pref_arr[i].bssid, &data[offset], 6);
 		offset += 6;
-		barray[i].opclass = data[offset++];
-		barray[i].channel = data[offset++];
+		/* Target BSS Operating Class */
+		pref_arr[i].reg = data[offset++];
+		/* Target BSS Channel Number for channel on which
+		 * the Target BSS is transmitting Beacon frames.
+		 */
+		pref_arr[i].channel = data[offset++];
 	}
 
 	/* Check src bssid present */
@@ -4386,7 +4387,7 @@ int agent_process_steer_request_tlv(void *agent,
 			list_for_each_entry(s, &fh->stalist, list) {
 				/* Call for transition of sta */
 				ret = agent_try_steer_sta(a, fh, bssid,
-						s->macaddr, barray[0].bssid,
+						s->macaddr, &pref_arr[0],
 						sta_resp, count, req_mode);
 				if (ret)
 					dbg("[%s:%d] Couldn't steer " MACFMT "\n",
@@ -4415,7 +4416,7 @@ int agent_process_steer_request_tlv(void *agent,
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, fh, bssid,
-					&stalist[i * 6], barray[i].bssid,
+					&stalist[i * 6], &pref_arr[i],
 					sta_resp, count, req_mode);
 		}
 	}
@@ -4425,7 +4426,7 @@ int agent_process_steer_request_tlv(void *agent,
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, fh, bssid,
-					&stalist[i * 6], barray[0].bssid,
+					&stalist[i * 6], &pref_arr[0],
 					sta_resp, count, req_mode);
 		}
 	}
@@ -4435,7 +4436,7 @@ int agent_process_steer_request_tlv(void *agent,
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, fh, bssid,
-					&stalist[i * 6], wildcard,
+					&stalist[i * 6], NULL,
 					sta_resp, count, req_mode);
 		}
 	/* Unspecified error condition */
@@ -4452,8 +4453,8 @@ out:
 	if (stalist)
 		free(stalist);
 
-	if (barray)
-		free(barray);
+	if (pref_arr)
+		free(pref_arr);
 
 	return ret;
 }

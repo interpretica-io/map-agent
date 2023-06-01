@@ -905,5 +905,7 @@ struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname);
 void netif_free_wds(struct netif_wds *n);
 void netif_free_wds_by_ifname(struct agent *a, const char *ifname);
 struct netif_wds *find_wds_by_ifname(struct agent *a, const char *ifname);
+void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
+		struct nbr *wifi_nbr_dst);
 
 #endif /* AGENT_H */

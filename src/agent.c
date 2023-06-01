@@ -1065,12 +1065,23 @@ static int steer_sta_legacy(struct sta *s)
 	return 0;
 }
 
+/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
+void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
+		struct nbr *wifi_nbr_dst)
+{
+	memcpy(wifi_nbr_dst->bssid, pref_nbr_src->bssid, 6);
+	wifi_nbr_dst->bssid_info = pref_nbr_src->bssid_info;
+	wifi_nbr_dst->reg = pref_nbr_src->reg;
+	wifi_nbr_dst->channel = pref_nbr_src->channel;
+	wifi_nbr_dst->phy = pref_nbr_src->phy;
+}
+
 static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 {
 	struct netif_fh *vif = s->vif;
 	struct agent *a = vif->agent;
-	struct pref_neighbor *wifi_nbr_el;
-	struct nbr pref_nbr_el = {};
+	struct pref_neighbor *pref_nbr_el;
+	struct nbr wifi_nbr_el = {};
 	int ret = 0;
 
 	s->steer_secs++;
@@ -1078,7 +1089,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 				MAC2STR(s->macaddr), s->steer_secs);
 
 	if (pref_nbr) {
-		wifi_nbr_el = pref_nbr;
+		pref_nbr_el = pref_nbr;
 	} else {
 		if (list_empty(&s->pref_nbrlist)) {
 			trace("No better BSS for STA " MACFMT " found\n",
@@ -1086,21 +1097,17 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			return 0;
 		}
 
-		wifi_nbr_el = list_first_entry(&s->pref_nbrlist,
+		pref_nbr_el = list_first_entry(&s->pref_nbrlist,
 						struct pref_neighbor, list);
 	}
 
-	if (!wifi_nbr_el) {
-		warn("Unexpected! wifi_nbr_el is NULL or empty!\n");
+	if (!pref_nbr_el) {
+		warn("Unexpected! pref_nbr_el is NULL or empty!\n");
 		return -1;
 	}
 
 	/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
-	memcpy(pref_nbr_el.bssid, wifi_nbr_el->bssid, 6);
-	pref_nbr_el.bssid_info = wifi_nbr_el->bssid_info;
-	pref_nbr_el.reg = wifi_nbr_el->reg;
-	pref_nbr_el.channel = wifi_nbr_el->channel;
-	pref_nbr_el.phy = wifi_nbr_el->phy;
+	agent_pref_neighbor_to_nbr(pref_nbr_el, &wifi_nbr_el);
 
 	/* btm steer ? */
 	if (!s->steer_btm_cnt) {
@@ -1108,10 +1115,10 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1, &pref_nbr_el, 0);
+		ret = wifi_req_bss_transition(vif->name, s->macaddr, 1, &wifi_nbr_el, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->name,
-					"steer_btmreq", pref_nbr_el.bssid);
+					"steer_btmreq", wifi_nbr_el.bssid);
 		} else  {
 			warn("Failed to send BTM request to " MACFMT "\n",
 					MAC2STR(s->macaddr));
@@ -1130,10 +1137,10 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
 			ret = wifi_req_bss_transition(vif->name, s->macaddr,
-						1, &pref_nbr_el, 0);
+						1, &wifi_nbr_el, 0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->name,
-						"steer_btmreq", pref_nbr_el.bssid);
+						"steer_btmreq", wifi_nbr_el.bssid);
 			else
 				warn("Failed to send BTM request to " MACFMT "\n",
 						MAC2STR(s->macaddr));
@@ -7007,7 +7014,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 {
 	struct agent *a = this_agent;
 	struct sta *s;
-	struct nbr *pref_nbr_list = NULL;
+	struct nbr *wifi_nbr_list = NULL;
 	int i;
 	int ret = 0;
 
@@ -7047,25 +7054,21 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 	}
 
 	/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
-	pref_nbr_list = calloc(prefcnt, sizeof(struct nbr));
-	if (WARN_ON(!pref_nbr_list))
+	wifi_nbr_list = calloc(prefcnt, sizeof(struct nbr));
+	if (WARN_ON(!wifi_nbr_list))
 		return -ENOMEM;
 
 	for (i = 0; i < prefcnt; i++) {
-		memcpy(pref_nbr_list[i].bssid, pref[i].bssid, 6);
-		pref_nbr_list[i].bssid_info = pref[i].bssid_info;
-		pref_nbr_list[i].reg = pref[i].reg;
-		pref_nbr_list[i].channel = pref[i].channel;
-		pref_nbr_list[i].phy = pref[i].phy;
+		agent_pref_neighbor_to_nbr(&pref[i], &wifi_nbr_list[i]);
 	}
 
-	ret = wifi_req_bss_transition(ifname, s->macaddr, prefcnt, pref_nbr_list, 0);
+	ret = wifi_req_bss_transition(ifname, s->macaddr, prefcnt, wifi_nbr_list, 0);
 
 	if (ret)
 		dbg("Failed to send BTM request to " MACFMT "\n",
 		    MAC2STR(s->macaddr));
 
-	free(pref_nbr_list);
+	free(wifi_nbr_list);
 
 	return ret;
 }

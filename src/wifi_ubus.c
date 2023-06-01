@@ -930,14 +930,32 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 		goto out;
 
 	blob_buf_init(&bb, 0);
+	/* Client STA MAC addr */
 	blobmsg_add_string(&bb, "sta", macstr);
+	/* Target params: bssid, bssid_info, reg, channel & phy */
 	t = blobmsg_open_array(&bb, "target_ap");
+
 	for (i = 0; i < pref_num; i++) {
 		void *tt;
 
 		tt = blobmsg_open_table(&bb, "");
+
+		/* skip if bssid is not provided */
+		if (hwaddr_is_zero(pref[i].bssid))
+			continue;
+
 		hwaddr_ntoa(pref[i].bssid, macstr);
 		blobmsg_add_string(&bb, "bssid", macstr);
+		/* optional */
+		if (pref[i].bssid_info)
+			blobmsg_add_u32(&bb, "bssid_info", pref[i].bssid_info);
+		if (pref[i].reg)
+			blobmsg_add_u32(&bb, "reg", pref[i].reg);
+		if (pref[i].channel)
+			blobmsg_add_u32(&bb, "channel", pref[i].channel);
+		if (pref[i].phy)
+			blobmsg_add_u32(&bb, "phy", pref[i].phy);
+
 		blobmsg_close_table(&bb, tt);
 	}
 	blobmsg_close_array(&bb, t);
