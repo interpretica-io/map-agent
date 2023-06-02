@@ -24,6 +24,75 @@ EOF
 	exit 1
 	}
 
+	_dhcp_cleanup() {
+		vid=$1
+
+		[ -n "$(uci -q get dhcp.guest${vid})" ] && {
+			uci -q delete dhcp.guest${vid}
+			uci commit dhcp
+			/etc/init.d/dnsmasq reload
+		}
+	}
+
+	_firewall_cleanup() {
+		vid=$1
+
+		guest_teardown() {
+				local section=$1
+				local config=$2
+				local val=$3
+				local option=$4
+
+				config_get name "$section" "$option"
+
+				[ "$val" != "$name" ] && continue
+
+				uci delete ${config}.${section}
+				uci commit ${config}
+			}
+
+			[ -n "$(uci -q get firewall.guest${vid}_dns)" ] && {
+				uci -q delete firewall.guest${vid}_dns
+				uci commit firewall
+			}
+
+			[ -n "$(uci -q get firewall.guest${vid}_dhcp)" ] && {
+				uci -q delete firewall.guest${vid}_dhcp
+				uci commit firewall
+			}
+
+			[ -n "$(uci -q get firewall.guest${vid}_ping)" ] && {
+				uci -q delete firewall.guest${vid}_ping
+				uci commit firewall
+			}
+
+			config_load firewall
+			config_foreach guest_teardown forwarding "firewall" guest${vid} "src" #delete firewall section with name = guest${vid}
+			config_load firewall
+			config_foreach guest_teardown zone "firewall" guest${vid} "name" #delete firewall section with name = guest${vid}
+	}
+
+	_network_cleanup() {
+		vid=$1
+
+		[ -n "$(uci -q get network.vlan${vid})" ] && {
+			uci -q delete network.vlan${vid}
+			uci commit network
+		}
+
+		[ -n "$(uci -q get network.guest${vid})" ] && {
+			uci -q delete network.guest${vid}
+			uci commit network
+		}
+	}
+
+	_guest_cleanup() {
+		vid=$1
+		_dhcp_cleanup $vid
+		_firewall_cleanup $vid
+		_network_cleanup $vid
+	}
+
 	ts_create() {
 		_dhcp_setup() {
 			local name=$1
@@ -235,13 +304,6 @@ EOF
 				uci -q commit network
 				diff="1"
 			}
-
-			[ -n "$diff" ] && {
-				patchnum=$(ls -la $MAPDIR/network*.patch | wc -l)
-				patchnum=$((patchnum+1))
-				diff -u $MAPDIR/network.old /etc/config/network > $MAPDIR/network${patchnum}.patch
-				cp /etc/config/network $MAPDIR/network.old
-			}
 		}
 
 		vid=$1
@@ -309,14 +371,6 @@ EOF
 		fi
 		/etc/init.d/firewall reload
 
-		diff=$(diff -u $MAPDIR/network.old /etc/config/network | grep '+	option macaddr ')
-		[ -n "$diff" ] && {
-			patchnum=$(ls -la $MAPDIR/network*.patch | wc -l)
-			patchnum=$((patchnum+1))
-			diff -u $MAPDIR/network.old /etc/config/network > $MAPDIR/network${patchnum}.patch
-			cp /etc/config/network $MAPDIR/network.old
-		}
-
 		#for sink in $(ubus list network.interface.sink*) ; do
 		#	local sink_vlan=${sink/network.interface./}_vlan
 		#done
@@ -348,8 +402,8 @@ EOF
 				fi
 			done
 
-			uci -q delete network.$section
 			restart="1"
+			_guest_cleanup $vlan
 		}
 
 		config_load network
@@ -380,35 +434,7 @@ EOF
 		local vid=$1
 		restart=""
 
-		if [ -x "/usr/sbin/mapcontroller" ]; then
-			[ -n "$(uci -q get dhcp.guest${vid})" ] && {
-				uci -q delete dhcp.guest${vid}
-				uci commit dhcp
-				/etc/init.d/dnsmasq reload
-			}
-
-			[ -n "$(uci -q get firewall.guest${vid}_dns)" ] && {
-				uci -q delete firewall.guest${vid}_dns
-				uci commit firewall
-			}
-
-			[ -n "$(uci -q get firewall.guest${vid}_dhcp)" ] && {
-				uci -q delete firewall.guest${vid}_dhcp
-				uci commit firewall
-			}
-
-			[ -n "$(uci -q get firewall.guest${vid}_ping)" ] && {
-				uci -q delete firewall.guest${vid}_ping
-				uci commit firewall
-			}
-
-			config_load firewall
-			config_foreach guest_teardown forwarding "firewall" guest${vid} "src" #delete firewall section with name = guest${vid}
-			config_load firewall
-			config_foreach guest_teardown zone "firewall" guest${vid} "name" #delete firewall section with name = guest${vid}
-
-			[ "$restart" = "1" ] && /etc/init.d/firewall reload
-		fi
+		_guest_cleanup $vid
 
 		# enable pktfwd again and flush FlowCache rules
 		echo 1 > /proc/pktfwd_dhd/enable
@@ -474,14 +500,10 @@ EOF
 			for port in $(uci -q get network.${br_dev}.ports) ; do
 					ebtables -D FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
 					ebtables -D FORWARD -i $port --o $ifname -j DROP  > /dev/null 2>&1
-					#ebtables -D FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
-					#ebtables -D FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
 
 					[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
 					ebtables -A FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
 					ebtables -A FORWARD -i $port --o $ifname -j DROP > /dev/null 2>&1
-					#ebtables -A FORWARD -i $port --o ${prefix}+ -j DROP > /dev/null 2>&1
-					#ebtables -A FORWARD -i ${prefix}+ --o $port -j DROP > /dev/null 2>&1
 			done
 
 			[ "$action" != "add" ] && continue
