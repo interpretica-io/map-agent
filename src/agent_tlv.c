@@ -2789,7 +2789,7 @@ int agent_clear_traffic_sep(struct agent *a)
 
 	uci_clear_traffic_sep(&a->cfg);
 
-	agent_exec_platform_scripts("ts revert");
+	runCmd("/etc/init.d/network restart");
 
 	if (reload)
 		nl_check_vlan(a, true);
