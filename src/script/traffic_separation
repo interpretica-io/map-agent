@@ -118,8 +118,11 @@ EOF
 		_firewall_setup() {
 			local name=$1
 			local network=$1
+			local vid=$2
 			local exists=0
 			local diff=0
+			local subnet=$(($vid % 256))
+			local ipaddr="192.168.${subnet}.1"
 
 			config_load firewall
 
@@ -180,6 +183,7 @@ EOF
 				uci set firewall.${name}_ping=rule
 				uci set firewall.${name}_ping.name="Allow-Ping-${name}"
 				uci set firewall.${name}_ping.src="${name}"
+				uci set firewall.${name}_ping.dest_ip="${ipaddr}"
 				uci set firewall.${name}_ping.proto="icmp"
 				uci set firewall.${name}_ping.icmp_type="echo-request"
 				uci set firewall.${name}_ping.family="ipv4"
@@ -320,7 +324,7 @@ EOF
 
 		[ -x "/usr/sbin/mapcontroller" -a "$PRIMARY_VID" != "$vid" ] && {
 			_dhcp_setup guest${vid}
-			_firewall_setup guest${vid}
+			_firewall_setup guest${vid} $vid
 		}
 
                 # Disable pktfwd here and flush FlowCache rules
