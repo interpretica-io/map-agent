@@ -5,7 +5,7 @@
 
 #include <easy/easy.h>
 #include "utils/utils.h"
-#include "easymesh.h"
+#include <easymesh.h>
 #include "utils/debug.h"
 #include "wifi_opclass.h"
 
