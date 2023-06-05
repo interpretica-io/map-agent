@@ -10,7 +10,7 @@ stages:
 variables:
   DEBUG: 'TRUE'
   SOURCE_FOLDER: "."
-  RUN_CPPCHECK: "cppcheck --enable=all --error-exitcode=1 --check-config --force --suppress=unusedFunction --suppress=variableScope --suppress=unknownMacro --suppress=missingIncludeSystem ."
+  RUN_CPPCHECK: "cppcheck --enable=all --error-exitcode=1 --check-config --force --suppress=missingIncludeSystem ."
 
 run_compile_test:
     stage: compile_test
