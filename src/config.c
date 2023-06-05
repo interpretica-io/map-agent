@@ -2170,7 +2170,9 @@ static int agent_config_get_controller_select(struct agent_config *a,
 		CTRL_SELECT_ID,
 		CTRL_SELECT_PROBE_INT,
 		CTRL_SELECT_RETRY_INT,
+#ifdef AGENT_DYNAMIC_CNTRL
 		CTRL_SELECT_AUTOSTART,
+#endif
 		NUM_CTRL_SELECT_POLICIES,
 	};
 
@@ -2179,7 +2181,9 @@ static int agent_config_get_controller_select(struct agent_config *a,
 		{ .name = "id", .type = UCI_TYPE_STRING },
 		{ .name = "probe_int", .type = UCI_TYPE_STRING },
 		{ .name = "retry_int", .type = UCI_TYPE_STRING },
+#ifdef AGENT_DYNAMIC_CNTRL
 		{ .name = "autostart", .type = UCI_TYPE_STRING },
+#endif
 	};
 
 	struct uci_option *tb[NUM_CTRL_SELECT_POLICIES];
@@ -2209,8 +2213,10 @@ static int agent_config_get_controller_select(struct agent_config *a,
 		cscfg->probe_int = atoi(tb[CTRL_SELECT_PROBE_INT]->v.string);
 	if (tb[CTRL_SELECT_RETRY_INT])
 		cscfg->retry_int = atoi(tb[CTRL_SELECT_RETRY_INT]->v.string);
+#ifdef AGENT_DYNAMIC_CNTRL
 	if (tb[CTRL_SELECT_AUTOSTART])
 		cscfg->autostart = atoi(tb[CTRL_SELECT_AUTOSTART]->v.string);
+#endif
 
 	if (a->cscfg)
 		free(a->cscfg);
@@ -3793,7 +3799,9 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 		a->cntlr_select.auto_detect = a->cfg.cscfg->auto_detect;
 		a->cntlr_select.probe_int = a->cfg.cscfg->probe_int;
 		a->cntlr_select.retry_int = a->cfg.cscfg->retry_int;
+#ifdef AGENT_DYNAMIC_CNTRL
 		a->cntlr_select.autostart = a->cfg.cscfg->autostart;
+#endif
 		memcpy(a->cntlr_select.alid, a->cfg.cscfg->alid, 6);
 	}
 

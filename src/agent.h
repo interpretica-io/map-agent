@@ -708,7 +708,9 @@ struct agent {
 		bool auto_detect;
 		uint16_t probe_int;
 		uint8_t retry_int;
+#ifdef AGENT_DYNAMIC_CNTRL
 		bool autostart;
+#endif
 		uint8_t alid[6];
 	} cntlr_select;
 

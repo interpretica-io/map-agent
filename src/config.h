@@ -150,7 +150,9 @@ struct ctrl_select_cfg {
 	bool auto_detect;	/* Set to true if alid of controller is not explicitly provided by config. */
 	uint16_t probe_int;	/* Time interval in seconds between controller discovery by the MAP Agent. */
 	uint8_t retry_int;	/* Num of discovery retries before taking next action. */
+#ifdef AGENT_DYNAMIC_CNTRL
 	bool autostart;		/* true - agent will try to start own controller after not finding one. */
+#endif
 	uint8_t alid[6];	/* 1905 ALID of the device that will have the MAP Controller service */
 };
 

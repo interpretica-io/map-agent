@@ -6334,6 +6334,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 	int try = a->cntlr_miss_count + 1;
 	int max_misstime = max_val((max_retries * probe_int),
 				HEARTBEAT_AUTOCFG_INTERVAL + 5);
+	bool start_controller = false;
 
 	trace("|%s:%d| Entry max_misstime %d\n", __func__, __LINE__, max_misstime);
 
@@ -6358,7 +6359,14 @@ static void agent_start_controller_conditionally(struct agent *a)
 	dbg("|%s:%d| No controller observed for over %d seconds\n",
 	    __func__, __LINE__, max_misstime);
 
-	if (a->cntlr_select.autostart || a->cntlr_select.local) {
+	if (a->cntlr_select.local)
+		start_controller = true;
+#ifdef AGENT_DYNAMIC_CNTRL
+	else if (a->cntlr_select.autostart)
+		start_controller = true;
+#endif
+
+	if (start_controller) {
 		if (is_local_cntlr_available()) {
 			time_t now;
 			/* Schedule start of local Controller after
@@ -6655,7 +6663,9 @@ int agent_init_defaults(struct agent *a)
 	a->cntlr_select.auto_detect = CONTROLLER_SELECT_AUTODETECT;
 	a->cntlr_select.probe_int = CONTROLLER_SELECT_PROBE_INT;
 	a->cntlr_select.retry_int = CONTROLLER_SELECT_RETRY_INT;
+#ifdef AGENT_DYNAMIC_CNTRL
 	a->cntlr_select.autostart = CONTROLLER_SELECT_AUTOSTART;
+#endif
 
 	/* don't try to start cntlr right away */
 	timestamp_update(&a->observed_time);

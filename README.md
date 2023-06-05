@@ -818,14 +818,17 @@ notify the detected Controller to user (e.g.: over UBUS).
 3. If a MAP controller is running in its own device, and local = false, then
 stop the local Controller. Update the Controller-ID and the last-seen timestamp.
 
+
 If after 'retry_int' number of times, the MAP Agent cannot discover a MAP
 Controller in the network, then take one of the following actions:
 
-1. When autostart = true, the MAP Agent will try to start the MAP Controller
-locally (*). Report status of the MAP Controller start to user (e.g.: over UBUS).
+1. When 'autostart' = true AND the compiler flag AGENT_DYNAMIC_CNTLR is set the
+MAP Agent will try to start the MAP Controller locally (see 'Notes'). It'll
+report status of the MAP Controller start to user (e.g.: over UBUS).
 
-2. When autostart = false, the MAP Agent will simply report to user (over UBUS)
-that no Controller has been detected in the network.
+2. When 'autostart' = false OR the compiler flag AGENT_DYNAMIC_CNTLR is NOT set
+the MAP Agent will simply report to user (over UBUS) that no Controller has been
+detected in the network.
 
 Notes:
     * The default time interval in seconds between controller discovery by the
