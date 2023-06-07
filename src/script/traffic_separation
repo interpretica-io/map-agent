@@ -435,7 +435,22 @@ EOF
 		fcctl flush
 	}
 
-	ts_isolate() {
+	ts_isolate_wds() {
+		local action=$1 # add/del
+		local ifname=$2 # guest fbss name
+		local wds=$3 # 4addr interface name or prefix+
+
+		[ -z "$wds" -o -z "$ifname" ] && return
+
+		ebtables -D FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
+		ebtables -D FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
+
+		[ "$action" != "add" ] && return
+		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
+		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
+        }
+
+	ts_isolate_ap() {
 		ts_isolate_radio() {
 			local section=$1
 			local action=$2
@@ -452,11 +467,11 @@ EOF
 			config_get apifname "$section" ifname
 			[ "$ifname" = "$apifname" ] && continue # this should never happen
 
-			ebtables -D FORWARD -i $ifname --o $apifname -j DROP > /dev/null 2>&1
+			ebtables -D FORWARD -i $ifname -o $apifname -j DROP > /dev/null 2>&1
 
 			[ "$action" != "add" ] && continue
 
-			ebtables -A FORWARD -i $ifname --o $apifname -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i $ifname -o $apifname -j DROP > /dev/null 2>&1
 		}
 		local action=$1
 		shift
@@ -468,10 +483,9 @@ EOF
 		shift
 		local ifname=$1 # guest fbss name
 		shift
-		local ifprefix=$1 # 4addr mode ifname prefix
 		local br_dev="${AL_BRIDGE/-/_}"
 
-		[ -z "$pvid" -o -z "$ifprefix" -o -z "$ifname" ] && return
+		[ -z "$pvid" -o -z "$ifname" ] && return
 
 		config_load mapagent
 		config_foreach ts_isolate_radio ap $action $band $vid $ifname
@@ -481,23 +495,14 @@ EOF
 		json_get_var bk_ifname ifname
 		json_cleanup
 
-		for prefix in $@; do
-			ebtables -D FORWARD -i $ifname --o ${prefix}+ -j DROP > /dev/null 2>&1
-			ebtables -D FORWARD -i ${prefix}+ --o $ifname -j DROP > /dev/null 2>&1
+		# isolate eth interfaces
+		for port in $(uci -q get network.${br_dev}.ports) ; do
+			ebtables -D FORWARD -i $ifname -o $port -j DROP > /dev/null 2>&1
+			ebtables -D FORWARD -i $port -o $ifname -j DROP  > /dev/null 2>&1
 
-			# isolate eth interfaces
-			for port in $(uci -q get network.${br_dev}.ports) ; do
-					ebtables -D FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
-					ebtables -D FORWARD -i $port --o $ifname -j DROP  > /dev/null 2>&1
-
-					[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
-					ebtables -A FORWARD -i $ifname --o $port -j DROP > /dev/null 2>&1
-					ebtables -A FORWARD -i $port --o $ifname -j DROP > /dev/null 2>&1
-			done
-
-			[ "$action" != "add" ] && continue
-			ebtables -A FORWARD -i $ifname --o ${prefix}+ -j DROP > /dev/null 2>&1
-			ebtables -A FORWARD -i ${prefix}+ --o $ifname -j DROP > /dev/null 2>&1
+			[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
+			ebtables -A FORWARD -i $ifname -o $port -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i $port -o $ifname -j DROP > /dev/null 2>&1
 		done
 	}
 
@@ -509,7 +514,8 @@ EOF
 		keep) ts_dbg "keep $@"; ts_keep $@;;
 		reload) ts_dbg "reload $@"; ts_reload $@;;
 		cleanup) ts_dbg "cleanup $@"; ts_cleanup $@;;
-		isolate) ts_dbg "isolate $@"; ts_isolate $@;;
+		isolate_ap) ts_dbg "isolate_ap $@"; ts_isolate_ap $@;;
+		isolate_wds) ts_dbg "isolate_wds $@"; ts_isolate_wds $@;;
 		--help|help) ts_usage;;
 		*) ts_usage; exit 1;;
 	esac

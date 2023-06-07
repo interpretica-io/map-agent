@@ -339,6 +339,12 @@ struct netif_bk {
 	uint8_t blacklist_bssid[16][6];
 };
 
+/* wds wifi (ap vlan) interface */
+struct netif_wds {
+	char name[16];
+	struct list_head list;
+};
+
 #if 0
 struct agent_msg {
 	void *ctx;
@@ -672,6 +678,7 @@ struct agent {
 	struct list_head bklist;
 	struct list_head framelist;
 	struct list_head ethlist;
+	struct list_head wdslist;
 
 #if (EASYMESH_VERSION > 2)
 	struct dpp_context dpp_ctx;
@@ -870,6 +877,7 @@ void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_fhlist(struct agent *a);
 void clear_bklist(struct agent *a);
+void clear_wdslist(struct agent *a);
 bool agent_has_active_backhaul(struct agent *a);
 int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
@@ -892,6 +900,9 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_fh *netif_alloc_fh(const char *ifname);
-
+struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname);
+void netif_free_wds(struct netif_wds *n);
+void netif_free_wds_by_ifname(struct agent *a, const char *ifname);
+struct netif_wds *find_wds_by_ifname(struct agent *a, const char *ifname);
 
 #endif /* AGENT_H */

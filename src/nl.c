@@ -315,10 +315,10 @@ static void ts_set_system(struct ts_context *ts)
 	Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts reload");
 }
 
-static void ts_check_ifi(struct ts_context *ts, struct ifinfomsg *ifi, const char *ifname)
+static void ts_check_ifi(struct agent *a, struct ifinfomsg *ifi, const char *ifname)
 {
+	struct ts_context *ts = &a->ts;
 	struct ts_iface *tsif;
-
 
 	if (ts->primary_vid == 0)
 		return;
@@ -338,7 +338,8 @@ static void ts_check_ifi(struct ts_context *ts, struct ifinfomsg *ifi, const cha
 		return;
 	}
 
-	if (!strstr(ifname, "wds") && !strstr(ifname, "sta"))
+	if (!strstr(ifname, "wds") && !strstr(ifname, "sta") &&
+	    find_wds_by_ifname(a, ifname) == NULL)
 		return;
 
 	tsif = ts_configure_iface(ts, ifname, 0);
@@ -390,7 +391,6 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 {
 	struct nlmsghdr *nlh = nlmsg_hdr(msg);
 	struct agent *a = (struct agent *) arg;
-	struct ts_context *ts = &a->ts;
 	const char *bridge = a->cfg.al_bridge;
 	bool brcm_setup = a->cfg.brcm_setup;
 
@@ -423,7 +423,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 			if (!(ifi->ifi_flags & IFF_UP))
 				break;
 */
-			ts_check_ifi(ts, ifi, ifname);
+			ts_check_ifi(a, ifi, ifname);
 
 			if (!brcm_setup)
 				break;
@@ -512,8 +512,8 @@ static void ts_configure(struct agent *a)
 
 	/* Fronthaul/Backhaul APs */
 	list_for_each_entry(fh, &a->fhlist, list) {
-		char fif_prefix[IFNAMSIZ] = {0}; /* 4addr ifname prefix */
 		bool add = false;
+		int band = 0;
 
 		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
@@ -521,28 +521,33 @@ static void ts_configure(struct agent *a)
 			vid = ts->primary_vid;
 
 		ts_configure_iface(ts, fh->name, vid);
-		if (a->cfg.brcm_setup)
-			strncpy(fif_prefix, "wds", sizeof(fif_prefix) - 1);
-		else
-			strncpy(fif_prefix, "TODO", sizeof(fif_prefix) - 1); /* FIXME: non brcm platforms, one for each bbss */
 
 		add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
 
 		if (a->cfg.brcm_setup) {
-			int band = 0;
-
-			if (fh->cfg->band == BAND_2)
-				band = 2;
-			else if (fh->cfg->band == BAND_5)
-				band = 5;
-			else if (fh->cfg->band == BAND_6)
-				band = 6;
-			else
-				continue;
-
-			dbg("/lib/wifi/multiap ts isolate %s %d %u %d %s %s\n", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name, fif_prefix);
-			runCmd("/lib/wifi/multiap ts isolate %s %d %u %d %s %s", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name, fif_prefix);
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), fh->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), fh->name);
 		}
+		else {
+			struct netif_wds *wds = NULL;
+
+			list_for_each_entry(wds, &a->wdslist, list) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), fh->name, wds->name);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), fh->name, wds->name);
+			}
+		}
+
+		if (fh->cfg->band == BAND_2)
+			band = 2;
+		else if (fh->cfg->band == BAND_5)
+			band = 5;
+		else if (fh->cfg->band == BAND_6)
+			band = 6;
+		else
+			continue;
+
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name);
 	}
 
 	/* Backhaul stations */

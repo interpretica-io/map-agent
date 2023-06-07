@@ -2748,7 +2748,7 @@ int agent_clear_traffic_sep(struct agent *a)
 
 	list_for_each_entry(fcfg, &a->cfg.fhlist, list) {
 		char fmt[68] = {0};
-		char fif_prefix[IFNAMSIZ] = {0}; /* 4addr ifname prefix */
+		int band = 0;
 
 		snprintf(fmt, sizeof(fmt), "ts cleanup %u", fcfg->vid);
 		agent_exec_platform_scripts(fmt);
@@ -2758,26 +2758,30 @@ int agent_clear_traffic_sep(struct agent *a)
 		if (!is_vid_valid(vid))
 			vid = a->ts.primary_vid;
 
-		if (a->cfg.brcm_setup)
-			strncpy(fif_prefix, "wds", sizeof(fif_prefix) - 1);
-		else
-			strncpy(fif_prefix, "TODO", sizeof(fif_prefix) - 1); /* FIXME: non brcm platforms, one for each bbss */
-
 		if (a->cfg.brcm_setup) {
-			int band = 0;
-
-			if (fcfg->band == BAND_2)
-				band = 2;
-			else if (fcfg->band == BAND_5)
-				band = 5;
-			else if (fcfg->band == BAND_6)
-				band = 6;
-			else
-				continue;
-
-			dbg("/lib/wifi/multiap ts isolate %s %d %d %d %s %s\n", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name, fif_prefix);
-			runCmd("/lib/wifi/multiap ts isolate %s %d %d %d %s %s", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name, fif_prefix);
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", "del", fcfg->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", "del", fcfg->name);
 		}
+		else {
+			struct netif_wds *wds = NULL;
+
+			list_for_each_entry(wds, &a->wdslist, list) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", fcfg->name, wds->name);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", fcfg->name, wds->name);
+			}
+		}
+
+		if (fcfg->band == BAND_2)
+			band = 2;
+		else if (fcfg->band == BAND_5)
+			band = 5;
+		else if (fcfg->band == BAND_6)
+			band = 6;
+		else
+			continue;
+
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s\n", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
 	}
 	/* if pvid was previously enabled, disable and wake nl */
 	if (a->cfg.pcfg) {

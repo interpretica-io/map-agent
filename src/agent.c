@@ -590,6 +590,19 @@ struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid)
 	return NULL;
 }
 
+/* find wds by interface name */
+struct netif_wds *find_wds_by_ifname(struct agent *a, const char *ifname)
+{
+	struct netif_wds *p;
+
+	list_for_each_entry(p, &a->wdslist, list) {
+		if (!strncmp(p->name, ifname, sizeof(p->name)))
+			return p;
+	}
+
+	return NULL;
+}
+
 void agent_link_ap_to_cfg(struct agent *a)
 {
 	struct netif_fhcfg *fcfg;
@@ -2132,7 +2145,7 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
-	char ifname[16] = {0}, event[16] = {0};
+	char ifname[16] = {0}, event[24] = {0};
 	struct blob_attr *tb[3];
 	static const struct blobmsg_policy ev_attr[3] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
@@ -2322,8 +2335,44 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		if (!s->supports_bcnreport)
 			s->supports_bcnreport = true;
-	} else if (!strcmp(event, "wds-station-add")) {
-		/* TODO: wds handling */
+	} else if (!strcmp(event, "wds-station-added") ||
+		   !strcmp(event, "wds-station-removed")) {
+		struct blob_attr *data[1];
+		static const struct blobmsg_policy data_attr[1] = {
+			[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		};
+		char wdsname[16] = {0};
+		struct ts_context *ts = &a->ts;
+		struct netif_fh *fh = NULL;
+		bool add = !strcmp(event, "wds-station-added");
+		uint16_t vid;
+
+		if (a->cfg.brcm_setup)
+			return;
+
+		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		if (!data[0])
+			return;
+
+		strncpy(wdsname, blobmsg_data(data[0]), sizeof(wdsname) - 1);
+
+		if (add)
+			netif_alloc_wds(a, wdsname);
+		else
+			netif_free_wds_by_ifname(a, wdsname);
+
+		list_for_each_entry(fh, &a->fhlist, list) {
+			vid = fh->cfg->vid;
+			if (!is_vid_valid(vid))
+				vid = ts->primary_vid;
+
+			if (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid)) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), fh->name, wdsname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), fh->name, wdsname);
+			}
+		}
 	} else if (!strcmp(event, "action")) { /* TODO: this event belongs under wifi.iface handler */
 		struct blob_attr *data[2];
 		static const struct blobmsg_policy data_attr[2] = {
@@ -5172,6 +5221,38 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 	return n;
 }
 
+struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname)
+{
+	struct netif_wds *n = NULL;
+
+	n = calloc(1, sizeof(struct netif_wds));
+	if (!n)
+		return NULL;
+
+	snprintf(n->name, 15, "%s", ifname);
+
+	list_add(&n->list, &a->wdslist);
+
+	return n;
+}
+
+void netif_free_wds(struct netif_wds *n)
+{
+	list_del(&n->list);
+	free(n);
+}
+
+void netif_free_wds_by_ifname(struct agent *a, const char *ifname)
+{
+	struct netif_wds *n = NULL;
+
+	n = find_wds_by_ifname(a, ifname);
+	if (!n)
+		return;
+
+	netif_free_wds(n);
+}
+
 /* get first ap on the radio */
 // TODO: fixme: get base interface based on macaddr instead?
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio)
@@ -6429,6 +6510,14 @@ void clear_bklist(struct agent *a)
 	}
 }
 
+void clear_wdslist(struct agent *a)
+{
+	struct netif_wds *p, *tmp;
+
+	list_for_each_entry_safe(p, tmp,  &a->wdslist, list) {
+		netif_free_wds(p);
+	}
+}
 
 int agent_map_sub_cb(void *bus, void *priv, void *data)
 {
@@ -6540,6 +6629,7 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->ethlist);
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
+	INIT_LIST_HEAD(&a->wdslist);
 #if (EASYMESH_VERSION > 2)
 	INIT_LIST_HEAD(&a->dpp_ctx.enrolleelist);
 	INIT_LIST_HEAD(&a->dpp_ctx.chirplist);
@@ -6738,6 +6828,7 @@ void run_agent(void)
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_fhlist(w);
 	clear_bklist(w);
+	clear_wdslist(w);
 	ubus_unregister_event_handler(ctx, &w->evh);
 #ifdef VENDOR_EXTENSION
 	agent_unload_extensions(w);
