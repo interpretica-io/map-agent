@@ -405,13 +405,14 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			",\"rx_Bps\":%d"
 			",\"tx_pkts\":%" PRIu64
 			",\"rx_pkts\":%" PRIu64
-			",\"tx_fpkts\":%u"
-			",\"rx_fpkts\":%u}",
+			",\"tx_fpkts\":%u,\"rx_fpkts\":%u,\"rtx_pkts\":%u}",
 			MAC2STR(s->macaddr), rssis, s->tx_rate, s->rx_rate,
 			s->tx_thput, s->rx_thput,
 			s->tx_pkts,
 			s->rx_pkts,
-			s->tx_fail_pkts, s->rx_fail_pkts);
+			s->tx_fail_pkts,
+			s->rx_fail_pkts,
+			s->rtx_pkts);
 
 	//trace("stainfo: %s\n", ev);
 	agent_notify_event(a, "map.agent", ev);
@@ -926,6 +927,7 @@ static int update_sta_entry(struct netif_fh *vif, struct wifi_sta *e)
 			s->rx_pkts = e->stats.rx_pkts;
 			s->tx_fail_pkts = e->stats.tx_fail_pkts;
 			s->rx_fail_pkts = e->stats.rx_fail_pkts;
+			s->rtx_pkts = e->stats.tx_retry_pkts;
 
 		/*loud("STA: " MACFMT " (rssi = %d)   " \
 				"Tx-bytes/sec = %u    Rx-bytes/sec = %u\n",
@@ -1239,7 +1241,6 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 	struct netif_fh *vif = s->vif;
 #define STA_NBR_REFRESH_BAD_RSSI	-78
 	char ev[256] = {0};
-
 
 	if (s->rssi[0] > STA_NBR_REFRESH_BAD_RSSI) {
 		s->inform_leaving = 0;

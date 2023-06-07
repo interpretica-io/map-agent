@@ -194,6 +194,7 @@ struct sta {
 	uint64_t rx_pkts;
 	uint32_t tx_fail_pkts;
 	uint32_t rx_fail_pkts;
+	uint32_t rtx_pkts;         /** total retransmitted packets */
 	int tx_thput;              /** estimate based on tx-bytes per sec */
 	int rx_thput;              /** rx-bytes per sec */
 	int tx_airtime;

@@ -1862,8 +1862,7 @@ int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 		BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
 		BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
 		BUF_PUT_BE32(data->rx_err_packets, s->rx_fail_pkts);
-		//TODO:FIXME. align this field
-		BUF_PUT_BE32(data->rtx_packets, 0);
+		BUF_PUT_BE32(data->rtx_packets, s->rtx_pkts);
 	} else {
 		memset(data + 6, 0, 58);
 	}
