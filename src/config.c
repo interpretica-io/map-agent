@@ -1220,14 +1220,18 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
 			interface_name, "enabled", (exts->enabled ? "1" : "0"));
 	if (multi_ap & 0x01) {
-		char disallow_str[2] = {0};
+		bool add;
+		uint8_t disallow_profile = (out->mapie >> 2);
 
-		snprintf(disallow_str, sizeof(disallow_str), "%d",
-				((out->mapie >> 2) & 0x03));
-		uci_set_wireless_interface_option(UCI_AGENT,
-				UCI_FH_AGENT, "ifname",
-				interface_name,
-				"disallow_bsta", disallow_str);
+		add = (disallow_profile & BBSS_CONFIG_P1_BSTA_DISALLOWED);
+		config_update2("mapagent", cfg, "ap", "ifname",
+				interface_name, "disallow_bsta_profile",
+				add, "1", 1);
+
+		add = (disallow_profile & BBSS_CONFIG_P2_BSTA_DISALLOWED);
+		config_update2("mapagent", cfg, "ap", "ifname",
+				interface_name, "disallow_bsta_profile",
+				add, "2", 1);
 	}
 
 	do {
@@ -2617,7 +2621,7 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "vid", .type = UCI_TYPE_STRING },
 		{ .name = "type", .type = UCI_TYPE_STRING },
-		{ .name = "disallow_bsta", .type = UCI_TYPE_STRING }
+		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_fhcfg *fh;
@@ -2762,8 +2766,19 @@ static int agent_config_get_ap(struct agent_config *a,
 		}
 	}
 
-	if (tb[FH_BSTA_DISALLOW])
-		fh->bsta_disallow = atoi(tb[FH_BSTA_DISALLOW]->v.string);
+	if (tb[FH_BSTA_DISALLOW]) {
+		struct uci_element *xi;
+
+		uci_foreach_element(&tb[FH_BSTA_DISALLOW]->v.list, xi) {
+			uint8_t profile;
+
+			profile = atoi(xi->name);
+			if (profile > 2)
+				continue;
+
+			fh->bsta_disallow |= profile;
+		}
+	}
 
 	return 0;
 }

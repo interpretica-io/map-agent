@@ -26,6 +26,7 @@
 #include <libubox/ustream.h>
 #include <libubox/utils.h>
 #include <libubus.h>
+#include <libubox/list.h>
 
 #include <timer_impl.h>
 #include <cmdu.h>
@@ -3019,138 +3020,49 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 		struct uci_package *pkg)
 {
 	struct netif_fh *fh;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	int ret;
-	bool is_bksec_found = false;
-	struct uci_section *s;
-	char buf[64] = {0};
+	bool add;
 
 	fh = wifi_get_netif_by_bssid(a, p->bssid);
-	if (fh == NULL)
+	if (!fh)
 		return -1;
 
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_element *e1;
-		char section_ifname[16] = {0};
-
-		s = uci_to_section(e);
-		if (strcmp(s->type, "bsta"))
-			continue;
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
-				pkg->e.name, s->e.name);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ptr.value && (ret != UCI_OK))
-			return -1;
-
-		e1 = ptr.last;
-		if (e1->type == UCI_TYPE_OPTION)
-			strncpy(section_ifname, ptr.o->v.string, 15);
-
-		if (!strcmp(section_ifname, fh->name)) {
-			is_bksec_found = true;
-			break;
-		}
-	}
-
-	if (!is_bksec_found) {
-		s = NULL;
-
-		/* Add a new 'bsta section' */
-		ret = uci_add_section(ctx, pkg, "bsta", &s);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_save(ctx, pkg);
-	}
-
-	memset(buf, 0, sizeof(buf));
-	snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname=%s",
-			pkg->e.name, s->e.name, fh->name);
-	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-	if (ret != UCI_OK)
+	if (!fh->cfg || !(fh->cfg->multi_ap & 1))
 		return -1;
 
-	uci_set(ctx, &ptr);
-	uci_save(ctx, ptr.p);
+	add = (p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED);
+	config_update2("mapagent", &a->cfg, "ap", "ifname",
+			fh->cfg->name, "disallow_bsta_profile",
+			add, "1", 1);
 
-	memset(buf, 0, sizeof(buf));
-	snprintf(buf, sizeof(buf) - 1,
-			"%s.%s.disallow_bsta_p1=%d",
-			pkg->e.name, s->e.name,
-			!!(p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED) ? 1 : 0);
-	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-	if (ret != UCI_OK)
-		return -1;
-
-	uci_set(ctx, &ptr);
-	uci_save(ctx, ptr.p);
-
-	memset(buf, 0, sizeof(buf));
-	snprintf(buf, sizeof(buf) - 1,
-			"%s.%s.disallow_bsta_p2=%d",
-			pkg->e.name, s->e.name,
-			!!(p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED) ? 1 : 0);
-	ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-	if (ret != UCI_OK)
-		return -1;
-
-	uci_set(ctx, &ptr);
-	uci_save(ctx, ptr.p);
+	add = (p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED);
+	config_update2("mapagent", &a->cfg, "ap", "ifname",
+			fh->cfg->name, "disallow_bsta_profile",
+			add, "2", 1);
 
 	return 0;
 }
 
-/* for backhaul_bss_config_tlv:
- * if p->bssid == ff:ff:ff:ff:ff:ff;
- * config need to apply on all bsta section.
- */
 int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	struct netif_fh *fh;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	int ret;
-	char buf[64] = {0};
+	struct netif_fhcfg *fhcfg = NULL;
 
-	fh = wifi_get_netif_by_bssid(a, p->bssid);
-	if (fh == NULL)
-		return -1;
+	list_for_each_entry(fhcfg, &a->cfg.fhlist, list) {
+		bool add;
 
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s;
-
-		s = uci_to_section(e);
-		if (strcmp(s->type, "bsta"))
+		if (!(fhcfg->multi_ap & 1))
 			continue;
 
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.disallow_bsta_p1=%d",
-				pkg->e.name, s->e.name,
-				!!(p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED) ? 1 : 0);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
+		add = (p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED);
+		config_update2("mapagent", &a->cfg, "ap", "ifname",
+				fhcfg->name, "disallow_bsta_profile",
+				add, "1", 1);
 
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
-
-		memset(buf, 0, sizeof(buf));
-		snprintf(buf, sizeof(buf) - 1,
-				"%s.%s.disallow_bsta_p2=%d",
-				pkg->e.name, s->e.name,
-				!!(p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED) ? 1 : 0);
-		ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-		if (ret != UCI_OK)
-			return -1;
-
-		uci_set(ctx, &ptr);
-		uci_save(ctx, ptr.p);
+		add = (p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED);
+		config_update2("mapagent", &a->cfg, "ap", "ifname",
+				fhcfg->name, "disallow_bsta_profile",
+				add, "2", 1);
 	}
 
 	return 0;
