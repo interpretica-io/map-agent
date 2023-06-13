@@ -37,6 +37,9 @@ extern "C" {
 #define WIFI_NUM_WEPKEYS	4
 #define WIFI_NUM_RADIUS		2
 
+#define WIFI_REASON_DISASSOC_STA_HAS_LEFT 8
+#define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
+
 /** wifi status and reason code as per IEEE802.11 Std. */
 typedef uint16_t wifi_status_t, wifi_reason_t;
 

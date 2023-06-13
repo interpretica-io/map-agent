@@ -183,7 +183,7 @@ struct sta_bcn_req {
 struct sta {
 	unsigned char macaddr[6];
 	uint32_t caps;                  /** capability bitmap */
-	int rssi[4];                    /** rssi of last received pkt */
+	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
 	uint64_t connected_ms;          /** number of msecs connected */
 	struct timespec last_update;
 	uint32_t tx_rate;
@@ -199,6 +199,7 @@ struct sta {
 	int rx_thput;              /** rx-bytes per sec */
 	int tx_airtime;
 	int rx_airtime;
+	int stale_stats_cnt;       /** number of times same stats obtained */
 	struct sta_config *cfg;
 #define STEER_BTM	0x10
 #define STEER_LEGACY	0x20

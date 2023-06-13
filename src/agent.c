@@ -90,6 +90,10 @@ static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_check_bsta_connections(struct agent *a);
 static void wifi_bsta_check_cac_done(struct agent *a);
 static void agent_free_nodes(struct agent *a);
+static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
+		char *ifname, uint8_t assoc_event, uint16_t reason);
+static int wifi_del_sta(struct agent *a, const char *vif,
+		unsigned char *macaddr);
 
 static void bsta_steer_cb(atimer_t *t)
 {
@@ -914,30 +918,60 @@ static int update_sta_entry(struct netif_fh *vif, struct wifi_sta *e)
 
 	list_for_each_entry(s, &vif->stalist, list) {
 		if (!memcmp(s->macaddr, e->macaddr, 6)) {
-			uint64_t tx_bytes_lastsec;
-			uint64_t rx_bytes_lastsec;
+			bool no_traffic = true;
 
 			/* dbg("%s: update STA " MACFMT " entry\n", __func__,
 			 *	MAC2STR(s->macaddr));
 			 */
 			timestamp_update(&s->last_update);
-			s->rssi[0] = e->rssi[0];
-			s->rssi[1] = e->rssi[1];
-			s->rssi[2] = e->rssi[2];
-			s->rssi[3] = e->rssi[3];
+			if (s->rssi[0] != e->rssi[0] ||
+					s->rssi[1] != e->rssi[1] ||
+					s->rssi[2] != e->rssi[2] ||
+					s->rssi[3] != e->rssi[3]) {
+
+				no_traffic = false;
+
+				s->rssi[0] = e->rssi[0];
+				s->rssi[1] = e->rssi[1];
+				s->rssi[2] = e->rssi[2];
+				s->rssi[3] = e->rssi[3];
+			}
+
 			s->connected_ms = e->conn_time * 1000;
 			s->tx_rate = e->stats.tx_rate.rate;
 			s->rx_rate = e->stats.rx_rate.rate;
 
-			tx_bytes_lastsec = s->tx_bytes;
-			rx_bytes_lastsec = s->rx_bytes;
-			s->tx_bytes = e->stats.tx_bytes;
-			s->rx_bytes = e->stats.rx_bytes;
-			s->tx_thput = s->tx_bytes - tx_bytes_lastsec;
-			s->rx_thput = s->rx_bytes - rx_bytes_lastsec;
+			s->tx_thput = 0;
+			s->rx_thput = 0;
+			if (e->stats.tx_bytes != s->tx_bytes ||
+					e->stats.rx_bytes != s->rx_bytes) {
+				uint64_t tx_bytes_lastsec;
+				uint64_t rx_bytes_lastsec;
 
-			s->tx_pkts = e->stats.tx_pkts;
-			s->rx_pkts = e->stats.rx_pkts;
+				no_traffic = false;
+
+				tx_bytes_lastsec = s->tx_bytes;
+				rx_bytes_lastsec = s->rx_bytes;
+				s->tx_bytes = e->stats.tx_bytes;
+				s->rx_bytes = e->stats.rx_bytes;
+				s->tx_thput = s->tx_bytes - tx_bytes_lastsec;
+				s->rx_thput = s->rx_bytes - rx_bytes_lastsec;
+			}
+
+			if (e->stats.tx_pkts != s->tx_pkts ||
+					e->stats.rx_pkts != s->rx_pkts) {
+
+				no_traffic = false;
+
+				s->tx_pkts = e->stats.tx_pkts;
+				s->rx_pkts = e->stats.rx_pkts;
+			}
+
+			if (no_traffic)
+				s->stale_stats_cnt++;
+			else
+				s->stale_stats_cnt = 0;
+
 			s->tx_fail_pkts = e->stats.tx_fail_pkts;
 			s->rx_fail_pkts = e->stats.rx_fail_pkts;
 			s->rtx_pkts = e->stats.tx_retry_pkts;
@@ -1311,6 +1345,7 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 	return 0;
 }
 
+#define STA_STALE_STATS_CNT_MAX 60
 static void wifi_sta_periodic_run(atimer_t *t)
 {
 	struct sta *s = container_of(t, struct sta, sta_timer);
@@ -1320,7 +1355,6 @@ static void wifi_sta_periodic_run(atimer_t *t)
 	unsigned int reason;
 	struct agent *a;
 	int ret;
-
 
 	if (!vif)
 		return;
@@ -1345,6 +1379,22 @@ static void wifi_sta_periodic_run(atimer_t *t)
 
 	update_sta_entry(vif, &sta);
 	cond_refresh_sta_neighbor_list(a, s);
+
+	if (s->stale_stats_cnt > STA_STALE_STATS_CNT_MAX) {
+		dbg("Stale STA " MACFMT ", sending disconnect.\n",
+		    MAC2STR(s->macaddr));
+
+		/* Inform driver about missing STA */
+		wifi_disconnect_sta(vif->name, s->macaddr,
+				WIFI_REASON_DISASSOC_STA_HAS_LEFT);
+
+		/* Clean up STA in map */
+		wifi_topology_notification(a, s->macaddr, vif->name,
+				    0x00 /* left */,
+				    0x01 /* unspecified reason */);
+		wifi_del_sta(a, vif->name, s->macaddr);
+		return;
+	}
 
 	if (sta_steer_allowed(s->steer_policy)
 			&& !list_empty(&s->pref_nbrlist)
@@ -2155,7 +2205,6 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 	return pvid;
 }
 
-#define REASON_BSS_TRANSITION_DISASSOC 12
 #define ASSOC_TIMEOUT	60
 
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
@@ -2310,7 +2359,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		if (!status) {
 			/* simulate sta disconnect */
-			wifi_disconnect_sta(ifname, mac, REASON_BSS_TRANSITION_DISASSOC);
+			wifi_disconnect_sta(ifname, mac,
+					WIFI_REASON_BSS_TRANSITION_DISASSOC);
 		} else {
 			/* TODO:
 			 * update reject counter and retry steer later
@@ -3294,7 +3344,8 @@ static int agent_sta_disconnect(struct agent *a, struct netif_fh *fh, struct sta
 	dbg("Calling wifi.ap.%s disconnect for sta " MACFMT "\n",
 	    fh->name, MAC2STR(s->macaddr));
 
-	return wifi_disconnect_sta(fh->name, s->macaddr, 12);
+	return wifi_disconnect_sta(fh->name, s->macaddr,
+			WIFI_REASON_BSS_TRANSITION_DISASSOC);
 }
 
 static void agent_fh_disable_cb(atimer_t *t)
