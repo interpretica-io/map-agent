@@ -951,6 +951,10 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 
 	/* Inform client of imminent disassociation */
 	mode |= WIFI_BTMREQ_DISASSOC_IMM;
+
+	/* BTM Abridged bit set to 1 */
+	mode |= STEER_REQUEST_BTM_ABRIDGED;
+
 	blobmsg_add_u32(&bb, "mode", mode);
 
 	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
