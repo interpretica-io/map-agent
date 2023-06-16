@@ -247,10 +247,23 @@ EOF
 #				uci -q set network.${name}.flags="${self_flags}"
 				uci -q set network.${name}.local='1'
 
-				for port in $(uci -q get network.${br_dev}.ports) ; do
+
+				for port in $(uci -q get mapagent.agent.map_port) ; do
 					uci -q get network.${name}.ports | grep -q "${port}${tag}" && continue
+					uci -q get network.${name}.ports | grep -q "${port}" && {
+						uci -q del_list network.${name}.ports="${port}"
+					}
 					uci -q add_list network.${name}.ports="${port}${tag}"
 				done
+
+				[ "${vid}" = "${PRIMARY_VID}" ] && {
+					for port in $(uci -q get network.${br_dev}.ports) ; do
+						uci -q get network.${name}.ports | grep -q "${port}" && continue
+						uci -q add_list network.${name}.ports="${port}"
+					done
+				}
+
+
 
 				uci -q commit network
 				diff="1"
@@ -445,6 +458,22 @@ EOF
 		ebtables -D FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -D FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
 
+		# must not drop traffic to upstream
+		json_load "$(cat $MAP_BH_FILE)"
+		json_get_var bk_ifname ifname
+		json_cleanup
+
+		# isolate eth map ports
+		for port in $(uci -q get mapagent.agent.map_port) ; do
+			ebtables -D FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
+			ebtables -D FORWARD -i $port -o $wds -j DROP  > /dev/null 2>&1
+
+			[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
+			ebtables -A FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i $port -o $wds -j DROP > /dev/null 2>&1
+		done
+
+
 		[ "$action" != "add" ] && return
 		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
@@ -495,8 +524,8 @@ EOF
 		json_get_var bk_ifname ifname
 		json_cleanup
 
-		# isolate eth interfaces
-		for port in $(uci -q get network.${br_dev}.ports) ; do
+		# isolate eth map ports
+		for port in $(uci -q get mapagent.agent.map_port) ; do
 			ebtables -D FORWARD -i $ifname -o $port -j DROP > /dev/null 2>&1
 			ebtables -D FORWARD -i $port -o $ifname -j DROP  > /dev/null 2>&1
 
