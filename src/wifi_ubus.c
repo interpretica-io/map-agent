@@ -2357,3 +2357,30 @@ out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
+
+int wifi_ubus_ap_mbo_disallow_assoc(struct ubus_context *ubus_ctx,
+				    const char *ifname, bool allow)
+{
+	enum { ALLOW = 0, DISALLOW = 2 };
+	struct blob_buf bb = { 0 };
+	char name[256] = { 0 };
+	uint32_t id;
+	int ret;
+
+	trace("[%s] %s %s\n", ifname, __func__, allow ? "ALLOW" : "DISALLOW");
+
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "reason", allow ? ALLOW : DISALLOW);
+	ret = ubus_invoke(ubus_ctx, id, "mbo_disallow_assoc", bb.head, NULL, NULL,
+			  2 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}

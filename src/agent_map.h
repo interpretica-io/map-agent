@@ -98,6 +98,4 @@ int agent_set_link_profile(struct agent *a, struct node *n,
 struct tlv_channel_scan_request *alloc_channel_scan_req(struct cmdu_buff *req_cmdu,
 		uint8_t map_profile);
 
-int agent_set_backhaul_bss_association_mode(void *agent, uint8_t control);
-
 #endif /* AGENT_MAP_H */

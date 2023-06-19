@@ -385,6 +385,17 @@ int wifi_ap_stats(const char *ifname, struct wifi_ap_stats *stats)
 	return ret;
 }
 
+int wifi_set_backhaul_bss_association_mode(const char *ifname, bool allow)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_ap_mbo_disallow_assoc(ctx, ifname, allow);
+
+	ubus_free(ctx);
+	return ret;
+}
+
 int c2f_band(int chan, enum wifi_band band)
 {
 

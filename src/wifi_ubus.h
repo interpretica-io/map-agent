@@ -75,4 +75,6 @@ int wifi_ubus_ap_stats(struct ubus_context *ubus_ctx, const char *ifname,
 		       struct wifi_ap_stats *stats);
 int wifi_ubus_bsta_status(struct ubus_context *ubus_ctx, const char *ifname,
 			  struct wifi_bsta_status *bsta_status);
+int wifi_ubus_ap_mbo_disallow_assoc(struct ubus_context *ubus_ctx,
+				    const char *ifname, bool allow);
 #endif /* WIFI_UBUS_H */
