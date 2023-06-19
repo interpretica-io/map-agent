@@ -93,6 +93,36 @@ EOF
 		_network_cleanup $vid
 	}
 
+	net_get_albridge_ip() {
+		local section=$1
+
+		config_get device "$section" device
+
+		[ "${AL_BRIDGE}" = "$device" -o "${AL_BRIDGE}.${PRIMARY_VID}" = "$device" ] && {
+			ipaddr="$(uci -q get network.${section}.ipaddr)"
+			netmask="$(uci -q get network.${section}.netmask)"
+			break;
+		}
+	}
+
+	# parse map ports
+	# if "all" or "*" is provided in ports list, then apply tags to all
+	# ports in network ports list
+	map_get_ports() {
+		local name=$1
+		local br_dev="${AL_BRIDGE/-/_}"
+		local all_ports=$(uci -q get network.${br_dev}.ports)
+		local map_ports=$(uci -q get mapagent.agent.map_port)
+
+		for port in $map_ports ; do
+			if [ "$port" = "all" -o "$port" = "*" ]; then
+				echo "$all_ports"
+				return
+			fi
+		done
+		echo "$map_ports"
+	}
+
 	ts_create() {
 		_dhcp_setup() {
 			local name=$1
@@ -226,72 +256,63 @@ EOF
 
 			[ ! -f $MAPDIR/network.old ] && cp /etc/config/network $MAPDIR/network.old
 
+			local name="vlan${vid}"
+			local br_dev="${AL_BRIDGE/-/_}"
+			local tag=":t"
+			local self_flags="untagged"
+			local map_ports="$(map_get_ports)"
+
+			# add bridge-vlan section for $vid if doesnt exist
 			exists=$(config_foreach net_check_for_vlan bridge-vlan $vid)
 			[ -z "$exists" ] && {
-				local name="vlan${vid}"
-				local br_dev="${AL_BRIDGE/-/_}"
-				local tag=":t"
-				local self_flags="untagged"
-
 				uci -q set network.${name}="bridge-vlan"
 				uci -q set network.${name}.name="${name}"
 				uci -q set network.${name}.device="$AL_BRIDGE"
 				uci -q set network.${name}.vlan="$vid"
-
-				[ "${vid}" = "${PRIMARY_VID}" ] && {
-#					self_flags="untagged pvid"
-					uci -q set network.${name}.flags="untagged pvid"
-					tag=":*"
-				}
-
-#				uci -q set network.${name}.flags="${self_flags}"
-				uci -q set network.${name}.local='1'
-
-
-				for port in $(uci -q get mapagent.agent.map_port) ; do
-					uci -q get network.${name}.ports | grep -q "${port}${tag}" && continue
-					uci -q get network.${name}.ports | grep -q "${port}" && {
-						uci -q del_list network.${name}.ports="${port}"
-					}
-					uci -q add_list network.${name}.ports="${port}${tag}"
-				done
-
-				[ "${vid}" = "${PRIMARY_VID}" ] && {
-					for port in $(uci -q get network.${br_dev}.ports) ; do
-						uci -q get network.${name}.ports | grep -q "${port}" && continue
-						uci -q add_list network.${name}.ports="${port}"
-					done
-				}
-
-
-
-				uci -q commit network
-				diff="1"
 			}
 
+			# guest vids are trunked
+			[ "${vid}" = "${PRIMARY_VID}" ] && {
+#				self_flags="untagged pvid"
+				uci -q set network.${name}.flags="untagged pvid"
+				tag=":*"
+			}
+			uci -q set network.${name}.local='1'
+
+
+			uci -q delete network.${name}.ports
+			# support tagging for all map_port
+			for port in $map_ports ; do
+				uci -q get network.${name}.ports | grep -q "${port}" && {
+					uci -q del_list network.${name}.ports="${port}"
+				}
+				uci -q add_list network.${name}.ports="${port}${tag}"
+			done
+
+			# non-map ports add PVID egress untagged
+			[ "${vid}" = "${PRIMARY_VID}" ] && {
+				for port in $(uci -q get network.${br_dev}.ports) ; do
+					uci -q get network.${name}.ports | grep -q "${port}" && continue
+					uci -q add_list network.${name}.ports="${port}"
+				done
+			}
+
+			uci -q commit network
+			diff="1"
+
+			# add interface sections for subinterface if doesnt exist
 			exists=$(config_foreach net_check_for_network interface $vid)
 			[ -z "$exists" -a "$PRIMARY_VID" != "$vid" -a -x "/usr/sbin/mapcontroller" ] && {
-				net_get_albridge_ip() {
-					local section=$1
-
-					config_get device "$section" device
-
-					[ "${AL_BRIDGE}" = "$device" -o "${AL_BRIDGE}.${PRIMARY_VID}" = "$device" ] && {
-						ipaddr="$(uci -q get network.${section}.ipaddr)"
-						netmask="$(uci -q get network.${section}.netmask)"
-						break;
-					}
-				}
 				local name="guest${vid}"
 				local br_dev="${AL_BRIDGE/-/_}"
 				local tag=":t"
 				local self_flags="untagged"
 				local subnet=$(($vid % 256))
+
 				netmask="255.255.255.0"
 				ipaddr="192.168.1.1"
 
 				config_load network
-
 				config_foreach net_get_albridge_ip interface $PRIMARY_VID
 
 				# replace third octet of the ip with $subnet
@@ -452,6 +473,9 @@ EOF
 		local action=$1 # add/del
 		local ifname=$2 # guest fbss name
 		local wds=$3 # 4addr interface name or prefix+
+		local br_dev="${AL_BRIDGE/-/_}"
+		local map_ports="$(map_get_ports)"
+		local all_ports=$(uci -q get network.${br_dev}.ports)
 
 		[ -z "$wds" -o -z "$ifname" ] && return
 
@@ -464,17 +488,19 @@ EOF
 		json_cleanup
 
 		# isolate eth map ports
-		for port in $(uci -q get mapagent.agent.map_port) ; do
+		for port in $all_ports ; do
 			ebtables -D FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
 			ebtables -D FORWARD -i $port -o $wds -j DROP  > /dev/null 2>&1
+		done
 
-			[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
+		[ "$action" != "add" ] && return
+
+		for port in $map_ports ; do
+			[ "$port" = "$bk_ifname" ] && continue
 			ebtables -A FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
 			ebtables -A FORWARD -i $port -o $wds -j DROP > /dev/null 2>&1
 		done
 
-
-		[ "$action" != "add" ] && return
 		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
         }
@@ -513,6 +539,8 @@ EOF
 		local ifname=$1 # guest fbss name
 		shift
 		local br_dev="${AL_BRIDGE/-/_}"
+		local map_ports="$(map_get_ports)"
+		local all_ports=$(uci -q get network.${br_dev}.ports)
 
 		[ -z "$pvid" -o -z "$ifname" ] && return
 
@@ -525,11 +553,15 @@ EOF
 		json_cleanup
 
 		# isolate eth map ports
-		for port in $(uci -q get mapagent.agent.map_port) ; do
+		for port in $all_ports ; do
 			ebtables -D FORWARD -i $ifname -o $port -j DROP > /dev/null 2>&1
 			ebtables -D FORWARD -i $port -o $ifname -j DROP  > /dev/null 2>&1
+		done
 
-			[ "$action" != "add" -o "$port" = "$bk_ifname" ] && continue
+		[ "$action" != "add" ] && return
+
+		for port in $map_ports ; do
+			[ "$port" = "$bk_ifname" ] && continue
 			ebtables -A FORWARD -i $ifname -o $port -j DROP > /dev/null 2>&1
 			ebtables -A FORWARD -i $port -o $ifname -j DROP > /dev/null 2>&1
 		done
