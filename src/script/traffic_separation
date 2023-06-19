@@ -154,6 +154,11 @@ EOF
 			local subnet=$(($vid % 256))
 			local ipaddr="192.168.${subnet}.1"
 
+			config_foreach net_get_albridge_ip interface $PRIMARY_VID
+
+			# replace third octet of the ip with $subnet
+			ipaddr=$(echo $ipaddr | sed "s/\(\([0-9]\{1,3\}\.\)\{2\}\)[0-9]\{1,3\}/\1${subnet}/")
+
 			config_load firewall
 
 			_process_zone() {
