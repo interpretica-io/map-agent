@@ -3968,6 +3968,14 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		ret = -1;
 	}
 
+	// If bssid is backhaul BSS and STA addr. is ff:ff:ff:ff:ff:ff
+	// block/unblock associations for all macs.
+	if (!ret && (fh->cfg->multi_ap & 0x02) && data->num_sta == 1 &&
+	    hwaddr_is_bcast(data->sta[0].macaddr)) {
+		ret = agent_set_backhaul_bss_association_mode(agent, data->control);
+		return ret;
+	}
+
 	/* First validate that the STA has been sent for blocking */
 	if (!ret && data->control == 0x00) {
 
@@ -6797,4 +6805,9 @@ int agent_set_link_profile(struct agent *a, struct node *n,
 
 	n->map_profile = np;
 	return np;
+}
+
+int agent_set_backhaul_bss_association_mode(void *agent, uint8_t control)
+{
+	return 0;
 }
