@@ -259,8 +259,6 @@ EOF
 
 			config_load network
 
-			[ ! -f $MAPDIR/network.old ] && cp /etc/config/network $MAPDIR/network.old
-
 			local name="vlan${vid}"
 			local br_dev="${AL_BRIDGE/-/_}"
 			local tag=":t"
