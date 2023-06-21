@@ -108,7 +108,7 @@ struct netif_fhcfg {
 	enum agent_steer_policy policy;
 
 	struct list_head list;  /* link to next netif_config */
-	uint8_t multi_ap;	/* this option is 1 fh 2 bh 3 both */
+	uint8_t multi_ap;	/* BSS type, 0x01: backhaul, 0x02: fronthaul, 0x03: combined */
 	unsigned int vid;	/* traffic separation vlan id */
 	uint8_t bsta_disallow;  /*this option 1 p1 2 p2 3 both disallow*/
 };
