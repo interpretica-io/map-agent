@@ -58,7 +58,7 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid);
 struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin);
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
-		uint16_t mid);
+		uint16_t mid, char *ifname);
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 					    uint8_t *mac, uint8_t *bssid, uint16_t reason);

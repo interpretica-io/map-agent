@@ -98,7 +98,7 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 }
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
-			  uint16_t msg_type)
+			  uint16_t msg_type, char *ifname)
 {
 	struct blob_buf b = { 0 };
 	int ret = 0;
@@ -114,6 +114,9 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	blob_buf_init(&b, 0);
 
 	blobmsg_add_u32(&b, "type", (uint32_t)msg_type);
+
+	if (ifname)
+		blobmsg_add_string(&b, "ifname", ifname);
 
 	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
 		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);

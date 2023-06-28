@@ -759,7 +759,7 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 #if 0 // Disable due to ieee1905 topology plugin sending without profile
 	agent_set_link_profile(a, n, cmdu);
 #endif
-	resp = agent_gen_topology_response(a, cmdu->origin, cmdu_get_mid(cmdu));
+	resp = agent_gen_topology_response(a, cmdu->origin, cmdu_get_mid(cmdu), cmdu->dev_ifname);
 	if (!resp)
 		return -1;
 

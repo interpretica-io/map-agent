@@ -1330,13 +1330,13 @@ error:
 }
 
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
-						uint16_t mid)
+						uint16_t mid, char *ifname)
 {
 	struct cmdu_buff *resp = NULL, *ext = NULL;
 	int ret;
 
 	/* query i1905d base CMDU */
-	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_TOPOLOGY_RESPONSE);
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_TOPOLOGY_RESPONSE, ifname);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_TOPOLOGY_RESPONSE);
