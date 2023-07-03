@@ -742,7 +742,7 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		*mfp = 2;
 	} else if ((auth_type & WPS_AUTH_WPAPSK) && (auth_type & WPS_AUTH_WPA2PSK)) {
 		strncat(encrypt_val, "psk-mixed", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if ((auth_type & WPS_AUTH_WPA) && (auth_type & WPS_AUTH_WPA2)) {
 		strncat(encrypt_val, "wpa-mixed", elen);
 		*mfp = 1;
@@ -1387,7 +1387,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "disabled", (exts->enabled ? "0" : "1"));
 
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
-			interface_name, "mbo", "1");
+			interface_name, "mbo", mfp ? "1" : "0");
 
 	if (multi_ap != 0x01) {
 		char device_type[32] = {0};
