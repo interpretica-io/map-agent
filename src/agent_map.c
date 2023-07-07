@@ -674,11 +674,11 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 
 	blob_buf_init(&bk, 0);
 
-        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
 		dbg("|%s:%d| Failed to parse %s\n", __func__, __LINE__,
-				MAP_UPLINK_PATH);
+		    MAP_UPLINK_PATH);
 		goto out;
-        }
+	}
 
 	blobmsg_parse(bk_attr, 3, tb, blob_data(bk.head), blob_len(bk.head));
 	if (!tb[0])
@@ -1891,6 +1891,40 @@ int agent_apply_traffic_separation(struct agent *a)
 	nl_check_vlan(a, true);
 
 	return 0;
+}
+
+/* Check if Traffic Separation is enabled in Policy */
+bool agent_is_ts_enabled(struct agent *a)
+{
+	struct agent_config *cfg;
+	struct policy_cfg *c;
+
+	trace("%s: --->\n", __func__);
+
+	if (!a)
+		return false;
+
+	cfg = &a->cfg;
+	if (!cfg) {
+		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		return false;
+	}
+
+	c = cfg->pcfg;
+	if (!c) {
+		err("%s:%d - missing policy configuration!\n", __func__, __LINE__);
+		return false;
+	}
+
+	if (c->pvid == 0)
+		return false;
+
+	if (!is_vid_valid(c->pvid)) {
+		warn("Invalid primary vlan id %u", c->pvid);
+		return false;
+	}
+
+	return true;
 }
 
 #define RELOAD_TIMEOUT 5

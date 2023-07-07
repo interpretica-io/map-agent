@@ -2783,20 +2783,17 @@ int agent_clear_traffic_sep(struct agent *a)
 		dbg("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s\n", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
 		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
 	}
-	/* if pvid was previously enabled, disable and wake nl */
-	if (a->cfg.pcfg) {
-		int pvid = a->cfg.pcfg->pvid;
 
-		if ((pvid < TS_VID_INVALID) && (pvid > 0))
-			reload = true;
-	}
+	/* if pvid was previously enabled, disable and wake nl */
+	if (agent_is_ts_enabled(a))
+		reload = true;
 
 	uci_clear_traffic_sep(&a->cfg);
 
-	runCmd("/etc/init.d/network restart");
-
-	if (reload)
+	if (reload) {
+		runCmd("/etc/init.d/network restart");
 		nl_check_vlan(a, true);
+	}
 
 	return 0;
 }
