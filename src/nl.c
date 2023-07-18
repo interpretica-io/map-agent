@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <dirent.h>
 #include <stdlib.h>
 #include <sys/socket.h>
 #include <net/if.h>
@@ -395,12 +396,88 @@ int if_updown(const char *ifname, bool up)
 	return 0;
 }
 
+int nl_wds_checkadd_2_bridge(struct agent *a, const char *ifname, bool up)
+{
+	const char *bridge = a->cfg.al_bridge;
+	bool brcm_setup = a->cfg.brcm_setup;
+	int ret;
+
+	if (!brcm_setup)
+		return -1;
+
+	if (!strstr(ifname, "wds"))
+		return -1;
+
+	if (if_isbridge_interface(ifname)) {
+		int i, num, max = 32;
+		char if_list[max][16];
+
+		if (br_get_iflist(bridge, &num, if_list)) {
+			printf("Failed to check bridge affiliation\n");
+			return -1;
+		}
+
+		max = (num < max) ? num : max;
+		for (i = 0; i < max; i++) {
+			if (!strncmp(ifname, if_list[i], 15)) {
+				printf("Interface %s is already a part of bridge\n",
+					   ifname);
+
+				if (up) {
+					ret = if_updown(ifname, true);
+					if (!ret)
+						printf("|%s:%d| Successfully brought up interface %s\n",
+							   __func__, __LINE__, ifname);
+				}
+
+				return 0;
+			}
+		}
+	}
+
+	printf("Adding interface %s to bridge %s!\n", ifname, bridge);
+
+	/* add wds iface to bridge */
+	ret = br_addif(bridge, ifname);
+	if (!ret)
+		printf("Successfully added interface %s to bridge %s\n",
+			   ifname, bridge);
+
+	/* bring up wds interface */
+	if (up) {
+		ret = if_updown(ifname, true);
+		if (!ret)
+			printf("|%s:%d| Successfully brought up interface %s\n",
+				   __func__, __LINE__, ifname);
+	}
+
+	return 0;
+}
+
+int nl_wds_start_all(struct agent *a)
+{
+	DIR *dir;
+	struct dirent *entry;
+	char path[512] = { 0 };
+
+	snprintf(path, 512, "/sys/class/net");
+	dir = opendir(path);
+
+	if (dir) {
+		while ((entry = readdir(dir)) != NULL) {
+			printf("Checking iface %s\n", entry->d_name);
+			nl_wds_checkadd_2_bridge(a, entry->d_name, true);
+		}
+		closedir(dir);
+	}
+
+	return 0;
+}
+
 int nl_main_cb(struct nl_msg *msg, void *arg)
 {
 	struct nlmsghdr *nlh = nlmsg_hdr(msg);
 	struct agent *a = (struct agent *) arg;
-	const char *bridge = a->cfg.al_bridge;
-	bool brcm_setup = a->cfg.brcm_setup;
 
 	a->ts.check_tags = false;
 
@@ -411,7 +488,6 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 		{
 			struct ifinfomsg *ifi;
 			char ifname[16] = {0};
-			int ret;
 
 			ifi = NLMSG_DATA(nlh);
 
@@ -433,55 +509,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 */
 			ts_check_ifi(a, ifi, ifname);
 
-			if (!brcm_setup)
-				break;
-
-			if (!strstr(ifname, "wds"))
-				break;
-
-			if (if_isbridge_interface(ifname)) {
-				int i, num, max = 32;
-				char if_list[max][16];
-				bool found = false;
-
-				if (br_get_iflist(bridge, &num, if_list)) {
-					printf("Failed to check bridge affiliation\n");
-					break;
-				}
-				max = (num < max) ? num : max;
-				for (i = 0; i < max; i++) {
-					if (!strncmp(ifname, if_list[i], 15)) {
-						printf("Interface %s is already a part of bridge\n",
-						       ifname);
-						found = true;
-
-						if (!(ifi->ifi_flags & IFF_UP)) {
-							ret = if_updown(ifname, true);
-							if (!ret)
-								printf("|%s:%d| Successfully brought up interface %s\n",
-								       __func__, __LINE__, ifname);
-						}
-						break;
-					}
-				}
-				if (found)
-					break;
-			}
-
-			printf("Adding interface %s to bridge %s!\n", ifname, bridge);
-
-			/* add wds iface to bridge */
-			ret = br_addif(bridge, ifname);
-			if (!ret)
-				printf("Successfully added interface %s to bridge %s\n",
-				       ifname, bridge);
-
-			/* bring up wds interface */
-			//ret = if_setflags(ifname, IFF_UP);
-			ret = if_updown(ifname, true);
-			if (!ret)
-				printf("|%s:%d| Successfully brought up interface %s\n",
-					__func__, __LINE__, ifname);
+			nl_wds_checkadd_2_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
 			break;
 		}
 	default:
