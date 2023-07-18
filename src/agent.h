@@ -64,6 +64,8 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #define AGENT_RECONFIG_REASON_VLAN_SETUP	0x02
 #define AGENT_RECONFIG_REASON_VLAN_TEARDOWN	0x04
 
+#define AGENT_MAX_CMDU 0x10000
+
 typedef char timestamp_t[32];
 
 /* defined in agent/main.c */

@@ -186,13 +186,16 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	if (!tv[0][0])
 		return NULL;
 
-	mid = cmdu_get_mid(rx_cmdu);
-
-	frm = cmdu_alloc_simple(CMDU_AP_METRICS_RESPONSE, &mid);
+	/* Allocate the cmdu */
+	frm = cmdu_alloc_frame(AGENT_MAX_CMDU);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		trace("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
+	/* Define the cmdu */
+	mid = cmdu_get_mid(rx_cmdu);
+	cmdu_set_type(frm, CMDU_AP_METRICS_RESPONSE);
+	cmdu_set_mid(frm, mid);
 
 	memcpy(frm->origin, rx_cmdu->origin, 6);
 
