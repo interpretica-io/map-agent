@@ -603,6 +603,7 @@ static void ts_configure(struct agent *a)
 struct nl_sock *nl_init_main_sock(struct agent *a)
 {
 	struct nl_sock *sk;
+	int ret = 0;
 
 	sk = nl_socket_alloc();
 	if (!sk)
@@ -611,8 +612,14 @@ struct nl_sock *nl_init_main_sock(struct agent *a)
 	nl_socket_disable_seq_check(sk);
 	nl_socket_modify_cb(sk, NL_CB_VALID, NL_CB_CUSTOM, nl_main_cb, a);
 
-	nl_connect(sk, NETLINK_ROUTE);
-	nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);
+	ret = nl_connect(sk, NETLINK_ROUTE);
+	if (ret)
+		warn("%s: nl_connect failed! ret = %d\n", __func__, ret);
+
+	ret = nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);
+	if (ret)
+		warn("%s: nl_socket_add_memberships failed! ret = %d\n", __func__, ret);
+
 	nl_rtgen_request(sk, RTM_GETLINK, AF_UNSPEC, NLM_F_DUMP);
 	nl_socket_set_nonblocking(sk);
 
