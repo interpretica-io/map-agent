@@ -31,6 +31,7 @@ struct ts_context {
 struct nl_sock *nl_init_main_sock(struct agent *a);
 void nl_free_main_sock(struct nl_sock *sk);
 void nl_check_vlan(struct agent *a, bool reconf);
+int nl_wds_start_all(struct agent *a);
 void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events);
 int nl_loop(void);
 

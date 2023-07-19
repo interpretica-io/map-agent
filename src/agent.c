@@ -6842,6 +6842,8 @@ void run_agent(void)
 
 	agent_subscribe_for_cmdus(w);
 
+	nl_wds_start_all(w);
+
 	uloop_run();
 
 /* out_and_exit: */
