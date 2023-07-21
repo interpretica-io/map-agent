@@ -861,7 +861,7 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	opclass = &radio->opclass;
 	opclass_num = 0;
 
-	t = cmdu_reserve_tlv(frm, 1024);
+	t = cmdu_reserve_tlv(frm, 2048);
 	if (!t)
 		return -1;
 

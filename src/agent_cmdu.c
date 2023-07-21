@@ -1455,7 +1455,7 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 {
 	uint16_t mid = 0;
 	int i, ret;
-	struct cmdu_buff *frm;
+	struct cmdu_buff *frm, *ext;
 
 	if (rx_cmdu)
 		mid = cmdu_get_mid(rx_cmdu);
@@ -1464,6 +1464,16 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 	if (!frm) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
+	}
+
+	if (a->num_radios) {
+		ext = cmdu_realloc(frm, a->num_radios * 2048);
+		if (!ext) {
+			dbg("%s: realloc -ENOMEM\n", __func__);
+			goto error;
+		}
+
+		frm = ext;
 	}
 
 	if (rx_cmdu)
