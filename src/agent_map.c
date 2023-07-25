@@ -1518,9 +1518,9 @@ int wifi_teardown_iface(const char *ifname)
 
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
-	struct netif_fhcfg *fh, *fh_tmp;
+	struct netif_fhcfg *fh;
 
-	list_for_each_entry_safe(fh, fh_tmp, &a->cfg.fhlist, list) {
+	list_for_each_entry(fh, &a->cfg.fhlist, list) {
 		struct netif_fh *f;
 
 		if (strncmp(fh->device, device, sizeof(fh->device) - 1))
@@ -1971,7 +1971,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				" HEARTBEAT\n", __func__, __LINE__,
 				radio->name);
 		radio->state = AUTOCFG_HEARTBEAT;
-		goto teardown;
+		goto exit;
 	}
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -2047,10 +2047,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 					"IOPSYS extension process error");
 			if (ext)
 				free(ext);
-			if (fh) {
-                                list_del(&fh->list);
-                                free(fh);
-                        }
 			return -1;
 		}
 
@@ -2063,11 +2059,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 					"teardown bit set");
 			if (ext)
 				free(ext);
-			if (fh) {
-				list_del(&fh->list);
-				free(fh);
-			}
 			agent_free_wsc_vendor_ies(&exts);
+			radio->state = AUTOCFG_HEARTBEAT;
 			goto teardown;
 		}
 
@@ -2082,12 +2075,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 					"M2 apply failure");
 			if (ext)
 				free(ext);
-			if (fh) {
-				list_del(&fh->list);
-				free(fh);
-			}
 			agent_free_wsc_vendor_ies(&exts);
-			goto teardown;
+			goto exit;
 		}
 
 		if (fh)
@@ -2117,13 +2106,14 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
 	//uci_apply_wps_credentials(&a->cfg, radio->band);
+exit:
+	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
+	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 teardown:
 	// TODO: freeing from here risks freeing an updated frame
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
-	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
-	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	return 0;
 }
 
