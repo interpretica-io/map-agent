@@ -916,23 +916,16 @@ set_uplink() {
 	) 200>/var/lock/map.backhaul.lock
 	json_cleanup
 
-	update_isolate_ebtables
 	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
 
 	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
 		ubus call map.agent toggle_fh '{"enable":true, "prevent_island":true, "ifname":"all"}'
 	fi
-
+	update_isolate_ebtables
 }
 
 unset_uplink() {
 	local type=${1:-wifi}
-
-	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
-
-	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
-		ubus call map.agent toggle_fh '{"enable":false, "prevent_island":true, "ifname":"all"}'
-	fi
 
 	(
 		flock -x 200
@@ -942,6 +935,12 @@ unset_uplink() {
 
 		[ "$type" = "$bk_type" ] && rm -f "$MAPFILE" > /dev/null 2>&1
 	) 200>/var/lock/map.backhaul.lock
+
+	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
+
+	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
+		ubus call map.agent toggle_fh '{"enable":false, "prevent_island":true, "ifname":"all"}'
+	fi
 	#update_isolate_ebtables
 }
 
