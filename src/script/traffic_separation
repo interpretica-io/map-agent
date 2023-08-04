@@ -484,6 +484,7 @@ EOF
 
 		ebtables -D FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -D FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
+		ebtables -D FORWARD -i $wds -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 
 		# must not drop traffic to upstream
 		json_load "$(cat $MAP_BH_FILE)"
@@ -506,6 +507,7 @@ EOF
 
 		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
+		ebtables -A FORWARD -i $wds -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
         }
 
 	ts_isolate_ap() {
