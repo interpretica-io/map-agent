@@ -18,8 +18,8 @@
 #include <map_module.h>
 #include <linux/if_bridge.h>
 
-#ifndef EASYMESH_VENDOR_EXT_OUI
-#define EASYMESH_VENDOR_EXT_OUI         (uint8_t *)"\x00\x11\x22"
+#ifndef EASYMESH_VENDOR_EXT_OUI_DEFAULT
+#define EASYMESH_VENDOR_EXT_OUI_DEFAULT		0xB456FA  /* IOPSYS OUI */
 #endif
 
 #ifdef VENDOR_EXTENSION

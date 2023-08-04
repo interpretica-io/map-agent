@@ -3194,6 +3194,15 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	int i, ret;
 	int offset = 0;
 	uint8_t oui2[3];
+	const uint8_t vendor_oui[4] = {0};
+	uint32_t oui = 0;
+
+
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
+#ifdef EASYMESH_VENDOR_EXT_OUI
+	oui = EASYMESH_VENDOR_EXT_OUI;
+	BUF_PUT_BE24(vendor_oui, oui);
+#endif
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -3203,7 +3212,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 
 	data = (struct tlv_vendor_bbss *) t->data;
 	/* TODO: use the same vendor oui-type instead of a new oui2 here */
-	memcpy(oui2, EASYMESH_VENDOR_EXT_OUI, 3);
+	memcpy(oui2, vendor_oui, 3);
 	oui2[2]++;
 
 	memcpy(data->oui, oui2, 3);

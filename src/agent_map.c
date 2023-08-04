@@ -1727,7 +1727,16 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 	uint8_t *msg_end;
 #ifdef EASYMESH_VENDOR_EXT
 #define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
+	const uint8_t vendor_oui[4] = {0};
+	uint32_t oui = 0;
+
+
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
+#ifdef EASYMESH_VENDOR_EXT_OUI
+	oui = EASYMESH_VENDOR_EXT_OUI;
+	BUF_PUT_BE24(vendor_oui, oui);
 #endif
+#endif /* EASYMESH_VENDOR_EXT */
 	if (!msg || msglen == 0 || !exts)
 		return 0;
 
@@ -1760,7 +1769,7 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 
 				agent_add_wsc_exts(exts, (uint8_t *)id, attr_len, p);
 #ifdef EASYMESH_VENDOR_EXT
-				if (!memcmp(id, EASYMESH_VENDOR_EXT_OUI, 3)) {
+				if (!memcmp(id, vendor_oui, 3)) {
 					uint8_t subelem;
 					uint8_t len;
 
