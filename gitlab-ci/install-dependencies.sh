@@ -49,14 +49,13 @@ exec_cmd cp wifimngr /usr/sbin/
 
 # ieee1905 + map.so
 cd /opt/dev
-export CFLAGS="${CFLAGS} -g -Wall -g -O0 -DHAS_WIFI -DDYNAMIC_CNTLR_SYNC_CONFIG"
 rm -fr ieee1905
 exec_cmd git clone --depth 1 -b devel https://dev.iopsys.eu/iopsys/ieee1905.git
 cd ieee1905
 exec_cmd ./gitlab-ci/install-dependencies.sh
 exec_cmd ./gitlab-ci/setup.sh
 cd src
-exec_cmd make
+CFLAGS+="-DHAS_WIFI -DDYNAMIC_CNTLR_SYNC_CONFIG -DHAS_UBUS -DEXTENSION_ALLOWED" make
 mkdir -p /usr/include /usr/lib/ieee1905
 exec_cmd cp -a cmdu.h /usr/include/
 exec_cmd cp -a cmdu_ackq.h /usr/include/
