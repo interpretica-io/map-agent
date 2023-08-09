@@ -6234,8 +6234,10 @@ int agent_init_interfaces(struct agent *a)
 	agent_config_reload(a);
 
 	agent_init_interfaces_post_actions(a);
-	a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
-	timer_set(&a->reload_scheduler, 5 * 1000);
+	if (cfg && cfg->pcfg && is_vid_valid(cfg->pcfg->pvid)) {
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+		timer_set(&a->reload_scheduler, 5 * 1000);
+	}
 	return 0;
 }
 
