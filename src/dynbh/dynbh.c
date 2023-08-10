@@ -416,7 +416,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 			.present = TLV_PRESENT_ONE
 		}
 	};
-	struct tlv *tv[4][16] = {0};
+	struct tlv *tv[4][TLV_MAXNUM] = {0};
 	bool has_cntlr = false;
 	int timeout = HEARTBEAT_PROBE_TIMEOUT;
 	int ret;

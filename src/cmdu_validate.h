@@ -2,13 +2,13 @@
 #ifndef	CMDU_VALIDATE
 #define CMDU_VALIDATE
 
-bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
+bool validate_channel_scan_request(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_topology_response(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_ap_autoconfig_renew(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
 
 #if (EASYMESH_VERSION > 2)
 /**
@@ -23,7 +23,7 @@ enum proxied_encap_dpp_order {
 	PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES
 };
 
-bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][16]);
+bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM]);
 
 /**
  * @enum enum dpp_bootstraping_uri_notification_order
@@ -37,7 +37,7 @@ enum dpp_bootstraping_uri_notification_order {
 };
 
 bool validate_dpp_bootstraping_uri_notification(struct cmdu_buff *cmdu,
-                                       struct tlv *tlvs[][16]);
+                                       struct tlv *tlvs[][TLV_MAXNUM]);
 
 /**
  * @enum enum bss_configuration_response_tlvs_order
@@ -52,8 +52,8 @@ enum bss_configuration_response_tlvs_order {
 	BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES
 };
 
-bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tv[][16], uint8_t profile);
-bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tv[][16], size_t tv_size, uint8_t profile);
+bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
+bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tv_size, uint8_t profile);
 #endif /* EASYMESH_VERSION > 2 */
 
 #endif	/* CMDU_VALIDATE */

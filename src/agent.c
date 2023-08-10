@@ -99,7 +99,7 @@ static void bsta_steer_cb(atimer_t *t)
 {
 	struct tlv_backhaul_steer_resp *p;
 	struct cmdu_buff *cmdu;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
 	struct agent *a = bk->agent;
 	char fmt[64] = {0};
@@ -3815,7 +3815,7 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 		struct netif_bk *bk, uint8_t *bssid)
 {
 	struct tlv_backhaul_steer_resp *p;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	int ret = -1;
 	struct node *n;
 
@@ -7469,8 +7469,8 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 			.minlen = 9
 		}
 	};
-	struct tlv *tv_tsp[1][16];	/* Timestamp TLV */
-	struct tlv *tv_scan[256];	/* Channel Scan Results TLVs */
+	struct tlv *tv_tsp[1][TLV_MAXNUM] = {0};	/* Timestamp TLV */
+	struct tlv *tv_scan[256] = {0};	/* Channel Scan Results TLVs */
 	int i;
 	int num_tlv = 256, num_tlv_copied = 0;
 	int ret = 0;

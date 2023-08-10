@@ -174,7 +174,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	int ret;
 	int i = 0, j = 0;
 	uint16_t mid = 0;
-	struct tlv *tv[2][16] = {0};
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
 
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, n->map_profile);
 	if (ret) {
@@ -197,7 +197,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	memcpy(frm->origin, rx_cmdu->origin, 6);
 
 	/* AP Radio Identifier TLV */
-	while (tv[1][i]) {
+	while (i < TLV_MAXNUM && tv[1][i]) {
 		int radio_index;
 		struct tlv_ap_radio_identifier *tmp =
 			(struct tlv_ap_radio_identifier *) tv[1][i++]->data;
@@ -428,7 +428,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	struct tlv *tv0;
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct netif_fh *fh;
 	struct sta *s;
 	bool is_sta_found = false;
@@ -1633,7 +1633,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	struct cmdu_buff *resp;
 	struct sta *s = NULL;
 	struct tlv_client_info *tmp = NULL;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 
 	/* parse received CMDU */
 	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
