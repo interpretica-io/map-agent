@@ -523,10 +523,16 @@ static void ts_configure(struct agent *a)
 		bool add = false;
 		int band = 0;
 
-		dbg("FH/BH AP name %s multi_ap %d\n", fh->name, fh->cfg->multi_ap);
+		dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
+				__LINE__, fh->name, fh->cfg->multi_ap);
 		vid = fh->cfg->vid;
-		if (!is_vid_valid(vid))
+
+		/* VID 1 is not allowed as guest VID */
+		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
+			dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
+					__func__, __LINE__, vid, ts->primary_vid);
 			vid = ts->primary_vid;
+		}
 
 		ts_configure_iface(ts, fh->name, vid);
 
@@ -554,8 +560,8 @@ static void ts_configure(struct agent *a)
 		else
 			continue;
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, fh->cfg->vid, band, fh->name);
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, fh->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, fh->name);
 	}
 
 	/* Backhaul stations */

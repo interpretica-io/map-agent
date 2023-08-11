@@ -2748,8 +2748,10 @@ static int agent_config_get_ap(struct agent_config *a,
 
 	if (tb[FH_VID])
 		fh->vid = atoi(tb[FH_VID]->v.string);
-	else
-		fh->vid = 1;
+	else {
+		/* if VID is not known or unspecified, assume pvid */
+		fh->vid = (a->pcfg && a->pcfg->pvid ? a->pcfg->pvid : 1);
+	}
 
 	if (tb[FH_TYPE]) {
 		const char *type = tb[FH_TYPE]->v.string;
