@@ -89,7 +89,7 @@ int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 int agent_gen_tlv_beacon_metrics_resp(struct agent *a, uint8_t *tlv,
 		uint8_t *sta_addr, uint8_t report_elems_nr,
 		uint8_t *report_elem, uint16_t elem_len);
-int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm, uint8_t service);
+int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_searched_service(struct agent *a, struct cmdu_buff *frm, uint8_t service);
 int agent_gen_map_profile(struct agent *a, struct cmdu_buff *frm, uint8_t profile);
 int agent_gen_autoconf_freq_band(struct agent *a, struct cmdu_buff *frm,

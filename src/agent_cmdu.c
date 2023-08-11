@@ -94,7 +94,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
-	ret = agent_gen_supported_service(a, frm, SUPPORTED_SERVICE_MULTIAP_AGENT);
+	ret = agent_gen_supported_service(a, frm);
 	if (ret)
 		goto out;
 
@@ -1350,10 +1350,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	resp = ext;
 
 	/* Supported Service */
-	ret = agent_gen_supported_service(a, resp,
-			(!memcmp(a->almac, a->cntlr_almac, 6) ?
-			SUPPORTED_SERVICE_MULTIAP_CONTROLLER :
-			SUPPORTED_SERVICE_MULTIAP_AGENT));
+	ret = agent_gen_supported_service(a, resp);
 	if (ret)
 		goto error;
 
@@ -1797,7 +1794,7 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 	}
 
 	/* One SupportedService TLV */
-	if (agent_gen_supported_service(a, req_cmdu, SUPPORTED_SERVICE_MULTIAP_AGENT)) {
+	if (agent_gen_supported_service(a, req_cmdu)) {
 		dbg("%s: agent_gen_supported_service failed.\n", __func__);
 		goto out;
 	}

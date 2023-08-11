@@ -1310,19 +1310,26 @@ int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
 }
 
 
-int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm, uint8_t service)
+int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *t;
 	int ret;
+	int num = 0;
+	struct tlv_supported_service *t_supp_serv;
 
 	t = cmdu_reserve_tlv(frm, 128);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_SUPPORTED_SERVICE;
-	t->len = 2;
-	t->data[0] = 0x1;
-	t->data[1] = service;
+	t_supp_serv = (struct tlv_supported_service *) t->data;
+
+	if (!memcmp(a->almac, a->cntlr_almac, 6))
+		t_supp_serv->services[num++] = SUPPORTED_SERVICE_MULTIAP_CONTROLLER;
+
+	t_supp_serv->services[num++] = SUPPORTED_SERVICE_MULTIAP_AGENT;
+	t_supp_serv->num_services = num;
+	t->len = num + 1;
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
