@@ -467,7 +467,6 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 		}
 	}
 
-	//backhaul_diff = !!memcmp(ap->backhaul_mac, src, 6) || !!memcmp(ap->backhaul_device_id, from, 6);
 	memcpy(ap->backhaul_mac, src, 6);
 	memcpy(ap->backhaul_device_id, from, 6);
 
@@ -490,28 +489,6 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 		fprintf(stderr, "|%s:%d| Interface %s is already known as active uplink\n", __func__, __LINE__, ap->ifname);
 		goto out;
 	}
-
-#if 0
-	chrCmd(almac_str, 18, "uci -q get mapagent.agent.controller_macaddr");
-	if (strlen(almac_str) == 0) {
-		/* TODO: add back to bridge */
-		fprintf(stderr, "|%s:%d| error reading almac str from agent, add back to bridge\n", __func__, __LINE__);
-		return -1;
-	}
-
-	if (!hwaddr_aton(almac_str, almac)) {
-		/* TODO: add back to bridge */
-		fprintf(stderr, "|%s:%d| invalid alid format in mapagent config, add back to bridge\n", __func__, __LINE__);
-		return -1;
-	}
-
-	fprintf(stderr, "%s %d almac = %s, from = " MACFMT "\n", __func__, __LINE__, almac_str, MAC2STR(from));
-	if (memcmp(almac, from, 6)) {
-		/* TODO: add back to bridge */
-		fprintf(stderr, "|%s:%d| alid differed from mapanget config, add back to bridge\n", __func__, __LINE__);
-		return -1;
-	}
-#endif
 
 	fprintf(stderr, "|%s:%d| active controller (%s) found for iface:%s mid:%d, keep out of bridge\n",
 			__func__, __LINE__, almac_str, ap->ifname, mid);

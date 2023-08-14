@@ -3583,7 +3583,6 @@ static void agent_upgrade_backhaul_cb(atimer_t *t)
 		timer_set(&a->upgrade_backhaul_scheduler, 15 * 1000);
 		timestamp_update(&a->dynbh_last_start);
 	} else {
-		/* TODO: add to function */
 		struct netif_bk *bk, *best = NULL;
 
 		/* ensure latest configs and states are loaded prior to finding
@@ -4598,8 +4597,6 @@ static int run_agent(struct agent *a)
 	struct netif_fh *fh;
 	int i = 0;
 
-	return 0;	// TODO: remove
-
 	if (a->cfg.runfreq == AGENT_RUN_OFF)
 		return 0;
 
@@ -5158,8 +5155,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			//			r_objname, f->name);
 			continue;
 		}
-		// On-boot channel scan
-		// ubus call wifi.radio.wl0 status
+
 		dbg("%s: getting radio status = radios[%d]\n", __func__, i);
 		ubus_call_object(a, r_wobj, "status", parse_radio, &a->radios[i]);
 
@@ -5169,13 +5165,6 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 
 		/* Allocate radio_element's scanlist */
 		init_scanlist(a, radio_name);
-
-		// struct scan_param param = {};
-		// wifi_scan(radio_name, &param);
-		// fprintf(stderr, "Scaning neighbors.....");
-		// sleep(5); // TODO : week 8
-		// fprintf(stderr, "DONE\n");
-		// agent_radio_scanresults(a, &a->radios[i]);
 	}
 
 	agent_init_wsc_attributes(a);
@@ -5214,7 +5203,6 @@ static int enumerate_wifi_objects(struct agent *a)
 	return 0;
 }
 
-/* TODO: global visibility */
 int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
 {
 	struct agent *a = this_agent;
@@ -5299,7 +5287,6 @@ void netif_free_wds_by_ifname(struct agent *a, const char *ifname)
 }
 
 /* get first ap on the radio */
-// TODO: fixme: get base interface based on macaddr instead?
 struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio)
 {
 	struct netif_fh *p;
@@ -5333,7 +5320,6 @@ static void parse_dot11n(struct netif_fh *fh, struct blob_attr *arg)
 
 	blobmsg_parse(ap_attr, 4, tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
-	// TODO: cleaner way?
 	supp_mcs = blobmsg_get_u32(tb[3]);
 	supp_mcs = supp_mcs/8;
 	fh->caps.ht |= (supp_mcs & 0x3) << 6;
@@ -6505,7 +6491,6 @@ refresh_interval:
 			cfg->pcfg->report_interval * 1000);
 }
 
-/* TODO:re-visit */
 void clear_stalist(struct netif_fh *p)
 {
 	struct sta *s, *tmp;
@@ -6843,9 +6828,6 @@ void run_agent(void)
 
 	agent_init_wsc_attributes(w);
 
-	//agent_handle_netlink_events();
-
-	//agent_config_get_ethwan(w->ethwan);
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 
 	//agent_config_dump(&w->cfg);

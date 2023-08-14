@@ -356,7 +356,6 @@ EOF
 	}
 
 	ts_reload() {
-		# TODO check it again
 		local dhcp_reload=$1
 		restart=""
 
@@ -396,10 +395,6 @@ EOF
 			ubus call uci commit '{"config":"network"}'
 		fi
 		/etc/init.d/firewall reload
-
-		#for sink in $(ubus list network.interface.sink*) ; do
-		#	local sink_vlan=${sink/network.interface./}_vlan
-		#done
 	}
 
 	# maintain VIDs passed as args in network config, remove rest

@@ -736,7 +736,6 @@ static void wifi_ubus_radio_status_cb(struct ubus_request *req,
                 [0] = { .name = "opclass", .type = BLOBMSG_TYPE_INT32 },
                 [1] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
                 [2] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
-		/* TODO add more fields if required */
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_status_policy)];
 	struct wifi_radio_status *status = ctx->radio_status;
@@ -1151,7 +1150,6 @@ static void parse_dot11n(struct blob_attr *arg, struct wifi_caps_element *caps)
 
 	blobmsg_parse(ap_attr, 4, tb, blobmsg_data(arg), blobmsg_data_len(arg));
 
-	// TODO: cleaner way?
 	supp_mcs = blobmsg_get_u32(tb[3]);
 	supp_mcs = supp_mcs/8;
 	caps->ht |= (supp_mcs & 0x3) << 6;
@@ -1397,7 +1395,6 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
                 [9] = { .name = "enabled", .type = BLOBMSG_TYPE_BOOL },
 		[10] = { .name = "encryption", .type = BLOBMSG_TYPE_STRING },
 		[11] = { .name = "hidden", .type = BLOBMSG_TYPE_INT32 },
-		/* TODO add more fields if required */
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_status_policy)];
 	struct wifi_caps_element *caps;
@@ -2286,7 +2283,6 @@ static void wifi_ubus_bsta_status_cb(struct ubus_request *req,
 		[5] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
 		[6] = { .name = "4addr", .type = BLOBMSG_TYPE_BOOL },
 		[7] = { .name = "frequency", .type = BLOBMSG_TYPE_INT32 },
-		/* TODO add more fields if required */
 	};
 	struct blob_attr *tb[ARRAY_SIZE(bsta_status_policy)];
 	struct wifi_bsta_status *status;

@@ -261,20 +261,6 @@ int agent_gen_ap_caps(struct agent *a,
 	}
 
 	return 0;
-
-//	struct tlv_ap_cap *p;
-//
-//	p = (struct tlv_ap_cap *)calloc(1,
-//			sizeof(struct tlv_ap_cap));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = MAP_TLV_AP_CAPABILITY;
-//	p->op_ch_metric_reporting = 0;
-//	p->non_op_ch_metric_reporting = 0;
-//	p->agent_init_rcpi_steering = 1;
-//
-//	return p;
 }
 
 int agent_gen_ap_radio_basic_cap(struct agent *a,
@@ -3078,33 +3064,8 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth)
 {
 	return NULL;
-//	struct tlv_vendor_specific *p;
-//
-//	p = calloc(1, sizeof(*p));
-//	if (!p)
-//		return NULL;
-//
-//	p->tlv_type = TLV_TYPE_VENDOR_SPECIFIC;
-//	/* IOPSYS vendor oui */
-//	p->vendor_oui[0] = 0x00;
-//	p->vendor_oui[1] = 0x22;
-//	p->vendor_oui[2] = 0x07;
-//
-//	p->m_nr = 1 + 1 + 2 + 1; // number of tlvs, type, len, val
-//	p->m = calloc(1, p->m_nr);
-//	if (!p->m)
-//		goto error;
-//
-//	p->m[0] = 0x01;
-//	p->m[1] = VENDOR_SPECIFIC_TYPE_DEPTH;
-//	p->m[3] = 1;
-//	p->m[4] = depth;
-//
-//	return p;
-//error:
-//	free(p);
-//	return NULL;
 }
+
 #ifdef EASYMESH_VENDOR_EXT
 int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 {
@@ -4315,10 +4276,6 @@ int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
 	return 0;
 }
 
-/* TODO: fill the following fields
- * Encap DPP flag (DPP Frame indicator & MAC addr present)
- * Enrollee MAC, Frame Type & Encapsulated Frame
- */
 int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 				 uint8_t *enrollee, uint8_t frametype,
 				 uint16_t framelen, uint8_t *frame)

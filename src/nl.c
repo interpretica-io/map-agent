@@ -501,8 +501,6 @@ static void ts_configure(struct agent *a)
 	struct ts_iface *tsif;
 	uint16_t vid;
 
-	/* TODO remove interfaces */
-
 	ts->primary_vid = a->cfg.pcfg->pvid;
 	ts_teardown(a, ts);
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));

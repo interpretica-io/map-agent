@@ -653,13 +653,6 @@ struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
 
-	/* TODO: check profile type
-	 * return NULL,in case of PROFILE-1
-	 * #ifdef PROFILE1
-	 * return NULL;
-	 * #endif
-	 */
-
 	if (!sta && !frame_body)
 		return NULL;
 

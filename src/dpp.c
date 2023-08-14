@@ -83,7 +83,6 @@ char *str2hex(char *cstr, int len, char *hexstr)
 	return hexstr;
 }
 
-/* TODO: a bit large scope for one function */
 char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
 			   char *encryption, char *hex_ssid, char *hex_key)
 {

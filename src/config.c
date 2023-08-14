@@ -387,7 +387,6 @@ out_pkg:
 }
 
 #if 0 /* strive to not touch /etc/config/wireless upon bsta steer */
-/* TODO: can it be generalized? */
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 {
 	struct uci_context *ctx = NULL;
@@ -881,51 +880,6 @@ bool uci_reload_services(char *services)
 	return false;
 }
 
-#if 0 /* Deprecated for 6.1 - Possibly bring back in 6.2 with modifications */
-/* TODO: introduce option and vendor extension to make this logic redundant */
-int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band)
-{
-	struct netif_bkcfg *bk;
-	struct netif_fhcfg *fh;
-
-	list_for_each_entry(bk, &cfg->bklist, list) {
-		if (bk->band != band)
-			continue;
-
-		list_for_each_entry(fh, &cfg->fhlist, list) {
-			if (fh->band != band)
-				continue;
-
-			dbg("Applying bBSS credentials to %s:\n", fh->name);
-			dbg("  - SSID            : %s\n", bk->ssid);
-			dbg("  - NETWORK_KEY     : %s\n", bk->key);
-
-			uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,
-					"ifname",
-					fh->name,
-					"multi_ap_backhaul_ssid",
-					bk->ssid);
-			uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,
-					"ifname",
-					fh->name,
-					"multi_ap_backhaul_key",
-					bk->key);
-			uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,	"ifname", fh->name, "wps", "1");
-			uci_set_wireless_interface_option(UCI_WIRELESS,
-					UCI_WLAN_IFACE,	"ifname", fh->name,
-					"wps_pushbutton", "1");
-		}
-
-		break;
-	}
-
-	return 0;
-}
-#endif
-
 int uci_clear_traffic_sep(struct agent_config *cfg)
 {
 	struct uci_context *ctx = NULL;
@@ -936,8 +890,6 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	struct netif_fhcfg *fh;
 
 
-
-	/* TODO: do we need this considering wifi_teardown_map_ifaces_by_radio? */
 	dbg("Clearing previous TS VIDs\n");
 
 	/* remove from cfg */
@@ -981,73 +933,12 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	return 0;
 }
 
-/* duplicate implementation
- * use
- * agent_fill_8021q_setting
- * and
- * agent_fill_traffic_sep_policy
- */
-#if 0
-int uci_apply_default_8021q_settings(struct tlv_default_8021q_settings *tlv)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_element *e;
-	struct uci_section *section = NULL;
-	int rv;
-	char buf[16] = {0};
-
-	pkg = uci_load_pkg(&ctx, UCI_AGENT);
-	if (!pkg)
-		return -1;
-
-	uci_foreach_element(&pkg->sections, e) {
-		struct uci_section *s = uci_to_section(e);
-		if (strcmp(s->type, UCI_POLICY))
-			continue;
-
-		/* There is only one policy section */
-		section = s;
-		break;
-	}
-	if (!section) {
-		rv = uci_add_section(ctx, pkg, UCI_POLICY, &section);
-		if (rv)
-			goto out_pkg;
-	}
-
-	dbg("Applying Default 802.1Q Settings:\n");
-	dbg("  - VID             : %u\n", tlv->pvid);
-	dbg("  - PCP             : %u\n", tlv->pcp);
-
-	snprintf(buf, sizeof(buf), "%u", tlv->pvid);
-	set_value(ctx, pkg, section, "pvid", buf, UCI_TYPE_STRING);
-	snprintf(buf, sizeof(buf), "%u", tlv->pcp);
-	set_value(ctx, pkg, section, "pcp_default", buf, UCI_TYPE_STRING);
-
-	rv = uci_save(ctx, pkg);
-	if (rv)
-		goto out_pkg;
-
-	uci_commit(ctx, &pkg, false);
-out_pkg:
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
-	return 0;
-}
-
-/*
- * Will only be successful if uci_apply_m2 is done prior, or interfaces already
- * exist and are configured through other means
- */
 void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 {
 	int i;
 	uint8_t *ptr;
 
 	ptr = (uint8_t *)tlv;
-
-	/* TODO: error handling - valid vid range is 0x0003->0x0FFE */
 
 	ptr++;
 	for (i = 0; i < tlv->num_ssid; i++) {
@@ -1067,7 +958,6 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 				"ssid",	ssid, "vid", vid);
 	}
 }
-#endif
 
 /* buf is expected to be 512byte empty buf */
 bool config_find_uuid(struct agent_config *cfg, char *buf)
@@ -1310,7 +1200,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			char buf[512] = {0};
 			char basemacstr[18] = {0};
 			uint8_t basemac[6] = {0};
-			//uint8_t uuid[16] = {0};
 
 			if (!config_find_uuid(cfg, buf)) {
 				chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
@@ -1325,7 +1214,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 				if (buf[0] == '\0' || strlen(buf) != 36) {
 					dbg("uuidgen error!\n");
-					//TODO
+					break;
 				}
 
 				snprintf(buf + 24, 13, "%02X%02X%02X%02X%02X%02X",
@@ -1361,7 +1250,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 						UCI_WLAN_IFACE,	"ifname", interface_name,
 						"wps_pushbutton", "1");
 			}
-			//TODO: write WPS attributes from M1 to the fronthaul interfaces
 		}
 	}
 
@@ -3226,8 +3114,6 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 		set_value(ctx, pkg, s, "band", "5", UCI_TYPE_STRING);
 	else if (band == BAND_6)
 		set_value(ctx, pkg, s, "band", "6", UCI_TYPE_STRING);
-
-	//TODO: read from ieee1905 uci config and add he
 
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);

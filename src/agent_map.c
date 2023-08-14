@@ -1046,8 +1046,6 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 				memcpy(bssid, &tv_data[offset], 6);
 
-				/* TODO: check bssid is a valid hwaddr */
-
 				offset += 6; /* bssid */
 
 				memcpy(&ssidlen, &tv_data[offset], 1);
@@ -1965,7 +1963,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				err("Failed to find valid interface name, probably "\
 				    "maximum number of interfaces have "\
 				    "been reached\n" MACFMT "!\n", MAC2STR(bssid));
-				/* TODO: what should be the correct course of action? */
 				break;
 			}
 
@@ -2053,12 +2050,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	radio->state = AUTOCFG_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
-	//uci_apply_wps_credentials(&a->cfg, radio->band);
 exit:
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
 	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 teardown:
-	// TODO: freeing from here risks freeing an updated frame
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
 	radio->autconfig.m1_frame = NULL;
@@ -2095,7 +2090,6 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
-	/* TODO: at the moment we discard all renews not from current cntlr */
 	if (memcmp(aladdr->macaddr, a->cntlr_almac, 6))
 		return -1;
 
@@ -6030,9 +6024,6 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 			uint8_t *ptr = data;
 			uint16_t attrlen;
 			uint8_t *pos;
-			/* TODO: handling can be more generic (handle any number of attributes)
-			 * copy paste code from map-agent handler
-			 */
 
 			ptr += 1; /* Type */
 			ptr += 3; /* OUI */
@@ -6418,7 +6409,6 @@ const char *tlv_friendlyname[] = {
 
 bool is_cmdu_for_us(struct agent *a, uint16_t type)
 {
-	// TODO: handle only cmdu types relevant for module's role/profile.
 	/* Since map-plugin now sends cmdu events, agent must filter out cmdus
 	 * that it is not supposed to handle.
 	 * When map-plugin directly call's map-module's 'cmd', then the

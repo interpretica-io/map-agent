@@ -127,7 +127,7 @@ struct netif_bkcfg {
 #endif
 	uint8_t priority;
 	uint8_t bssid[6];
-	/* TODO: others as needed */
+
 	struct list_head list;  /* link to next netif_bkcfg */
 };
 
@@ -192,7 +192,6 @@ struct agent_config_radio {
 
 #if (EASYMESH_VERSION > 2)
 
-/* TODO: this struct should be linked against a bsta? */
 struct dpp_uri_cfg {
 	char ifname[16];
 	enum wifi_band band;

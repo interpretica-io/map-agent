@@ -32,7 +32,6 @@ enum bssid_information {
 
 #define agent_bssid_info_set(b, f) ((b) |= (1 << (f)))
 
-uint8_t *extract_tlv_by_type(struct cmdu_buff *cmdu, uint8_t tlv_type);
 
 extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
 
