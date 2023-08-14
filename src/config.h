@@ -236,8 +236,6 @@ struct agent_config {
 	struct list_head urilist;
 	struct list_head dpp_cntlrlist;
 	bool persist_uri;
-	bool fbss_append_dpp_akm;
-	bool bbss_append_dpp_akm;
 #endif
 	uint8_t map_profile;
 	bool brcm_setup;

@@ -1071,14 +1071,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	else
 		strncpy(multiap_type, "fronthaul", 15);
 
-#if (EASYMESH_VERSION > 2)
-	/* TODO: may be done after instead but right now its hard-coded as dpp+sae is supported */
-	if (cfg->bbss_append_dpp_akm && multi_ap & 0x01)
-		strncpy(auth_type_str, "dpp+", sizeof(auth_type_str) - 1);
-	else if (cfg->fbss_append_dpp_akm && multi_ap & 0x02)
-		strncpy(auth_type_str, "dpp+", sizeof(auth_type_str) - 1);
-#endif
-
 	if (!get_encryption_value(out->auth_type, out->enc_type,
 			auth_type_str, 20, &mfp)) {
 		info("Unsupported encryption or cipher received!!\n");
@@ -2783,34 +2775,17 @@ static int agent_config_get_dpp(struct agent_config *a,
 {
 	enum {
 		DPP_PERSIST_URI,
-		DPP_FBSS_DPP_AKM,
-		DPP_BBSS_DPP_AKM,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "persist_uri", .type = UCI_TYPE_STRING },
-		{ .name = "fbss_append_dpp_akm", .type = UCI_TYPE_STRING },
-		{ .name = "bbss_append_dpp_akm", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
-
-/*
-config dpp
-	option persist_uri '1'
-	option fbss_append_dpp_akm '1'
-	option bbss_append_dpp_akm '1'
-*/
 
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
 	if (tb[DPP_PERSIST_URI])
 		a->persist_uri = atoi(tb[DPP_PERSIST_URI]->v.string);
-
-	if (tb[DPP_FBSS_DPP_AKM])
-		a->fbss_append_dpp_akm = atoi(tb[DPP_FBSS_DPP_AKM]->v.string);
-
-	if (tb[DPP_BBSS_DPP_AKM])
-		a->bbss_append_dpp_akm = atoi(tb[DPP_BBSS_DPP_AKM]->v.string);
 
 	return 0;
 }
