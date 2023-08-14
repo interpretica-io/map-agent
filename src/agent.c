@@ -2939,13 +2939,6 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	return ret;
 }
 
-#if 0
-static void agent_detect_loop(struct agent *a, int secs)
-{
-	timer_set(&a->loop_detection_dispatcher, secs * 1000);
-}
-#endif
-
 /* Check if Primary VLAN is set on bSTA in assoc IE */
 static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
 {
@@ -3204,21 +3197,6 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 //	p->prev_rcpi = curr_rcpi;
 	timer_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
-
-#if 0
-static void agent_trigger_vendor_specific(atimer_t *t)
-{
-	struct agent *a = container_of(t, struct agent, loop_detection_dispatcher);
-	struct cmdu_buff *cmdu;
-	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
-
-	cmdu = agent_gen_vendor_specific_cmdu(a, origin, a->depth);
-	if (cmdu) {
-		a->loop_detection.tx_mid = agent_send_cmdu(a, cmdu);
-		cmdu_free(cmdu);
-	}
-}
-#endif
 
 static bool agent_ap_get_state(struct agent *a, struct netif_fh *fh)
 {

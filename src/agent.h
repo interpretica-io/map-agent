@@ -665,7 +665,6 @@ struct agent {
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
 	atimer_t autocfg_dispatcher;
-	atimer_t loop_detection_dispatcher;
 	atimer_t reload_scheduler;
 	uint8_t reconfig_reason; /* bitmap: 1<<0 apconf, 1<<1 vlan teardown */
 	atimer_t cntlr_scheduler;
@@ -733,13 +732,6 @@ struct agent {
 	atimer_t sta_steer_req_timer; /** steer opportunity timer */
 	uint32_t sta_steerlist_count;
 	struct wifi_sta_steer_list sta_steer_list[MAX_STA];
-
-	/* immediate loop detection - TODO: remove */
-	struct {
-		time_t rx_time;
-		uint16_t rx_mid;
-		uint16_t tx_mid;
-	} loop_detection;
 
 	/* timestamp of most recent occurence of controller in the network */
 	struct timespec observed_time;

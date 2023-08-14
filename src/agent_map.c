@@ -1088,67 +1088,6 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 			   struct node *n)
 {
 	trace("%s: --->\n", __func__);
-#if 0
-	struct agent *a = (struct agent *) agent;
-	struct tlv_vendor_specific *p;
-	time_t now;
-	uint8_t depth = 2;
-
-	time(&now);
-	p = extract_tlv_by_type(rec_cmdu, TLV_TYPE_VENDOR_SPECIFIC);
-	if (!p)
-		return -1;
-
-	trace("|%s:%d| num_tlvs = %d, type = %02x, len = %04x%04x, value = %d\n", __func__, __LINE__, (uint8_t) p->m[0], (uint8_t)p->m[1], (uint16_t)p->m[2], p->m[3], (uint8_t)p->m[4]);
-
-	depth = p->m[4];
-
-	/* no action if it is not known vendor-oui */
-	if (memcmp(p->vendor_oui, EASYMESH_VENDOR_EXT_OUI, 3))
-		return -1;
-
-	trace("|%s:%d| iopsys vendor oui CMDU received %02x%02x%02x\n", __func__, __LINE__, p->vendor_oui[0], p->vendor_oui[1], p->vendor_oui[2]);
-
-	/* no action if it is local rec_cmdu */
-	if (!memcmp(a->almac, rec_cmdu->origin, 6))
-		return -1;
-
-	trace("|%s:%d| rec_cmdu->id = %d, rx_id = %d, tx_id = %d\n", __func__, __LINE__, rec_cmdu->message_id, a->loop_detection.rx_mid, a->loop_detection.tx_mid);
-	if (rec_cmdu->message_id == a->loop_detection.rx_mid && depth > a->depth) {
-		trace("|%s:%d| LOOP DETECTED\n", __func__, __LINE__);
-		if (difftime(now, a->loop_detection.rx_time) < 3) {
-			trace("|%s:%d| LOOP DETECTED WITHIN TIME FRAME LIMIT OF 3(s)\n", __func__, __LINE__);
-			struct cmdu_cstruct *cmdu;
-
-			cmdu = agent_gen_vendor_specific_cmdu(a, rec_cmdu->origin, a->depth);
-			if (cmdu) {
-				trace("|%s:%d| TRIGGERED LOOP DETECTION RESPONSE\n", __func__, __LINE__);
-				cmdu->message_id = rec_cmdu->message_id;
-				agent_send_cmdu(a, cmdu);
-				map_free_cmdu(cmdu);
-			}
-
-		}
-	} else if (rec_cmdu->message_id == a->loop_detection.tx_mid) {
-		struct netif_bk *bk;
-		bool reload = false;
-
-		trace("|%s:%d| Received response, loop has been detected! Disable bSTAs\n", __func__, __LINE__);
-
-		list_for_each_entry(bk, &a->bklist, list) {
-			if (!config_disable_bsta(bk->cfg))
-				reload = true;
-
-			wifi_mod_bridge(a, bk->name, "remove");
-		}
-
-		if (reload)
-			uci_reload_services("wireless");
-	}
-
-	a->loop_detection.rx_time = now;
-	a->loop_detection.rx_mid = rec_cmdu->message_id;
-#endif
 	return 0;
 }
 
