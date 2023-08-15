@@ -197,19 +197,6 @@ static const struct blobmsg_policy higher_layer_data_params[_HLD_MAX] = {
 	[HLD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
 };
 
-
-/* cmd (f.e. from controller) */
-enum {
-	CMD_ID,
-	CMD_DATA,
-	_CMD_MAX,
-};
-
-static const struct blobmsg_policy cmd_params[_CMD_MAX] = {
-	[CMD_ID] = { .name = "id", .type = BLOBMSG_TYPE_INT32 },
-	[CMD_DATA] = { .name = "data", .type = BLOBMSG_TYPE_STRING },
-};
-
 #if 0
 enum {
 	CFG_POLICY_AGENT,
@@ -928,38 +915,6 @@ error:
 }
 #endif
 
-static int cmd(struct ubus_context *ctx, struct ubus_object *obj,
-		      struct ubus_request_data *req, const char *method,
-		      struct blob_attr *msg)
-{
-	struct blob_attr *tb[_CMD_MAX];
-	int cmd_id = 0;
-	char cmd_data[512] = {0};
-	int len = 0;
-
-	dbg("Agent: received '%s'\n", __func__);
-	blobmsg_parse(cmd_params, _CMD_MAX, tb, blob_data(msg), blob_len(msg));
-
-	if (!(tb[CMD_ID])) {
-		dbg("%s(): ID not specified!\n", __func__);
-		return UBUS_STATUS_INVALID_ARGUMENT;
-	}
-	cmd_id = blobmsg_get_u32(tb[CMD_ID]);
-
-	if (tb[CMD_DATA]) {
-		len = blobmsg_data_len(tb[CMD_DATA]);
-		memcpy(cmd_data, blobmsg_data(tb[CMD_DATA]),
-					blobmsg_data_len(tb[CMD_DATA]));
-	}
-
-	dbg("Agent: received CMD-%d with len = %d\n", cmd_id, len);
-	if (wifiagent_process_cmd(ctx, req, cmd_id, cmd_data, len) != 0)
-		return UBUS_STATUS_UNKNOWN_ERROR;
-
-	dbg("Agent: CMD returned OK\n");
-	return UBUS_STATUS_OK;
-}
-
 static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)
@@ -1362,7 +1317,6 @@ int agent_publish_object(struct agent *a, const char *objname)
 				unassoc_sta_lm_query_params),
 		UBUS_METHOD("topology_query", topology_query,
 				topology_query_params),
-		UBUS_METHOD("cmd", cmd, cmd_params),
 		UBUS_METHOD("higher_layer_data", higher_layer_data, higher_layer_data_params),
 		UBUS_METHOD_NOARG("backhaul_info", agent_bk_info),
 		UBUS_METHOD_NOARG("status", agent_status),

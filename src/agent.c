@@ -7122,19 +7122,6 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 	return ret;
 }
 
-int wifiagent_process_cmd(struct ubus_context *ctx,
-			struct ubus_request_data *req,
-			int cmd_id, char *cmd_data, int len)
-{
-	struct agent *a = this_agent;
-	int ret = 0;
-
-
-	ret = agent_handle_map_cmd(a, cmd_data, len);
-
-	return ret;
-}
-
 int wifiagent_get_status(struct ubus_context *ctx,
 		struct ubus_request_data *req)
 {

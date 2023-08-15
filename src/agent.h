@@ -824,15 +824,6 @@ extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 extern int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 		char *fh_ifname, int enable);
 
-extern int wifiagent_process_cmd(struct ubus_context *ctx,
-		struct ubus_request_data *req,
-		int cmd_id, char *cmd_data, int cmd_len);
-
-extern int wifiagent_process_cmd_async(struct ubus_context *ctx,
-		struct ubus_request_data *req,
-		int cmd_id, char *cmd_data,
-		int cmd_len);
-
 extern int wifiagent_get_status(struct ubus_context *ctx,
 					struct ubus_request_data *req);
 int wifiagent_get_nodes(struct ubus_context *ctx,
