@@ -1966,7 +1966,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 			fh = netif_alloc_fh(ifname);
 			if (!fh)
-				return -1;
+				break;
 
 			fh->wifi = WIFI_OBJECT_INVALID;
 			fh->radio = WIFI_OBJECT_INVALID;
