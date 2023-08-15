@@ -286,7 +286,7 @@ int agent_gen_ap_radio_basic_cap(struct agent *a,
 	memcpy(&data[offset], radio->macaddr, 6);
 	offset += 6;
 
-	data[offset] = 16; /* TODO: dummy: max BSS per radio */
+	data[offset] = WIFI_IFACE_MAX_NUM;
 	offset += 1;
 
 	data[offset] = wifi_opclass_num_supported(opclass); /* k */
