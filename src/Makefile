@@ -1,6 +1,6 @@
 CC ?= gcc
 EXECS = mapagent dynbh/dynbhd
-CFLAGS+=-I. -Iutils -D_GNU_SOURCE #DEBUG=1
+CFLAGS+=-I. -Iutils -D_GNU_SOURCE -DCONFIG_ALL_RADIOS #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
 CFLAGS += -I/usr/include/libnl3
 

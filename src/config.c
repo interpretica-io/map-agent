@@ -81,15 +81,7 @@
 #define UCI_AGENT "mapagent"
 #define UCI_POLICY "policy"
 
-struct device_band {
-	char device[16];
-	uint8_t band;
-};
 
-struct band_mapping {
-	struct device_band dev_band[WIFI_DEVICE_MAX_NUM];
-	int count;
-};
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 				struct uci_section *s, const char *optname,
@@ -3483,77 +3475,25 @@ int agent_init_wsc_attributes(struct agent *a)
 	return 0;
 }
 
-static void agent_wifi_bands_cb(struct ubus_request *req, int type,
-		struct blob_attr *msg)
-{
-	struct band_mapping *band_map = (struct band_mapping *)req->priv;
-	struct json_object *json_msg;
-	struct json_object *radio_array;
-	char *json_str;
-	int i, len = 0;
-
-	dbg("%s: --->\n", __func__);
-
-	json_str = blobmsg_format_json(msg, true);
-	if (!json_str)
-		return;
-
-	json_msg = json_tokener_parse(json_str);
-	if (!json_msg)
-		goto out_str;
-
-	if (!json_object_is_type(json_msg, json_type_object))
-		goto out_json;
-
-	json_object_object_get_ex(json_msg, "radios", &radio_array);
-	len = json_object_array_length(radio_array);
-	if (len > WIFI_DEVICE_MAX_NUM)
-		len = WIFI_DEVICE_MAX_NUM;
-
-	dbg("%s: num_radios(len) = %d\n", __func__, len);
-	band_map->count = len;
-	for (i = 0; i < len; i++) {
-		struct json_object *radio_obj, *radio_obj_name;
-		const char *radio_name, *band_str;
-
-		radio_obj = json_object_array_get_idx(radio_array, i);
-		json_object_object_get_ex(radio_obj, "name", &radio_obj_name);
-		radio_name = json_object_get_string(radio_obj_name);
-		strncpy(band_map->dev_band[i].device, radio_name, 15);
-
-		json_object_object_get_ex(radio_obj, "band", &radio_obj_name);
-		band_str = json_object_get_string(radio_obj_name);
-
-		if (!strncmp(band_str, "5GHz", 7))
-			band_map->dev_band[i].band = BAND_5;
-		else if (!strncmp(band_str, "2.4GHz", 7))
-			band_map->dev_band[i].band = BAND_2;
-		else if (!strncmp(band_str, "6GHz", 7))
-			band_map->dev_band[i].band = BAND_6;
-		else
-			band_map->dev_band[i].band = BAND_UNKNOWN;
-	}
-
-out_json:
-	json_object_put(json_msg);
-out_str:
-	free(json_str);
-}
-
+/* Iterate through 'wifi-device' sections in wireless config.
+ * If corresponding 'radio <device-name>' section is not available
+ * in 'mapagent' config, create one. Check supported bands of the new
+ * wifi-device and add option 'band' to the radio section.
+ */
 int agent_config_prepare(struct agent_config *cfg)
 {
-	// TODO: iterate through 'wifi-device' sections in wireless config.
-	// If corresponding 'radio <device-name>' section is not available
-	// in 'mapagent' config, create one. Check supported bands of the new
-	// wifi-device and add option 'band' to the radio section.
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_element *e;
 	struct blob_buf bb = {0};
-	struct band_mapping band_map = {0};
+	struct {
+		struct {
+			char device[16];
+			uint8_t band;
+		} dev_band[WIFI_DEVICE_MAX_NUM];
+		int count;
+	} band_map = {0};
 
-	int rv = 0;
-	int i = 0;
 
 	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
 	if (!pkg)
@@ -3561,42 +3501,40 @@ int agent_config_prepare(struct agent_config *cfg)
 
 	blob_buf_init(&bb, 0);
 
-	rv = ubus_call("wifi", "status", &bb,
-			agent_wifi_bands_cb, &band_map);
-	if (rv)
-		return -1;
-
-	for (i = 0; i < band_map.count; i++)
-		dbg("[%s %d] device = %s band = %d count = %d\n", __func__, __LINE__,
-			band_map.dev_band[i].device, band_map.dev_band[i].band, band_map.count);
-
-
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 		struct uci_section *wl_s;
 		const char *device, *ifname;
 		uint8_t band = BAND_UNKNOWN;
-		int i = 0;
-
-		const char *wifname = NULL, *wmode = NULL;
-		const char *wdevice = NULL, *wmulti_ap = NULL;
-		int multi_ap;
 
 		if (!(strncmp(s->type, UCI_WL_DEVICE, strlen(UCI_WL_DEVICE)))) {
+			const char *band_str;
 
 			device = s->e.name;
 
-			for (i = 0; i < band_map.count; i++) {
-				if (!(strncmp(band_map.dev_band[i].device, device, 15))) {
-					band = band_map.dev_band[i].band;
-					break;
-				}
-			}
-			if (band == BAND_UNKNOWN)
+			band_str = uci_lookup_option_string(ctx, s, "band");
+			if (!band_str)
 				continue;
 
+			if (!strcmp(band_str, "2g")) {
+				band_map.dev_band[band_map.count++].band = BAND_2;
+				band = BAND_2;
+			} else if (!strcmp(band_str, "5g")) {
+				band_map.dev_band[band_map.count++].band = BAND_5;
+				band = BAND_5;
+			} else if (!strcmp(band_str, "6g")) {
+				band_map.dev_band[band_map.count++].band = BAND_6;
+				band = BAND_6;
+			} else {
+				dbg("|%s:%d| band:%s not supported, skip\n",
+				    __func__, __LINE__, band_str);
+				continue;
+			}
+
+#ifdef CONFIG_ALL_RADIOS
 			if (!config_find_radio(cfg, ctx, device))
 				config_generate_radio(cfg, ctx, device, band);
+#endif
 
 			if (config_find_bsta_agent(cfg, ctx, device))
 				continue;
@@ -3610,9 +3548,20 @@ int agent_config_prepare(struct agent_config *cfg)
 				continue;
 
 			config_generate_bsta_agent(cfg, ctx, device, ifname, band);
+		}
+	}
 
-		} else if (!(strncmp(s->type, UCI_WLAN_IFACE, strlen(UCI_WLAN_IFACE)))) {
+	/* radio sections need to be  */
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+		uint8_t band = BAND_UNKNOWN;
+		int i = 0;
 
+		const char *wifname = NULL, *wmode = NULL;
+		const char *wdevice = NULL, *wmulti_ap = NULL;
+		int multi_ap;
+
+		if (!(strncmp(s->type, UCI_WLAN_IFACE, strlen(UCI_WLAN_IFACE)))) {
 			wmode = uci_lookup_option_string(ctx, s, "mode");
 			if (!wmode || strcmp(wmode, "ap"))
 				continue;
@@ -3640,6 +3589,7 @@ int agent_config_prepare(struct agent_config *cfg)
 					break;
 				}
 			}
+
 			dbg("[%s %d] device = %s band = %d \n", __func__, __LINE__,
 				wdevice, band);
 
