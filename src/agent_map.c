@@ -1534,8 +1534,7 @@ int check_wireless_ifname(struct agent *a, const char *device,
 				num_ifs++;
 		}
 
-		/* TODO: should work with 16 instead of 8 */
-		if (num_ifs >= AGENT_WIFI_IFACE_MAX_NUM) {
+		if (num_ifs >= WIFI_IFACE_MAX_NUM) {
 			rv = true;
 			break;
 		}
@@ -1561,8 +1560,7 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 	int i;
 	uint8_t devnum = get_device_num_from_name(device);
 
-	/* TODO: should work with 16 instead of 8 */
-	for (i = 0; i <= AGENT_WIFI_IFACE_MAX_NUM; i++) {
+	for (i = 0; i <= WIFI_IFACE_MAX_NUM; i++) {
 
 		config_calc_ifname(&a->cfg, devnum, i, ifname);
 
