@@ -1955,8 +1955,8 @@ int agent_gen_assoc_sta_ext_link_metric(struct agent *a,
 			(struct sta_ext_link_metric_bss *)&t->data[offset];
 
 		memcpy(b->bssid, bssid, 6);
-		BUF_PUT_BE32(b->dl_rate, s->rx_rate);
-		BUF_PUT_BE32(b->ul_rate, s->tx_rate);
+		BUF_PUT_BE32(b->dl_rate, s->tx_rate);
+		BUF_PUT_BE32(b->ul_rate, s->rx_rate);
 		BUF_PUT_BE32(b->rx_util, s->rx_airtime);
 		BUF_PUT_BE32(b->tx_util, s->tx_airtime);
 		offset += sizeof(*b);
