@@ -6481,6 +6481,30 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
+static void agent_metric_report_timer_cb(atimer_t *t)
+{
+	struct agent_config *cfg =
+		container_of(t, struct agent_config, metric_report_timer);
+	struct agent *a = container_of(cfg, struct agent, cfg);
+	struct cmdu_buff *cmdu;
+	char *ifname = NULL;
+	struct node *n;
+
+	n = agent_find_node(a, a->almac);
+	if (!n)
+		goto refresh_interval;
+
+	cmdu = prepare_ap_metrics_query((void *)a, ifname);
+	if (!cmdu)
+		goto refresh_interval;
+
+	send_ap_metrics_response(a, cmdu, n);
+
+refresh_interval:
+	timer_set(&cfg->metric_report_timer,
+			cfg->pcfg->report_interval * 1000);
+}
+
 /* TODO:re-visit */
 void clear_stalist(struct netif_fh *p)
 {
@@ -6852,6 +6876,8 @@ void run_agent(void)
 	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
 	timer_init(&w->radio_stats_scheduler, agent_radio_stats_cb);
 	timer_init(&w->boot_scan_scheduler, agent_boot_scan_cb);
+
+	timer_init(&w->cfg.metric_report_timer, agent_metric_report_timer_cb);
 
 	agent_init_interfaces(w);
 	/* switch to the channel according to the prefrence */

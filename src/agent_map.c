@@ -2186,8 +2186,7 @@ int get_radio_and_bss_index(struct agent *a, uint8_t *bssid,
 /* ifname: interface name, prepare the query for that specific interface;
  * ifname: NULL, include all the interface.
  */
-static struct cmdu_buff *prepare_ap_metrics_query(
-		void *agent, char *ifname)
+struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname)
 {
 	int i, j;
 	int ret;
@@ -2493,30 +2492,6 @@ static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 }
 #endif
 
-static void agent_metric_report_timer_cb(atimer_t *t)
-{
-	struct agent_config *cfg =
-		container_of(t, struct agent_config, metric_report_timer);
-	struct agent *a = container_of(cfg, struct agent, cfg);
-	struct cmdu_buff *cmdu;
-	char *ifname = NULL;
-	struct node *n;
-
-	n = agent_find_node(a, a->almac);
-	if (!n)
-		goto refresh_interval;
-
-	cmdu = prepare_ap_metrics_query((void *)a, ifname);
-	if (!cmdu)
-		goto refresh_interval;
-
-	send_ap_metrics_response(a, cmdu, n);
-
-refresh_interval:
-	timer_set(&cfg->metric_report_timer,
-			cfg->pcfg->report_interval * 1000);
-}
-
 static void agent_util_threshold_timer_cb(atimer_t *t)
 {
 	struct netif_fh *p = container_of(t, struct netif_fh,
@@ -2568,11 +2543,8 @@ static int agent_process_policy_config(struct agent *a)
 	if (timer_pending(&cfg->metric_report_timer))	/* FIXME ? */
 		timer_del(&cfg->metric_report_timer);
 
-	if (c && (c->report_interval > 0)) {
-		/* TODO: timer(s) here should be set only; do timer_init at agent init */
-		timer_init(&cfg->metric_report_timer, agent_metric_report_timer_cb);
+	if (c && (c->report_interval > 0))
 		timer_set(&cfg->metric_report_timer, c->report_interval * 1000);
-	}
 
 	for (i = 0; i < a->num_radios; i++) {
 		struct netif_fh *p;

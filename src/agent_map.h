@@ -49,6 +49,10 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel,
 		int opclass);
 int agent_set_channel_preference_to_default(struct wifi_radio_element *radio);
 
+int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu,
+			     struct node *n);
+struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname);
+
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
 int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu);
 int send_channel_sel_response(void *agent, struct cmdu_buff *cmdu,
