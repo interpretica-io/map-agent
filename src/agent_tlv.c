@@ -1203,8 +1203,7 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 
 				time = wifi_opclass_channel_dfs_cac_time(chan);
 
-				/* TODO fix it PUT_BE24 */
-				BUF_PUT_BE16(t->data[offset], time);
+				BUF_PUT_BE24(t->data[offset], time);
 				offset += 3;
 				num++;
 			}
