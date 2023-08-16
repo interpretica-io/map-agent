@@ -216,7 +216,7 @@ int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 	return 0;
 }
 
-int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
+int send_sta_steer_complete(void *agent, uint8_t *origin)
 {
 	trace("agent: %s: --->\n", __func__);
 
@@ -263,7 +263,7 @@ int send_sta_steer_complete(void *agent, uint8_t *origin, const char *intf_name)
 	return 0;
 }
 
-int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
+int send_steer_btm_report(void *agent, uint8_t *origin,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code)
 {
@@ -337,7 +337,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin, const char *intf_name,
 
 		if (all_complete) {
 			/* Here we need to send the steering completed CMDU */
-			send_sta_steer_complete(agent, origin, intf_name);
+			send_sta_steer_complete(agent, origin);
 		}
 	}
 

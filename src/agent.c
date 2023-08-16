@@ -1414,7 +1414,6 @@ static int wifi_send_sta_report(struct agent *a, const char *vif,
 		uint8_t *macaddr, uint32_t status, uint8_t *bssid)
 {
 	uint8_t src_bssid[6] = { 0 };
-	char ifname[16] = {0};
 	uint8_t origin[6] = { 0 };
 	uint8_t ret = 0;
 	struct netif_fh *ifptr;
@@ -1431,13 +1430,11 @@ static int wifi_send_sta_report(struct agent *a, const char *vif,
 	if (!ifready)
 		return -1;
 
-	//TODO use the cntl ifname and origin address
-	strncpy(ifname, a->cfg.al_bridge, sizeof(ifname));
 	memcpy(origin, a->cntlr_almac, 6);
 
 	/* Here we get need to send the steering report */
-	ret = send_steer_btm_report(a, origin, ifname,
-		bssid, src_bssid, macaddr, status);
+	ret = send_steer_btm_report(a, origin, bssid,
+			src_bssid, macaddr, status);
 
 	return ret;
 }
@@ -6330,13 +6327,11 @@ static void agent_steering_opp_timeout(atimer_t *t)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, sta_steer_req_timer);
-	char ifname[16] = { 0 };
 	uint8_t origin[6] = { 0 };
 
 
-	strncpy(ifname, a->cfg.al_bridge, sizeof(ifname));
 	memcpy(origin, a->cntlr_almac, 6);
-	send_sta_steer_complete((void *)a, origin, ifname);
+	send_sta_steer_complete((void *)a, origin);
 }
 
 #define max_val(a,b) \
