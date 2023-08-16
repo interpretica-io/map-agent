@@ -2933,33 +2933,6 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	return ret;
 }
 
-/* Check if Primary VLAN is set on bSTA in assoc IE */
-static void agent_check_ts(struct agent *a, struct netif_bk *bk, char *ifname)
-{
-#if 0 /* Not used at present */
-	char buf[64] = {0};
-	if (Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts primary get %s", ifname)) {
-		err("|%s:%d| Unable to fetch Primary VID info from system",
-		    __func__, __LINE__);
-	}
-
-	if (atoi(buf) && a) {
-		if (!(a->cfg.pcfg)) {
-			a->cfg.pcfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
-			if (!(a->cfg.pcfg)) {
-				err("%s:%d - memory allocation failed\n",
-				    __func__, __LINE__);
-				return;
-			}
-		}
-
-		a->cfg.pcfg->pvid = atoi(buf);
-
-		/* TODO save pvid in the config file */
-	}
-#endif
-}
-
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname)
 {
 	struct blob_buf bk = { 0 };
@@ -4173,8 +4146,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		strncpy(bssid_str, blobmsg_data(data[0]),
 				sizeof(bssid_str) - 1);
-
-		agent_check_ts(a, bk, bk->name);
 
 		hwaddr_aton(bssid_str, bssid);
 
