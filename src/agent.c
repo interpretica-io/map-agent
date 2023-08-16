@@ -2830,66 +2830,63 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		[0] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
-	}; /* TODO: poor solution*/
+	};
+	char radio[18] = {0}, event[14] = {0};
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
+	if (!tb[0] || !tb[1])
+		return;
 
-	if (tb[0] && tb[1]) {
-		char radio[18] = {0}, event[14] = {0};
+	strncpy(radio, blobmsg_data(tb[1]), sizeof(radio) - 1);
+	strncpy(event, blobmsg_data(tb[0]), sizeof(event) - 1);
 
-		strncpy(radio, blobmsg_data(tb[1]), sizeof(radio) - 1);
-		strncpy(event, blobmsg_data(tb[0]), sizeof(event) - 1);
+	dbg("%s: Handling %s for %s\n", __func__, event, radio);
 
-		dbg("%s: Handling %s for %s\n", __func__, event, radio);
+	if (!strcmp(event, "ap-enabled")) {
+		/* TODO: do this on event-basis, meaning don't teardown
+		* everything and rebuild everything
+		*/
+		/* completely re-init data */
+		timer_set(&a->init_ifaces_scheduler,
+				IFACE_TIMEOUT * 1000);
 
-		if (!strcmp(event, "ap-enabled")) {
-			/* TODO: do this on event-basis, meaning don't teardown
-			* everything and rebuild everything
-			*/
-			/* completely re-init data */
-			timer_set(&a->init_ifaces_scheduler,
-					IFACE_TIMEOUT * 1000);
+		if (may_enable_fhs(a))
+			/* Enable fronthauls */
+			timer_set(&a->enable_fhs_scheduler,
+					(IFACE_TIMEOUT + 1) * 1000);
 
-			if (may_enable_fhs(a))
-				/* Enable fronthauls */
-				timer_set(&a->enable_fhs_scheduler,
-						(IFACE_TIMEOUT + 1) * 1000);
+	} else if (!strcmp(event, "ap-disabled")) {
+		timer_set(&a->init_ifaces_scheduler,
+				IFACE_TIMEOUT * 1000);
+	} else if (!strcmp(event, "ap-updated")) {
+		timer_set(&a->init_ifaces_scheduler,
+				IFACE_TIMEOUT * 1000);
+	} else if (!strcmp(event, "radar")) {
+		struct cmdu_buff *cmdu;
 
-		} else if (!strcmp(event, "ap-disabled")) {
-			timer_set(&a->init_ifaces_scheduler,
-					IFACE_TIMEOUT * 1000);
-			/* TODO address above TODO and handle cases for
-			 * traffic separation properly
-			 */
-		} else if (!strcmp(event, "ap-updated")) {
-			timer_set(&a->init_ifaces_scheduler,
-					IFACE_TIMEOUT * 1000);
-		} else if (!strcmp(event, "radar")) {
-			struct cmdu_buff *cmdu;
+		cmdu = agent_gen_channel_preference_report(a, NULL);
+		if (cmdu) {
+			agent_send_cmdu(a, cmdu);
+			cmdu_free(cmdu);
+		}
+	} else if (!strcmp(event, "scan_finished")) {
+		struct wifi_netdev *ndev =
+			wifi_radio_to_netdev(a, radio);
 
-			cmdu = agent_gen_channel_preference_report(a, NULL);
-			if (cmdu) {
-				agent_send_cmdu(a, cmdu);
-				cmdu_free(cmdu);
-			}
-		} else if (!strcmp(event, "scan_finished")) {
-			struct wifi_netdev *ndev =
-				wifi_radio_to_netdev(a, radio);
+		if (WARN_ON(!ndev || !ndev->re)) {
+			dbg("%s: Current radio_element not found.\n", __func__);
+			return;
+		}
+		ndev->re->scan_state = SCAN_DONE;
 
-			if (WARN_ON(!ndev || !ndev->re)) {
-				dbg("%s: Current radio_element not found.\n", __func__);
-				return;
-			}
-			ndev->re->scan_state = SCAN_DONE;
+		handle_wifi_radio_scan_finished(a, ndev);
+	} else if (!strcmp(event, "survey")) {
+		if (!tb[2])
+			return;
+		wifi_radio_handle_survey_evt(a, radio, tb[2]);
+	} else
+		dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 
-			handle_wifi_radio_scan_finished(a, ndev);
-		} else if (!strcmp(event, "survey")) {
-			if (!tb[2])
-				return;
-			wifi_radio_handle_survey_evt(a, radio, tb[2]);
-		} else
-			dbg("%s: Unhandled wifi event %s!\n", __func__, event);
-	}
 }
 
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
