@@ -627,7 +627,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 		[1] = { .name = "backhaul_macaddr", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_STRING },
 	};
-	struct tlv *tv[2][16] = {0};
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
 	int ret = -1;
 	char ul_ifname[16] = {0};
 	struct blob_buf bk = {0};
@@ -1003,7 +1003,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[12][16] = {0};
+	struct tlv *tv[12][TLV_MAXNUM] = {0};
 
 	agent_set_link_profile(a, n, cmdu);
 
@@ -1236,7 +1236,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	bool cntlr = false;
 	int i;
 	uint8_t almac[6] = {0};
-	struct tlv *tv[7][16] = {0};
+	struct tlv *tv[7][TLV_MAXNUM] = {0};
 	struct tlv_aladdr *aladdr;
 	struct tlv *t;
 
@@ -1355,7 +1355,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio = NULL;
-	struct tlv *tv[7][16] = {0};
+	struct tlv *tv[7][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
 	bool cntlr = false;
 	uint8_t band;
@@ -1944,7 +1944,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	struct agent *a = (struct agent *) agent;
 	uint8_t bssid[6];
 	struct wifi_radio_element *radio;
-	struct tlv *tv[4][16] = {0};
+	struct tlv *tv[4][TLV_MAXNUM] = {0};
 	int ret = 0, num = 0;
 
 	trace("%s: --->\n", __func__);
@@ -1985,7 +1985,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	wifi_teardown_map_ifaces_by_radio(a, radio->name);
 
-	while (tv[1][num]) {
+	while (num < TLV_MAXNUM && tv[1][num]) {
 		struct wps_credential out = {0};
 		char ifname[IFNAMSIZ] = {0};
 		uint8_t *ext = NULL;
@@ -2132,7 +2132,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv_supported_role *supp_role;
-	struct tlv *tv[3][16] = {0};
+	struct tlv *tv[3][TLV_MAXNUM] = {0};
 	struct tlv_aladdr *aladdr;
 	int ret;
 	int i;
@@ -2384,7 +2384,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *)agent;
-	struct tlv *tv[13][16];
+	struct tlv *tv[13][TLV_MAXNUM] = {0};
 	int idx;
 
 	if (!validate_ap_caps_report(rx_cmdu, tv, n->map_profile)) {
@@ -2394,7 +2394,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 
 	/* Zero or more AP HT capabilities (per radio) */
 	idx = 0;
-	while (tv[2][idx]) {
+	while (idx < TLV_MAXNUM && tv[2][idx]) {
 		struct tlv_ap_ht_cap *tlv;
 		struct netif_fh *p = NULL;
 		struct neighbor *nbr;
@@ -2431,7 +2431,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 
 	/* Zero or more AP VTH capabilities (per radio) */
 	idx = 0;
-	while (tv[3][idx]) {
+	while (idx < TLV_MAXNUM && tv[3][idx]) {
 		struct tlv_ap_vht_cap *tlv;
 		struct netif_fh *p = NULL;
 		struct neighbor *nbr;
@@ -2468,7 +2468,7 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 
 	/* Zero or more AP HE capabilities (per radio) */
 	idx = 0;
-	while (tv[4][idx]) {
+	while (idx < TLV_MAXNUM && tv[4][idx]) {
 		struct tlv_ap_he_cap *tlv;
 		struct netif_fh *p = NULL;
 		struct neighbor *nbr;
@@ -2692,7 +2692,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 	struct agent *a = (struct agent *)agent;
 	struct uci_context *ctx;
 	struct uci_package *pkg;
-	struct tlv *tv[8][16] = {0};
+	struct tlv *tv[8][TLV_MAXNUM] = {0};
 	int ret;
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 8, n->map_profile);
@@ -2764,7 +2764,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	idx = 0;
-	while (tv[6][idx]) {
+	while (idx < TLV_MAXNUM && tv[6][idx]) {
 		uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
 		struct tlv_bbss_config *p =
 			(struct tlv_bbss_config *)tv[6][idx++]->data;
@@ -3414,7 +3414,7 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	int idx;
 	//struct wifi_radio_element *radio;
 	uint32_t pref_tlv_present = 0;
-	struct tlv *tv[3][16];
+	struct tlv *tv[3][TLV_MAXNUM] = {0};
 
 	UNUSED(a);
 
@@ -3430,7 +3430,7 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	 * then send the CMDU for channel selection response
 	 */
 	idx = 0;
-	while (tv[0][idx]) {
+	while (idx < TLV_MAXNUM && tv[0][idx]) {
 		struct tlv_channel_pref *p =
 			(struct tlv_channel_pref *)tv[0][idx++]->data;
 
@@ -3439,7 +3439,7 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	idx = 0;
-	while (tv[1][idx]) {
+	while (idx < TLV_MAXNUM && tv[1][idx]) {
 		struct tlv_txpower_limit *p =
 			(struct tlv_txpower_limit *)tv[1][idx++]->data;
 
@@ -3558,7 +3558,7 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct tlv_unassoc_sta_link_metrics_query *query;
 	struct sta_error_response sta_resp[MAX_UNASSOC_STAMACS];
 	struct netif_fh *fh = NULL;
@@ -4498,7 +4498,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
-	struct tlv *tv[2][16];
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
 
 	UNUSED(a);
 
@@ -4806,7 +4806,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 				struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct tlv_beacon_metrics_query *query;
 	struct sta_error_response sta_resp[1] = {0};
 	struct netif_fh *fh;
@@ -4867,7 +4867,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 
 	int ret = -1, idx;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
@@ -4877,7 +4877,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	idx = 0;
-	while (tv[0][idx]) {
+	while (idx < TLV_MAXNUM && tv[0][idx]) {
 		uint8_t *p = (uint8_t *)tv[0][idx++]->data;
 
 		ret = agent_process_assoc_cntl_tlv(agent, p, cmdu);
@@ -4912,7 +4912,7 @@ int agent_hld_event(struct agent *a, uint8_t proto, uint8_t *data,
 int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	uint8_t *usrdata;
 	struct tlv *t;
 	uint8_t proto;
@@ -4955,7 +4955,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 
 	memcpy(usrdata, data, data_len);
 	idx++;
-	while (tv[0][idx]) {
+	while (idx < TLV_MAXNUM && tv[0][idx]) {
 		uint8_t *newdata = NULL;
 
 		t = tv[0][idx];
@@ -5064,7 +5064,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu,
 	//uint8_t bssid[6];
 	//struct tlv *tlv = NULL;
 	struct tlv_backhaul_steer_request *req;
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct netif_bk *bk;
 	struct cmdu_buff *cmdu;
 	char fmt[128] = {0};
@@ -5281,7 +5281,7 @@ static int issue_channel_scan(struct agent *a,
 int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 			struct wifi_scan_request *req, uint8_t map_profile)
 {
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	uint8_t *t = NULL;
 	int i, j, k;
 	int offset = 0;
@@ -5693,7 +5693,7 @@ int handle_wifi_radio_scan_finished(struct agent *a,
 int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct tlv_cac_request *cac_request;
 	struct wifi_radio_element *re;
 	int ret = -1;
@@ -5815,7 +5815,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct tlv_cac_termination *cac_term;
 	struct wifi_radio_element *re;
 	int ret = -1;
@@ -6017,7 +6017,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *)agent;
 	struct tlv *t;
-	struct tlv *tv[PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+	struct tlv *tv[PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
 	struct tlv_1905_encap_dpp *encap;
 	struct encap_dpp_frame *frm;
 	bool mac_present;
@@ -6177,7 +6177,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
 	// struct agent *a = (struct agent *)agent;
-	struct tlv *tv[1][16];
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	int ret = -1;
 	struct tlv_dpp_cce *data;
 
@@ -6205,9 +6205,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	int i;
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tlv;
-
-	const int max_num_of_tlvs = 16;
-	struct tlv *tlvs[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+	struct tlv *tlvs[BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
 
 	if (!validate_bss_configuration_response(cmdu, tlvs, n->map_profile)) {
 		dbg("cmdu validation: [BSS_CONFIGURATION_RESPONSE] failed\n");
@@ -6216,7 +6214,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 
 	/* One or more BSS Configuration Response TLV */
 	i = 0;
-	while ((i < max_num_of_tlvs) && tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]) {
+	while (i < TLV_MAXNUM && tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]) {
 		if (agent_process_bss_configuration_response_tlv(
 			    a, tlvs[BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX][i]))
 			return -1;
@@ -6252,7 +6250,7 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 
 	struct agent *a = (struct agent *) agent;
 	struct tlv *t;
-	struct tlv *tlvs[DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES][16] = { 0 };
+	struct tlv *tlvs[DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
 	const struct tlv_dpp_uri_bootstrap *dpp_uri_notif;
 	uint8_t *enrollee;
 	struct dpp_enrollee *e;
@@ -6746,7 +6744,7 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s:--->\n", __func__);
 
-	struct tlv *tv[1][16] = {0};
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
 
 	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("cmdu validation: [AGENT LIST] failed\n");
