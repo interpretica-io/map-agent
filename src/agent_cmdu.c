@@ -1521,17 +1521,11 @@ struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 	int ret;
 	struct cmdu_buff *frm;
 
-	trace("%s: %d\n", __func__, __LINE__);
 	frm = cmdu_alloc_simple(CMDU_ASSOCIATION_STATUS_NOTIFICATION, &mid);
 	if (!frm) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
-
-	/* send notifiy to Multi-AP Controller
-	 * and all the other Multi-AP Agent (TODO)
-	 */
-	memcpy(frm->origin, a->cfg.cntlr_almac, 6);
 
 	ret = agent_gen_assoc_status_notif(a, frm, num_data, data);
 	if (ret)
@@ -1567,6 +1561,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 			struct wifi_radio_element *r = a->radios + j;
 			uint32_t chan = r->current_channel;
 			uint32_t op_class = r->current_opclass;
+
 			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, 0, op_class);
 			if (ret)
 				goto error;

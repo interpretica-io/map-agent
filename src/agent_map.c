@@ -471,10 +471,35 @@ int send_sta_disassoc_stats(void *agent, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int send_assoc_status_notification(void *agent, struct cmdu_buff *cmdu)
+int send_assoc_status_notification(struct agent *a, int num_data, void *data)
 {
+	struct node *n;
+	struct cmdu_buff *cmdu;
+
+	/* cntlr may not have its own node allocated */
+	cmdu = agent_gen_association_status_notify(a, num_data, data);
+	if (cmdu) {
+		memcpy(cmdu->origin, a->cfg.cntlr_almac, 6);
+		agent_send_cmdu(a, cmdu);
+		cmdu_free(cmdu);
+	}
+
+	list_for_each_entry(n, &a->nodelist, list) {
+		if (!memcpy(n->alid, a->cfg.cntlr_almac, 6))
+			continue;
+
+		cmdu = agent_gen_association_status_notify(a, num_data, data);
+		if (!cmdu)
+			continue;
+
+		memcpy(cmdu->origin, n->alid, 6);
+		agent_send_cmdu(a, cmdu);
+		cmdu_free(cmdu);
+	}
+
 	return 0;
 }
+
 
 int send_tunneled_message(void *agent, struct cmdu_buff *cmdu)
 {

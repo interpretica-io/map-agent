@@ -1151,7 +1151,6 @@ static int assoc_notify(struct ubus_context *ctx, struct ubus_object *obj,
 
 	void *tmp = NULL;
 	struct blob_attr *tb[_ASSOC_NOTIFY_MAX];
-	struct cmdu_buff *cmdu;
 	struct agent *a = container_of(obj, struct agent, obj);
 
 	blobmsg_parse(assoc_notify_params, _ASSOC_NOTIFY_MAX, tb,
@@ -1203,19 +1202,13 @@ static int assoc_notify(struct ubus_context *ctx, struct ubus_object *obj,
 	if (!num_data)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
-	cmdu = agent_gen_association_status_notify(a, num_data, (void *)bss_data);
-	if (!cmdu)
-		goto error;
+	send_assoc_status_notification(a, num_data, (void *)bss_data);
 
 	free(bss_data);
-	agent_send_cmdu(a, cmdu);
-	cmdu_free(cmdu);
-
 	return UBUS_STATUS_OK;
 
 error:
 	free(bss_data);
-
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
