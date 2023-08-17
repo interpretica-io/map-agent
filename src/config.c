@@ -3767,17 +3767,15 @@ int config_calc_ifname(struct agent_config *cfg,
 
 	posS = get_separator(cfg->netdev);
 
-	if (posS) {
-		posY = strchr(posS, '%');
-		if (posY || index != 0) {
-			if (sizeof(fmt) > strlen(fmt) + 1)
-				/* add separator, e.g: '.' or '_' */
-				strncat(fmt, posS, 1);
-			strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
-			snprintf(ifname, sizeof(fmt), fmt, dev_num, index);
-		} else {
-			snprintf(ifname, sizeof(fmt), fmt, dev_num);
-		}
+	posY = strchr((posX + 1), '%');
+	if (posY || index != 0) {
+		if (sizeof(fmt) > strlen(fmt) + 1 && posS)
+			/* add separator, e.g: '.' or '_' */
+			strncat(fmt, posS, 1);
+		strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
+		snprintf(ifname, sizeof(fmt), fmt, dev_num, index);
+	} else {
+		snprintf(ifname, sizeof(fmt), fmt, dev_num);
 	}
 
 	return 0;
