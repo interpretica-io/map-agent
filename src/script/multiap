@@ -56,6 +56,12 @@ get_type_by_section() {
 	echo "$(type_to_multi_ap $type)"
 }
 
+setup_conf() {
+	. /lib/multiap/map_genconfig
+
+	map_genconf
+}
+
 sync_credentials() {
 	bands=""
 	json_init
@@ -947,6 +953,7 @@ func=$1
 shift
 
 case "$func" in
+	conf) setup_conf;;
 	wireless_teardown) wireless_teardown;;
 	setup_network) setup_network;;
 	setup_wireless) setup_wireless;;
