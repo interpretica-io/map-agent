@@ -396,17 +396,10 @@ int if_updown(const char *ifname, bool up)
 	return 0;
 }
 
-int nl_wds_checkadd_2_bridge(struct agent *a, const char *ifname, bool up)
+int nl_wds_checkadd_to_bridge(struct agent *a, const char *ifname, bool up)
 {
 	const char *bridge = a->cfg.al_bridge;
-	bool brcm_setup = a->cfg.brcm_setup;
 	int ret;
-
-	if (!brcm_setup)
-		return -1;
-
-	if (!strstr(ifname, "wds"))
-		return -1;
 
 	if (if_isbridge_interface(ifname)) {
 		int i, num, max = 32;
@@ -461,12 +454,19 @@ int nl_wds_start_all(struct agent *a)
 	char path[512] = { 0 };
 
 	snprintf(path, 512, "/sys/class/net");
-	dir = opendir(path);
 
+	dir = opendir(path);
 	if (dir) {
 		while ((entry = readdir(dir)) != NULL) {
-			printf("Checking iface %s\n", entry->d_name);
-			nl_wds_checkadd_2_bridge(a, entry->d_name, true);
+			char *ifname = entry->d_name;
+
+			if (!a->cfg.brcm_setup)
+				continue;
+
+			if (!strstr(ifname, "wds"))
+				continue;
+
+			nl_wds_checkadd_to_bridge(a, ifname, true);
 		}
 		closedir(dir);
 	}
@@ -509,7 +509,14 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 */
 			ts_check_ifi(a, ifi, ifname);
 
-			nl_wds_checkadd_2_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
+			if (!a->cfg.brcm_setup)
+				return -1;
+
+			if (strstr(ifname, "wds"))
+				nl_wds_checkadd_to_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
+			else if (!strncmp(ifname, a->cfg.al_bridge, IFNAMSIZ))
+				nl_wds_start_all(a);
+
 			break;
 		}
 	default:
