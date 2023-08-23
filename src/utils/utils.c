@@ -502,6 +502,11 @@ uint8_t get_device_num_from_name(char *device)
 {
 	char *p = device;
 
+	/* Workaround for radio0_band0, radio0_band1, radio0_band2 */
+	p = strstr(device, "band");
+	if (!p)
+		p = device;
+
 	while (*p && !isdigit(*p))
 		p++;
 
