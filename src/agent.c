@@ -2203,7 +2203,6 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 }
 
 #define ASSOC_TIMEOUT	60
-
 static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -2355,9 +2354,9 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
 		if (!status) {
-			/* simulate sta disconnect */
-			wifi_disconnect_sta(ifname, mac,
-					WIFI_REASON_BSS_TRANSITION_DISASSOC);
+			/* TODO:
+			 * simulate sta disconnect
+			 */
 		} else {
 			/* TODO:
 			 * update reject counter and retry steer later
