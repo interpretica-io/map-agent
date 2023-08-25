@@ -2353,11 +2353,10 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		wifi_send_sta_report(a, ifname, mac, status, bssid);
 
-		if (!status) {
-			/* TODO:
-			 * simulate sta disconnect
-			 */
-		} else {
+		trace("%s: btm-resp for "MACFMT" status %d\n",
+			  __func__, MAC2STR(mac), status);
+
+		if (status) {
 			/* TODO:
 			 * update reject counter and retry steer later
 			 */
