@@ -762,6 +762,27 @@ static int check_chirp_value_tlv(struct tlv *t)
 	return 0;
 }
 
+static int check_dpp_message_tlv(struct tlv *t)
+{
+	const struct tlv_dpp_message *tlv;
+	const uint8_t *const tlv_data = t->data;
+	const uint16_t tlv_len = tlv_length(t);
+
+	if (!tlv_len)
+		return -1;
+
+	if (!tlv_data)
+		return -1;
+
+	tlv = (struct tlv_dpp_message *)t->data;
+
+	/* DPP message (tlv_len bytes) */
+	// TODO: validate DPP message (Authentication Req/Rsp, ...)
+	(void) tlv;
+
+	return 0;
+}
+
 static int check_bss_config_response_tlv(struct tlv *t)
 {
 	const uint16_t tlv_len = tlv_length(t);
@@ -1042,6 +1063,25 @@ bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_M
 			return false;
 		}
 
+
+	return true;
+}
+
+
+bool validate_direct_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM])
+{
+	const int easymesh_rev = 4;
+
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return false;
+	}
+
+	if (check_dpp_message_tlv(tlvs[DIRECT_ENCAP_DPP_MESSAGE_IDX][0])) {
+		dbg("%s: check_direct_encap_dpp_tlv failed.\n", __func__);
+		return false;
+	}
 
 	return true;
 }

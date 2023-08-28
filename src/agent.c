@@ -62,6 +62,9 @@
 
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+
+#include <dpp_api.h>
+
 #include "utils/dpp_sock.h"
 #include "utils/keygen.h"
 #include "dpp.h"
@@ -575,7 +578,18 @@ struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac)
 	return NULL;
 }
 
-/* find bkhaul by hwaddr */
+struct netif_bk *find_bkhaul_by_band(struct agent *a, enum wifi_band band)
+{
+	struct netif_bk *p;
+
+	list_for_each_entry(p, &a->bklist, list) {
+		if (p->cfg && p->cfg->band == band)
+			return p;
+	}
+
+	return NULL;
+}
+
 struct netif_bk *find_bkhaul_by_ifname(struct agent *a, char *ifname)
 {
 	struct netif_bk *p;
@@ -6661,6 +6675,7 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_DPP_CCE_INDICATION,
 			CMDU_PROXIED_ENCAP_DPP,
 			CMDU_DPP_BOOTSTRAPING_URI,
+			CMDU_DIRECT_ENCAP_DPP,
 			CMDU_AGENT_LIST,
 			CMDU_SERVICE_PRIORITIZATION_REQUEST,
 #endif
@@ -6800,6 +6815,30 @@ void run_agent(void)
 
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;
+
+#if (EASYMESH_VERSION > 2)
+	timer_init(&w->dpp_legacy_timeout, dpp_legacy_timeout_cb);
+
+	if (dpp_init(&w->dpp, 0, NULL)) {
+		fprintf(stderr, "Failed to init dpp context\n");
+		goto out_ubus;
+	}
+
+	dpp_set_ctx_private_data(w->dpp, w);
+	dpp_register_cb(w->dpp, dpp_frame_handler);
+	w->own_peer = dpp_create_responder_instance(w->dpp);
+	if (!w->own_peer) {
+		fprintf(stderr, "Failed to create enrollee instance\n");
+		goto out_ubus;
+	}
+
+	strcpy(w->own_peer->e_req.tech, "map");
+	strcpy(w->own_peer->e_req.dpp_name, "test_map_dpp");
+	w->own_peer->e_req.name_len = strlen(w->own_peer->e_req.dpp_name);
+	w->own_peer->e_req.netrole = DPP_NETROLE_MAPAGENT;
+
+	dpp_print_bootstrap_info(w->own_peer->own_bi);
+#endif
 
 	agent_config_init(w, &w->cfg);
 #ifdef VENDOR_EXTENSION

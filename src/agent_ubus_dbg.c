@@ -850,7 +850,7 @@ static int dbg_dpp_enrollee(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct blob_attr *msg)
 {
 	struct agent *a = container_of(obj, struct agent, obj_dbg);
-	struct dpp_context *dpp = &a->dpp_ctx;
+	struct dpp_context_wifi *dpp = &a->dpp_ctx;
 	struct blob_buf bb = {};
 	struct dpp_enrollee *e;
 	void *o, *oo, *t, *tt;

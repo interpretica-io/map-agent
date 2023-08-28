@@ -25,6 +25,15 @@ enum proxied_encap_dpp_order {
 
 bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM]);
 
+
+enum direct_encap_dpp_order {
+	DIRECT_ENCAP_DPP_MESSAGE_IDX, // 0
+
+	DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES
+};
+bool validate_direct_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM]);
+
+
 /**
  * @enum enum dpp_bootstraping_uri_notification_order
  * @brief specifies order of output TLVs and max. number of different TLVs

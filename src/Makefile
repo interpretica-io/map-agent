@@ -44,6 +44,7 @@ LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl
 LIBS += -lieee1905 -lmaputil -lm
 LIBS += -lssl -lcrypto
+LIBS += -ldpp
 
 plugin_subdirs ?= $(wildcard extensions/*)
 plugin_sofile = $(wildcard $(d)/*.so)

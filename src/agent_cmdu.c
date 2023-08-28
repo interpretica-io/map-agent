@@ -50,6 +50,9 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#include <wifidefs.h>
+#include <dpp_api.h>
+
 #include "dpp.h"
 #endif
 #include "config.h"
@@ -69,7 +72,6 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	uint8_t band = 0;
 	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
-
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH, &mid);
 	if (!frm) {
@@ -105,14 +107,21 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	ret = agent_gen_map_profile(a, frm, a->cfg.map_profile);
 	if (ret)
 		goto out;
-#if 0 /* TODO: (zero or more) needs more data for chirp value */
+
 #if (EASYMESH_VERSION > 2)
-	if (a->cfg.map_profile > 2) {
-		ret = agent_gen_dpp_chirp_value(a, frm);
-		if (ret)
-			goto out;
+
+	if (a->cfg.map_profile > 2 /* && !configured (?) */) {
+		uint8_t *hash;
+		uint16_t len = 0;
+
+		hash = dpp_get_bootstrap_pubkey_hash(a->own_peer->own_bi, &len);
+		if (hash) {
+			ret = agent_gen_dpp_chirp_value(a, frm, a->almac, 1,
+							len, hash);
+			if (ret)
+				goto out;
+		}
 	}
-#endif
 #endif
 
 	memcpy(frm->origin, origin, 6);
@@ -125,7 +134,7 @@ out:
 	return NULL;
 }
 
-struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rx_cmdu,
+struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 		struct wifi_radio_element *radio)
 {
 	trace("agent: %s: --->\n", __func__);
@@ -140,7 +149,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff 
 		return NULL;
 	}
 
-	memcpy(frm->origin, rx_cmdu->origin, 6);
+	memcpy(frm->origin, origin, 6);
 
 	ret = agent_gen_wsc(a, frm, radio);
 	if (ret)
@@ -1978,7 +1987,7 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 
 	/* Zero or One Chirp Value TLV */
 	if (hashlen && hash) {
-		if (agent_gen_dpp_chirp_value(a, frm, enrollee, hashlen, hash)) {
+		if (agent_gen_dpp_chirp_value(a, frm, enrollee, 1, hashlen, hash)) {
 			dbg("%s: agent_gen_chirp_value_tlv failed.\n", __func__);
 			goto out;
 		}
@@ -2007,6 +2016,7 @@ struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
 	frm = cmdu_alloc_simple(CMDU_ERROR_RESPONSE, &mid);
 	if (!frm) {
 		trace("%s |%d|: cmdu alloc error\n", __func__, __LINE__);
+
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
@@ -2022,15 +2032,44 @@ struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
 	memcpy(frm->origin, origin, 6);
 	cmdu_put_eom(frm);
 	return frm;
-
 error:
 	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
 	cmdu_free(frm);
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
+					      uint8_t *dst,
+					      uint8_t *frame,
+					      uint16_t framelen)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
 
+	frm = cmdu_alloc_simple(CMDU_DIRECT_ENCAP_DPP, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, dst, 6);
+
+	/* One DPP Message TLV */
+	if (agent_gen_dpp_message_tlv(a, frm, framelen, frame)) {
+		dbg("%s: agent_gen_dpp_message_tlv failed.\n", __func__);
+		goto out;
+	}
+
+	cmdu_put_eom(frm);
+	return frm;
+
+out:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(frm);
+	return NULL;
+}
 #endif // EASYMESH_VERSION > 2
+
 #if (EASYMESH_VERSION > 5)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
 						uint16_t mid)

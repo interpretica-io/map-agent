@@ -51,7 +51,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_buff *cmdu);
 struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
 		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event);
-struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, struct cmdu_buff *rx_cmdu,
+struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 		struct wifi_radio_element *radio);
 struct cmdu_buff *agent_gen_cmdu_1905_ack(
 		struct agent *a, uint8_t *origin, uint16_t mid,
@@ -102,6 +102,10 @@ struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
                                                      uint8_t bssid[6],
                                                      uint32_t spr_id,
                                                      uint16_t qmid);
+struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
+					      uint8_t *dst,
+					      uint8_t *frame,
+					      uint16_t framelen);
 #endif
 #if (EASYMESH_VERSION > 5)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,

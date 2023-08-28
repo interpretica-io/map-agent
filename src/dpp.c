@@ -49,6 +49,8 @@
 #include <openssl/ec.h>
 
 
+#include <dpp_api.h>
+
 #include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
@@ -112,32 +114,9 @@ char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
 	return ifname;
 }
 
-uint8_t *dpp_get_attr(uint8_t *buf, size_t len, uint16_t req_id, uint16_t *ret_len)
-{
-	uint16_t id, alen;
-	uint8_t *pos = buf, *end = buf + len;
-
-	while (end - pos >= 4) {
-		id = buf_get_le16(pos);
-		pos += 2;
-		alen = buf_get_le16(pos);
-		pos += 2;
-		if (alen > end - pos)
-			return NULL;
-		if (id == req_id) {
-			*ret_len = alen;
-			return pos;
-		}
-		pos += alen;
-	}
-
-	return NULL;
-}
-
-
 const char *dpp_type2str(enum dpp_bootstrap_type type)
 {
-	if (type == DPP_BOOTSTRAP_QR_CODE)
+	if (type == DPP_BOOTSTRAP_QR_CODE_WIFI)
 		return "qrcode";
 	else if (type == DPP_BOOTSTRAP_PKEX)
 		return "pkex";
@@ -205,23 +184,6 @@ const char *dpp_frame_type2str(uint8_t type)
 		return "Private Peer Introduction Update";
 	return "Unknown";
 }
-
-uint8_t dpp_get_pub_af_type(uint8_t *frame, uint16_t framelen)
-{
-	if (framelen < 7)
-		return 255;
-
-	return *(frame + 6);
-}
-
-uint8_t dpp_get_gas_frame_type(const uint8_t *frame, uint16_t framelen)
-{
-	if (framelen < 1)
-		return 255;
-
-	return *frame;
-}
-
 
 struct dpp_enrollee *dpp_enrollee_get(struct agent *a, uint8_t *mac)
 {
@@ -317,10 +279,10 @@ struct dpp_chirp *dpp_chirp_alloc(struct agent *a, uint8_t *hash)
 
 
 /* ENROLLEE MODE FUNC */
-int dpp_gen_uri(struct netif_bk *bk)
+int dpp_gen_uri_wifi(struct netif_bk *bk)
 {
 	struct agent *a = bk->agent;
-	struct dpp_context *dpp = &a->dpp_ctx;
+	struct dpp_context_wifi *dpp = &a->dpp_ctx;
 	struct dpp_uri_cfg *p = bk->dpp_cfg;
 	char buf[256] = {0};
 	char macstr[13] = {0};
@@ -1097,7 +1059,7 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 
 int dpp_get_keys(struct agent *a)
 {
-	struct dpp_context *dpp = &a->dpp_ctx;
+	struct dpp_context_wifi *dpp = &a->dpp_ctx;
 	struct blob_buf keys = { 0 };
 	struct blob_attr *key;
 	int rem;
@@ -1251,7 +1213,7 @@ out:
 
 int dpp_gen_keypair(struct agent *a)
 {
-	struct dpp_context *dpp = &a->dpp_ctx;
+	struct dpp_context_wifi *dpp = &a->dpp_ctx;
 	int rc;
 
 	rc = ec_gen_keypair(&dpp->ec_key, &dpp->ec_len);
@@ -1304,7 +1266,7 @@ void dpp_period_chirp(atimer_t *t)
 	    (!agent_has_active_backhaul(a) && timestamp_expired(&a->disconnect_t, 60)) /* we have had no uplink for over 60s */ ||
 	    (!agent_has_active_backhaul(a) && bk->cfg->dpp_onboarded && !bk->cfg->onboarded ) /* DPP was used for uplink and connection is lost */ ) {
 		/* TODO: URI gen should probably be elsewhere OR this should be agent wide, not per bsta */
-		dpp_gen_uri(bk);
+		dpp_gen_uri_wifi(bk);
 		dpp_chirp(bk);
 		dpp_listen_enrollee(bk);
 	}
@@ -1340,7 +1302,7 @@ void dpp_client_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 {
-	struct dpp_context *dpp = container_of(fd, struct dpp_context, dpp_sk);
+	struct dpp_context_wifi *dpp = container_of(fd, struct dpp_context_wifi, dpp_sk);
 	struct agent *a = container_of(dpp, struct agent, dpp_ctx);
 	int client_fd;
 	uint8_t *test;
@@ -1415,4 +1377,171 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 
 	free(test);
 }
+
+int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
+		      uint8_t *frame, size_t framelen)
+{
+	int frametype = 0;
+	struct agent *a;
+
+	dbg("%s: ----->\n", __func__);
+
+	a = dpp_get_ctx_private_data(dpp);
+	if (!a) {
+		err("%s: Error no private data!\n", __func__);
+		return -1;
+	}
+
+	dbg("%s: DPP_EVENT: event = %d smac = " MACFMT", frame = %p, len = %zu\n",
+		__func__, ev, MAC2STR(smac), frame, framelen);
+
+	switch (ev) {
+	case DPP_EVENT_TX_FRAME: {
+		struct cmdu_buff *cmdu;
+
+		if (!smac) {
+			err("%s: Error: smac = NULL\n", __func__);
+			return -1;
+		}
+
+		if (!frame) {
+			err("%s: Error: frame = NULL\n", __func__);
+			return -1;
+		}
+
+		if (!framelen) {
+			err("%s: Err: framelen = 0\n", __func__);
+			return -1;
+		}
+
+		frametype = dpp_get_frame_type(frame + 1, framelen - 1);
+		if (frametype == 255) {
+			err("%s: Invalid frame type!\n", __func__);
+			return -1;
+		}
+
+		cmdu = agent_gen_direct_encap_dpp(a, a->cfg.cntlr_almac,
+							frame,
+							framelen);
+		if (cmdu) {
+			agent_send_cmdu(a, cmdu);
+			cmdu_free(cmdu);
+		}
+
+		break;
+	}
+	case DPP_EVENT_AUTHENTICATED: {
+		if (!smac) {
+			err("%s: Error: smac = NULL\n", __func__);
+			return -1;
+		}
+
+		void *e = dpp_sm_create_event(dpp, smac, DPP_EVENT_TRIGGER, 0, NULL);
+
+		if (e) {
+			dpp_trigger(dpp, smac, e);
+			dpp_sm_free_event(e);
+		}
+		break;
+	}
+	case DPP_EVENT_TIMEOUT:
+		break;
+	case DPP_EVENT_BOOTSTRAPPING:
+		break;
+	case DPP_EVENT_PROVISIONED: {
+		struct dpp_peer *peer = a->own_peer;
+		int i;
+
+		dbg("DPP: PROVISIONED!\n");
+
+		for (i = 0; i < peer->e_req.num_bsta; i++) {
+			enum wifi_band band = dpp_chan_list_to_band(peer->e_req.blist[i].chan_list);
+			int bandnum = 0;
+			struct dpp_config_obj *conf;
+			struct netif_bk *bk;
+			struct wifi_radio_element *radio;
+
+			if (band == BAND_2)
+				bandnum = 2;
+			if (band == BAND_5)
+				bandnum = 5;
+			if (band == BAND_6)
+				bandnum = 6;
+
+			dbg("DPP: Trying to find creds for band:%d\n", bandnum);
+
+			conf = dpp_config_obj_get_netrole(peer, DPP_NETROLE_MAP_BH_STA, i);
+			if (!conf) {
+				err("DPP: Did not find conf obj for netrole %s\n",
+					dpp_netrole_str(DPP_NETROLE_MAP_BH_STA));
+				continue;
+			}
+
+			dpp_handle_config_obj(peer, conf);
+			bk = find_bkhaul_by_band(a, band);
+			if (!bk)
+				continue;
+
+			wifi_apply_iface_cfg(bk->name, dpp_akm_str(conf->akm),
+					     (char *)conf->ssid,
+					     (char *)conf->passphrase);
+			bk->cfg->onboarded = true;
+
+			radio = wifi_ifname_to_radio_element(a, bk->name);
+			if (!radio)
+				continue;
+
+			radio->onboarded = 1;
+			uci_set_wireless_interface_option("mapagent", "radio", "device",
+					radio->name, "onboarded", "1");
+		}
+		agent_exec_platform_scripts("bsta_to_wireless");
+		break;
+	}
+	default:
+		break;
+	}
+
+	return 0;
+}
+
+void dpp_legacy_timeout_cb(atimer_t *t)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = container_of(t, struct agent, dpp_legacy_timeout);
+	int i;
+
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *re;
+		uint16_t mid;
+		struct cmdu_buff *cmdu;
+		int ret;
+
+		re = &a->radios[i];
+
+		if (re->state != AUTOCFG_ACTIVE)
+			continue;
+
+		cmdu = agent_gen_ap_autoconfig_wsc(a, a->cntlr_almac, re);
+		if (!cmdu)
+			continue;
+
+		ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+				cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+				CMDU_PRE_TX);
+		if (ret != CMDU_DROP) {
+			mid = agent_send_cmdu(a, cmdu);
+			if (mid) {
+				re->wsc_mid = mid;
+				trace("assigned radio mid %d %d\n", re->wsc_mid, mid);
+			}
+		} else {
+			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+				__func__, cmdu_get_type(cmdu));
+		}
+
+		cmdu_free(cmdu);
+	}
+}
+
 #endif

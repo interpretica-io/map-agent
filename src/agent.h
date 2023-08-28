@@ -683,7 +683,9 @@ struct agent {
 	struct list_head wdslist;
 
 #if (EASYMESH_VERSION > 2)
-	struct dpp_context dpp_ctx;
+	struct dpp_context_wifi dpp_ctx;
+	void *dpp;
+	struct dpp_peer *own_peer;
 #endif
 	uint16_t pvid;
 
@@ -772,7 +774,9 @@ struct agent {
 	atimer_t sta_disconnect_timer;
 	atimer_t fh_disable_timer;
 #endif /* AGENT_ISLAND_PREVENTION */
-
+#if (EASYMESH_VERSION > 2)
+	atimer_t dpp_legacy_timeout;
+#endif
 	/* dynamic backhaul */
 	atimer_t upgrade_backhaul_scheduler;
 	bool progressing;
@@ -805,6 +809,8 @@ struct agent {
 #endif
 };
 
+
+struct netif_bk *find_bkhaul_by_band(struct agent *a, enum wifi_band band);
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);

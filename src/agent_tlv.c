@@ -4198,7 +4198,8 @@ int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm)
 }
 
 int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
-			uint8_t *enrollee, uint16_t hashlen, uint8_t *hash)
+			uint8_t *enrollee, uint8_t validity,
+			uint16_t hashlen, uint8_t *hash)
 {
 	struct tlv *t;
 	int offset = 0;
@@ -4213,7 +4214,8 @@ int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
 	if (enrollee)
 		flags |= 1 << 7;
 
-	flags |= 1 << 6; /* TODO:  0: purge (when?) -- 1: establish */
+
+	flags |= validity << 6; /* TODO:  0: purge (when?) -- 1: establish */
 
 	t->data[offset++] = flags;
 
@@ -4223,9 +4225,10 @@ int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
 	}
 
 	t->data[offset++] = hashlen;
-	memcpy(&t->data[offset], hash, hashlen);
-	offset += hashlen;
 
+	memcpy(&t->data[offset], hash, hashlen);
+
+	offset += hashlen;
 	t->len = offset;
 	if (cmdu_put_tlv(frm, t))
 		return -1;
@@ -4373,6 +4376,26 @@ int agent_gen_profile2_error_code_tlv(struct agent *a, struct cmdu_buff *frm,
 	}
 
 	t->len = offset;
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
+int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
+			      uint16_t framelen, uint8_t *frame)
+{
+	struct tlv *t;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_DPP_MESSAGE;
+
+	memcpy(&t->data[0], frame, framelen);
+
+	t->len = framelen;
 	if (cmdu_put_tlv(frm, t))
 		return -1;
 

@@ -185,7 +185,8 @@ int agent_gen_device_1905_layer_security_cap(struct agent *a,
 		struct cmdu_buff *frm);
 int agent_gen_device_inventory(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_dpp_chirp_value(struct agent *a, struct cmdu_buff *frm,
-			uint8_t *enrollee, uint16_t hashlen, uint8_t *hash);
+			uint8_t *enrollee, uint8_t validity,
+			uint16_t hashlen, uint8_t *hash);
 int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 		struct cmdu_buff *frm, struct sta *s);
 int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
@@ -200,6 +201,8 @@ int agent_gen_profile2_error_code_tlv(struct agent *a,
                                       uint8_t bssid[6],
                                       uint32_t spr_id,
                                       uint16_t qmid);
+int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
+			      uint16_t framelen, uint8_t *frame);
 #endif
 #if (EASYMESH_VERSION > 5)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);

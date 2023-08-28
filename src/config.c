@@ -65,6 +65,10 @@
 #include "utils/utils.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#include <easy/easy.h>
+#include <wifidefs.h>
+#include <dpp_api.h>
+
 #include "dpp.h"
 #endif
 #include "config.h"
@@ -1636,7 +1640,7 @@ struct dpp_uri_cfg *create_dpp_uri_config(struct agent_config *cfg,
 
 	snprintf(new->ifname, 16, "%s", ifname);
 	new->band = BAND_UNKNOWN;
-	new->type = DPP_BOOTSTRAP_QR_CODE;
+	new->type = DPP_BOOTSTRAP_QR_CODE_WIFI;
 	new->chirp_int = 10;
 
 	dbg("%s: %s dpp_uri->cfg = %p\n", __func__, new->ifname, new);
@@ -2471,7 +2475,32 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 			bk->priority = 0;
 	}
 
+#if (EASYMESH_VERSION > 2)
+	if (!bk->onboarded) {
+		struct agent *agnt = container_of(a, struct agent, cfg);;
+		struct dpp_peer *peer = agnt->own_peer;
+		struct dpp_conf_req *req = &peer->e_req;
+		int idx = req->num_bsta;
 
+		if (idx <= 3) {
+			char *chan_list = NULL;
+
+			req->blist[idx].l2_netrole = DPP_NETROLE_MAP_BH_STA;
+			req->blist[idx].akm = DPP_AKM_SAE_DPP;
+			if (bk->band == BAND_2)
+				chan_list = strdup("81/1");
+			else if (bk->band == BAND_5)
+				chan_list = strdup("115/36");
+			else if (bk->band == BAND_6)
+				chan_list = NULL; /* TODO */
+
+			req->blist[idx].chan_list = chan_list;
+			req->num_bsta++;
+		}
+
+
+	}
+#endif
 	return 0;
 }
 
@@ -2894,7 +2923,7 @@ config dpp_uri
 		type = tb[DPP_TYPE]->v.string;
 
 		if (!strcmp(type, "qrcode"))
-			uri->type = DPP_BOOTSTRAP_QR_CODE;
+			uri->type = DPP_BOOTSTRAP_QR_CODE_WIFI;
 		else if (!strcmp(type, "pkex"))
 			uri->type = DPP_BOOTSTRAP_PKEX;
 		else if (!strcmp(type, "nfc"))
@@ -3043,6 +3072,20 @@ int agent_config_load(struct agent_config *cfg)
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_element *e;
+#if (EASYMESH_VERSION > 2)
+	struct agent *a = container_of(cfg, struct agent, cfg);
+	int i;
+
+	for (i = 0; i < a->own_peer->e_req.num_bsta; i++) {
+		if (a->own_peer->e_req.blist[i].chan_list) {
+			free(a->own_peer->e_req.blist[i].chan_list);
+			a->own_peer->e_req.blist[i].chan_list = NULL;
+		}
+	}
+
+	a->own_peer->e_req.num_bsta = 0;
+#endif
+
 
 	cfg->enabled = false;
 	cfg->runfreq = AGENT_RUN_AUTO;

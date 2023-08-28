@@ -46,6 +46,8 @@
 #include "utils/dpp_sock.h"
 #include "wifi_ubus.h"
 #if (EASYMESH_VERSION > 2)
+#include <dpp_api.h>
+
 #include "utils/keygen.h"
 #include "dpp.h"
 #endif
@@ -1230,7 +1232,7 @@ static int print_ec_key(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct blob_attr *msg)
 {
 	struct agent *a = container_of(obj, struct agent, obj);
-	struct dpp_context *dpp = &a->dpp_ctx;
+	struct dpp_context_wifi *dpp = &a->dpp_ctx;
 	char *buf;
 	struct blob_buf bb;
 
@@ -1292,6 +1294,24 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 
 	return UBUS_STATUS_OK;
 }
+
+static int dbg_dpp_enrollee_uri_eth(struct ubus_context *ctx, struct ubus_object *obj,
+				 struct ubus_request_data *req, const char *method,
+				 struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_buf bb = {};
+	char *uri;
+
+	uri = dpp_get_bootstrap_uri(a->own_peer->own_bi);
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "URI", (uri ? uri : ""));
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
 #endif /*EASYMESH_VERSION > 2*/
 
 int agent_publish_object(struct agent *a, const char *objname)
@@ -1326,7 +1346,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 #if (EASYMESH_VERSION > 2)
 		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
 		UBUS_METHOD_NOARG("ec_key", print_ec_key),
-		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri)
+		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
+		UBUS_METHOD_NOARG("dpp_enrollee_uri_eth", dbg_dpp_enrollee_uri_eth)
 #endif
 	};
 

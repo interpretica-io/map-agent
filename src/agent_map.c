@@ -64,6 +64,9 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#include <wifidefs.h>
+#include <dpp_api.h>
+
 #include "dpp.h"
 #include "utils/dpp_sock.h"
 #endif
@@ -1343,6 +1346,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 				  struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
+
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *radio = NULL;
 	struct tlv *tv[7][TLV_MAXNUM] = {0};
@@ -1351,6 +1355,11 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	uint8_t band;
 	int ret;
 	int i;
+#if (EASYMESH_VERSION > 2)
+	bool hash_validity;
+	uint8_t hashlen;
+	uint8_t *hash;
+#endif
 
 	agent_set_link_profile(a, n, rx_cmdu);
 
@@ -1464,7 +1473,45 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
 				radio->name);
 
-		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio);
+
+#if (EASYMESH_VERSION > 2)
+		if (tv[5][0] && a->cfg.map_profile > 2) {
+			int offset = 0;
+			uint8_t flag = 0;
+			bool mac_present;
+			uint8_t *mac;
+			uint8_t *bi_hash;
+			uint16_t bi_hashlen;
+
+			flag = tv[5][0]->data[offset++];
+
+			mac_present = (flag & DPP_CHIRP_ENROLLEE_MAC_PRESENT);
+			hash_validity = (flag & DPP_CHIRP_HASH_VALIDITY);
+			UNUSED(hash_validity);
+
+			if (mac_present) {
+				mac = &tv[5][0]->data[offset];
+				UNUSED(mac);
+				offset += 6;
+			}
+
+			hashlen = tv[5][0]->data[offset++];
+			hash = &tv[5][0]->data[offset];
+
+			bi_hash = dpp_get_bootstrap_pubkey_hash(a->own_peer->own_bi,
+								&bi_hashlen);
+			if (bi_hash && bi_hashlen &&
+			    bi_hashlen == hashlen &&
+			    !memcmp(bi_hash, hash, hashlen)) {
+				// do not send autoconfig YET
+				timer_set(&a->dpp_legacy_timeout, 10000);
+				agent_reschedule_heartbeat_autocfg(a, a->cntlr_select.probe_int);
+				return 0;
+			}
+		}
+#endif
+
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu->origin, radio);
 		if (!resp)
 			return -1;
 
@@ -2141,7 +2188,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 #endif
 		radio->state = AUTOCFG_ACTIVE;
-		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu, radio);
+		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu->origin, radio);
 		if (!resp)
 			continue;
 
@@ -6274,6 +6321,65 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	return 0;
 }
 
+int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
+				     struct node *n)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *)agent;
+	struct tlv *tlv;
+	struct tlv *tlvs[DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
+	struct tlv_dpp_message *dpp_msg;
+	uint16_t framelen;
+	uint8_t *frame;
+	int frametype;
+	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+
+	if (!validate_direct_encap_dpp(cmdu, tlvs)) {
+		dbg("cmdu validation: [DIRECT_ENCAP_DPP] failed\n");
+		return -1;
+	}
+
+	/* One DPP Message TLV */
+	tlv = tlvs[DIRECT_ENCAP_DPP_MESSAGE_IDX][0];
+	dpp_msg = (struct tlv_dpp_message *) tlv->data;
+
+	frame = dpp_msg->frame;
+	framelen = BUF_GET_BE16(tlv->len);
+
+	frametype = dpp_get_frame_type(frame + 1, framelen - 1);
+	if (frametype == 255) {
+		err("|%s:%d| Frame type unknown!\n", __func__, __LINE__);
+		return -1;
+	}
+
+	/* Encapsulated frame length */
+	dump(frame, framelen, "dpp direct encap CMDU");
+
+	dbg("|%s:%d| frametype:%s\n", __func__, __LINE__,
+	dpp_frame_type2str(frametype));
+
+	switch (frametype) {
+	case DPP_PA_AUTHENTICATION_REQ:
+	case DPP_PA_AUTHENTICATION_CONF:
+	case DPP_PUB_AF_GAS_INITIAL_RESP:
+	case DPP_PA_PEER_DISCOVERY_RESP: {
+		void *ev = dpp_sm_create_event(a->dpp, bcast, DPP_EVENT_RX_FRAME, framelen, frame);
+
+		timer_del(&a->dpp_legacy_timeout); /* TODO: can easily be DDoSed */
+
+		if (ev) {
+			dpp_trigger(a->dpp, bcast, ev);
+			dpp_sm_free_event(ev);
+		}
+		break;
+	}
+	default:
+		break;
+	}
+
+	return 0;
+}
+
 int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
@@ -6530,6 +6636,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x28] = handle_backhaul_sta_caps_report,
 #if (EASYMESH_VERSION > 2)
 	[0x29] = handle_proxied_encap_dpp,
+	[0x2a] = handle_direct_encap_dpp,
 	/* hole */
 	[0x1d] = handle_dpp_cce_indication,
 	[0x2d] = handle_bss_configuration_response,
