@@ -6315,7 +6315,6 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x05] = handle_channel_pref_report, */
 	[0x06] = handle_channel_sel_request,
 	/* [0x07] = handle_channel_sel_response, */
-	/* [0x08] = handle_oper_channel_report, */
 	[0x09] = handle_sta_caps_query,
 	/* [0x0a] = handle_sta_caps_report, */
 	[0x0b] = handle_ap_metrics_query,

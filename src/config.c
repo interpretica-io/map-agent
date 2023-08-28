@@ -1909,6 +1909,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_FOLLOW_STA_DFS,
 		A_GUEST_ISOLATION,
 		A_ON_BOOT_ONLY_SCAN,
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+		A_CH_CHAN_RELAY_MCAST,
+#endif
 #ifdef VENDOR_EXTENSION
 		A_EXTENSION_PLUGIN,
 #endif
@@ -1931,6 +1934,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
 		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
 		{ .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+		{ .name = "chan_ch_relay_mcast", .type = UCI_TYPE_STRING },
+#endif
 #ifdef VENDOR_EXTENSION
 		{ .name = "extplugin", .type = UCI_TYPE_LIST },
 #endif
@@ -2019,6 +2025,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->scan_on_boot_only = !!atoi(tb[A_ON_BOOT_ONLY_SCAN]->v.string);
 	else
 		a->scan_on_boot_only = false;
+
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+	if (tb[A_CH_CHAN_RELAY_MCAST])
+		a->chan_ch_relay_mcast = !!atoi(tb[A_CH_CHAN_RELAY_MCAST]->v.string);
+	else
+		a->chan_ch_relay_mcast = false;
+#endif
 
 #ifdef VENDOR_EXTENSION
 	if (tb[A_EXTENSION_PLUGIN]) {

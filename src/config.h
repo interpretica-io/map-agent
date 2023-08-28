@@ -250,6 +250,9 @@ struct agent_config {
 	bool ap_follow_sta_dfs;
 	bool guest_isolation;
 	bool scan_on_boot_only;
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+	bool chan_ch_relay_mcast;
+#endif
 
 #ifdef VENDOR_EXTENSION
 	/* list of extension plugins */

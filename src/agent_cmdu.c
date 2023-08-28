@@ -1555,6 +1555,11 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 		return NULL;
 	}
 
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+	if (a->cfg.chan_ch_relay_mcast)
+		CMDU_SET_RELAY_MCAST(cmdu->cdata);
+#endif
+
 	if (all == 1) {
 		/* Operating Channel Report TLV 17.2.17 */
 		for (j = 0; j < a->num_radios; j++) {
@@ -1572,8 +1577,16 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 			goto error;
 	}
 
-	/* destination controller */
-	memcpy(cmdu->origin, a->cntlr_almac, 6);
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+	if (a->cfg.chan_ch_relay_mcast) {
+		uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+
+		/* destination: relayed multicast */
+		memcpy(cmdu->origin, origin, 6);
+	} else
+#endif
+		/* destination: controller */
+		memcpy(cmdu->origin, a->cntlr_almac, 6);
 
 	cmdu_put_eom(cmdu);
 	return cmdu;
