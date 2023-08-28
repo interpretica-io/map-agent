@@ -455,13 +455,13 @@ int nl_wds_start_all(struct agent *a)
 
 	snprintf(path, 512, "/sys/class/net");
 
+	if (!a->cfg.brcm_setup)
+		return 0;
+
 	dir = opendir(path);
 	if (dir) {
 		while ((entry = readdir(dir)) != NULL) {
 			char *ifname = entry->d_name;
-
-			if (!a->cfg.brcm_setup)
-				continue;
 
 			if (!strstr(ifname, "wds"))
 				continue;
@@ -510,7 +510,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 			ts_check_ifi(a, ifi, ifname);
 
 			if (!a->cfg.brcm_setup)
-				return -1;
+				break;
 
 			if (strstr(ifname, "wds"))
 				nl_wds_checkadd_to_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
