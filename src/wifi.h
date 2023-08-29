@@ -164,7 +164,7 @@ int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status);
 int wifi_sta_info(const char *ifname, struct wifi_sta *sta);
 int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason);
 
-int wifi_set_backhaul_bss_association_mode(const char *ifname, bool allow);
+int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow);
 
 
 int c2f(int chan);

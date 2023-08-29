@@ -2604,6 +2604,16 @@ out_str:
 	}
 }
 
+static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
+{
+	struct netif_ap *iface = get_netif_by_name(a, ifname);
+
+	if (iface) {
+		wifi_set_backhaul_bss_association_mode(ifname,
+						       iface->cfg->disallow_assoc);
+	}
+}
+
 static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)c;
@@ -2649,6 +2659,8 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 		 * BTM, WNM, ANQP
 		 */
 		wifi_parse_all_frame(a, ifname, data);
+	} else if (!strcmp(event, "bss-up")) {
+		apply_iface_assocation_mode(a, ifname);
 	}
 
 out_json:

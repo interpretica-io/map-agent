@@ -110,7 +110,8 @@ struct netif_apcfg {
 	struct list_head list;  /* link to next netif_config */
 	uint8_t multi_ap;	/* BSS type, 0x01: backhaul, 0x02: fronthaul, 0x03: combined */
 	unsigned int vid;	/* traffic separation vlan id */
-	uint8_t bsta_disallow;  /*this option 1 p1 2 p2 3 both disallow*/
+	uint8_t bsta_disallow;  /* this option 1 p1 2 p2 3 both disallow */
+	bool disallow_assoc;	/* if true all associations disallowed */
 };
 
 struct netif_bkcfg {

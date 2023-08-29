@@ -3968,20 +3968,22 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		ret = -1;
 	}
 
-	// If bssid is backhaul BSS and STA addr. is ff:ff:ff:ff:ff:ff
-	// block/unblock associations for all macs.
-	if (!ret && (fh->cfg->multi_ap & 0x01) && data->num_sta == 1 &&
+	/* If bssid is backhaul BSS and STA addr. is ff:ff:ff:ff:ff:ff
+	 * block/unblock associations for all macs.
+	 */
+	if (!ret && (ap->cfg->multi_ap & 0x01) && data->num_sta == 1 &&
 	    hwaddr_is_bcast(data->sta[0].macaddr)) {
-		bool allow = true;
+		bool disallow = false;
 
 		if (data->control == ASSOC_CTRL_BLOCK)
-			allow = false;
+			disallow = true;
 
 		trace("%s: %s assoc. for bBSS: " MACFMT " [%s]\n",
-			 __func__, allow ? "Allow" : "Disallow", MAC2STR(data->bssid), fh->name);
+			 __func__, disallow ? "Disallow" : "Allow", MAC2STR(data->bssid), ap->name);
 
-		ret = wifi_set_backhaul_bss_association_mode(fh->name, allow);
-
+		ret = wifi_set_backhaul_bss_association_mode(ap->name, disallow);
+		if (!ret)
+			ap->cfg->disallow_assoc = disallow;
 
 		return ret;
 	}
