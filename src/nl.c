@@ -531,7 +531,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 static void ts_configure(struct agent *a)
 {
 	struct ts_context *ts = &a->ts;
-	struct netif_fh *fh = NULL;
+	struct netif_ap *ap = NULL;
 	struct netif_bk *bk = NULL;
 	struct ts_iface *tsif;
 	uint16_t vid;
@@ -552,13 +552,13 @@ static void ts_configure(struct agent *a)
 		unsetenv("PRIMARY_VID");
 
 	/* Fronthaul/Backhaul APs */
-	list_for_each_entry(fh, &a->fhlist, list) {
+	list_for_each_entry(ap, &a->aplist, list) {
 		bool add = false;
 		int band = 0;
 
 		dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
-				__LINE__, fh->name, fh->cfg->multi_ap);
-		vid = fh->cfg->vid;
+				__LINE__, ap->name, ap->cfg->multi_ap);
+		vid = ap->cfg->vid;
 
 		/* VID 1 is not allowed as guest VID */
 		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
@@ -567,34 +567,34 @@ static void ts_configure(struct agent *a)
 			vid = ts->primary_vid;
 		}
 
-		ts_configure_iface(ts, fh->name, vid);
+		ts_configure_iface(ts, ap->name, vid);
 
 		add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), fh->name);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), fh->name);
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->name);
 		}
 		else {
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), fh->name, wds->name);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), fh->name, wds->name);
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->name, wds->name);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->name, wds->name);
 			}
 		}
 
-		if (fh->cfg->band == BAND_2)
+		if (ap->cfg->band == BAND_2)
 			band = 2;
-		else if (fh->cfg->band == BAND_5)
+		else if (ap->cfg->band == BAND_5)
 			band = 5;
-		else if (fh->cfg->band == BAND_6)
+		else if (ap->cfg->band == BAND_6)
 			band = 6;
 		else
 			continue;
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, fh->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, fh->name);
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->name);
 	}
 
 	/* Backhaul stations */

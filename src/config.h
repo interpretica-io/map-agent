@@ -73,7 +73,7 @@ enum agent_steer_policy {
 /* per-bss interface config is good for now.
  * per-sta config is overkill, or maybe not ;)
  */
-struct netif_fhcfg {
+struct netif_apcfg {
 	bool invalid;
 	char name[16];
 	char device[16];
@@ -229,7 +229,7 @@ struct agent_config {
 	int debug_level;
 	enum runfreq runfreq;
 	struct list_head radiolist;
-	struct list_head fhlist;  /* list of netif_fhcfg */
+	struct list_head aplist;  /* list of netif_apcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */
 #if (EASYMESH_VERSION > 2)
 	/* TODO: could be moved to a dpp context struct */
@@ -340,8 +340,8 @@ int wifi_get_section_option(const char *package, const char *sec_type,
 			    const char *get_key, char *buf, int len);
 void clean_bk(struct netif_bkcfg *p);
 int clean_all_bk(struct agent_config *cfg);
-void clean_fh(struct netif_fhcfg *p);
-int clean_all_fh(struct agent_config *cfg);
+void clean_ap(struct netif_apcfg *p);
+int clean_all_ap(struct agent_config *cfg);
 
 #if (EASYMESH_VERSION > 2)
 int clean_dpp_uri(struct dpp_uri_cfg *uri);

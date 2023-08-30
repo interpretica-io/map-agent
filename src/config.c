@@ -73,7 +73,7 @@
 
 // UCI sections
 #define UCI_BK_AGENT "bsta"
-#define UCI_FH_AGENT "ap"
+#define UCI_AP_AGENT "ap"
 #define UCI_WLAN_IFACE "wifi-iface"
 #define UCI_WL_DEVICE "wifi-device"
 #define UCI_WIRELESS "wireless"
@@ -879,16 +879,16 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	struct uci_element *e, *tmp;
 	struct uci_section *section = NULL;
 	struct uci_ptr ptr = {0};
-	struct netif_fhcfg *fh;
+	struct netif_apcfg *ap;
 
 
 	dbg("Clearing previous TS VIDs\n");
 
 	/* remove from cfg */
-	list_for_each_entry(fh, &cfg->fhlist, list) {
-		fh->vid = 1;
-		uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
-			fh->name, "vid", "");
+	list_for_each_entry(ap, &cfg->aplist, list) {
+		ap->vid = 1;
+		uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
+			ap->name, "vid", "");
 	}
 
 	if (cfg && cfg->pcfg)
@@ -946,7 +946,7 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv)
 
 		snprintf(vid, sizeof(vid), "%u", buf_get_be16(ptr));
 		ptr += 2;
-		uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT,
+		uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT,
 				"ssid",	ssid, "vid", vid);
 	}
 }
@@ -1071,27 +1071,27 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	// Set uci in agent
 	ret = uci_check_wifi_iface(UCI_AGENT, interface_name,
-			UCI_FH_AGENT);
+			UCI_AP_AGENT);
 	if (!ret) {
 		ret = uci_add_wireless_iface_sec(UCI_AGENT, interface_name,
-				UCI_FH_AGENT, NULL);
+				UCI_AP_AGENT, NULL);
 		if (!ret)
 			return M2_PROCESS_ERROR;
 	}
 
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "band",	band_str);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"device", device);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"ssid", ssid);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"key", network_key);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"encryption", auth_type_str);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "type", multiap_type);
-	uci_set_wireless_interface_option(UCI_AGENT, UCI_FH_AGENT, "ifname",
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "enabled", (exts->enabled ? "1" : "0"));
 	if (multi_ap & 0x01) {
 		bool add;
@@ -1118,7 +1118,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		if (!pkg)
 			break;
 
-		section = config_get_section(ctx, pkg, UCI_FH_AGENT, "ifname",
+		section = config_get_section(ctx, pkg, UCI_AP_AGENT, "ifname",
 				interface_name);
 		if (!section) {
 			uci_free_context(ctx);
@@ -1145,7 +1145,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			p+= 3 * 2; /* oui */
 			btostr(ext->payload, ext->len, p);
 
-			config_update2(UCI_AGENT, cfg, UCI_FH_AGENT, "ifname",
+			config_update2(UCI_AGENT, cfg, UCI_AP_AGENT, "ifname",
 				       interface_name, "vendor_ie", true, buf,
 				       strlen(buf));
 			free(buf);
@@ -1389,12 +1389,12 @@ struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
 }
 #endif
 
-static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,
+static struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
 							const char *name)
 {
-	struct netif_fhcfg *p;
+	struct netif_apcfg *p;
 
-	list_for_each_entry(p, &c->fhlist, list) {
+	list_for_each_entry(p, &c->aplist, list) {
 		if (!strcmp(name, p->name))
 			return p;
 	}
@@ -1402,7 +1402,7 @@ static struct netif_fhcfg *get_netif_fhcfg_by_name(struct agent_config *c,
 	return NULL;
 }
 
-static struct steer_policy *get_steer_policy_by_name(struct netif_fhcfg *c,
+static struct steer_policy *get_steer_policy_by_name(struct netif_apcfg *c,
 							const char *name)
 {
 	struct steer_policy *p;
@@ -1480,7 +1480,7 @@ static int clean_steer_excl(struct policy_cfg *p)
 
 void agent_config_dump(struct agent_config *cfg)
 {
-	struct netif_fhcfg *n;
+	struct netif_apcfg *n;
 	struct steer_policy *pol;
 	struct policy_cfg *c;
 	struct stax *x;
@@ -1502,7 +1502,7 @@ void agent_config_dump(struct agent_config *cfg)
 		dbg("    mac: %s\n", x->macstring);
 	}
 
-	list_for_each_entry(n, &cfg->fhlist, list) {
+	list_for_each_entry(n, &cfg->aplist, list) {
 		dbg("name: %s\n", n->name);
 		dbg("  enabled  : %s\n", n->enabled ? "true" : "false");
 		dbg("  assocctrl: %s\n", n->assoc_control ? "true" : "false");
@@ -1525,16 +1525,16 @@ void agent_config_dump(struct agent_config *cfg)
 }
 
 /* create ap config and initialize with default values */
-struct netif_fhcfg *create_fronthaul_iface_config(struct agent_config *cfg,
+struct netif_apcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 							const char *ifname)
 {
-	struct netif_fhcfg *new;
+	struct netif_apcfg *new;
 	struct steer_rule *r;
 
 	if (!cfg)
 		return NULL;
 
-	new = calloc(1, sizeof(struct netif_fhcfg));
+	new = calloc(1, sizeof(struct netif_apcfg));
 	if (!new) {
 		warn("OOM! config\n");
 		return NULL;
@@ -1567,9 +1567,9 @@ struct netif_fhcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 	INIT_LIST_HEAD(&new->assoc_ctrllist);
 
 	/* f->cfg = new; */
-	dbg("%s: %s netif_fh->cfg = %p\n", __func__, new->name, new);
+	dbg("%s: %s netif_ap->cfg = %p\n", __func__, new->name, new);
 
-	list_add(&new->list, &cfg->fhlist);
+	list_add(&new->list, &cfg->aplist);
 
 	return new;
 
@@ -1600,7 +1600,7 @@ struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 	new->band = BAND_UNKNOWN;
 
 	/* f->cfg = new; */
-	dbg("%s: %s netif_fh->cfg = %p\n", __func__, new->name, new);
+	dbg("%s: %s netif_ap->cfg = %p\n", __func__, new->name, new);
 
 	list_add(&new->list, &cfg->bklist);
 
@@ -2455,24 +2455,24 @@ static int agent_config_get_ap(struct agent_config *a,
 		struct uci_section *s)
 {
 	enum {
-		FH_IFNAME,
-		FH_BAND,
-		FH_STEER,
-		FH_DEVICE,
-		FH_ASSOC_CTRL,
-		FH_BTM_RETRY,
-		FH_BTM_RETRY_SECS,
-		FH_FLBK_LEGACY,
-		FH_STEER_LEGACY_RASSOC_SECS,
-		FH_STEER_LEGACY_RETRY_SECS,
-		FH_ASSOC_CTRL_SECS,
-		FH_SSID,
-		FH_KEY,
-		FH_ENCRYPTION,
-		FH_ENABLED,
-		FH_VID,
-		FH_TYPE,
-		FH_BSTA_DISALLOW,
+		AP_IFNAME,
+		AP_BAND,
+		AP_STEER,
+		AP_DEVICE,
+		AP_ASSOC_CTRL,
+		AP_BTM_RETRY,
+		AP_BTM_RETRY_SECS,
+		AP_FLBK_LEGACY,
+		AP_STEER_LEGACY_RASSOC_SECS,
+		AP_STEER_LEGACY_RETRY_SECS,
+		AP_ASSOC_CTRL_SECS,
+		AP_SSID,
+		AP_KEY,
+		AP_ENCRYPTION,
+		AP_ENABLED,
+		AP_VID,
+		AP_TYPE,
+		AP_BSTA_DISALLOW,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2496,19 +2496,19 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST }
 	};
 	struct uci_option *tb[NUM_POLICIES];
-	struct netif_fhcfg *fh;
+	struct netif_apcfg *ap;
 
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
-	if (tb[FH_IFNAME]) {
+	if (tb[AP_IFNAME]) {
 		const char *ifname;
 
-		ifname = tb[FH_IFNAME]->v.string;
+		ifname = tb[AP_IFNAME]->v.string;
 
-		fh = get_netif_fhcfg_by_name(a, ifname);
-		if (!fh) {
-			fh = create_fronthaul_iface_config(a, ifname);
-			if (!fh) {
+		ap = get_netif_apcfg_by_name(a, ifname);
+		if (!ap) {
+			ap = create_fronthaul_iface_config(a, ifname);
+			if (!ap) {
 				warn("%s: OOM!\n", __func__);
 				return -1;
 			}
@@ -2521,32 +2521,32 @@ static int agent_config_get_ap(struct agent_config *a,
 		return -1;
 	}
 
-	if (tb[FH_BAND]) {
-		int band = atoi(tb[FH_BAND]->v.string);
+	if (tb[AP_BAND]) {
+		int band = atoi(tb[AP_BAND]->v.string);
 
 		if (band == 2)
-			fh->band = BAND_2;
+			ap->band = BAND_2;
 		else if (band == 5)
-			fh->band = BAND_5;
+			ap->band = BAND_5;
 		else if (band == 6)
-			fh->band = BAND_6;
+			ap->band = BAND_6;
 	} else {
 		dbg("|%s:%d| FH:%s is missing band option, discarding!\n",
-		    __func__, __LINE__, fh->name);
-		clean_fh(fh);
+		    __func__, __LINE__, ap->name);
+		clean_ap(ap);
 		return -1;
 	}
 
-	if (tb[FH_STEER]) {
+	if (tb[AP_STEER]) {
 		struct uci_element *xi;
 
 		dbg("Steer: param: ");
-		uci_foreach_element(&tb[FH_STEER]->v.list, xi) {
+		uci_foreach_element(&tb[AP_STEER]->v.list, xi) {
 			struct steer_policy *p = NULL;
 			struct steer_rule *r;
 
 			dbg("%s ", xi->name);
-			p = get_steer_policy_by_name(fh, xi->name);
+			p = get_steer_policy_by_name(ap, xi->name);
 			if (!p) {
 				/* TODO? */
 				dbg("TODO!! steer before ifname\n");
@@ -2560,97 +2560,97 @@ static int agent_config_get_ap(struct agent_config *a,
 		dbg("\n");
 	}
 
-	if (tb[FH_DEVICE]) {
+	if (tb[AP_DEVICE]) {
 		const char *device;
 
-		device = tb[FH_DEVICE]->v.string;
+		device = tb[AP_DEVICE]->v.string;
 
-		strncpy(fh->device, device, sizeof(fh->device) - 1);
+		strncpy(ap->device, device, sizeof(ap->device) - 1);
 	} else {
 		dbg("|%s:%d| FH:%s is missing device option, discarding!\n",
-		    __func__, __LINE__, fh->name);
-		clean_fh(fh);
+		    __func__, __LINE__, ap->name);
+		clean_ap(ap);
 		return -1;
 	}
 
-	if (tb[FH_BTM_RETRY])
-		fh->steer_btm_retry = atoi(tb[FH_BTM_RETRY]->v.string);
+	if (tb[AP_BTM_RETRY])
+		ap->steer_btm_retry = atoi(tb[AP_BTM_RETRY]->v.string);
 
-	if (tb[FH_BTM_RETRY_SECS])
-		fh->steer_btm_retry_secs = atoi(tb[FH_BTM_RETRY_SECS]->v.string);
+	if (tb[AP_BTM_RETRY_SECS])
+		ap->steer_btm_retry_secs = atoi(tb[AP_BTM_RETRY_SECS]->v.string);
 
-	if (tb[FH_FLBK_LEGACY])
-		fh->fallback_legacy = atoi(tb[FH_FLBK_LEGACY]->v.string);
+	if (tb[AP_FLBK_LEGACY])
+		ap->fallback_legacy = atoi(tb[AP_FLBK_LEGACY]->v.string);
 
-	if (tb[FH_STEER_LEGACY_RASSOC_SECS])
-		fh->steer_legacy_reassoc_secs =
-				atoi(tb[FH_STEER_LEGACY_RASSOC_SECS]->v.string);
+	if (tb[AP_STEER_LEGACY_RASSOC_SECS])
+		ap->steer_legacy_reassoc_secs =
+				atoi(tb[AP_STEER_LEGACY_RASSOC_SECS]->v.string);
 
-	if (tb[FH_STEER_LEGACY_RETRY_SECS])
-		fh->steer_legacy_retry_secs =
-				atoi(tb[FH_STEER_LEGACY_RETRY_SECS]->v.string);
+	if (tb[AP_STEER_LEGACY_RETRY_SECS])
+		ap->steer_legacy_retry_secs =
+				atoi(tb[AP_STEER_LEGACY_RETRY_SECS]->v.string);
 
-	if (tb[FH_ASSOC_CTRL_SECS])
-		fh->assoc_control_time =
-				atoi(tb[FH_ASSOC_CTRL_SECS]->v.string);
+	if (tb[AP_ASSOC_CTRL_SECS])
+		ap->assoc_control_time =
+				atoi(tb[AP_ASSOC_CTRL_SECS]->v.string);
 
-	if (tb[FH_SSID]) {
+	if (tb[AP_SSID]) {
 		const char *ssid;
 
-		ssid = tb[FH_SSID]->v.string;
-		strncpy(fh->ssid, ssid, sizeof(fh->ssid) - 1);
+		ssid = tb[AP_SSID]->v.string;
+		strncpy(ap->ssid, ssid, sizeof(ap->ssid) - 1);
 	}
 
-	if (tb[FH_KEY]) {
+	if (tb[AP_KEY]) {
 		const char *key;
 
-		key = tb[FH_KEY]->v.string;
-		strncpy(fh->key, key, sizeof(fh->key) - 1);
+		key = tb[AP_KEY]->v.string;
+		strncpy(ap->key, key, sizeof(ap->key) - 1);
 	}
 
-	if (tb[FH_ENCRYPTION]) {
+	if (tb[AP_ENCRYPTION]) {
 		const char *encryption;
 
-		encryption = tb[FH_ENCRYPTION]->v.string;
-		strncpy(fh->encryption, encryption, sizeof(fh->encryption) - 1);
+		encryption = tb[AP_ENCRYPTION]->v.string;
+		strncpy(ap->encryption, encryption, sizeof(ap->encryption) - 1);
 	}
 
-	if (tb[FH_ENABLED])
-		fh->enabled = atoi(tb[FH_ENABLED]->v.string);
+	if (tb[AP_ENABLED])
+		ap->enabled = atoi(tb[AP_ENABLED]->v.string);
 
-	if (tb[FH_VID])
-		fh->vid = atoi(tb[FH_VID]->v.string);
+	if (tb[AP_VID])
+		ap->vid = atoi(tb[AP_VID]->v.string);
 	else {
 		/* if VID is not known or unspecified, assume pvid */
-		fh->vid = (a->pcfg && a->pcfg->pvid ? a->pcfg->pvid : 1);
+		ap->vid = (a->pcfg && a->pcfg->pvid ? a->pcfg->pvid : 1);
 	}
 
-	if (tb[FH_TYPE]) {
-		const char *type = tb[FH_TYPE]->v.string;
+	if (tb[AP_TYPE]) {
+		const char *type = tb[AP_TYPE]->v.string;
 
 		if (!strcmp(type, "backhaul"))
-			fh->multi_ap = 1;
+			ap->multi_ap = 1;
 		else if (!strcmp(type, "fronthaul"))
-			fh->multi_ap = 2;
+			ap->multi_ap = 2;
 		else if (!strcmp(type, "combined"))
-			fh->multi_ap = 3;
+			ap->multi_ap = 3;
 		else {
-			clean_fh(fh);
+			clean_ap(ap);
 			return -1;
 		}
 	}
 
-	if (tb[FH_BSTA_DISALLOW]) {
+	if (tb[AP_BSTA_DISALLOW]) {
 		struct uci_element *xi;
 
-		uci_foreach_element(&tb[FH_BSTA_DISALLOW]->v.list, xi) {
+		uci_foreach_element(&tb[AP_BSTA_DISALLOW]->v.list, xi) {
 			uint8_t profile;
 
 			profile = atoi(xi->name);
 			if (profile > 2)
 				continue;
 
-			fh->bsta_disallow |= profile;
+			ap->bsta_disallow |= profile;
 		}
 	}
 
@@ -3129,7 +3129,7 @@ int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_FH_AGENT, "ifname",
+	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_AP_AGENT, "ifname",
 		ifname);
 	if (!s) {
 		uci_unload(ctx, pkg);
@@ -3327,7 +3327,7 @@ bool config_find_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 		struct uci_section *s = uci_to_section(e);
 		const char *c_ifname;
 
-		if (strncmp(s->type, UCI_FH_AGENT, strlen(UCI_FH_AGENT)))
+		if (strncmp(s->type, UCI_AP_AGENT, strlen(UCI_AP_AGENT)))
 			continue;
 
 		c_ifname = uci_lookup_option_string(ctx, s, "ifname");
@@ -3608,7 +3608,7 @@ int agent_config_prepare(struct agent_config *cfg)
 
 int agent_config_init(struct agent *a, struct agent_config *cfg)
 {
-	INIT_LIST_HEAD(&cfg->fhlist);
+	INIT_LIST_HEAD(&cfg->aplist);
 	INIT_LIST_HEAD(&cfg->bklist);
 #if (EASYMESH_VERSION > 2)
 	INIT_LIST_HEAD(&cfg->urilist);
@@ -3662,18 +3662,18 @@ int clean_all_bk(struct agent_config *cfg)
 	return 0;
 }
 
-void clean_fh(struct netif_fhcfg *p)
+void clean_ap(struct netif_apcfg *p)
 {
 	list_del(&p->list);
 	free(p);
 }
 
-int clean_all_fh(struct agent_config *cfg)
+int clean_all_ap(struct agent_config *cfg)
 {
-	struct netif_fhcfg *p, *tmp;
+	struct netif_apcfg *p, *tmp;
 
-	list_for_each_entry_safe(p, tmp, &cfg->fhlist, list)
-		clean_fh(p);
+	list_for_each_entry_safe(p, tmp, &cfg->aplist, list)
+		clean_ap(p);
 
 	return 0;
 }
@@ -3721,7 +3721,7 @@ int agent_config_clean(struct agent_config *cfg)
 #if (EASYMESH_VERSION > 2)
 	clean_all_dpp_uris(cfg);
 #endif
-	clean_all_fh(cfg);
+	clean_all_ap(cfg);
 	clean_all_bk(cfg);
 	clean_all_radios(cfg);
 	if (cfg->pcfg) {

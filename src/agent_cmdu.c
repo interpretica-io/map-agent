@@ -227,7 +227,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			int radio_index;
 			int bss_index;
 			struct sta *s;
-			struct netif_fh *fh;
+			struct netif_ap *ap;
 			struct agent_config_radio *rcfg;
 
 			bss_index = get_radio_and_bss_index(a,
@@ -254,15 +254,15 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				goto out;
 // #endif
 
-			fh = wifi_get_netif_by_bssid(a, bss->bssid);
-			if (fh == NULL)
+			ap = wifi_get_netif_by_bssid(a, bss->bssid);
+			if (ap == NULL)
 				continue;
 
-			rcfg = get_agent_config_radio(&a->cfg, fh->cfg->device);
+			rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
 			if (!rcfg)
 				return NULL;
 
-			list_for_each_entry(s, &fh->stalist, list) {
+			list_for_each_entry(s, &ap->stalist, list) {
 				if (rcfg->include_sta_stats) {
 					/* Associated STA Traffic Stats TLV */
 					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s->macaddr, s);
@@ -327,15 +327,15 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 
 	for (i = 0; i < radio->num_bss; i++) {
 		struct sta *s = NULL;
-		struct netif_fh *fh;
+		struct netif_ap *ap;
 		struct wifi_bss_element *bss;
 
 		bss = radio->bsslist + i;
-		fh = wifi_get_netif_by_bssid(a, bss->bssid);
-		if (!fh)
+		ap = wifi_get_netif_by_bssid(a, bss->bssid);
+		if (!ap)
 			continue;
 
-		list_for_each_entry(s, &fh->stalist, list) {
+		list_for_each_entry(s, &ap->stalist, list) {
 
 			ret = agent_gen_assoc_sta_link_metrics(a, frm,
 					s, bss->bssid);
@@ -362,7 +362,7 @@ error:
 }
 
 struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
-		uint8_t *origin, struct sta *s, struct netif_fh *fh)
+		uint8_t *origin, struct sta *s, struct netif_ap *ap)
 {
 	uint16_t mid = 0;
 	struct cmdu_buff *frm;
@@ -376,13 +376,13 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 
 	if (s) {
 		/* Associated STA Link Metrics TLV */
-		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, fh->bssid);
+		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, ap->bssid);
 		if (ret)
 			goto error;
 
 // #ifdef PROFILE2
 		/* Associated STA Extended Link Metrics TLV */
-		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, fh->bssid);
+		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, ap->bssid);
 		if (ret)
 			goto error;
 // #endif
@@ -432,7 +432,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	struct sta *s;
 	bool is_sta_found = false;
 	int ret;
@@ -459,8 +459,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	tv0 = tv[0][0];
 	query = (struct tlv_sta_mac *) tv0->data;
-	list_for_each_entry(fh, &a->fhlist, list) {
-		list_for_each_entry(s, &fh->stalist, list) {
+	list_for_each_entry(ap, &a->aplist, list) {
+		list_for_each_entry(s, &ap->stalist, list) {
 			if (hwaddr_equal(query->macaddr, s->macaddr)) {
 				is_sta_found = true;
 				break;
@@ -472,13 +472,13 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	if (is_sta_found) {
 		/* Associated STA Link Metrics TLV */
-		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, fh->bssid);
+		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, ap->bssid);
 		if (ret)
 			goto error;
 
 // #ifdef PROFILE2
 		/* Associated STA Extended Link Metrics TLV */
-		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, fh->bssid);
+		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, ap->bssid);
 		if (ret)
 			goto error;
 // #endif

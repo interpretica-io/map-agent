@@ -170,7 +170,7 @@ enum sta_disallowed {
 #define sta_steer_allowed(p)	(!!((p) & STA_STEER_ALLOWED))
 
 struct sta_bcn_req {
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	uint8_t sta_addr[6];
 	uint8_t opclass;
 	uint8_t channel;
@@ -228,7 +228,7 @@ struct sta {
 	int sta_bcn_req_nr;                 /** num of bcn requests in queue */
 	struct sta_bcn_req bcn_req_queue[16]; /** beacon request queue */
 	struct list_head list;              /** next STA in the list */
-	struct netif_fh *vif;
+	struct netif_ap *vif;
 	struct wifi_assoc_frame *assoc_frame;
 };
 
@@ -252,7 +252,7 @@ struct neighbor {
 struct restrict_sta_entry {
 	uint8_t sta[6];
 	char fh_ifname[16]; /*TODO remove as param not needed*/
-	struct netif_fh *vif;
+	struct netif_ap *vif;
 	atimer_t restrict_timer;
 	struct list_head list;
 };
@@ -262,7 +262,7 @@ typedef uint32_t wifi_object_t;
 #define WIFI_OBJECT_INVALID	((uint32_t)-1)
 
 /* fronthaul wifi (ap) interface */
-struct netif_fh {
+struct netif_ap {
 	char name[16];
 	int channel;
 	int bandwidth;
@@ -273,7 +273,7 @@ struct netif_fh {
 	bool enabled;
 	bool torndown;
 	int bssload;
-	struct netif_fhcfg *cfg;
+	struct netif_apcfg *cfg;
 	int nbr_scan;
 	atimer_t nbr_timer; /** refresh neighbor list timer */
 	atimer_t bss_timer; /** refresh own bss timer */
@@ -293,7 +293,7 @@ struct netif_fh {
 	wifi_object_t radio;
 	struct agent *agent;
 
-	/* AP TLV information, move out of netif_fh? */
+	/* AP TLV information, move out of netif_ap? */
 	uint8_t rx_spatial_streams;
 	uint8_t tx_spatial_streams;
 
@@ -360,7 +360,7 @@ struct agent_msg {
 #define WIFI_IFACE_MAX_NUM	16
 
 enum {
-	WIFI_IFACE_FH,
+	WIFI_IFACE_AP,
 	WIFI_IFACE_BK,
 };
 
@@ -676,7 +676,7 @@ struct agent {
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
 
-	struct list_head fhlist;
+	struct list_head aplist;
 	struct list_head bklist;
 	struct list_head framelist;
 	struct list_head ethlist;
@@ -839,10 +839,10 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 #define wifiagent_notify_event(a, e, d)
 #endif
 
-struct netif_fh *get_netif_by_name(struct agent *a, const char *name);
-struct netif_fh *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
+struct netif_ap *get_netif_by_name(struct agent *a, const char *name);
+struct netif_ap *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name);
-struct netif_fh *wifi_radio_to_ap(struct agent *a, const char *radio);
+struct netif_ap *wifi_radio_to_ap(struct agent *a, const char *radio);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
@@ -859,12 +859,12 @@ struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
 		struct wifi_radio_element *re, uint8_t classid, uint8_t ch);
 void free_scanlist_neighbors(struct wifi_radio_element *re);
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
-void reschedule_nbrlist_update(struct netif_fh *fh);
+void reschedule_nbrlist_update(struct netif_ap *ap);
 void agent_disable_local_cntlr(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
-void clear_fhlist(struct agent *a);
+void clear_aplist(struct agent *a);
 void clear_bklist(struct agent *a);
 void clear_wdslist(struct agent *a);
 bool agent_has_active_backhaul(struct agent *a);
@@ -888,7 +888,7 @@ bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
-struct netif_fh *netif_alloc_fh(const char *ifname);
+struct netif_ap *netif_alloc_ap(const char *ifname);
 struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname);
 void netif_free_wds(struct netif_wds *n);
 void netif_free_wds_by_ifname(struct agent *a, const char *ifname);

@@ -86,26 +86,26 @@ char *str2hex(char *cstr, int len, char *hexstr)
 char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
 			   char *encryption, char *hex_ssid, char *hex_key)
 {
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	char *ifname = NULL;
 
-	list_for_each_entry(fh, &a->fhlist, list) {
+	list_for_each_entry(ap, &a->aplist, list) {
 		char *ssid;
 		char *key;
 
-		if (!fh->cfg || !(fh->cfg->multi_ap & 0x01))
+		if (!ap->cfg || !(ap->cfg->multi_ap & 0x01))
 			continue;
 
-		if (fh->cfg->band != band)
+		if (ap->cfg->band != band)
 			continue;
 
-		ssid = fh->cfg->ssid;
-		key = fh->cfg->key;
+		ssid = ap->cfg->ssid;
+		key = ap->cfg->key;
 
 		str2hex(ssid, strlen(ssid), hex_ssid);
 		str2hex(key, strlen(key), hex_key);
-		strncpy(encryption, fh->cfg->encryption, 32);
-		ifname = (char *)fh->cfg->name;
+		strncpy(encryption, ap->cfg->encryption, 32);
+		ifname = (char *)ap->cfg->name;
 		break;
 	}
 
@@ -602,7 +602,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
@@ -612,11 +612,11 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
 
-	fh = get_netif_by_name(a, ifname);
-	if (!fh)
+	ap = get_netif_by_name(a, ifname);
+	if (!ap)
 		return;
 
-	if (fh->cfg->multi_ap == 0x01)
+	if (ap->cfg->multi_ap == 0x01)
 		return;
 
 	if (!strcmp(event, "action")) {

@@ -70,7 +70,7 @@ int agent_gen_ap_ht_caps(struct agent *a,
 	struct tlv *t;
 	struct tlv_ap_ht_cap *data;
 	struct wifi_radio_element *radio;
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 
 	t = cmdu_reserve_tlv(cmdu, 20);
 	if (!t)
@@ -80,12 +80,12 @@ int agent_gen_ap_ht_caps(struct agent *a,
 	t->len = sizeof(*data);
 	data = (struct tlv_ap_ht_cap *)t->data;
 	radio = a->radios + radio_index;
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
+	ap = wifi_radio_to_ap(a, radio->name);
+	if (!ap)
 		return -1;
 
 	memcpy(data->radio, radio->macaddr, 6);
-	memcpy(&data->cap, &fh->caps.ht, 1);
+	memcpy(&data->cap, &ap->caps.ht, 1);
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
@@ -104,7 +104,7 @@ int agent_gen_ap_he_caps(struct agent *a,
 	int index, mcs_len;
 	struct tlv *t;
 	struct wifi_radio_element *radio;
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 
 	t = cmdu_reserve_tlv(cmdu, 40);
 	if (!t)
@@ -113,21 +113,21 @@ int agent_gen_ap_he_caps(struct agent *a,
 	t->type = MAP_TLV_AP_HE_CAPABILITIES;
 
 	radio = a->radios + radio_index;
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
+	ap = wifi_radio_to_ap(a, radio->name);
+	if (!ap)
 		return -1;
 
 	memcpy(&t->data[offset], radio->macaddr, 6);
 	offset += 6;
-	t->data[offset++] = fh->caps.he[0];
-	mcs_len = fh->caps.he[0];
+	t->data[offset++] = ap->caps.he[0];
+	mcs_len = ap->caps.he[0];
 
 	if (mcs_len > 0)
-		memcpy(&t->data[offset], &fh->caps.he[1], mcs_len);
+		memcpy(&t->data[offset], &ap->caps.he[1], mcs_len);
 
 	offset += mcs_len;
 	index = 1 + mcs_len;
-	memcpy(&t->data[offset], &fh->caps.he[index], 2);
+	memcpy(&t->data[offset], &ap->caps.he[index], 2);
 
 	t->len = offset + 2;
 
@@ -145,7 +145,7 @@ int agent_gen_ap_wifi6_caps(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *radio)
 {
 	struct tlv *t;
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	int offset = 0;
 	struct tlv_ap_wifi6_caps *caps_data;
 	struct wifi6_agent_role *role_data;
@@ -168,11 +168,11 @@ int agent_gen_ap_wifi6_caps(struct agent *a,
 	caps_data->num_roles = 1;
 	offset += sizeof(caps_data->num_roles);
 
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
+	ap = wifi_radio_to_ap(a, radio->name);
+	if (!ap)
 		return -1;
 
-	src_wifi6_caps = &fh->caps.wifi6;
+	src_wifi6_caps = &ap->caps.wifi6;
 
 	role_data = (struct wifi6_agent_role *)(t->data + offset);
 
@@ -335,7 +335,7 @@ int agent_gen_ap_vht_caps(struct agent *a,
 	struct tlv *t;
 	struct tlv_ap_vht_cap *data;
 	struct wifi_radio_element *radio;
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 
 	t = cmdu_reserve_tlv(cmdu, 30);
 	if (!t)
@@ -345,14 +345,14 @@ int agent_gen_ap_vht_caps(struct agent *a,
 	t->len = sizeof(*data);
 	data = (struct tlv_ap_vht_cap *)t->data;
 	radio = a->radios + radio_index;
-	fh = wifi_radio_to_ap(a, radio->name);
-	if (!fh)
+	ap = wifi_radio_to_ap(a, radio->name);
+	if (!ap)
 		return -1;
 
 	memcpy(data->radio, radio->macaddr, 6);
-	data->tx_mcs_supported = BUF_GET_BE16(fh->caps.vht[0]);
-	data->rx_mcs_supported = BUF_GET_BE16(fh->caps.vht[2]);
-	memcpy(data->cap, &fh->caps.vht[4], 2);
+	data->tx_mcs_supported = BUF_GET_BE16(ap->caps.vht[0]);
+	data->rx_mcs_supported = BUF_GET_BE16(ap->caps.vht[2]);
+	memcpy(data->cap, &ap->caps.vht[4], 2);
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
@@ -1744,7 +1744,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	struct tlv_ap_metrics *data;
 	struct wifi_radio_element *radio = a->radios + radio_index;
 	struct wifi_bss_element *bss = radio->bsslist + bss_index;
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	struct sta *s = NULL;
 	uint16_t num_sta = 0;
 
@@ -1758,11 +1758,11 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 
 	memcpy(data->bssid, bss->bssid, 6);
 	data->channel_utilization = radio->total_utilization;;
-	fh = wifi_get_netif_by_bssid(a, bss->bssid);
-	if (!fh)
+	ap = wifi_get_netif_by_bssid(a, bss->bssid);
+	if (!ap)
 		return -1;
 
-	list_for_each_entry(s, &fh->stalist, list)
+	list_for_each_entry(s, &ap->stalist, list)
 		num_sta++;
 
 	BUF_PUT_BE16(data->num_station, num_sta);
@@ -2736,45 +2736,45 @@ int agent_fill_8021q_setting_from_tlv(struct agent *a,
 int agent_clear_traffic_sep(struct agent *a)
 {
 	bool reload = false;
-	struct netif_fhcfg *fcfg = NULL;
+	struct netif_apcfg *acfg = NULL;
 	uint16_t vid;
 
-	list_for_each_entry(fcfg, &a->cfg.fhlist, list) {
+	list_for_each_entry(acfg, &a->cfg.aplist, list) {
 		char fmt[68] = {0};
 		int band = 0;
 
-		snprintf(fmt, sizeof(fmt), "ts cleanup %u", fcfg->vid);
+		snprintf(fmt, sizeof(fmt), "ts cleanup %u", acfg->vid);
 		agent_exec_platform_scripts(fmt);
 
-		dbg("FH/BH AP name %s multi_ap %d\n", fcfg->name, fcfg->multi_ap);
-		vid = fcfg->vid;
+		dbg("FH/BH AP name %s multi_ap %d\n", acfg->name, acfg->multi_ap);
+		vid = acfg->vid;
 		if (!is_vid_valid(vid))
 			vid = a->ts.primary_vid;
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", "del", fcfg->name);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", "del", fcfg->name);
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", "del", acfg->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", "del", acfg->name);
 		}
 		else {
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", fcfg->name, wds->name);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", fcfg->name, wds->name);
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", acfg->name, wds->name);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", acfg->name, wds->name);
 			}
 		}
 
-		if (fcfg->band == BAND_2)
+		if (acfg->band == BAND_2)
 			band = 2;
-		else if (fcfg->band == BAND_5)
+		else if (acfg->band == BAND_5)
 			band = 5;
-		else if (fcfg->band == BAND_6)
+		else if (acfg->band == BAND_6)
 			band = 6;
 		else
 			continue;
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s\n", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s", "del", a->ts.primary_vid, fcfg->vid, band, fcfg->name);
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s\n", "del", a->ts.primary_vid, acfg->vid, band, acfg->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s", "del", a->ts.primary_vid, acfg->vid, band, acfg->name);
 	}
 
 	/* if pvid was previously enabled, disable and wake nl */
@@ -3011,24 +3011,24 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 		struct tlv_bbss_config *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	struct netif_fh *fh;
+	struct netif_ap *ap;
 	bool add;
 
-	fh = wifi_get_netif_by_bssid(a, p->bssid);
-	if (!fh)
+	ap = wifi_get_netif_by_bssid(a, p->bssid);
+	if (!ap)
 		return -1;
 
-	if (!fh->cfg || !(fh->cfg->multi_ap & 1))
+	if (!ap->cfg || !(ap->cfg->multi_ap & 1))
 		return -1;
 
 	add = (p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED);
 	config_update2("mapagent", &a->cfg, "ap", "ifname",
-			fh->cfg->name, "disallow_bsta_profile",
+			ap->cfg->name, "disallow_bsta_profile",
 			add, "1", 1);
 
 	add = (p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED);
 	config_update2("mapagent", &a->cfg, "ap", "ifname",
-			fh->cfg->name, "disallow_bsta_profile",
+			ap->cfg->name, "disallow_bsta_profile",
 			add, "2", 1);
 
 	return 0;
@@ -3038,22 +3038,22 @@ int agent_fill_backhaul_bss_config_all(struct agent *a,
 		struct tlv_bbss_config *p, struct uci_context *ctx,
 		struct uci_package *pkg)
 {
-	struct netif_fhcfg *fhcfg = NULL;
+	struct netif_apcfg *apcfg = NULL;
 
-	list_for_each_entry(fhcfg, &a->cfg.fhlist, list) {
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		bool add;
 
-		if (!(fhcfg->multi_ap & 1))
+		if (!(apcfg->multi_ap & 1))
 			continue;
 
 		add = (p->config & BBSS_CONFIG_P1_BSTA_DISALLOWED);
 		config_update2("mapagent", &a->cfg, "ap", "ifname",
-				fhcfg->name, "disallow_bsta_profile",
+				apcfg->name, "disallow_bsta_profile",
 				add, "1", 1);
 
 		add = (p->config & BBSS_CONFIG_P2_BSTA_DISALLOWED);
 		config_update2("mapagent", &a->cfg, "ap", "ifname",
-				fhcfg->name, "disallow_bsta_profile",
+				apcfg->name, "disallow_bsta_profile",
 				add, "2", 1);
 	}
 
@@ -3107,20 +3107,20 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 		memcpy(&t->data[offset], r->macaddr, 6);
 		offset += 6;
 		for (j = 0; j < a->radios[i].num_bss; j++) {
-			struct netif_fh *fh;
+			struct netif_ap *ap;
 
-			fh = wifi_get_netif_by_bssid(a, r->bsslist[j].bssid);
-			if (!fh)
+			ap = wifi_get_netif_by_bssid(a, r->bsslist[j].bssid);
+			if (!ap)
 				continue;
 
-			if (!(fh->cfg->multi_ap & 0x01))
+			if (!(ap->cfg->multi_ap & 0x01))
 				continue;
 
 			/* TODO: currently assume at most one bbss per radio */
 			t->data[offset] = 1;
 			offset += 1;
 
-			memcpy(&t->data[offset], fh->bssid, 6);
+			memcpy(&t->data[offset], ap->bssid, 6);
 			offset += 6;
 			found = true;
 			break; /* TODO: currently assume at most one bbss per radio */
@@ -3654,15 +3654,15 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 
 #if 1 /* TODO: replace with stalist when ready for use */
 			{
-				struct netif_fh *fh;
+				struct netif_ap *ap;
 				struct sta *s;
 				uint16_t num_sta = 0;
 
-				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
-				if (!fh)
+				ap = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+				if (!ap)
 					continue;
 
-				list_for_each_entry(s, &fh->stalist, list)
+				list_for_each_entry(s, &ap->stalist, list)
 					num_sta++;
 
 				/* num_client */
@@ -3670,7 +3670,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 				offset += 2;
 
 
-				list_for_each_entry(s, &fh->stalist, list) {
+				list_for_each_entry(s, &ap->stalist, list) {
 					uint16_t conntime = 0;
 
 					/* macaddr */
@@ -3951,7 +3951,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 			/* only report BSS in PWR_ON or PWR_SAVE mode that are in fronthaul*/
 			if (a->radios[i].bsslist[j].enabled) {
 				int len;
-				struct netif_fh *fh;
+				struct netif_ap *ap;
 
 				(*num_bss)++;
 
@@ -3963,31 +3963,31 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 				t->len += 6;
 
 				/*report bits */
-				fh = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
-				if (!fh)
+				ap = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
+				if (!ap)
 					continue;
 
 				/* Here the in use flag is 0 and not in use flag is 1*
 				 * So if it is backhaul the fronthaul flag is 1
 				 */
-				if (fh->cfg->multi_ap == 0x01 || fh->cfg->multi_ap == 0x03) {
+				if (ap->cfg->multi_ap == 0x01 || ap->cfg->multi_ap == 0x03) {
 					/*As the R1 or R2 disallow will only happen in backhaul*/
-					if (fh->cfg->bsta_disallow == 0x01)
+					if (ap->cfg->bsta_disallow == 0x01)
 						report = report | 0x20;
-					else if (fh->cfg->bsta_disallow == 0x02)
+					else if (ap->cfg->bsta_disallow == 0x02)
 						report = report | 0x10;
-					else if (fh->cfg->bsta_disallow == 0x03) {
+					else if (ap->cfg->bsta_disallow == 0x03) {
 						report = report | 0x20;
 						report = report | 0x10;
 					}
 				}
 
 				/* Backhaul BSS 'in use' flag */
-				if (fh->cfg->multi_ap & 0x01)
+				if (ap->cfg->multi_ap & 0x01)
 					report = report | 0x80;
 
 				/* Fronthaul BSS 'in use' flag */
-				if (fh->cfg->multi_ap & 0x02)
+				if (ap->cfg->multi_ap & 0x02)
 					report = report | 0x40;
 
 				/*TODO BSS_CONFIG_MBSSID*/
