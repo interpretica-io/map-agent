@@ -2604,9 +2604,19 @@ out_str:
 	}
 }
 
+static void agent_init_ifaces_assoc_mode(struct agent *a)
+{
+	const struct netif_ap *iface;
+
+	list_for_each_entry(iface, &a->aplist, list) {
+		wifi_set_backhaul_bss_association_mode(iface->name,
+						       iface->cfg->disallow_assoc);
+	}
+}
+
 static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
 {
-	struct netif_ap *iface = get_netif_by_name(a, ifname);
+	const struct netif_ap *iface = get_netif_by_name(a, ifname);
 
 	if (iface) {
 		wifi_set_backhaul_bss_association_mode(ifname,
@@ -6807,6 +6817,8 @@ void run_agent(void)
 	setenv("AL_BRIDGE", w->cfg.al_bridge, 1);
 
 	agent_init_wsc_attributes(w);
+
+	agent_init_ifaces_assoc_mode(w);
 
 	//memcpy(w->cntlr_almac, w->cfg.cntlr_almac, 6);
 

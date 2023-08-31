@@ -623,8 +623,8 @@ out:
 }
 
 /* below functions are mostly taken from ieee1905d */
-bool uci_check_wifi_iface(char *package_name, char *ifname,
-		char *section)
+bool uci_check_wifi_iface(const char *package_name, const char *ifname,
+		const char *section)
 {
 	bool ret;
 	struct uci_context *ctx;
@@ -665,9 +665,9 @@ bool uci_check_wifi_iface(char *package_name, char *ifname,
 	return ret;
 }
 
-bool uci_set_wireless_interface_option(char *package_name,
-		char *section_type, char *search_key, char *search_val,
-		char *option, char *value)
+bool uci_set_wireless_interface_option(const char *package_name,
+		const char *section_type, const char *search_key, const char *search_val,
+		const char *option, const char *value)
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
@@ -767,8 +767,8 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 	return true;
 }
 
-bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
-		char *section_type, char *section_name)
+bool uci_add_wireless_iface_sec(const char *package_name, const char *interface_name,
+		const char *section_type, const char *section_name)
 {
 	struct uci_context *ctx;
 	struct uci_package *pkg;
@@ -2496,6 +2496,7 @@ static int agent_config_get_ap(struct agent_config *a,
 		AP_VID,
 		AP_TYPE,
 		AP_BSTA_DISALLOW,
+		AP_DISALLOW_ASSOC,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2516,7 +2517,8 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
 		{ .name = "vid", .type = UCI_TYPE_STRING },
 		{ .name = "type", .type = UCI_TYPE_STRING },
-		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST }
+		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST },
+		{ .name = "disallow_assoc", .type = UCI_TYPE_STRING }
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_apcfg *ap;
@@ -2676,6 +2678,9 @@ static int agent_config_get_ap(struct agent_config *a,
 			ap->bsta_disallow |= profile;
 		}
 	}
+
+	if (tb[AP_DISALLOW_ASSOC])
+		ap->disallow_assoc = atoi(tb[AP_DISALLOW_ASSOC]->v.string);
 
 	return 0;
 }
@@ -4029,3 +4034,18 @@ int agent_config_opclass(struct  wifi_radio_element *radio)
 	return 0;
 }
 
+void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc)
+{
+	bool ret = uci_check_wifi_iface(UCI_AGENT, interface_name, UCI_AP_AGENT);
+
+	if (!ret) {
+		ret = uci_add_wireless_iface_sec(UCI_AGENT, interface_name,
+						 UCI_AP_AGENT, NULL);
+		if (!ret)
+			return;
+	}
+
+	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
+					  interface_name, "disallow_assoc",
+					  disallow_assoc ? "1" : "0");
+}

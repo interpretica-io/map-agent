@@ -3982,8 +3982,10 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 			 __func__, disallow ? "Disallow" : "Allow", MAC2STR(data->bssid), ap->name);
 
 		ret = wifi_set_backhaul_bss_association_mode(ap->name, disallow);
-		if (!ret)
+		if (!ret) {
 			ap->cfg->disallow_assoc = disallow;
+			uci_apply_bss_association_mode(ap->name, disallow);
+		}
 
 		return ret;
 	}

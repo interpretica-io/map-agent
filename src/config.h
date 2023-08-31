@@ -331,13 +331,13 @@ int config_add_default_wifi_iface(const char *config, const char *type,
 		const char *ifname, const char *device, const char *network,
 		const char *mode);
 
-bool uci_check_wifi_iface(char *package_name, char *ifname,
-		char *section);
-bool uci_set_wireless_interface_option(char *package_name,
-		char *section_type, char *search_key, char *search_val,
-		char *option, char *value);
-bool uci_add_wireless_iface_sec(char *package_name, char *interface_name,
-		char *section_type, char *section_name);
+bool uci_check_wifi_iface(const char *package_name, const char *ifname,
+		const char *section);
+bool uci_set_wireless_interface_option(const char *package_name,
+		const char *section_type, const char *search_key, const char *search_val,
+		const char *option, const char *value);
+bool uci_add_wireless_iface_sec(const char *package_name, const char *interface_name,
+		const char *section_type, const char *section_name);
 int agent_init_wsc_attributes(struct agent *a);
 int wifi_get_section_option(const char *package, const char *sec_type,
 			    const char *sec_key, const char *sec_value,
@@ -369,5 +369,6 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint8_t *channel_list, int channel_num);
 int agent_config_opclass(struct  wifi_radio_element *radio);
+void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc);
 
 #endif
