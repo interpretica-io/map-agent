@@ -167,6 +167,12 @@ sync_credentials() {
 	json_cleanup
 }
 
+wireless_reload() {
+	# will be invoked by mapagent when WIRELESS_EXPLICIT_RELOAD set
+	logger -t multiap "wireless reload"
+	wifi reload
+}
+
 write_credentials() {
 	config_load mapagent
 
@@ -954,6 +960,7 @@ shift
 case "$func" in
 	conf) setup_conf;;
 	wireless_teardown) wireless_teardown;;
+	wireless_reload) wireless_reload;;
 	setup_network) setup_network;;
 	setup_wireless) setup_wireless;;
 	write_credentials) write_credentials;;

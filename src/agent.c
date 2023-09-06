@@ -6281,6 +6281,10 @@ static void agent_reload_cb(atimer_t *t)
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {
 		dbg("|%s:%d| apconf reload wireless\n", __func__, __LINE__);
 		uci_reload_services("wireless");
+
+#ifdef WIRELESS_EXPLICIT_RELOAD
+		agent_exec_platform_scripts("wireless_reload");
+#endif
 	}
 
 	a->reconfig_reason = 0;
