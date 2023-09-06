@@ -5528,6 +5528,39 @@ static void update_neighbor_params(struct agent *a, uint8_t *bssid,
 	}
 }
 
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac,
+		uint8_t classid, uint8_t channel, const struct timespec *tsp)
+{
+	dbg("|%s:%d| updating reg/ch for neighbors on radio " MACFMT "\n",
+	    __func__, __LINE__, MAC2STR(radio_mac));
+
+	struct netif_ap *p = NULL;
+	struct neighbor *n = NULL;
+
+	if (!channel || !classid)
+		return;
+
+	list_for_each_entry(p, &a->aplist, list) {
+		list_for_each_entry(n, &p->nbrlist, list) {
+			if (!memcmp(n->radio_mac, radio_mac, 6)) {
+				n->nbr.reg = classid;
+				n->nbr.channel = channel;
+				/* refresh last seen */
+				if (!tsp)
+					timestamp_update(&n->tsp);
+				else
+					n->tsp = *tsp;
+
+				n->flags &= ~NBR_FLAG_DRV_UPDATED;
+				/* Synchronize nbr list in driver */
+				reschedule_nbrlist_update(p);
+			}
+		}
+	}
+}
+#endif
+
 /* Uses data collected in scan cache to update ALL neighbors */
 void update_neighbors_from_scancache(struct agent *a,
 		struct wifi_scanresults *results)
@@ -5617,6 +5650,52 @@ int handle_wifi_radio_scan_finished(struct agent *a,
 
 	return ret;
 }
+
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = (struct agent *)agent;
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
+	int idx = 0;
+	int ret = -1;
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return ret;
+	}
+
+	while (idx < TLV_MAXNUM && tv[0][idx]) {
+		int offset = 0;
+		uint8_t radio_mac[6] = {0};
+		uint8_t *p = (uint8_t *)tv[0][idx++]->data;
+		uint8_t channel = 0, opclass = 0;
+		int num_opclass;
+		int i;
+
+		memcpy(radio_mac, &p[offset], 6);
+		offset += 6;
+
+		num_opclass = p[offset++];
+
+		for (i = 0; i < num_opclass; i++) {
+			opclass = p[offset++];
+			channel = p[offset++];
+		}
+
+		/* TODO handle 80+80 in the future */
+
+		update_neighbor_params_for_radio(a, radio_mac, opclass, channel, NULL);
+
+		offset++; /* txpower */
+	}
+
+	return ret;
+}
+#endif
 
 int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
@@ -6315,6 +6394,9 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x05] = handle_channel_pref_report, */
 	[0x06] = handle_channel_sel_request,
 	/* [0x07] = handle_channel_sel_response, */
+#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
+	[0x08] = handle_oper_channel_report,
+#endif
 	[0x09] = handle_sta_caps_query,
 	/* [0x0a] = handle_sta_caps_report, */
 	[0x0b] = handle_ap_metrics_query,
