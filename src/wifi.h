@@ -166,6 +166,7 @@ int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason);
 
 
 int c2f(int chan);
+int c2f_band(int chan, enum wifi_band band);
 uint32_t wifi_bw_to_bw(enum wifi_bw bw);
 enum wifi_bw bw_to_wifi_bw(uint32_t bandwidth);
 

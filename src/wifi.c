@@ -385,6 +385,36 @@ int wifi_ap_stats(const char *ifname, struct wifi_ap_stats *stats)
 	return ret;
 }
 
+int c2f_band(int chan, enum wifi_band band)
+{
+
+	if (chan <= 0)
+		return -EINVAL;
+
+	switch (band) {
+	case BAND_2:
+		if (chan <= 14)
+			return (chan < 14) ?
+				2407 + chan * 5 :
+				2484;
+		break;
+	case BAND_5:
+		if (chan > 32 && chan <= 196)
+			return (chan >= 182) ?
+				4000 + chan * 5 :
+				5000 + chan * 5;
+		break;
+	case BAND_6:
+		if (chan >= 1 && chan <= 233)
+			return 5950 + chan * 5;
+		break;
+	default:
+		break;
+	}
+
+	return -EINVAL;
+}
+
 int c2f(int chan)
 {
 	int freq = 0;

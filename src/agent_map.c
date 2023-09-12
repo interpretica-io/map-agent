@@ -2795,6 +2795,41 @@ int get_op_class_sec(int op_class)
 	return 0;
 }
 
+enum wifi_band get_op_class_band(int op_class)
+{
+	switch (op_class) {
+	case 81:
+	case 82:
+	case 83:
+	case 84:
+		return BAND_2;
+	case 115:
+	case 116:
+	case 117:
+	case 118:
+	case 119:
+	case 120:
+	case 121:
+	case 122:
+	case 123:
+	case 124:
+	case 125:
+	case 126:
+	case 127:
+	case 128:
+	case 129:
+	case 130:
+		return BAND_5;
+	case 131:
+	case 132:
+	case 133:
+	case 134:
+		return BAND_6;
+	default:
+		return BAND_UNKNOWN;
+	}
+}
+
 int get_op_class_bw(int op_class)
 {
 	switch (op_class) {
@@ -2806,6 +2841,7 @@ int get_op_class_bw(int op_class)
 	case 81:
 	case 82:
 	case 124:
+	case 131:
 		return 20;
 	case 116:
 	case 119:
@@ -2817,11 +2853,15 @@ int get_op_class_bw(int op_class)
 	case 84:
 	case 126:
 	case 127:
+	case 132:
 		return 40;
 	case 128:
 	case 130:
+	case 133:
+	case 135:
 		return 80;
 	case 129:
+	case 134:
 		return 160;
 	default:
 		return 0;
@@ -2923,7 +2963,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 		return -1;
 
 	param.bandwidth = get_op_class_bw(opclass);
-	param.freq = c2f(channel);
+	param.freq = c2f_band(channel, get_op_class_band(opclass));
 	param.count = 5;
 	param.sec_chan_offset = get_op_class_sec(opclass);
 
