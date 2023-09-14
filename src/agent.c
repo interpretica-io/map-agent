@@ -6450,7 +6450,7 @@ static void agent_metric_report_timer_cb(atimer_t *t)
 		goto refresh_interval;
 
 	send_ap_metrics_response(a, cmdu, n);
-
+	cmdu_free(cmdu);
 refresh_interval:
 	timer_set(&cfg->metric_report_timer,
 			cfg->pcfg->report_interval * 1000);
