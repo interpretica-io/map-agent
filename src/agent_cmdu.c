@@ -1567,7 +1567,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 			uint32_t chan = r->current_channel;
 			uint32_t op_class = r->current_opclass;
 
-			if (!r->name || !strlen(r->name))
+			if (!strlen(r->name))
 				continue;
 
 			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, 0, op_class);
