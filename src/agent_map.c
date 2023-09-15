@@ -3245,8 +3245,10 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	memcpy(&radio->req_opclass, &opclass, sizeof(opclass));
 
 	/* Don't fail if all opclasses/channels with pref=0 */
-	if (!target_opclass || !target_channel)
+	if (!target_opclass || !target_channel) {
+		radio->report_oper_channel = true;
 		goto exit;
+	}
 
 	if (ret) {
 		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
