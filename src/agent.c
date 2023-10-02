@@ -1052,7 +1052,6 @@ static void wifi_sta_finalize(atimer_t *t)
 
 	list_for_each_entry_safe(p, tmp, &vif->stalist, list) {
 		if (!memcmp(p->macaddr, s->macaddr, 6)) {
-			s->ref--;
 			if (s->legacy_steered)
 				s->legacy_steered = false;
 
@@ -1087,7 +1086,6 @@ static int steer_sta_legacy(struct sta *s)
 	}
 
 	s->legacy_steered = true;
-	s->ref++;
 	dbg("Try to Legacy Steer " MACFMT " ------>\n", MAC2STR(s->macaddr));
 	wifi_disconnect_sta(vif->name, s->macaddr, reason);
 	wifiagent_log_steer(vif->agent, s->macaddr, vif->name,
@@ -1493,7 +1491,6 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 		if (!memcmp(sptr->macaddr, macaddr, 6)) {
 			dbg("STA " MACFMT "already in list.\n",
 					MAC2STR(macaddr));
-			sptr->ref++;
 			if (sptr->legacy_steered) {
 				timer_set(&sptr->sta_finalize_timer,
 						ifptr->cfg->steer_legacy_retry_secs * 1000);
@@ -1511,7 +1508,6 @@ static int wifi_add_sta(struct agent *a, const char *vif,
 	memset(new, 0, sizeof(struct sta));
 	memcpy(new->macaddr, macaddr, 6);
 	new->vif = ifptr;
-	new->ref++;
 	timer_init(&new->sta_timer, wifi_sta_periodic_run);
 	timer_init(&new->sta_bcn_req_timer, wifi_sta_bcn_req);
 	timer_init(&new->sta_steer_timer, wifi_sta_steer_timeout);
@@ -1559,29 +1555,25 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 	list_for_each_entry_safe(s, tmp, &ifptr->stalist, list) {
 		if (!memcmp(s->macaddr, macaddr, 6)) {
 			/* TODO: defer delete if in periodic_run..lock? */
-			s->ref--;
-			if (!s->ref) {
-				dbg("Delete STA " MACFMT "record\n",
-							MAC2STR(macaddr));
-				timer_del(&s->sta_finalize_timer);
-				timer_del(&s->sta_steer_timer);
-				timer_del(&s->sta_bcn_req_timer);
-				timer_del(&s->sta_timer);
-				list_del(&s->list);
-				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
-				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
-				if (s->assoc_frame) {
-					free(s->assoc_frame->frame);
-					free(s->assoc_frame);
-				}
-				free(s);
-				return 0;
+
+			dbg("Delete STA " MACFMT "record\n",
+						MAC2STR(macaddr));
+			timer_del(&s->sta_finalize_timer);
+			timer_del(&s->sta_steer_timer);
+			timer_del(&s->sta_bcn_req_timer);
+			timer_del(&s->sta_timer);
+			list_del(&s->list);
+			list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
+			list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
+			if (s->assoc_frame) {
+				free(s->assoc_frame->frame);
+				free(s->assoc_frame);
 			}
+			free(s);
 			return 0;
 		}
 	}
 	ifptr->nbr_sta--;
-
 	return -2;
 }
 
