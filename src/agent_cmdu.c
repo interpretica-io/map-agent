@@ -1389,6 +1389,25 @@ error:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
+		uint8_t *origin, uint16_t mid)
+{
+	struct cmdu_buff *resp = NULL;
+
+	/* query i1905d base CMDU */
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_LINK_METRIC_RESPONSE, NULL);
+	if (!resp) {
+		dbg("No response from stack when generating 0x%04x\n",
+				CMDU_TYPE_LINK_METRIC_RESPONSE);
+		return NULL;
+	}
+
+	cmdu_set_mid(resp, mid);
+	memcpy(resp->origin, origin, 6);
+	cmdu_put_eom(resp);
+	return resp;
+}
+
 struct cmdu_buff *agent_gen_cmdu_1905_ack(
 		struct agent *a, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count)

@@ -1114,6 +1114,32 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
+int handle_link_metric_query(void *agent, struct cmdu_buff *rx_cmdu,
+			   struct node *n)
+{
+	trace("%s: --->\n", __func__);
+	struct cmdu_buff *resp;
+	struct agent *a = (struct agent *) agent;
+	int ret;
+
+	resp = agent_gen_link_metric_response(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu));
+	if (!resp)
+		return -1;
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+		        rx_cmdu->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
+	return 0;
+}
+
 #define CTRL_MAC_ERROR		-1
 #define CTRL_MAC_OLD		0
 #define CTRL_MAC_NEW		1
@@ -6392,6 +6418,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	[0x02] = handle_topology_query,
 	[0x03] = handle_topology_response,
 	[0x04] = handle_vendor_specific,
+	[0x05] = handle_link_metric_query,
 	/* hole */
 	[0x07] = handle_ap_autoconfig_search,
 	[0x08] = handle_ap_autoconfig_response,
