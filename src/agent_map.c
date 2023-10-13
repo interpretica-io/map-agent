@@ -2004,7 +2004,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			return -1;
 		}
 
-		if (BIT(4, out.mapie)) {
+		if (BIT1(4, out.mapie)) {
 			err("MAP Extension had teardown bit set, tearing down "\
 					"all MAP interfaces for bssid "	MACFMT \
 					"\n", MAC2STR(bssid));

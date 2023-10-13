@@ -1048,11 +1048,12 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	dbg("  - ENABLED        : %d\n", exts->enabled);
 
 	// if teardown bit is set, return
-	if (BIT(4, out->mapie))
+	if (BIT1(4, out->mapie))
 		return M2_PROCESS_TEARDOWN;
 
-	multi_ap |= (BIT(5, out->mapie) << 1);
-	multi_ap |= BIT(6, out->mapie);
+	multi_ap |= (BIT1(5, out->mapie) << 1);
+	multi_ap |= BIT1(6, out->mapie);
+
 
 	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 

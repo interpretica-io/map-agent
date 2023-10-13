@@ -21,7 +21,11 @@
 
 #define hwaddr_hash(a)	(a[0] ^ a[1] ^ a[2] ^ a[3] ^ a[4] ^ a[5])
 
-#define BIT(m, x)      ((x >> m) & 0x0001)
+#ifndef BIT
+#define BIT(x)  (1 << (x))
+#endif
+
+#define BIT1(m, x)      ((x >> m) & 0x0001)
 
 unsigned char *hwaddr_aton(const char *macstr, unsigned char *mac);
 char *hwaddr_ntoa(const unsigned char *mac, char *macstr);
