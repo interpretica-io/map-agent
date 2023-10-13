@@ -4028,6 +4028,7 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 	struct tlv *tlv;
 	uint8_t *data_ptr;
 	int i;
+	int len = 0;
 
 	// todo: populate with real data
 	uint8_t num_bh_bss_akm_suite_selectors = 2;
@@ -4037,11 +4038,13 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 	if (!tlv)
 		return -1;
 	tlv->type = MAP_TLV_AKM_SUITE_CAPS;
-	tlv->len = 100;
+	tlv->len = 0;
 
 	data_ptr = tlv->data;
 
 	*data_ptr = num_bh_bss_akm_suite_selectors;
+	len++;
+
 	data_ptr += sizeof(num_bh_bss_akm_suite_selectors);
 
 	for (i = 0; i < num_bh_bss_akm_suite_selectors; ++i) {
@@ -4053,9 +4056,12 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 		suite_selector->type = 3;
 
 		data_ptr += sizeof(*suite_selector);
+		len += sizeof(*suite_selector);
 	}
 
 	*data_ptr = num_fh_bss_akm_suite_selectors;
+	len++;
+
 	data_ptr += sizeof(num_fh_bss_akm_suite_selectors);
 
 	for (i = 0; i < num_fh_bss_akm_suite_selectors; ++i) {
@@ -4067,7 +4073,10 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 		suite_selector->type = 3;
 
 		data_ptr += sizeof(*suite_selector);
+		len += sizeof(*suite_selector);
 	}
+
+	tlv->len = len;
 
 	if (cmdu_put_tlv(frm, tlv))
 		return -1;
