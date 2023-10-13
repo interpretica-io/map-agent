@@ -882,6 +882,9 @@ bool validate_ap_autoconfig_search(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_
  * 1: SupportedFreqBand TLV
  * 2: SupportedService TLV
  * 3: MultiAP Profile TLV
+ * 4: Device 1905 Layer Security Capability TLV
+ * 5: DPP Chirp Value TLV
+ * 6: Controller Capability TLV
  **/
 bool validate_ap_autoconfig_response(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile)
 {
@@ -1120,6 +1123,6 @@ bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM],
 		}
 	}
 
-        return true;
+	return true;
 }
 #endif /* EASYMESH_VERSION > 2 */

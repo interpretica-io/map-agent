@@ -195,4 +195,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 				 uint8_t *enrollee, uint8_t frametype,
 				 uint16_t framelen, uint8_t *frame);
 #endif
+#if (EASYMESH_VERSION > 5)
+int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);
+#endif
 #endif /* MAPAGENT_TLV_H */

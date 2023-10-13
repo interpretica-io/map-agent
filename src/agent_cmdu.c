@@ -1973,3 +1973,48 @@ out:
 }
 
 #endif // EASYMESH_VERSION > 2
+#if (EASYMESH_VERSION > 5)
+struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
+						uint16_t mid)
+{
+	struct cmdu_buff *frm;
+
+	frm = cmdu_alloc_simple(CMDU_EARLY_AP_CAPABILITY_REPORT, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, origin, 6);
+	cmdu_set_mid(frm, mid);
+
+	if (agent_gen_ap_caps(a, frm)) {
+		dbg("%s: agent_gen_ap_caps failed.\n", __func__);
+		goto out;
+	}
+
+	if (agent_gen_akm_suite_cap(a, frm)) {
+		dbg("%s: agent_gen_akm_suite_cap failed.\n", __func__);
+		goto out;
+	}
+
+	if (agent_gen_wifi7_agent_caps(a, frm)) {
+		dbg("%s: agent_gen_wifi7_agent_cap failed.\n", __func__);
+		goto out;
+	}
+
+	if (agent_gen_profile2_ap_cap(a, frm)) {
+		dbg("%s: agent_gen_profile2_ap_cap failed.\n", __func__);
+		goto out;
+	}
+
+	cmdu_put_eom(frm);
+	return frm;
+
+out:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(frm);
+	return NULL;
+}
+
+#endif // EASYMESH_VERSION > 5

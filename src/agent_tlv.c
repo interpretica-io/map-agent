@@ -4328,3 +4328,67 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 }
 
 #endif
+#if (EASYMESH_VERSION > 5)
+int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	struct tlv_wifi7_agent_caps *data;
+	int offset = 0;
+	int i;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_WIFI7_AGENT_CAPABILITIES;
+	t->len = 0;
+
+	data = (struct tlv_wifi7_agent_caps *) t->data;
+
+	data->max_mldnum = 3;
+	offset++;
+	data->max_linknum = 0xf0; /* 14 Affiliated APs, 0 affiliated BSTAs */
+	offset++;
+	data->flag = 0; /* Dont support TID-to-Link Mapping */
+	offset++;
+
+	offset += 13; /* reserved */
+
+	data->num_radio = a->num_radios;
+	offset++;
+
+	for (i = 0; i < a->num_radios; i++) {
+		struct wifi_radio_element *r = a->radios + i;
+
+		memcpy(&t->data[offset], r->macaddr, 6);
+		offset += 6;
+		offset += 24; /* reserved */
+
+		t->data[offset++] = WIFI7_AP_MLO_EMLMR_SUPPORTED; /* ap_mlo */
+		t->data[offset++] = 0; /* bsta_mlo */
+		t->data[offset++] = 0; /* ap_str->num */
+		t->data[offset++] = 0; /* ap_nstr->num */
+		t->data[offset++] = 0; /* ap_emlsr->num */
+		t->data[offset++] = 1; /* ap_emlmr->num */
+		memcpy(&t->data[offset], r->macaddr, 6);
+		offset += 6; /* ruid */
+		t->data[offset++] = 0; /* freq sep info provided */
+
+		t->data[offset++] = 0; /* bsta_str->num */
+		t->data[offset++] = 0; /* bsta_nstr->num */
+		t->data[offset++] = 0; /* bsta_emlsr->num */
+		t->data[offset++] = 0; /* bsta_emlmr->num */
+
+		//data->num_radio++;
+	}
+
+	t->len = offset;
+
+	if (cmdu_put_tlv(frm, t)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+#endif

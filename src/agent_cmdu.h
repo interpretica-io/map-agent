@@ -95,5 +95,9 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 					      uint16_t hashlen,
 					      uint8_t *hash);
 #endif
+#if (EASYMESH_VERSION > 5)
+struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
+						uint16_t mid);
+#endif
 
 #endif /* MAPAGENT_CMDU_H */

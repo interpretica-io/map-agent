@@ -55,5 +55,4 @@ enum bss_configuration_response_tlvs_order {
 bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], uint8_t profile);
 bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tv_size, uint8_t profile);
 #endif /* EASYMESH_VERSION > 2 */
-
 #endif	/* CMDU_VALIDATE */

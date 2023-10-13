@@ -1398,9 +1398,27 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
+
 	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
+#if (EASYMESH_VERSION > 5) /* supported already in 3 */
+	if (tv[6][0]) {
+		struct tlv_controller_cap *cntlr_cap = (struct tlv_controller_cap *) tv[6][0]->data;
+
+		if (cntlr_cap->flag & CONTROLLER_EARLY_AP_CAP_SUPPORTED) {
+			struct cmdu_buff *cmdu;
+
+			cmdu = agent_gen_early_ap_cap_report(a, rx_cmdu->origin,
+							cmdu_get_mid(rx_cmdu));
+			if (cmdu) {
+				agent_send_cmdu(a, cmdu);
+				cmdu_free(cmdu);
+			}
+		}
+
+	}
+#endif
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
 		dbg("|%s:%d| new controller found! Activate autoconfiguration"\
 				" for all radios\n", __func__, __LINE__);
@@ -6489,6 +6507,7 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* hole */
 	[0x35] = handle_agent_list,
 #endif
+
 };
 
 
