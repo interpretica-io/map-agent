@@ -2467,11 +2467,11 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 	if (tb[BK_PRIORITY])
 		bk->priority = atoi(tb[BK_PRIORITY]->v.string);
 	else {
-		if (bk->band == 2)
+		if (bk->band == BAND_2)
 			bk->priority = 2;
-		else if (bk->band == 5)
+		else if (bk->band == BAND_5)
 			bk->priority = 1;
-		else if (bk->band == 6)
+		else if (bk->band == BAND_6)
 			bk->priority = 0;
 	}
 
