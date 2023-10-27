@@ -332,8 +332,6 @@ struct netif_bk {
 	bool wps_active;
 	struct netif_bkcfg *cfg;
 #if (EASYMESH_VERSION > 2)
-	struct dpp_creds creds;
-	enum dpp_responder_state dpp_state;
 	struct dpp_uri_cfg *dpp_cfg;
 	atimer_t dpp_do_chirp;
 #endif
@@ -700,7 +698,6 @@ struct agent {
 	struct list_head wdslist;
 
 #if (EASYMESH_VERSION > 2)
-	struct dpp_context_wifi dpp_ctx;
 	void *dpp;
 	struct dpp_peer *own_peer;
 #endif

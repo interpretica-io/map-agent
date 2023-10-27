@@ -3478,64 +3478,11 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	}
 #if (EASYMESH_VERSION > 2)
 	else if (!strncmp(path, "hostapd.", 8)) {
-		char *ifname = path + 8;
-		struct netif_ap *ap;
-		struct dpp_enrollee *e;
-
 		/*
 		 * QoS rules are volatile and cannot be stored, so they have to be
 		 * reapplied after hostapd restarts
 		 */
 		qos_apply_dscp_rules(agent);
-
-		if (memcmp(a->cntlr_almac, a->almac, 6))
-			return;
-
-		/* need to re-do csign etc. upon hostapd going up/down */
-		/* we actually need to re-do all uris etc. */
-		warn("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
-
-		ap = get_netif_by_name(a, ifname);
-		if (!ap)
-			return;
-
-		list_for_each_entry(e, &a->dpp_ctx.enrolleelist, list) {
-			char fmt[1024] = {0};
-			char encryption[64] = {0};
-			char hex_key[129] = {0};
-			char hex_ssid[65] = {0};
-			uint16_t port = 0;
-			enum wifi_band band;
-			char *ifname;
-
-			if (!ap->cfg || !(ap->cfg->multi_ap & 0x02))
-				continue;
-
-			band = ap->cfg->band;
-
-			if (e->band != band)
-				continue;
-
-			ifname = agent_get_backhaul_hex(a, band, encryption, hex_ssid, hex_key);
-			if (!ifname)
-				continue;
-
-			if (e->bootstrap_id) {
-				snprintf(fmt, sizeof(fmt), "dpp del_uri_controller %d", e->bootstrap_id);
-				agent_exec_platform_scripts(fmt);
-				e->bootstrap_id = 0;
-			}
-
-			port = dpp_get_controller_tcp_port(a, band);
-
-			/* TODO: may want to split into 2 different CMDs */
-			snprintf(fmt, sizeof(fmt), "dpp set_bootstrap %s \"%s\" %s %s %s %d", ap->ifname, e->uri, encryption, hex_ssid, hex_key, port);
-			e->bootstrap_id = agent_exec_platform_scripts(fmt);
-			if (!strcmp(encryption, "dpp")) {
-				snprintf(fmt, sizeof(fmt), "dpp csign_gen %s %s %s", ifname, encryption, hex_ssid);
-				agent_exec_platform_scripts(fmt);
-			}
-		}
 	}
 #endif
 }
@@ -4240,8 +4187,6 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.radio", wifi_cac_event_handler},
 #if (EASYMESH_VERSION > 2)
 		{ "wifi.sta", dpp_sta_event_handler },
-		{ "wifi.ap", dpp_configurator_evh},
-		{ "wifi.bsta", dpp_enrollee_evh}
 #endif
 	};
 
@@ -5099,10 +5044,6 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 	timer_init(&n->steer_timeout, bsta_steer_cb);
 	n->wifi = WIFI_OBJECT_INVALID;
 	n->radio = WIFI_OBJECT_INVALID;
-
-#if (EASYMESH_VERSION > 2)
-	timer_init(&n->dpp_do_chirp, dpp_period_chirp);
-#endif
 
 	return n;
 }
@@ -6571,10 +6512,6 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
 	INIT_LIST_HEAD(&a->wdslist);
-#if (EASYMESH_VERSION > 2)
-	INIT_LIST_HEAD(&a->dpp_ctx.enrolleelist);
-	INIT_LIST_HEAD(&a->dpp_ctx.chirplist);
-#endif
 
 	a->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
 	a->cntlr_select.auto_detect = CONTROLLER_SELECT_AUTODETECT;
@@ -6707,17 +6644,7 @@ void run_agent(void)
 	w->ts.nl_sk.fd = nl_socket_get_fd(w->ts.nl_main_sk);
 	uloop_fd_add(&w->ts.nl_sk, ULOOP_READ);
 #if (EASYMESH_VERSION > 2)
-	w->dpp_ctx.dpp_fd = dpp_create_server(8908);
-	//w->dpp_ctx.dpp_fd = connect_to_server("0.0.0.0", 8908);
-	if (w->dpp_ctx.dpp_fd) {
-		int ret;
-
-		w->dpp_ctx.dpp_sk.cb = dpp_event_uloop_cb;
-		w->dpp_ctx.dpp_sk.fd = w->dpp_ctx.dpp_fd;
-		ret = uloop_fd_add(&w->dpp_ctx.dpp_sk, ULOOP_READ | ULOOP_EDGE_TRIGGER);
-		err("setup dpp_sk!! ret:%d fd:%d\n", ret, w->dpp_ctx.dpp_fd);
-	}
-
+#if 0
 	if (w->cfg.persist_uri) {
 		/* attempt to read ec private key */
 		dpp_get_keys(w);
@@ -6726,6 +6653,7 @@ void run_agent(void)
 		if (!w->dpp_ctx.ec_key)
 			dpp_gen_keypair(w);
 	}
+#endif
 #endif
 
 	ubus_add_uloop(ctx);

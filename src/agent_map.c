@@ -6360,13 +6360,16 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	struct encap_dpp_frame *frm;
 	bool mac_present;
 	//bool is_dpp_frame;
-	struct dpp_enrollee *e;
 	uint8_t *enrollee;
 	uint16_t len;
-	bool found_hash = false;
 	int offset = 0;
-	struct dpp_chirp *c;
-	struct dpp_frame *frame;
+	uint8_t hashlen;
+	uint8_t *hash = NULL;
+
+	UNUSED(hashlen);
+	UNUSED(enrollee);
+	UNUSED(a);
+	UNUSED(a);
 
 	if (!validate_proxied_encap_dpp(cmdu, tv)) {
 		dbg("cmdu validation: [PROXIED_ENCAP_DPP] failed\n");
@@ -6395,25 +6398,11 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	offset += 6;
 	enrollee = (uint8_t *) encap->dst.addr;
 
-	e = dpp_enrollee_get(a, enrollee);
-	if (!e) {
-		dbg("|%s:%d| enrollee "MACFMT" is not known!\n", __func__,
-		    __LINE__, MAC2STR(enrollee));
-		return -1;
-	}
-
 	frm = (struct encap_dpp_frame *) &t->data[offset];
 
 	/* Encapsulated frame length */
 	len = BUF_GET_BE16(frm->len);
 	dump(frm->frame, len, "PROXIED CMDU FRAME");
-
-	frame = dpp_enrollee_add_frame(a, e, frm->type, len, frm->frame);
-	if (!frame) {
-		dbg("|%s:%d| frame for type:%d failed to allocate!\n", __func__,
-		    __LINE__, frm->type);
-		return -1;
-	}
 
 	/* Zero or One Chirp Value TLV */
 	if (tv[PROXIED_ENCAP_CHIRP_VALUE_IDX][0]) {
@@ -6425,18 +6414,10 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 		offset = 1;
 		if (mac_present) {
-			uint8_t hashlen;
-			uint8_t *hash;
-			int rc;
-
 			offset += 6;
 			hashlen = t->data[offset++];
 			hash = &t->data[offset];
 			offset += len;
-
-			rc = dpp_enrollee_update_hash(a, e, hashlen, hash);
-			if (!rc)
-				found_hash = true;
 		}
 
 	}
@@ -6444,7 +6425,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	/* if we did not get hash from chirp, we can extract it
 	 * from presence announcement frames
 	 */
-	if (!found_hash && frm->type == DPP_PA_PRESENCE_ANNOUNCEMENT) {
+	if (!hash) {
 		uint8_t *data = frm->frame;
 
 		if (len < 12) {
@@ -6468,41 +6449,24 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 					   DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
 					   &attrlen);
 			if (pos) {
-				int rc;
-
-				rc = dpp_enrollee_update_hash(a, e,
-						(uint8_t) attrlen, ptr);
-				if (!rc)
-					found_hash = true;
+				// TODO: found hash
 			}
 		}
 	}
 
-	if (!e->chirp)
+	if (!hash)
 		return -1;
 
-	c = e->chirp;
-
-	if (c->chirp_fd.fd <= 0) {
-		err("|%s:%d| chirp does not have an open fd:%d!\n",
-		    __func__, __LINE__, c->chirp_fd.fd);
-		return -1;
-	}
-
-	if (found_hash) {
-		switch (frm->type) {
-		case DPP_PA_AUTHENTICATION_REQ:
-			c->auth_req = frame;
-			//break;
-		case DPP_PA_AUTHENTICATION_CONF:
-		case DPP_PUB_AF_GAS_INITIAL_RESP:
-			socket_send_dpp_tcp_message(c->chirp_fd.fd,
-						    frm->frame,
-						    len);
-			break;
-		default:
-			break;
-		}
+	switch (frm->type) {
+	case DPP_PA_AUTHENTICATION_REQ:
+		// c->auth_req = frame;
+		//break;
+	case DPP_PA_AUTHENTICATION_CONF:
+	case DPP_PUB_AF_GAS_INITIAL_RESP:
+		// TODO: send over air
+		break;
+	default:
+		break;
 	}
 
 	return 0;
@@ -6648,10 +6612,9 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 	struct tlv *tlvs[DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
 	const struct tlv_dpp_uri_bootstrap *dpp_uri_notif;
 	uint8_t *enrollee;
-	struct dpp_enrollee *e;
 	int len;
-	struct netif_ap *ap;
-	int rc;
+
+	UNUSED(a);
 
 	if (!validate_dpp_bootstraping_uri_notification(cmdu, tlvs)) {
 		dbg("cmdu validation: [DPP_BOOTSTRAP_URI_NOTIF] failed\n");
@@ -6669,79 +6632,14 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 	enrollee = (uint8_t *) dpp_uri_notif->bsta;
 	trace("\t\tbsta:" MACFMT "\n", MAC2STR(enrollee));
 
-	e = dpp_enrollee_get(a, enrollee);
-	if (!e) {
-		dbg("|%s:%d| no dpp enrollee for mac "MACFMT", allocate\n",
-		__func__, __LINE__, MAC2STR(enrollee));
-		e = dpp_enrollee_alloc(a, enrollee);
-		if (!e) {
-			dbg("|%s:%d| Failed to allocate enrollee for mac "MACFMT"\n",
-			__func__, __LINE__, MAC2STR(enrollee));
-			return -1;
-		}
-	}
 	/* URI length must be calculated based on TLV length */
 	len = BUF_GET_BE16(t->len) - 18;
 
 	/* URI length */
 	trace("\t\turi_len: %d\n", len);
 
-	memcpy(e->uri, (uint8_t *) dpp_uri_notif->uri, len);
-	trace("\t\tframe: %s\n\n", e->uri);
+	trace("\t\tframe: %s\n\n", dpp_uri_notif->uri);
 	trace("\n");
-
-	rc = dpp_parse_uri_chan_list(a, e, e->uri);
-	if (rc < 0) {
-		dbg("Channel must be included in the URI!\n");
-		dpp_enrollee_free(e);
-		return -1;
-	}
-	e->band = wifi_channel_to_band(e->chan[0].channel);
-
-	if (memcmp(a->cntlr_almac, a->almac, 6))
-		return 0;
-
-	list_for_each_entry(ap, &a->aplist, list) {
-		char fmt[1024] = {0};
-		char encryption[32] = {0};
-		char hex_key[129] = {0};
-		char hex_ssid[65] = {0};
-		uint16_t port = 0;
-		enum wifi_band band;
-		char *ifname;
-
-		if (!ap->cfg || !(ap->cfg->multi_ap & 0x02))
-			continue;
-
-		band = ap->cfg->band;
-
-		if (e->band != band)
-			continue;
-
-		ifname = agent_get_backhaul_hex(a, band, encryption, hex_ssid, hex_key);
-		if (!ifname)
-			continue;
-
-		if (e->bootstrap_id) {
-			snprintf(fmt, sizeof(fmt), "dpp del_uri_controller %d", e->bootstrap_id);
-			agent_exec_platform_scripts(fmt);
-			e->bootstrap_id = 0;
-		}
-
-		port = dpp_get_controller_tcp_port(a, band);
-
-		/* TODO: may want to split into 2 different CMDs */
-		snprintf(fmt, sizeof(fmt),
-			 "dpp set_bootstrap %s \"%s\" %s %s %s %d",
-			 ap->ifname, e->uri, encryption, hex_ssid, hex_key, port);
-		e->bootstrap_id = agent_exec_platform_scripts(fmt);
-		warn("|%s:%d|\n", __func__, __LINE__);
-		if (!strcmp(encryption, "dpp")) {
-			snprintf(fmt, sizeof(fmt), "dpp csign_gen %s %s %s", ifname, encryption, hex_ssid);
-			agent_exec_platform_scripts(fmt);
-		}
-	}
-
 
 	return 0;
 }

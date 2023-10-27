@@ -198,9 +198,7 @@ struct dpp_uri_cfg {
 	enum wifi_band band;
 	char device[16];
 	char uri[128];
-	enum dpp_bootstrap_type type;
 	int num_chan;
-	struct dpp_chan chan[DPP_MAX_CH_OPCLASS];
 	int chirp_int;
 	struct list_head list;
 };

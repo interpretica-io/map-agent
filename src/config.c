@@ -1645,7 +1645,6 @@ struct dpp_uri_cfg *create_dpp_uri_config(struct agent_config *cfg,
 
 	snprintf(new->ifname, 16, "%s", ifname);
 	new->band = BAND_UNKNOWN;
-	new->type = DPP_BOOTSTRAP_QR_CODE_WIFI;
 	new->chirp_int = 10;
 
 	dbg("%s: %s dpp_uri->cfg = %p\n", __func__, new->ifname, new);
@@ -2891,7 +2890,6 @@ static int agent_config_get_dpp_uri(struct agent_config *a,
 	struct uci_option *tb[NUM_POLICIES];
 	const char *ifname;
 	struct dpp_uri_cfg *uri;
-	struct uci_element *xi;
 	bool has_chan = false;
 
 /*
@@ -2943,6 +2941,7 @@ config dpp_uri
 	} else
 		goto out_error;
 
+#if 0
 	if (tb[DPP_TYPE]) {
 		const char *type;
 
@@ -2955,6 +2954,7 @@ config dpp_uri
 		else if (!strcmp(type, "nfc"))
 			uri->type = DPP_BOOTSTRAP_NFC_URI;
 	}
+#endif
 
 	if (tb[DPP_CHIRP_INT]) {
 		int c_int = atoi(tb[DPP_CHIRP_INT]->v.string);
@@ -2964,8 +2964,10 @@ config dpp_uri
 	}
 
 	uri->num_chan = 0;
-
+#if 0
 	if (tb[DPP_CHAN]) {
+		struct uci_element *xi;
+
 		uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
 			warn("|%s:%d|", __func__, __LINE__);
 
@@ -3005,6 +3007,7 @@ config dpp_uri
 			has_chan = true;
 		}
 	}
+#endif
 
 	if (!has_chan)
 		goto out_error;

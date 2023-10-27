@@ -1328,6 +1328,7 @@ static int bss_config_request(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
+#if 0
 static int print_ec_key(struct ubus_context *ctx, struct ubus_object *obj,
 			      struct ubus_request_data *req, const char *method,
 			      struct blob_attr *msg)
@@ -1353,6 +1354,7 @@ static int print_ec_key(struct ubus_context *ctx, struct ubus_object *obj,
 	free(buf);
 	return UBUS_STATUS_OK;
 }
+#endif
 
 static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct ubus_request_data *req, const char *method,
@@ -1361,8 +1363,10 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_buf bb = {};
 	struct dpp_uri_cfg *u;
-	void *o, *t, *oo, *tt;
-	int i;
+	void *o, *t;
+#if 0
+	void *oo;
+#endif
 
 	blob_buf_init(&bb, 0);
 	o = blobmsg_open_array(&bb, "enrollees");
@@ -1372,8 +1376,11 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 		blobmsg_add_u32(&bb, "band", u->band);
 		blobmsg_add_string(&bb, "device", u->device);
 		blobmsg_add_string(&bb, "uri", u->uri);
+#if 0
 		blobmsg_add_string(&bb, "type", dpp_type2str(u->type));
+#endif
 		blobmsg_add_u32(&bb, "chirp_interval", u->chirp_int);
+#if 0
 		blobmsg_add_u32(&bb, "num_chan", u->num_chan);
 		oo = blobmsg_open_array(&bb, "chan");
 		for (i = 0; i < u->num_chan; i++) {
@@ -1384,6 +1391,7 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 			blobmsg_close_table(&bb, tt);
 		}
 		blobmsg_close_array(&bb, oo);
+#endif
 
 		blobmsg_close_table(&bb, t);
 	}
@@ -1449,7 +1457,9 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD("set_backhaul", agent_set_backhaul, set_bh_params),
 #if (EASYMESH_VERSION > 2)
 		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
+#if 0
 		UBUS_METHOD_NOARG("ec_key", print_ec_key),
+#endif
 		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
 #ifdef USE_LIBDPP
 		UBUS_METHOD_NOARG("dpp_enrollee_uri_eth", dbg_dpp_enrollee_uri_eth)
