@@ -63,6 +63,11 @@
 #include "utils/debug.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
+
+#include "config.h"
+#include "nl.h"
+#include "agent.h"
+
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 #include <wifidefs.h>
@@ -70,11 +75,9 @@
 #endif
 
 #include "dpp.h"
-#include "utils/dpp_sock.h"
+#include "dppfrag.h"
+#include "wifi_ubus.h"
 #endif
-#include "config.h"
-#include "nl.h"
-#include "agent.h"
 
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
@@ -6363,13 +6366,6 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	uint8_t *enrollee;
 	uint16_t len;
 	int offset = 0;
-	uint8_t hashlen;
-	uint8_t *hash = NULL;
-
-	UNUSED(hashlen);
-	UNUSED(enrollee);
-	UNUSED(a);
-	UNUSED(a);
 
 	if (!validate_proxied_encap_dpp(cmdu, tv)) {
 		dbg("cmdu validation: [PROXIED_ENCAP_DPP] failed\n");
@@ -6388,10 +6384,8 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 	/* Destination STA MAC Address */
 	if (!mac_present) {
-		/* what do we do if there is no mac address?
-		 * for which frames is this applicable?
-		 */
-		err("|%s:%d| mac not included! Dropping for now (TODO)\n", __func__, __LINE__);
+		err("|%s:%d| no destination mac, drop proxied frame\n",
+		    __func__, __LINE__);
 		return -1;
 	}
 
@@ -6404,67 +6398,56 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	len = BUF_GET_BE16(frm->len);
 	dump(frm->frame, len, "PROXIED CMDU FRAME");
 
-	/* Zero or One Chirp Value TLV */
-	if (tv[PROXIED_ENCAP_CHIRP_VALUE_IDX][0]) {
-		struct tlv_dpp_chirp *chirp;
-
-		t = tv[PROXIED_ENCAP_CHIRP_VALUE_IDX][0];
-		chirp = (struct tlv_dpp_chirp *) t->data;
-		mac_present = (chirp->dst.flag & (1 << 7));
-
-		offset = 1;
-		if (mac_present) {
-			offset += 6;
-			hashlen = t->data[offset++];
-			hash = &t->data[offset];
-			offset += len;
-		}
-
-	}
-
-	/* if we did not get hash from chirp, we can extract it
-	 * from presence announcement frames
-	 */
-	if (!hash) {
-		uint8_t *data = frm->frame;
-
-		if (len < 12) {
-			dbg("|%s:%d| Presence Announcement frame must be at least 12 bytes! Invalid frame\n",
-			    __func__, __LINE__);
-			return -1;
-		}
-
-		if (*data == 0x09) {
-			uint8_t *ptr = data;
-			uint16_t attrlen;
-			uint8_t *pos;
-
-			ptr += 1; /* Type */
-			ptr += 3; /* OUI */
-			ptr += 1; /* OUI Type */
-			ptr += 1; /* Crypto suite */
-			ptr += 1; /* frame type */
-
-			pos = dpp_get_attr(ptr, len - 7,
-					   DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
-					   &attrlen);
-			if (pos) {
-				// TODO: found hash
-			}
-		}
-	}
-
-	if (!hash)
-		return -1;
-
 	switch (frm->type) {
+	case 255:
 	case DPP_PA_AUTHENTICATION_REQ:
-		// c->auth_req = frame;
-		//break;
-	case DPP_PA_AUTHENTICATION_CONF:
-	case DPP_PUB_AF_GAS_INITIAL_RESP:
-		// TODO: send over air
+	case DPP_PA_AUTHENTICATION_CONF: {
+		struct map_macaddr_entry *e;
+		struct netif_ap *ap;
+
+		e = allmac_lookup(&a->peer_table, enrollee, MAC_ENTRY_DPP_ENROLLEE);
+		if (!e) {
+			warn("%s: Enrollee ("MACFMT")not found in htable\n",
+			     __func__, MAC2STR(enrollee));
+			break;
+		}
+
+		ap = (struct netif_ap *) e->data;
+		dbg("%s: ===> frmlen:%d\n", __func__, len);
+		if (len > DPP_FRAG_SIZE && frm->type == 255
+		    && *(frm->frame + 1) == DPP_PUB_AF_GAS_INITIAL_RESP) {
+			uint8_t *buf;
+			uint16_t outlen = 0;
+			uint8_t dialog_token;
+			int ret;
+
+			dialog_token = *(frm->frame + 2);
+
+			buf = dpp_build_gas_initial_response(0, NULL,
+							     WLAN_STATUS_SUCCESS,
+							     dialog_token, true,
+							     &outlen);
+			if (!buf)
+				break;
+
+			wifi_ubus_ap_send_actframe(a->ubus_ctx, ap->ifname,
+						   enrollee, buf, 19, 0, true);
+			free(buf);
+
+			ret = dpp_send_gas_comeback_responses(a, ap, enrollee,
+							      /* skip header */
+							      (frm->frame + 19),
+							      len - 19,
+							      dialog_token);
+			if (ret)
+				break;
+		} else {
+			wifi_ubus_ap_send_actframe(a->ubus_ctx, ap->ifname,
+						   enrollee, frm->frame, len, 0,
+						   true);
+		}
 		break;
+	}
 	default:
 		break;
 	}
@@ -6535,10 +6518,11 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
-	// struct agent *a = (struct agent *)agent;
+	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	int ret = -1;
 	struct tlv_dpp_cce *data;
+	struct netif_ap *ap;
 
 	trace("%s: --->\n", __func__);
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
@@ -6552,6 +6536,14 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 
 	data = (struct tlv_dpp_cce *)tv[0][0]->data;
 	dbg("%s: CCE Advertise flag: %d\n", __func__, data->enable);
+
+
+	list_for_each_entry(ap, &a->aplist, list) {
+		if (ap->cfg && !(ap->cfg->multi_ap & 0x02))
+			continue;
+		ap->cfg->advertise_cce = !!(data->enable);
+		dpp_advertise_cce(a, ap->ifname, data->enable);
+	}
 
 	return 0;
 }

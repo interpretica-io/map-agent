@@ -2364,6 +2364,8 @@ out:
 	return ret;
 }
 
+
+#if (EASYMESH_VERSION > 2)
 int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
                           uint8_t *qos_map, size_t qos_map_len)
 {
@@ -2374,14 +2376,14 @@ int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
 	void *arr;
 	size_t i;
 
-	trace("[%s] %s map of len %zu\n", ifname, __func__, qos_map_len);
-
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
 
+
+	trace("[%s] %s map of len %zu\n", ifname, __func__, qos_map_len);
 	blob_buf_init(&bb, 0);
 
 	arr = blobmsg_open_array(&bb, "set");
@@ -2474,7 +2476,7 @@ int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uin
 		blobmsg_add_string(&bb, "src", src_macstr);
 	/* Frequency*/
 	if (freq)
-		blobmsg_add_u32(&bb, "frequency", freq);
+		blobmsg_add_u32(&bb, "freq", freq);
 	/* Wait time*/
 	if (wait)
 		blobmsg_add_u32(&bb, "wait", wait);
@@ -2491,3 +2493,121 @@ out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
+
+#ifdef USE_LIBDPP
+int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
+			       const char *ifname, uint8_t *dst, uint8_t *frame,
+			       size_t framelen, uint32_t freq, bool hostapd)
+{
+	struct blob_buf bb = {};
+	//char *name = calloc(1, 2000);
+	char name[128] = {0};
+	uint32_t id;
+	int ret = 0;
+	char *buf = NULL;
+	char macstr[18] = {};
+
+	trace("[%s] %s\n", ifname, __func__);
+
+	dump(frame, framelen, "frame we are sending over air");
+	hwaddr_ntoa(dst, macstr);
+
+	/* Get id from ap name */
+	if (hostapd)
+		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	else
+		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK) {
+		warn("|%s:%d| fail\n", __func__, __LINE__);
+		goto out;
+	}
+
+	buf = calloc(1, (framelen * 2) + 1);
+	if (!buf) {
+		warn("|%s:%d| fail\n", __func__, __LINE__);
+		goto out;
+	}
+
+	btostr(frame, framelen, buf);
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "dst", macstr);
+	if (freq)
+		blobmsg_add_u32(&bb, "freq", freq);
+	blobmsg_add_u32(&bb, "wait", 10000);
+
+	blobmsg_add_string(&bb, "frame", buf);
+	ret = ubus_invoke(ubus_ctx, id, "send_action", bb.head, NULL, NULL, 2 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	free(buf);
+	return ret;
+}
+
+int wifi_ubus_ap_dpp_listen(struct ubus_context *ubus_ctx,
+			    const char *ifname, uint32_t freq, bool hostapd)
+{
+	struct blob_buf bb = {};
+	char name[64] = {0};
+	uint32_t id;
+	int ret = 0;
+
+	trace("[%s] %s\n", ifname, __func__);
+
+	/* Get id from ap name */
+	if (hostapd)
+		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	else
+		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK) {
+		warn("|%s:%d| fail\n", __func__, __LINE__);
+		return -1;
+	}
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_u32(&bb, "freq", freq);
+	ret = ubus_invoke(ubus_ctx, id, "dpp_listen", bb.head, NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	trace("[%s] %s ret %d freq %u\n", ifname, __func__, ret, freq);
+	return ret;
+}
+
+int wifi_ubus_ap_dpp_stop_listen(struct ubus_context *ubus_ctx,
+				 const char *ifname, bool hostapd)
+{
+	struct blob_buf bb = {};
+	char name[64] = {0};
+	uint32_t id;
+	int ret = 0;
+
+	trace("[%s] %s\n", ifname, __func__);
+
+	/* Get id from ap name */
+	if (hostapd)
+		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	else
+		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK) {
+		warn("|%s:%d| fail\n", __func__, __LINE__);
+		return -1;
+	}
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ubus_ctx, id, "dpp_stop_listen", bb.head, NULL, NULL, 2 * 1000);
+
+	blob_buf_free(&bb);
+
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
+#endif
+#endif

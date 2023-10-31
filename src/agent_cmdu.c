@@ -1967,10 +1967,10 @@ out:
 struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 					      uint8_t *enrollee,
 					      uint8_t frametype,
-					      uint16_t framelen,
 					      uint8_t *frame,
-					      uint16_t hashlen,
-					      uint8_t *hash)
+					      uint16_t framelen,
+					      uint8_t *hash,
+					      uint16_t hashlen)
 {
 	struct cmdu_buff *frm;
 	uint16_t mid = 0;
@@ -2073,6 +2073,38 @@ out:
 	cmdu_free(frm);
 	return NULL;
 }
+
+struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
+					      uint8_t *enrollee,
+					      uint8_t *hash,
+					      uint16_t hashlen)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
+
+	frm = cmdu_alloc_simple(CMDU_CHIRP_NOTIFICATION, &mid);
+	if (!frm) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, a->cntlr_almac, 6);
+
+	/* One DPP Chirp Value TLV */
+	if (agent_gen_dpp_chirp_value(a, frm, enrollee, 1, hashlen, hash)) {
+		dbg("%s: agent_gen_chirp_value_tlv failed.\n", __func__);
+		goto out;
+	}
+
+	cmdu_put_eom(frm);
+	return frm;
+
+out:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(frm);
+	return NULL;
+}
+
 #endif // EASYMESH_VERSION > 2
 
 #if (EASYMESH_VERSION > 5)

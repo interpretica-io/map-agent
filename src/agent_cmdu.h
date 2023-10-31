@@ -95,10 +95,10 @@ struct cmdu_buff *agent_gen_dpp_bootstrapping_uri_notification(
 struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 					      uint8_t *enrollee,
 					      uint8_t frametype,
-					      uint16_t framelen,
 					      uint8_t *frame,
-					      uint16_t hashlen,
-					      uint8_t *hash);
+					      uint16_t framelen,
+					      uint8_t *hash,
+					      uint16_t hashlen);
 struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
                                                      uint8_t *origin,
                                                      uint8_t reason,
@@ -109,6 +109,10 @@ struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
 					      uint8_t *dst,
 					      uint8_t *frame,
 					      uint16_t framelen);
+struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
+					      uint8_t *enrollee,
+					      uint8_t *hash,
+					      uint16_t hashlen);
 #endif
 #if (EASYMESH_VERSION > 5)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,

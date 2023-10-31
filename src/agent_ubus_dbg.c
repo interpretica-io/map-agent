@@ -206,7 +206,6 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_string(&bb, "ifname", bk->dpp_cfg->ifname);
 			blobmsg_add_u32(&bb, "band", bk->dpp_cfg->band);
 			blobmsg_add_string(&bb, "device", bk->dpp_cfg->device);
-			blobmsg_add_string(&bb, "uri", bk->dpp_cfg->uri);
 #if 0
 			blobmsg_add_u32(&bb, "num_chan", bk->dpp_cfg->num_chan);
 			c = blobmsg_open_array(&bb, "chan");

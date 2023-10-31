@@ -2,6 +2,8 @@
  * Copyright (C) 2023 IOPSYS Software Solutions AB. All rights reserved.
  */
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -47,14 +49,12 @@
 #include <openssl/x509.h>
 #include <openssl/ec.h>
 
-#ifdef USE_LIBDPP
 #include <dpp_api.h>
-#endif
+
 #include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
-#include "utils/dpp_sock.h"
 #include "utils/keygen.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
@@ -64,52 +64,31 @@
 #include "config.h"
 #include "nl.h"
 #include "agent.h"
+#include "wifi_ubus.h"
 #include "agent_ubus.h"
-#include "agent_ubus_dbg.h"
 #include "agent_map.h"
 #include "cmdu_extension.h"
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
+#include "dppfrag.h"
+#include "dpphandler.h"
 
-char *str2hex(char *cstr, int len, char *hexstr)
+
+
+uint32_t channel_to_freq(enum wifi_band band, uint32_t channel)
 {
-	int i, j;
+	uint32_t freq = 0;
 
-	for (i = 0, j = 0; i < len; ++i, j += 2)
-		sprintf(hexstr + j, "%02x", cstr[i] & 0xff);
+	if (band == BAND_2)
+		freq = 2412 + (5 * (channel - 1));
+	else if (band == BAND_5)
+		freq = 5170 + (5 * (channel - 1));
+	//else if (band == BAND_6)
+		/* TODO */
 
-	return hexstr;
-}
-
-char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
-			   char *encryption, char *hex_ssid, char *hex_key)
-{
-	struct netif_ap *ap;
-	char *ifname = NULL;
-
-	list_for_each_entry(ap, &a->aplist, list) {
-		char *ssid;
-		char *key;
-
-		if (!ap->cfg || !(ap->cfg->multi_ap & 0x01))
-			continue;
-
-		if (ap->cfg->band != band)
-			continue;
-
-		ssid = ap->cfg->ssid;
-		key = ap->cfg->key;
-
-		str2hex(ssid, strlen(ssid), hex_ssid);
-		str2hex(key, strlen(key), hex_key);
-		strncpy(encryption, ap->cfg->encryption, 31);
-		ifname = (char *)ap->cfg->name;
-		break;
-	}
-
-	return ifname;
+	return freq;
 }
 
 const char *dpp_frame_type2str(uint8_t type)
@@ -161,7 +140,66 @@ const char *dpp_frame_type2str(uint8_t type)
 	return "Unknown";
 }
 
-/* PROXY AGENT MODE FUNC */
+
+struct dpp_frame *dpp_get_config_resp(struct agent *a, uint8_t dialog_token, uint8_t *src)
+{
+	struct dpp_frame *f = NULL;
+
+	list_for_each_entry(f, &a->conf_resplist, list) {
+		if (dialog_token == f->id && !memcmp(f->src, src, 6))
+			return f;
+	}
+
+	return NULL;
+}
+
+static void dpp_frame_tmo(atimer_t *t)
+{
+	struct dpp_frame *f = container_of(t, struct dpp_frame, ageout);
+	int l = sizeof(struct list_head);
+	uint8_t *h = (uint8_t *)&f->list;
+
+	if (!(h[0] == 0 && !memcmp(h, h + 1, l - 1)))
+		list_del(&f->list);
+	if (f->frame)
+		free(f->frame);
+	free(f);
+}
+
+struct dpp_frame *dpp_frame_init(struct agent *a, uint8_t *frm,
+				 uint16_t framelen, uint8_t id,
+				 uint8_t *src, int tmo)
+{
+	struct dpp_frame *f;
+
+	f = calloc(1, sizeof(*f));
+	if (!f)
+		return NULL;
+
+	f->frame = calloc(1, framelen);
+	if (!f->frame) {
+		free(f);
+		return NULL;
+	}
+
+	f->framelen = framelen;
+	memcpy(f->frame, frm, framelen);
+	f->id = id;
+	memcpy(f->src, src, 6);
+	if (tmo > 0) {
+		timer_init(&f->ageout, dpp_frame_tmo);
+		timer_set(&f->ageout, tmo * 1000);
+	}
+
+	return f;
+}
+
+void dpp_frame_free(struct dpp_frame *f)
+{
+	free(f->frame);
+	free(f);
+}
+
 void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 {
 	struct agent *a = (struct agent *)agent;
@@ -172,7 +210,6 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
-	struct netif_ap *ap;
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 
@@ -181,13 +218,6 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 
 	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
-
-	ap = get_netif_by_name(a, ifname);
-	if (!ap)
-		return;
-
-	if (ap->cfg->multi_ap == 0x01)
-		return;
 
 	if (!strcmp(event, "action")) {
 		struct blob_attr *data[2];
@@ -200,6 +230,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		char *framestr;
 		uint8_t *frame;
 		int framelen = 0;
+		uint16_t frametype;
 
 		blobmsg_parse(data_attr, 2, data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -220,159 +251,67 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		if (!frame)
 			return;
 
-		if (!strtob(framestr, framelen, frame)) {
-			free(frame);
-			return;
-		}
-#if 0
-		if (*frame == 0x04) {
-			uint8_t *ptr = frame;
+		if (!strtob(framestr, framelen, frame))
+			goto out;
 
-			ptr++;
+		if (*frame != 0x04)
+			goto out;
 
-			if (FRAME_IS_DPP_PUB_AF(ptr)) {
-				struct cmdu_buff *cmdu;
-				int frametype;
+		frametype = dpp_get_frame_type(frame + 1, framelen - 1);
+		if (frametype == 255)
+			goto out;
+		dbg("|%s:%d| frametype:%d\n", __func__, __LINE__, frametype);
+		if (FRAME_IS_DPP_PUB_AF(frame + 1)) {
+#if 0 /* TODO: for active exchange we do not want to overwrite AP... */
+			if (!allmac_lookup(&a->peer_table) &&
+				frametype == DPP_PA_PRESENCE_ANNOUNCEMENT)
+				// insert only if does not exist
+#endif
 
-				ptr += 6; /* PA Type + oui + oui type + crypto suite */
-
-				warn("|%s:%d| received DPP action frame!\n",
-					__func__, __LINE__);
-
-
-				frametype = dpp_get_pub_af_type(frame + 1, framelen - 1);
-				if (frametype == 255)
-					goto out;
-
-				dppf = dpp_enrollee_get_frame(a, e, frametype);
-				if (dppf && !timestamp_expired(&dppf->time, 500) &&
-				    framelen == dppf->len && !memcmp(dppf->data, frame, framelen)) {
-					warn("|%s:%d| identical frame handled withing last 500ms from enrolle:"MACFMT" dropping frame type:%d\n",
-					     __func__, __LINE__, MAC2STR(enrollee), frametype);
-					goto out;
-				}
-
-				ptr++; /* frame type */
-				if (frametype == DPP_PA_PRESENCE_ANNOUNCEMENT) {
-					uint16_t attrlen = 0;
-					uint8_t *pos;
-
-					pos = dpp_get_attr(ptr,
-							framelen - labs(ptr - frame),
-							DPP_ATTR_R_BOOTSTRAP_KEY_HASH,
-							&attrlen);
-					if (pos) {
-						struct dpp_chirp *c;
-
-						c = dpp_chirp_get(a, pos);
-						if (!c) {
-							dbg("|%s:%d| matching chrip not found, allocate\n",
-							    __func__, __LINE__);
-							c = dpp_chirp_alloc(a, pos);
-							if (!c) {
-								dbg("|%s:%d| Failed to allocate chirp\n",
-								    __func__, __LINE__);
-								goto out;
-							}
-						}
-
-						e->chirp = c;
-						if (c->auth_req && c->chirp_fd.fd > 0) {
-							struct dpp_frame *auth_req = c->auth_req;
-
-							socket_send_dpp_tcp_message(c->chirp_fd.fd,
-								auth_req->data,
-								auth_req->len);
-							warn("|%s:%d| already have assoc req frame!\n", __func__, __LINE__);
-							goto out;
-						}
-
-					}
-				}
-
-				ptr += 5;
-
-				if (e->chirp) {
-					cmdu = agent_gen_proxied_encap_dpp(a,
-							enrollee,
-							frametype,
-							framelen - 1, frame + 1,
-							32,
-							e->chirp->hash);
-
-					if (cmdu) {
-						agent_send_cmdu(a, cmdu);
-						cmdu_free(cmdu);
-					}
-				}
-				dpp_enrollee_add_frame(a, e, frametype, framelen, frame);
-			} else if (FRAME_IS_DPP_GAS_FRAME(ptr)) {
-				struct cmdu_buff *cmdu;
-				int frametype;
-
-
-				ptr++;
-
-				frametype = dpp_get_gas_frame_type(frame + 1, framelen - 1);
-				if (frametype == 255)
-					goto out;
-
-				if (e->chirp) {
-					cmdu = agent_gen_proxied_encap_dpp(a,
-							enrollee,
-							frametype,
-							framelen - 1, frame + 1,
-							32,
-							e->chirp->hash);
-					if (cmdu) {
-						agent_send_cmdu(a, cmdu);
-						cmdu_free(cmdu);
-					}
-				}
-
-				dpp_enrollee_add_frame(a, e, frametype, framelen, frame);
+			switch (frametype) {
+			case DPP_PA_AUTHENTICATION_REQ:
+			case DPP_PA_AUTHENTICATION_CONF:
+			case DPP_PA_PEER_DISCOVERY_RESP: {
+				dpp_enrollee_rx_handler(a, ifname, enrollee,
+							frametype, framelen,
+							frame);
+				break;
+			}
+			case DPP_PA_PRESENCE_ANNOUNCEMENT:
+			case DPP_PA_AUTHENTICATION_RESP:
+			case DPP_PA_CONFIGURATION_RESULT:
+			case DPP_PA_PEER_DISCOVERY_REQ:
+			case DPP_PA_CONNECTION_STATUS_RESULT: {
+				dpp_relay_rx_handler(a, ifname, enrollee,
+						     frametype, framelen,
+						     frame);
+				break;
+			}
+			default:
+				break;
+			}
+		} else if (FRAME_IS_DPP_GAS_FRAME(frame + 1)) {
+			switch (frametype) {
+			case DPP_PUB_AF_GAS_COMEBACK_RESP:
+			case DPP_PUB_AF_GAS_INITIAL_RESP: {
+				dpp_enrollee_rx_handler(a, ifname, enrollee,
+							frametype, framelen,
+							frame);
+				break;
+			}
+			case DPP_PUB_AF_GAS_INITIAL_REQ: {
+				dpp_relay_rx_handler(a, ifname, enrollee,
+							frametype, framelen,
+							frame);
+				break;
+			}
+			default:
+				break;
 			}
 		}
-#endif
+out:
 		free(frame);
 	}
-}
-
-static unsigned char hexdigit2int(unsigned char xd)
-{
-	if (xd <= '9')
-		return xd - '0';
-	xd = tolower(xd);
-	if (xd == 'a')
-		return 10;
-	if (xd == 'b')
-		return 11;
-	if (xd == 'c')
-		return 12;
-	if (xd == 'd')
-		return 13;
-	if (xd == 'e')
-		return 14;
-	if (xd == 'f')
-		return 15;
-  	return 0;
-}
-
-int hexstr2str(const char *hexstr, int buflen, char *buf)
-{
-	const char *src = hexstr;
-	char *dst = buf;
-	int i = 0;
-
-	while (*src != '\0' && buflen > i) {
-		const unsigned char high = hexdigit2int(*src++);
-		const unsigned char low  = hexdigit2int(*src++);
-		*dst++ = (high << 4) | low;
-		i++;
-	}
-
-	*dst = '\0';
-	return 0;
 }
 
 #if 0
@@ -560,132 +499,50 @@ void dpp_send_event(struct agent *a)
 	agent_notify_event(a, "map.agent", data);
 }
 
-int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
-		      uint8_t *frame, size_t framelen)
+int dpp_send_wifi_frame(struct agent *a, char *ifname, uint8_t *dst,
+			uint16_t frametype, uint8_t *frame, uint32_t freq,
+			size_t framelen)
 {
-	int frametype = 0;
-	struct agent *a;
+	bool hostapd;
 
-	dbg("%s: ----->\n", __func__);
-
-	a = dpp_get_ctx_private_data(dpp);
-	if (!a) {
-		err("%s: Error no private data!\n", __func__);
+	if (FRAME_IS_DPP_PUB_AF(frame + 1)) {
+		switch(frametype) {
+		case DPP_PA_AUTHENTICATION_REQ:
+		case DPP_PA_AUTHENTICATION_CONF:
+		case DPP_PA_PEER_DISCOVERY_RESP: {
+			hostapd = true;
+			break;
+		}
+		case DPP_PA_PRESENCE_ANNOUNCEMENT:
+		case DPP_PA_AUTHENTICATION_RESP:
+		case DPP_PA_CONFIGURATION_RESULT:
+		case DPP_PA_PEER_DISCOVERY_REQ:
+		case DPP_PA_CONNECTION_STATUS_RESULT: {
+			hostapd = false;
+			break;
+		}
+		default:
+			return -1;
+		}
+	} else if (FRAME_IS_DPP_GAS_FRAME(frame + 1)) {
+		switch(frametype) {
+		case DPP_PUB_AF_GAS_INITIAL_RESP: {
+			hostapd = true;
+			break;
+		}
+		case DPP_PUB_AF_GAS_INITIAL_REQ: {
+			hostapd = false;
+			break;
+		}
+		default:
+			return -1;
+		}
+	} else
 		return -1;
-	}
 
-	dbg("%s: DPP_EVENT: event = %d smac = " MACFMT", frame = %p, len = %zu\n",
-		__func__, ev, MAC2STR(smac), frame, framelen);
 
-	switch (ev) {
-	case DPP_EVENT_TX_FRAME: {
-		struct cmdu_buff *cmdu;
-
-		if (!smac) {
-			err("%s: Error: smac = NULL\n", __func__);
-			return -1;
-		}
-
-		if (!frame) {
-			err("%s: Error: frame = NULL\n", __func__);
-			return -1;
-		}
-
-		if (!framelen) {
-			err("%s: Err: framelen = 0\n", __func__);
-			return -1;
-		}
-
-		frametype = dpp_get_frame_type(frame + 1, framelen - 1);
-		if (frametype == 255) {
-			err("%s: Invalid frame type!\n", __func__);
-			return -1;
-		}
-
-		cmdu = agent_gen_direct_encap_dpp(a, a->cfg.cntlr_almac,
-							frame,
-							framelen);
-		if (cmdu) {
-			agent_send_cmdu(a, cmdu);
-			cmdu_free(cmdu);
-		}
-
-		break;
-	}
-	case DPP_EVENT_AUTHENTICATED: {
-		if (!smac) {
-			err("%s: Error: smac = NULL\n", __func__);
-			return -1;
-		}
-
-		void *e = dpp_sm_create_event(dpp, smac, DPP_EVENT_TRIGGER, 0, NULL);
-
-		if (e) {
-			dpp_trigger(dpp, smac, e);
-			dpp_sm_free_event(e);
-		}
-		break;
-	}
-	case DPP_EVENT_TIMEOUT:
-		break;
-	case DPP_EVENT_BOOTSTRAPPING:
-		break;
-	case DPP_EVENT_PROVISIONED: {
-		struct dpp_peer *peer = a->own_peer;
-		int i;
-
-		dbg("DPP: PROVISIONED!\n");
-
-		for (i = 0; i < peer->e_req.num_bsta; i++) {
-			enum wifi_band band = dpp_chan_list_to_band(peer->e_req.blist[i].chan_list);
-			int bandnum = 0;
-			struct dpp_config_obj *conf;
-			struct netif_bk *bk;
-			struct wifi_radio_element *radio;
-
-			if (band == BAND_2)
-				bandnum = 2;
-			if (band == BAND_5)
-				bandnum = 5;
-			if (band == BAND_6)
-				bandnum = 6;
-
-			dbg("DPP: Trying to find creds for band:%d\n", bandnum);
-
-			conf = dpp_config_obj_get_netrole(peer, DPP_NETROLE_MAP_BH_STA, i);
-			if (!conf) {
-				err("DPP: Did not find conf obj for netrole %s\n",
-					dpp_netrole_str(DPP_NETROLE_MAP_BH_STA));
-				continue;
-			}
-
-			dpp_handle_config_obj(peer, conf);
-			bk = find_bkhaul_by_band(a, band);
-			if (!bk)
-				continue;
-
-			wifi_apply_iface_cfg(bk->ifname, dpp_akm_str(conf->akm),
-					     (char *)conf->ssid,
-					     (char *)conf->passphrase);
-			bk->cfg->onboarded = true;
-
-			radio = wifi_ifname_to_radio_element(a, bk->ifname);
-			if (!radio)
-				continue;
-
-			radio->onboarded = 1;
-			uci_set_wireless_interface_option("mapagent", "radio", "device",
-					radio->name, "onboarded", "1");
-		}
-		agent_exec_platform_scripts("bsta_to_wireless");
-		dpp_send_event(a);
-		break;
-	}
-	default:
-		break;
-	}
-
-	return 0;
+	return wifi_ubus_ap_send_actframe(a->ubus_ctx, ifname, dst, frame,
+					  framelen, freq, hostapd);
 }
 
 void dpp_legacy_timeout_cb(atimer_t *t)
@@ -726,6 +583,74 @@ void dpp_legacy_timeout_cb(atimer_t *t)
 		cmdu_free(cmdu);
 	}
 }
+
+void dpp_send_chirp(atimer_t *t)
+{
+	struct agent *a = container_of(t, struct agent, dpp_periodic_pa);
+	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	struct netif_bk *bk;
+#define DPP_CHIRP_PER_CHANNEL 2
+
+	if (list_empty(&a->bklist))
+		goto out;
+
+	if (agent_has_active_backhaul(a))
+		goto out;
+
+	dbg("%s: Here I want to send PA!\n", __func__);
+	dump(a->pa_frame, a->pa_framelen, "Presence Announcement");
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		int i, channel;
+		uint32_t freq;
+
+		if (!bk->cfg || !bk->dpp_cfg || bk->cfg->onboarded) {
+			err("%s: do not chirp on bsta %s\n", __func__, bk->ifname);
+			continue;
+		}
+
+		if (bk->dpp_ch_chirp_cnt >= DPP_CHIRP_PER_CHANNEL) {
+			bk->dpp_ch_chirp_cnt = 0;
+			bk->dpp_ch_chirp_idx++;
+			bk->dpp_ch_chirp_idx %= bk->dpp_cfg->num_chan;
+		}
+
+		i = bk->dpp_ch_chirp_idx;
+		channel = bk->dpp_cfg->channel[i];
+
+		freq = channel_to_freq(bk->cfg->band, channel);
+		if (!freq) {
+			err("%s: unknown freq for channel:%d on bsta:%s\n",
+				__func__, channel, bk->ifname);
+			continue;
+		}
+
+		if (bk->dpp_ch_chirp_cnt == 0) {
+			wifi_ubus_ap_dpp_stop_listen(a->ubus_ctx, bk->ifname, false);
+			wifi_ubus_ap_dpp_listen(a->ubus_ctx, bk->ifname, freq, false);
+		}
+
+		dbg("%s: Sending PA for bsta:%s freq:%u\n", __func__, bk->ifname,
+				freq);
+		wifi_ubus_ap_send_actframe(a->ubus_ctx, bk->ifname, bcast,
+					   a->pa_frame, a->pa_framelen, freq,
+					   false);
+		bk->dpp_ch_chirp_cnt++;
+
+	}
+
+out:
+	timer_set(&a->dpp_periodic_pa, 5 * 1000);
+}
+
+void dpp_advertise_cce(struct agent *a, char *ifname, bool enable)
+{
+	char fmt[64] = {0};
+
+	snprintf(fmt, sizeof(fmt), "cce %s %d", ifname, enable);
+	agent_exec_platform_scripts(fmt);
+}
+
 #endif
 
 #endif

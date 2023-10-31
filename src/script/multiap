@@ -1125,6 +1125,16 @@ bsta_scan() {
 	wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 }
 
+advertise_cce() {
+	ifname=$1
+	enable=$2
+
+	[ -n "$ifname" ] || return
+
+	hostapd_cli -i $ifname set dpp_configurator_connectivity $enable > /dev/null 2>&1
+}
+
+
 func=$1
 shift
 
@@ -1159,6 +1169,7 @@ case "$func" in
 	unset_uplink) unset_uplink $@;;
 	db_get) db_get $@;;
 	bsta_scan) bsta_scan $@;;
+	cce) advertise_cce $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

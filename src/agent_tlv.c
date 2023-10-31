@@ -4340,6 +4340,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 	struct tlv *t;
 	int offset = 0;
 	uint8_t flags = 0x0;
+	bool is_gas = !!FRAME_IS_DPP_GAS_FRAME(&frametype);
 
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
@@ -4347,7 +4348,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 
 	t->type = MAP_TLV_1905_ENCAP_DPP;
 
-	if (!FRAME_IS_DPP_GAS_FRAME(&frametype))
+	if (!is_gas)
 		flags |= 1 << 5;//ENCAP_DPP_FRAME_INDICATOR;
 	if (enrollee)
 		flags |= 1 << 7;//ENCAP_DPP_ENROLLEE_MAC_PRESENT
@@ -4360,7 +4361,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 	}
 
 	/* Frame Type */
-	t->data[offset++] = frametype;
+	t->data[offset++] = (is_gas ? 255 : frametype);
 
 	/* Encapsulated frame length field */
 	BUF_PUT_BE16(t->data[offset], framelen);

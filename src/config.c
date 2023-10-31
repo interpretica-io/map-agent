@@ -1382,12 +1382,12 @@ static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 }
 
 #if (EASYMESH_VERSION > 2)
-static struct dpp_uri_cfg *get_dpp_uri_by_name(struct agent_config *c,
-		const char *ifname)
+struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
+				      const char *ifname)
 {
-	struct dpp_uri_cfg *p;
+	struct dpp_chirp *p;
 
-	list_for_each_entry(p, &c->urilist, list) {
+	list_for_each_entry(p, &c->chirplist, list) {
 		if (!strcmp(ifname, p->ifname))
 			return p;
 	}
@@ -1395,18 +1395,6 @@ static struct dpp_uri_cfg *get_dpp_uri_by_name(struct agent_config *c,
 	return NULL;
 }
 
-struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
-		enum wifi_band band)
-{
-	struct dpp_controller_cfg *p;
-
-	list_for_each_entry(p, &c->dpp_cntlrlist, list) {
-		if (band == p->band)
-			return p;
-	}
-
-	return NULL;
-}
 #endif
 
 static struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
@@ -1629,15 +1617,15 @@ struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 
 #if (EASYMESH_VERSION > 2)
 /* create ap config and initialize with default values */
-struct dpp_uri_cfg *create_dpp_uri_config(struct agent_config *cfg,
-							const char *ifname)
+struct dpp_chirp *create_dpp_chirp_config(struct agent_config *cfg,
+					  const char *ifname)
 {
-	struct dpp_uri_cfg *new;
+	struct dpp_chirp *new;
 
 	if (!cfg)
 		return NULL;
 
-	new = calloc(1, sizeof(struct dpp_uri_cfg));
+	new = calloc(1, sizeof(struct dpp_chirp));
 	if (!new) {
 		warn("OOM! config\n");
 		return NULL;
@@ -1649,42 +1637,10 @@ struct dpp_uri_cfg *create_dpp_uri_config(struct agent_config *cfg,
 
 	dbg("%s: %s dpp_uri->cfg = %p\n", __func__, new->ifname, new);
 
-	list_add(&new->list, &cfg->urilist);
+	list_add(&new->list, &cfg->chirplist);
 	return new;
 }
 
-/* create ap config and initialize with default values */
-struct dpp_controller_cfg *create_dpp_controller_config(struct agent_config *cfg,
-							enum wifi_band band)
-{
-	struct dpp_controller_cfg *new;
-
-	if (!cfg)
-		return NULL;
-
-	new = calloc(1, sizeof(struct dpp_controller_cfg));
-	if (!new) {
-		warn("OOM! config\n");
-		return NULL;
-	}
-	new->band = band;
-
-	if (new->band == BAND_2)
-		new->port = 8902;
-	else if (new->band == BAND_5)
-		new->port = 8905;
-#if 0 /* TOOD: BAND_6 not yet supported */
-	else if (new->band == BAND_6)
-		new->port = 8906;
-#endif
-	else
-		new->port = 8910; /* default */
-
-	dbg("%s: %s dpp_controller->cfg = %p\n", __func__, new->ifname, new);
-
-	list_add(&new->list, &cfg->dpp_cntlrlist);
-	return new;
-}
 #endif
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
@@ -2221,7 +2177,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
 		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION > 2)
-		{ .name = "dpp_onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "include_wifi6_sta_status", .type = UCI_TYPE_STRING },
 #endif
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
@@ -2360,11 +2315,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 				atoi(tb[WIFI_RADIO_INCLUDE_STA_METRIC]->v.string);
 
 #if (EASYMESH_VERSION > 2)
-		if (tb[WIFI_RADIO_DPP_ONBOARDED]) {
-			n->dpp_onboarded = atoi(tb[WIFI_RADIO_DPP_ONBOARDED]->v.string) == 1 ?
-									true : false;
-		}
-
 		if (tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS])
 			n->include_wifi6_sta_status =
 				atoi(tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS]->v.string);
@@ -2404,9 +2354,6 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "bssid", .type = UCI_TYPE_STRING },
 		{ .name = "priority", .type = UCI_TYPE_STRING },
-#if (EASYMESH_VERSION > 2)
-		{ .name = "dpp_onboarded", .type = UCI_TYPE_STRING },
-#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2444,13 +2391,6 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 
 	if (tb[BK_ONBOARDED])
 		bk->onboarded = atoi(tb[BK_ONBOARDED]->v.string);
-
-#if (EASYMESH_VERSION > 2)
-	if (tb[BK_DPP_ONBOARDED]) {
-		bk->dpp_onboarded = atoi(tb[BK_DPP_ONBOARDED]->v.string) == 1 ?
-								true : false;
-	}
-#endif
 
 	if (tb[BK_BAND]) {
 		int band = atoi(tb[BK_BAND]->v.string);
@@ -2516,7 +2456,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 			else if (bk->band == BAND_5)
 				chan_list = strdup("115/36");
 			else if (bk->band == BAND_6)
-				chan_list = NULL; /* TODO */
+				chan_list = strdup("133/65");
 
 			req->blist[idx].chan_list = chan_list;
 			req->num_bsta++;
@@ -2865,7 +2805,7 @@ static int agent_config_get_dpp(struct agent_config *a,
 	return 0;
 }
 
-static int agent_config_get_dpp_uri(struct agent_config *a,
+static int agent_config_get_dpp_chirp(struct agent_config *a,
 		struct uci_section *s)
 {
 	enum {
@@ -2874,7 +2814,6 @@ static int agent_config_get_dpp_uri(struct agent_config *a,
 		DPP_BAND,
 		DPP_TYPE,
 		DPP_CHAN,
-		DPP_URI,
 		DPP_CHIRP_INT,
 		NUM_POLICIES
 	};
@@ -2883,22 +2822,21 @@ static int agent_config_get_dpp_uri(struct agent_config *a,
 		{ .name = "device", .type = UCI_TYPE_STRING },
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "type", .type = UCI_TYPE_STRING },
-		{ .name = "chan", .type = UCI_TYPE_LIST },
-		{ .name = "uri", .type = UCI_TYPE_STRING },
+		{ .name = "channel", .type = UCI_TYPE_LIST },
 		{ .name = "chirp_interval", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	const char *ifname;
-	struct dpp_uri_cfg *uri;
+	struct dpp_chirp *uri;
 	bool has_chan = false;
 
 /*
-config dpp_uri
+config dpp_chirp
         option device 'wl1'
         option band '2'
         option ifname 'wl1'
-        list chan '81/1'
-        list chan '81/11'
+        list channel '1'
+        list channel '11'
         option type 'qrcode'
 */
 
@@ -2906,9 +2844,9 @@ config dpp_uri
 
 	if (tb[DPP_IFNAME]) {
 		ifname = tb[DPP_IFNAME]->v.string;
-		uri = get_dpp_uri_by_name(a, ifname);
+		uri = dpp_chirp_by_ifname(a, ifname);
 		if (!uri) {
-			uri = create_dpp_uri_config(a, ifname);
+			uri = create_dpp_chirp_config(a, ifname);
 			if (!uri) {
 				warn("%s: OOM!\n", __func__);
 				return -1;
@@ -2964,50 +2902,14 @@ config dpp_uri
 	}
 
 	uri->num_chan = 0;
-#if 0
 	if (tb[DPP_CHAN]) {
 		struct uci_element *xi;
 
 		uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
-			warn("|%s:%d|", __func__, __LINE__);
-
-			char *p;
-			struct dpp_chan *chan = &uri->chan[uri->num_chan];
-
-			p = strstr(xi->name, "/");
-			if (!p) {
-				warn("|%s:%d| Discarding chan '%s' of invalid format," \
-				" please use 'opclass/chan', i.e. '81/1'\n",
-				__func__, __LINE__, xi->name);
-				continue;
-			}
-			*p = '\0';
-
-			chan->opclass = atoi(xi->name);
-			if (!chan->opclass) {
-				warn("|%s:%d| Discarding chan option with invalid "\
-				"opclass '%u'\n", __func__, __LINE__,
-				chan->opclass);
-				continue;
-			}
-
-			p++;
-			chan->channel = atoi(p);
-			if (!chan->channel) {
-				warn("|%s:%d| Discarding chan option with invalid "\
-				"channel '%u'\n", __func__, __LINE__,
-				chan->channel);
-				continue;
-			}
-
-			warn("|%s:%d| added chan pair '%u/%u'\n", __func__, __LINE__,
-			chan->opclass, chan->channel);
-
-			uri->num_chan++;
+			uri->channel[uri->num_chan++] = atoi(xi->name);
 			has_chan = true;
 		}
 	}
-#endif
 
 	if (!has_chan)
 		goto out_error;
@@ -3018,82 +2920,7 @@ out_error:
 	return -1;
 }
 
-static int agent_config_get_dpp_controller(struct agent_config *a,
-		struct uci_section *s)
-{
-	enum {
-		DPP_IFNAME,
-		DPP_DEVICE,
-		DPP_BAND,
-		DPP_TCP_PORT,
-		NUM_POLICIES
-	};
-	const struct uci_parse_option opts[] = {
-		{ .name = "ifname", .type = UCI_TYPE_STRING },
-		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "tcp_port", .type = UCI_TYPE_STRING },
-	};
-	struct uci_option *tb[NUM_POLICIES];
-	struct dpp_controller_cfg *server;
 
-/*
-config dpp_controller
-	option device 'wl1'
-	option band '2'
-	option ifname 'wl1'
-	option tcp_server '8902'
-*/
-
-	uci_parse_section(s, opts, NUM_POLICIES, tb);
-
-	if (tb[DPP_BAND]) {
-		int bandval = atoi(tb[DPP_BAND]->v.string);
-		enum wifi_band band = BAND_UNKNOWN;
-
-		if (bandval == 2)
-			band = BAND_2;
-		else if (bandval == 5)
-			band = BAND_5;
-		else if (bandval == 6)
-			band = BAND_6;
-
-		server = get_dpp_controller_by_band(a, band);
-		if (!server) {
-			server = create_dpp_controller_config(a, band);
-			if (!server) {
-				warn("%s: OOM!\n", __func__);
-				return -1;
-			}
-		} else {
-			warn("Duplicate 'dpp server %d' config!! ignore\n",
-					bandval);
-		}
-	} else
-		return -1;
-
-	if (tb[DPP_IFNAME]) {
-		const char *ifname;
-
-		ifname = tb[DPP_IFNAME]->v.string;
-		strncpy(server->ifname, ifname, sizeof(server->ifname) - 1);
-	}
-
-	if (tb[DPP_DEVICE]) {
-		const char *device;
-
-		device = tb[DPP_DEVICE]->v.string;
-		strncpy(server->device, device, sizeof(server->device) - 1);
-	}
-
-	if (tb[DPP_TCP_PORT]) {
-		int port = atoi(tb[DPP_TCP_PORT]->v.string);
-
-		server->port = (uint16_t) port;
-	}
-
-	return 0;
-}
 #endif
 
 int agent_config_load(struct agent_config *cfg)
@@ -3152,10 +2979,8 @@ int agent_config_load(struct agent_config *cfg)
 #if (EASYMESH_VERSION > 2)
 		else if (!strcmp(s->type, "dpp"))
 			agent_config_get_dpp(cfg, s);
-		else if (!strcmp(s->type, "dpp_uri"))
-			agent_config_get_dpp_uri(cfg, s);
-		else if (!strcmp(s->type, "dpp_controller"))
-			agent_config_get_dpp_controller(cfg, s);
+		else if (!strcmp(s->type, "dpp_chirp"))
+			agent_config_get_dpp_chirp(cfg, s);
 #endif
 	}
 
@@ -3655,8 +3480,7 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->aplist);
 	INIT_LIST_HEAD(&cfg->bklist);
 #if (EASYMESH_VERSION > 2)
-	INIT_LIST_HEAD(&cfg->urilist);
-	INIT_LIST_HEAD(&cfg->dpp_cntlrlist);
+	INIT_LIST_HEAD(&cfg->chirplist);
 #endif
 	INIT_LIST_HEAD(&cfg->radiolist);
 
@@ -3739,7 +3563,7 @@ int clean_all_radios(struct agent_config *cfg)
 }
 
 #if (EASYMESH_VERSION > 2)
-int clean_dpp_uri(struct dpp_uri_cfg *uri)
+int clean_dpp_uri(struct dpp_chirp *uri)
 {
 	list_del(&uri->list);
 	free(uri);
@@ -3748,9 +3572,9 @@ int clean_dpp_uri(struct dpp_uri_cfg *uri)
 
 int clean_all_dpp_uris(struct agent_config *cfg)
 {
-	struct dpp_uri_cfg *p, *tmp;
+	struct dpp_chirp *p, *tmp;
 
-	list_for_each_entry_safe(p, tmp, &cfg->urilist, list)
+	list_for_each_entry_safe(p, tmp, &cfg->chirplist, list)
 		clean_dpp_uri(p);
 
 	return 0;

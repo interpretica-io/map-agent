@@ -43,7 +43,6 @@
 #include "nl.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
-#include "utils/dpp_sock.h"
 #include "wifi_ubus.h"
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
@@ -1355,57 +1354,8 @@ static int print_ec_key(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 #endif
-
-static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *obj,
-				 struct ubus_request_data *req, const char *method,
-				 struct blob_attr *msg)
-{
-	struct agent *a = container_of(obj, struct agent, obj);
-	struct blob_buf bb = {};
-	struct dpp_uri_cfg *u;
-	void *o, *t;
-#if 0
-	void *oo;
-#endif
-
-	blob_buf_init(&bb, 0);
-	o = blobmsg_open_array(&bb, "enrollees");
-	list_for_each_entry(u, &a->cfg.urilist, list) {
-		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "ifname", u->ifname);
-		blobmsg_add_u32(&bb, "band", u->band);
-		blobmsg_add_string(&bb, "device", u->device);
-		blobmsg_add_string(&bb, "uri", u->uri);
-#if 0
-		blobmsg_add_string(&bb, "type", dpp_type2str(u->type));
-#endif
-		blobmsg_add_u32(&bb, "chirp_interval", u->chirp_int);
-#if 0
-		blobmsg_add_u32(&bb, "num_chan", u->num_chan);
-		oo = blobmsg_open_array(&bb, "chan");
-		for (i = 0; i < u->num_chan; i++) {
-			tt = blobmsg_open_table(&bb, "");
-			blobmsg_add_u32(&bb, "channel", u->chan[i].channel);
-			blobmsg_add_u32(&bb, "opclass", u->chan[i].opclass);
-			blobmsg_add_u32(&bb, "freq", u->chan[i].freq);
-			blobmsg_close_table(&bb, tt);
-		}
-		blobmsg_close_array(&bb, oo);
-#endif
-
-		blobmsg_close_table(&bb, t);
-	}
-
-	blobmsg_close_array(&bb, o);
-
-	ubus_send_reply(ctx, req, bb.head);
-	blob_buf_free(&bb);
-
-	return UBUS_STATUS_OK;
-}
-
 #ifdef USE_LIBDPP
-static int dbg_dpp_enrollee_uri_eth(struct ubus_context *ctx, struct ubus_object *obj,
+static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct ubus_request_data *req, const char *method,
 				 struct blob_attr *msg)
 {
@@ -1416,7 +1366,7 @@ static int dbg_dpp_enrollee_uri_eth(struct ubus_context *ctx, struct ubus_object
 	uri = dpp_get_bootstrap_uri(a->own_peer->own_bi);
 
 	blob_buf_init(&bb, 0);
-	blobmsg_add_string(&bb, "URI", (uri ? uri : ""));
+	blobmsg_add_string(&bb, "uri", (uri ? uri : ""));
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
@@ -1460,9 +1410,8 @@ int agent_publish_object(struct agent *a, const char *objname)
 #if 0
 		UBUS_METHOD_NOARG("ec_key", print_ec_key),
 #endif
-		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
 #ifdef USE_LIBDPP
-		UBUS_METHOD_NOARG("dpp_enrollee_uri_eth", dbg_dpp_enrollee_uri_eth)
+		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
 #endif
 #endif
 	};

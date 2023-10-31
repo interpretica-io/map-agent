@@ -84,7 +84,9 @@ struct netif_apcfg {
 	bool enabled;
 	bool sta_steer_enabled;
 	bool assoc_control;
-
+#if (EASYMESH_VERSION > 2)
+	bool advertise_cce;
+#endif
 	/* int steer_policy; */
 
 	/** legacy steer if BTM request is rejected/unsupported */
@@ -123,9 +125,6 @@ struct netif_bkcfg {
 	char encryption[32];
 	bool enabled;
 	bool onboarded;
-#if (EASYMESH_VERSION > 2)
-	bool dpp_onboarded;
-#endif
 	uint8_t priority;
 	uint8_t bssid[6];
 
@@ -186,28 +185,18 @@ struct agent_config_radio {
 	bool include_sta_metric;
 #if (EASYMESH_VERSION > 2)
 	bool include_wifi6_sta_status;
-	bool dpp_onboarded;
 #endif
 	struct list_head list;
 };
 
 #if (EASYMESH_VERSION > 2)
-
-struct dpp_uri_cfg {
+struct dpp_chirp {
 	char ifname[16];
 	enum wifi_band band;
 	char device[16];
-	char uri[128];
 	int num_chan;
+	int channel[16];
 	int chirp_int;
-	struct list_head list;
-};
-
-struct dpp_controller_cfg {
-	char ifname[16];
-	enum wifi_band band;
-	char device[16];
-	uint16_t port;
 	struct list_head list;
 };
 #endif
@@ -232,8 +221,7 @@ struct agent_config {
 	struct list_head bklist;  /* list of netif_bkcfg */
 #if (EASYMESH_VERSION > 2)
 	/* TODO: could be moved to a dpp context struct */
-	struct list_head urilist;
-	struct list_head dpp_cntlrlist;
+	struct list_head chirplist;
 	bool persist_uri;
 #endif
 	uint8_t map_profile;
@@ -298,10 +286,6 @@ int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 
 /* END TODO */
-#if (EASYMESH_VERSION > 2)
-struct dpp_controller_cfg *get_dpp_controller_by_band(struct agent_config *c,
-		enum wifi_band band);
-#endif
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 		const char *ifname);
 char *agent_config_get_ethwan(char *ifname);
@@ -350,8 +334,10 @@ void clean_ap(struct netif_apcfg *p);
 int clean_all_ap(struct agent_config *cfg);
 
 #if (EASYMESH_VERSION > 2)
-int clean_dpp_uri(struct dpp_uri_cfg *uri);
+int clean_dpp_uri(struct dpp_chirp *uri);
 int clean_all_dpp_uris(struct agent_config *cfg);
+struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
+				      const char *ifname);
 #endif
 
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,

@@ -13,6 +13,10 @@
 #include <easy/easy.h>
 #include "wifi.h"
 
+#ifdef USE_LIBDPP
+#include "allmac.h"
+#endif
+
 #include "timer.h"
 #include <cmdu_ackq.h>
 #include <map_module.h>
@@ -332,7 +336,9 @@ struct netif_bk {
 	bool wps_active;
 	struct netif_bkcfg *cfg;
 #if (EASYMESH_VERSION > 2)
-	struct dpp_uri_cfg *dpp_cfg;
+	int dpp_ch_chirp_cnt;
+	int dpp_ch_chirp_idx;
+	struct dpp_chirp *dpp_cfg;
 	atimer_t dpp_do_chirp;
 #endif
 	/* enum netif_type iftype; */
@@ -614,10 +620,6 @@ struct wifi_radio_element {
 	uint16_t renew_mid; /* debug purposes */
 	uint8_t autconfig_wsc_sha256[SHA256_LENGTH];
 
-#if (EASYMESH_VERSION > 2)
-	bool dpp_onboarded;
-#endif
-
 	/* radio scan state */
 	enum wifi_scan_state scan_state;
 
@@ -698,8 +700,19 @@ struct agent {
 	struct list_head wdslist;
 
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 	void *dpp;
 	struct dpp_peer *own_peer;
+	uint8_t *pa_frame;
+	size_t pa_framelen;
+	struct allmac_htable peer_table;
+
+	int dpp_pa_cnt;
+	atimer_t dpp_periodic_pa;
+
+	struct list_head conf_resplist;
+	struct hlist_head fragtable[128]; /* NUM_FRAGMENTS */
+#endif
 #endif
 	uint16_t pvid;
 

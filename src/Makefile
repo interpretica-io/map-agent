@@ -11,7 +11,7 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 	utils/1905_ubus.o \
-	utils/dpp_sock.o \
+	utils/allmac.o \
 	utils/keygen.o
 
 AGENT_OBJS = \
@@ -34,6 +34,8 @@ AGENT_OBJS = \
 	main.o \
 	nl.o \
 	dpp.o \
+	dppfrag.o \
+	dpphandler.o \
 	qos.o
 
 ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))

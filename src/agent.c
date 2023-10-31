@@ -63,10 +63,10 @@
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 #include <dpp_api.h>
-#endif
-#include "utils/dpp_sock.h"
 #include "utils/keygen.h"
 #include "dpp.h"
+#include "dpphandler.h"
+#endif
 #endif
 #include "config.h"
 #include "nl.h"
@@ -94,6 +94,7 @@ static struct agent *this_agent;
 
 static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_free_nodes(struct agent *a);
+static void agent_free_wifi_assoc_frames(struct agent *a);
 static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
 		char *ifname, uint8_t assoc_event, uint16_t reason);
 static int wifi_del_sta(struct agent *a, const char *vif,
@@ -614,21 +615,9 @@ void agent_link_ap_to_cfg(struct agent *a)
 void agent_config_load_post_action(struct agent *a)
 {
 	agent_link_ap_to_cfg(a);
-	/* TODO: agent_link_dpp_to_bkcfg(a); */
 
 	if (a->cfg.pcfg)
 		a->pvid = a->cfg.pcfg->pvid;
-
-#if (EASYMESH_VERSION > 2)
-	/* TODO: perhaps these fit better under agent_init_interface? */
-
-	/* TODO: every single one of these iterates the URI list --
-	 * inefficient, pass URI as argument instead
-	 */
-//	dpp_gen_uri(a);
-//	dpp_chirp(a);
-//	dpp_listen_enrollee(a);
-#endif
 }
 
 int agent_config_reload(struct agent *a)
@@ -3478,11 +3467,19 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	}
 #if (EASYMESH_VERSION > 2)
 	else if (!strncmp(path, "hostapd.", 8)) {
+		char *ifname = path + 8;
+		struct netif_ap *ap;
+
 		/*
 		 * QoS rules are volatile and cannot be stored, so they have to be
 		 * reapplied after hostapd restarts
 		 */
 		qos_apply_dscp_rules(agent);
+
+		ap = get_netif_by_name(a, ifname);
+		if (ap && ap->cfg->advertise_cce)
+			dpp_advertise_cce(a, ifname, ap->cfg->advertise_cce);
+
 	}
 #endif
 }
@@ -3575,10 +3572,6 @@ static bool wifi_is_band_onboarded(struct agent *a, enum wifi_band band)
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
 		if (rcfg->onboarded && rcfg->band == band)
 			return true;
-#if (EASYMESH_VERSION > 2)
-		if (rcfg->dpp_onboarded && rcfg->band == band)
-			return true;
-#endif
 	}
 
 	return false;
@@ -5798,7 +5791,7 @@ int agent_init_interfaces(struct agent *a)
 	struct netif_apcfg *f;
 	struct netif_bkcfg *b;
 #if (EASYMESH_VERSION > 2)
-	struct dpp_uri_cfg *u;
+	struct dpp_chirp *u;
 #endif
 	wifi_object_t wifi_obj;
 	uint32_t ieee1905_obj = 0;
@@ -5958,15 +5951,16 @@ int agent_init_interfaces(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION > 2)
-	list_for_each_entry(u, &cfg->urilist, list) {
+	list_for_each_entry(u, &cfg->chirplist, list) {
 		struct netif_bk *bn;
 
 		bn = find_bkhaul_by_ifname(a, u->ifname);
-		if (bn)
+		if (bn) {
 			bn->dpp_cfg = u;
 
-		if (timer_remaining_ms(&bn->dpp_do_chirp) == -1) {
-			timer_set(&bn->dpp_do_chirp, 0);
+			if (timer_remaining_ms(&bn->dpp_do_chirp) == -1) {
+				timer_set(&bn->dpp_do_chirp, 0);
+			}
 		}
 	}
 #endif
@@ -6608,11 +6602,13 @@ void run_agent(void)
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 	timer_init(&w->dpp_legacy_timeout, dpp_legacy_timeout_cb);
-
+	INIT_LIST_HEAD(&w->conf_resplist);
 	if (dpp_init(&w->dpp, 0, NULL)) {
 		fprintf(stderr, "Failed to init dpp context\n");
 		goto out_ubus;
 	}
+
+	allmac_init_table(&w->peer_table);
 
 	dpp_set_ctx_private_data(w->dpp, w);
 	dpp_register_cb(w->dpp, dpp_frame_handler);
@@ -6623,11 +6619,24 @@ void run_agent(void)
 	}
 
 	strcpy(w->own_peer->e_req.tech, "map");
-	strcpy(w->own_peer->e_req.dpp_name, "test_map_dpp");
+	strcpy(w->own_peer->e_req.dpp_name, "iopsys_map_dpp");
 	w->own_peer->e_req.name_len = strlen(w->own_peer->e_req.dpp_name);
 	w->own_peer->e_req.netrole = DPP_NETROLE_MAPAGENT;
 
 	dpp_print_bootstrap_info(w->own_peer->own_bi);
+
+	int ret;
+	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+
+	ret = dpp_build_presence_announcement(w->dpp, bcast, &w->pa_frame, &w->pa_framelen);
+	if (ret) {
+		warn("Failed to build presence announcement frame!\n");
+		goto out_ubus;
+	}
+
+	dump(w->pa_frame, w->pa_framelen, "Presence Annoucement");
+	timer_init(&w->dpp_periodic_pa, dpp_send_chirp);
+	timer_set(&w->dpp_periodic_pa, 10 * 1000);
 #endif
 #endif
 
@@ -6727,6 +6736,7 @@ void run_agent(void)
 
 /* out_and_exit: */
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
+	agent_free_wifi_assoc_frames(w);
 	agent_free_radios(w);
 	agent_remove_object(w);
 	agent_remove_dbg_object(w);
@@ -6737,6 +6747,12 @@ void run_agent(void)
 	clear_bklist(w);
 	clear_wdslist(w);
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
+	allmac_clean_table(&w->peer_table);
+	dpp_free_peer(w->dpp, w->own_peer);
+	free(w->pa_frame);
+	free(w->dpp);
+#endif
 	qos_rule_free_all(&w->qos_rules);
 #endif
 	ubus_unregister_event_handler(ctx, &w->evh);
@@ -6756,6 +6772,7 @@ struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc)
 	if (wsc->m1_frame)
 		free(wsc->m1_frame);
 	if (wsc->key) {
+		free(wsc->key->pub);
 		free(wsc->key->key);
 		free(wsc->key);
 	}
@@ -6769,6 +6786,17 @@ static void agent_free_nodes(struct agent *a)
 
 	list_for_each_entry_safe(n, tmp, &a->nodelist, list) {
 		list_del(&n->list);
+		free(n);
+	}
+}
+
+static void agent_free_wifi_assoc_frames(struct agent *a)
+{
+	struct wifi_assoc_frame *n = NULL, *tmp;
+
+	list_for_each_entry_safe(n, tmp, &a->framelist, list) {
+		list_del(&n->list);
+		free(n->frame);
 		free(n);
 	}
 }
@@ -6809,6 +6837,7 @@ void agent_free_cntlr_sync(struct agent *a)
 	if (a->privkey) {
 		struct wsc_key *k = (struct wsc_key *) a->privkey;
 
+		free(k->pub);
 		free(k->key);
 		free(k);
 	}
