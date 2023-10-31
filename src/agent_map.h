@@ -93,6 +93,13 @@ int wifi_radio_scan_req_all(struct agent *a, const char *radio);
 #if (EASYMESH_VERSION > 2)
 int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif
+#if (EASYMESH_VERSION >= 3)
+int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu, struct node *n);
+#endif
+#if (EASYMESH_VERSION >= 4)
+int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n);
+#endif
+
 int agent_set_link_profile(struct agent *a, struct node *n,
 			   struct cmdu_buff *cmdu);
 struct tlv_channel_scan_request *alloc_channel_scan_req(struct cmdu_buff *req_cmdu,

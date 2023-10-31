@@ -81,6 +81,9 @@
 #include "backhaul.h"
 
 #include "cmdu_extension.h"
+#if (EASYMESH_VERSION > 2)
+#include "qos.h"
+#endif
 
 #define UBUS_TIMEOUT            1000
 
@@ -761,7 +764,6 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		      __func__, __LINE__, MAC2STR(almac));
 		return -1;
 	}
-
 
 #if 0
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
@@ -6490,7 +6492,9 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x20] = handle_cac_request,
 	[0x21] = handle_cac_stop,
 	/* [0x22] = handle_sta_disassoc_stats, */
-	/* hole */
+#if (EASYMESH_VERSION >= 3)
+	[0x23] = handle_service_prioritization_request,
+#endif
 	[0x24] = handle_error_response,
 	/* [0x25] = handle_assoc_status_notification, */
 	/* [0x26] = handle_tunneled_message, */
@@ -6506,8 +6510,13 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	/* [0x33] = handle_failed_connection_msg, */
 	/* hole */
 	[0x35] = handle_agent_list,
+#if (EASYMESH_VERSION >= 4)
+	/* hole */
 #endif
-
+#if (EASYMESH_VERSION >= 4)
+	[0x37] = handle_qos_management_notification,
+#endif
+#endif
 };
 
 
@@ -6843,6 +6852,96 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 			dbg("\t\tsecurity: %d\n", tlv->agent[i].security);
 		}
 	}
+	return 0;
+}
+#endif
+
+#if (EASYMESH_VERSION >= 3)
+int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
+                                          struct node *n)
+{
+	int ret;
+	struct tlv_dscp_pcp *dscp_pcp;
+	struct tlv_spr *spr;
+	struct tlv *tv[3][TLV_MAXNUM] = {0};
+
+	trace("%s:--->\n", __func__);
+
+	dbg("%s: handle service prioritization request\n", __func__);
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, n->map_profile);
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		spr = (struct tlv_spr *)tv[0][0]->data;
+	} else {
+		err("%s: no SPR TLV in SPR CMDU\n", __func__);
+		map_error = MAP_STATUS_ERR_TLV_NUM_LESS;
+		return -1;
+	}
+
+	spr->rule_id = BUF_GET_BE32(spr->rule_id);
+	if (spr->add_remove == 1) {
+		if (tv[1][0]) {
+			dscp_pcp = (struct tlv_dscp_pcp *)tv[1][0]->data;
+		} else {
+			dbg("%s: no DSCP TLV in SPR CMDU\n", __func__);
+			/* It might be correct if there is a different, but unsupported TLV */
+			return 0;
+		}
+
+		if (qos_add_dscp_rule(agent, spr, dscp_pcp) != 0) {
+			struct cmdu_buff *err_cmdu;
+
+			err("%s: failed to add rule\n", __func__);
+			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
+				cmdu->origin,
+				TLV_PROFILE2_ERR_CODE_REASON_TOO_MANY_SPR,
+				NULL,
+				spr->rule_id,
+				0);
+			if (err_cmdu != NULL) {
+				agent_send_cmdu(agent, err_cmdu);
+				cmdu_free(err_cmdu);
+			}
+			return -1;
+		}
+	} else {
+		if (qos_del_dscp_rule(agent, spr) != 0) {
+			struct cmdu_buff *err_cmdu;
+
+			err("%s: failed to delete rule\n", __func__);
+			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
+				cmdu->origin,
+				TLV_PROFILE2_ERR_CODE_REASON_SPR_NOT_FOUND,
+				NULL,
+				spr->rule_id,
+				0);
+			if (err_cmdu != NULL) {
+				agent_send_cmdu(agent, err_cmdu);
+				cmdu_free(err_cmdu);
+			}
+			return -1;
+		}
+	}
+
+	qos_apply_dscp_rules(agent);
+
+	return 0;
+}
+#endif
+
+#if (EASYMESH_VERSION >= 4)
+int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s:--->\n", __func__);
+
+	dbg("%s: handle QoS management request\n", __func__);
+	/* FIXME */
 	return 0;
 }
 #endif

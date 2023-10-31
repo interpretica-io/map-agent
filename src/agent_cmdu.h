@@ -94,6 +94,12 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 					      uint8_t *frame,
 					      uint16_t hashlen,
 					      uint8_t *hash);
+struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
+                                                     uint8_t *origin,
+                                                     uint8_t reason,
+                                                     uint8_t bssid[6],
+                                                     uint32_t spr_id,
+                                                     uint16_t qmid);
 #endif
 #if (EASYMESH_VERSION > 5)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,

@@ -194,6 +194,12 @@ int agent_gen_dpp_bootstrapping_uri_notif(struct agent *a,
 int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 				 uint8_t *enrollee, uint8_t frametype,
 				 uint16_t framelen, uint8_t *frame);
+int agent_gen_profile2_error_code_tlv(struct agent *a,
+                                      struct cmdu_buff *frm,
+                                      uint8_t reason,
+                                      uint8_t bssid[6],
+                                      uint32_t spr_id,
+                                      uint16_t qmid);
 #endif
 #if (EASYMESH_VERSION > 5)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);

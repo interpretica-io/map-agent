@@ -76,6 +76,9 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "backhaul.h"
+#if (EASYMESH_VERSION > 2)
+#include "qos.h"
+#endif
 
 #define map_plugin	"ieee1905.map"
 
@@ -226,6 +229,10 @@ struct node *agent_add_node(struct agent *a, uint8_t *almac)
 	/* Add actions
 	 * 1. Write to UCI?
 	 */
+
+#if (EASYMESH_VERSION > 2)
+	qos_sync_rules_to_nodes(a);
+#endif
 
 	return n;
 }
@@ -6654,6 +6661,7 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_PROXIED_ENCAP_DPP,
 			CMDU_DPP_BOOTSTRAPING_URI,
 			CMDU_AGENT_LIST,
+			CMDU_SERVICE_PRIORITIZATION_REQUEST,
 #endif
 			-1);
 
@@ -6721,6 +6729,10 @@ int agent_init_defaults(struct agent *a)
 	a->is_sta_steer_start = 0;
 	a->sta_steerlist_count = 0;
 	timer_init(&a->sta_steer_req_timer, agent_steering_opp_timeout);
+
+#if (EASYMESH_VERSION > 2)
+	INIT_LIST_HEAD(&a->qos_rules);
+#endif
 
 	return 0;
 }
@@ -6898,6 +6910,9 @@ void run_agent(void)
 	clear_aplist(w);
 	clear_bklist(w);
 	clear_wdslist(w);
+#if (EASYMESH_VERSION > 2)
+	qos_rule_free_all(&w->qos_rules);
+#endif
 	ubus_unregister_event_handler(ctx, &w->evh);
 #ifdef VENDOR_EXTENSION
 	agent_unload_extensions(w);

@@ -798,6 +798,11 @@ struct agent {
 	/* unsuccessful association */
 	struct timespec last_unassoc;
 	uint32_t unassoc_cnt;
+
+#if (EASYMESH_VERSION > 2)
+	/* QoS rules */
+	struct list_head qos_rules;
+#endif
 };
 
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid);

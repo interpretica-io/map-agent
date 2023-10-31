@@ -1972,6 +1972,43 @@ out:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
+                                                     uint8_t *origin,
+                                                     uint8_t reason,
+                                                     uint8_t bssid[6],
+                                                     uint32_t spr_id,
+                                                     uint16_t qmid)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
+	int ret;
+
+	frm = cmdu_alloc_simple(CMDU_ERROR_RESPONSE, &mid);
+	if (!frm) {
+		trace("%s |%d|: cmdu alloc error\n", __func__, __LINE__);
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	ret = agent_gen_profile2_error_code_tlv(a, frm,
+	                                        reason,
+	                                        bssid,
+	                                        spr_id,
+	                                        qmid);
+	if (ret)
+		goto error;
+
+	memcpy(frm->origin, origin, 6);
+	cmdu_put_eom(frm);
+	return frm;
+
+error:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(frm);
+	return NULL;
+}
+
+
 #endif // EASYMESH_VERSION > 2
 #if (EASYMESH_VERSION > 5)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,

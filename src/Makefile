@@ -32,7 +32,8 @@ AGENT_OBJS = \
 	config.o \
 	main.o \
 	nl.o \
-	dpp.o
+	dpp.o \
+	qos.o
 
 ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
 AGENT_OBJS += extension.o

@@ -413,6 +413,11 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 	if (!hwaddr_is_zero(radio->bksta.macaddr) && radio->num_bss > 0)
 		data->cap |= RADIO_CAP_COMBINED_FHBK;
 
+#if (EASYMESH_VERSION > 2)
+	/* we support DSCP-to-UP mapping */
+	data->cap |= RADIO_CAP_DSCP_TO_UP_MAPPING;
+#endif
+
 	if (cmdu_put_tlv(frm, t)) {
 		dbg("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
@@ -4319,6 +4324,53 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 	/* Encapsulated frame */
 	memcpy(&t->data[offset], frame, framelen);
 	offset += framelen;
+
+	t->len = offset;
+	if (cmdu_put_tlv(frm, t))
+		return -1;
+
+	return 0;
+}
+
+/* TODO: fill the following fields
+ * Encap DPP flag (DPP Frame indicator & MAC addr present)
+ * Enrollee MAC, Frame Type & Encapsulated Frame
+ */
+int agent_gen_profile2_error_code_tlv(struct agent *a, struct cmdu_buff *frm,
+                                      uint8_t reason,
+                                      uint8_t bssid[6],
+                                      uint32_t spr_id,
+                                      uint16_t qmid)
+{
+	struct tlv *t;
+	int offset = 0;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_PROFILE2_ERR_CODE;
+	t->data[offset++] = reason;
+
+	switch (reason)
+	{
+		case TLV_PROFILE2_ERR_CODE_REASON_SPR_NOT_FOUND:
+		case TLV_PROFILE2_ERR_CODE_REASON_TOO_MANY_SPR:
+			BUF_PUT_BE32(t->data[offset], spr_id);
+			offset += 4;
+			break;
+		case TLV_PROFILE2_ERR_CODE_REASON_TS_COMBINED_BSS_UNSUPPORTED:
+		case TLV_PROFILE2_ERR_CODE_REASON_TS_UNSUPPORTED:
+			memcpy(&t->data[offset], bssid, 6);
+			offset += 6;
+			break;
+		case TLV_PROFILE2_ERR_CODE_REASON_QM_CONFIGURE_FAIL:
+			BUF_PUT_BE16(t->data[offset], qmid);
+			offset += 2;
+			break;
+		default:
+			break;
+	}
 
 	t->len = offset;
 	if (cmdu_put_tlv(frm, t))

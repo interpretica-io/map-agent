@@ -1252,7 +1252,6 @@ struct wifi_opclass {
 	struct wifi_opchannel opchannel;
 };
 
-
 #ifdef __cplusplus
 }
 #endif
