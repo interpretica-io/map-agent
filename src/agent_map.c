@@ -2165,6 +2165,33 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
+int handle_higher_layer_query(void *agent, struct cmdu_buff *rx_cmdu,
+			       struct node *n)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *resp;
+	int ret;
+
+	/* Generate cmdu */
+	resp = agent_gen_higher_layer_response(a, rx_cmdu);
+	if (!resp)
+		return -1;
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
+	return ret;
+}
+
 int get_radio_index(struct agent *a, uint8_t *mac)
 {
 	int i;
@@ -6444,6 +6471,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	[0x08] = handle_ap_autoconfig_response,
 	[0x09] = handle_ap_autoconfig_wsc,
 	[0x0a] = handle_ap_autoconfig_renew,
+	[0x0d] = handle_higher_layer_query,
 };
 
 

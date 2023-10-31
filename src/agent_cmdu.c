@@ -167,6 +167,27 @@ out:
 	return NULL;
 }
 
+struct cmdu_buff *agent_gen_higher_layer_response(struct agent *a,
+		struct cmdu_buff *rx_cmdu)
+{
+	struct cmdu_buff *resp;
+
+	/* query i1905d base CMDU */
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx,
+				       CMDU_TYPE_HIGHER_LAYER_RESPONSE,
+				       rx_cmdu->dev_ifname);
+	if (!resp) {
+		dbg("No response from stack when generating 0x%04x\n",
+				CMDU_TYPE_HIGHER_LAYER_RESPONSE);
+		return NULL;
+	}
+
+	cmdu_set_mid(resp, cmdu_get_mid(rx_cmdu));
+	memcpy(resp->origin, rx_cmdu->origin, 6);
+	cmdu_put_eom(resp);
+	return resp;
+}
+
 struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct cmdu_buff *rx_cmdu, struct node *n)
 {
