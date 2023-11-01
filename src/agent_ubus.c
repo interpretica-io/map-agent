@@ -46,8 +46,9 @@
 #include "utils/dpp_sock.h"
 #include "wifi_ubus.h"
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 #include <dpp_api.h>
-
+#endif
 #include "utils/keygen.h"
 #include "dpp.h"
 #endif
@@ -1295,6 +1296,7 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 	return UBUS_STATUS_OK;
 }
 
+#ifdef USE_LIBDPP
 static int dbg_dpp_enrollee_uri_eth(struct ubus_context *ctx, struct ubus_object *obj,
 				 struct ubus_request_data *req, const char *method,
 				 struct blob_attr *msg)
@@ -1312,6 +1314,7 @@ static int dbg_dpp_enrollee_uri_eth(struct ubus_context *ctx, struct ubus_object
 
 	return UBUS_STATUS_OK;
 }
+#endif
 #endif /*EASYMESH_VERSION > 2*/
 
 int agent_publish_object(struct agent *a, const char *objname)
@@ -1347,7 +1350,9 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
 		UBUS_METHOD_NOARG("ec_key", print_ec_key),
 		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
+#ifdef USE_LIBDPP
 		UBUS_METHOD_NOARG("dpp_enrollee_uri_eth", dbg_dpp_enrollee_uri_eth)
+#endif
 #endif
 	};
 

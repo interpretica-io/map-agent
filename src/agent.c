@@ -62,9 +62,9 @@
 
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
-
+#ifdef USE_LIBDPP
 #include <dpp_api.h>
-
+#endif
 #include "utils/dpp_sock.h"
 #include "utils/keygen.h"
 #include "dpp.h"
@@ -6817,6 +6817,7 @@ void run_agent(void)
 	w->evh.cb = agent_event_handler;
 
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 	timer_init(&w->dpp_legacy_timeout, dpp_legacy_timeout_cb);
 
 	if (dpp_init(&w->dpp, 0, NULL)) {
@@ -6838,6 +6839,7 @@ void run_agent(void)
 	w->own_peer->e_req.netrole = DPP_NETROLE_MAPAGENT;
 
 	dpp_print_bootstrap_info(w->own_peer->own_bi);
+#endif
 #endif
 
 	agent_config_init(w, &w->cfg);

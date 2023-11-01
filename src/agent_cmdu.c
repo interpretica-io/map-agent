@@ -50,8 +50,10 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 #include <wifidefs.h>
 #include <dpp_api.h>
+#endif
 
 #include "dpp.h"
 #endif
@@ -109,7 +111,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		goto out;
 
 #if (EASYMESH_VERSION > 2)
-
+#ifdef USE_LIBDPP
 	if (a->cfg.map_profile > 2 /* && !configured (?) */) {
 		uint8_t *hash;
 		uint16_t len = 0;
@@ -122,6 +124,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 				goto out;
 		}
 	}
+#endif
 #endif
 
 	memcpy(frm->origin, origin, 6);

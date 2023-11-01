@@ -64,8 +64,10 @@
 #include "utils/liblist.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 #include <wifidefs.h>
 #include <dpp_api.h>
+#endif
 
 #include "dpp.h"
 #include "utils/dpp_sock.h"
@@ -1480,9 +1482,10 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 			uint8_t flag = 0;
 			bool mac_present;
 			uint8_t *mac;
+#ifdef USE_LIBDPP
 			uint8_t *bi_hash;
 			uint16_t bi_hashlen;
-
+#endif
 			flag = tv[5][0]->data[offset++];
 
 			mac_present = (flag & DPP_CHIRP_ENROLLEE_MAC_PRESENT);
@@ -1497,7 +1500,9 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 
 			hashlen = tv[5][0]->data[offset++];
 			hash = &tv[5][0]->data[offset];
-
+			UNUSED(hash);
+			UNUSED(hashlen);
+#ifdef USE_LIBDPP
 			bi_hash = dpp_get_bootstrap_pubkey_hash(a->own_peer->own_bi,
 								&bi_hashlen);
 			if (bi_hash && bi_hashlen &&
@@ -1508,6 +1513,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 				agent_reschedule_heartbeat_autocfg(a, a->cntlr_select.probe_int);
 				return 0;
 			}
+#endif
 		}
 #endif
 
@@ -6325,6 +6331,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 				     struct node *n)
 {
 	trace("%s: --->\n", __func__);
+#if USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tlv;
 	struct tlv *tlvs[DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
@@ -6376,7 +6383,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	default:
 		break;
 	}
-
+#endif
 	return 0;
 }
 

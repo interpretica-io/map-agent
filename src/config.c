@@ -65,9 +65,11 @@
 #include "utils/utils.h"
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 #include <easy/easy.h>
 #include <wifidefs.h>
 #include <dpp_api.h>
+#endif
 
 #include "dpp.h"
 #endif
@@ -2476,6 +2478,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 	}
 
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 	if (!bk->onboarded) {
 		struct agent *agnt = container_of(a, struct agent, cfg);;
 		struct dpp_peer *peer = agnt->own_peer;
@@ -2500,6 +2503,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 
 
 	}
+#endif
 #endif
 	return 0;
 }
@@ -3073,6 +3077,7 @@ int agent_config_load(struct agent_config *cfg)
 	struct uci_package *pkg;
 	struct uci_element *e;
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 	struct agent *a = container_of(cfg, struct agent, cfg);
 	int i;
 
@@ -3084,6 +3089,7 @@ int agent_config_load(struct agent_config *cfg)
 	}
 
 	a->own_peer->e_req.num_bsta = 0;
+#endif
 #endif
 
 
