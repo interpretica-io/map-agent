@@ -1453,6 +1453,21 @@ void dpp_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 }
 
 #ifdef USE_LIBDPP
+void dpp_send_event(struct agent *a)
+{
+	char data[128] = { 0 };
+
+	snprintf(data, sizeof(data), "{"\
+			"\"event\":\"dpp\","\
+			"\"data\": {"\
+				"\"status\":\"%s\","\
+				"\"reason\":\"%s\","\
+			"}"\
+		"}", "success", "completed");
+
+	agent_notify_event(a, "map.agent", data);
+}
+
 int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 		      uint8_t *frame, size_t framelen)
 {
@@ -1571,6 +1586,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 					radio->name, "onboarded", "1");
 		}
 		agent_exec_platform_scripts("bsta_to_wireless");
+		dpp_send_event(a);
 		break;
 	}
 	default:
