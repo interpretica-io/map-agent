@@ -2708,10 +2708,12 @@ int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 	uci_set(ctx, &ptr);
 	uci_save(ctx, ptr.p);
 
+	a->pvid = pvid;
+
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf), "%d", pvid);
 	set_value_by_string("ieee1905", "ieee1905", "primary_vid", buf, UCI_TYPE_STRING);
-	ieee1905_ubus_set_vid(a->ubus_ctx, a->pvid);
+	ieee1905_ubus_set_vid(a->ubus_ctx, pvid);
 
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pcp_default=%d",
@@ -2832,6 +2834,7 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 
 		uci_foreach_element(&pkg->sections, e) {
 			char ifname[16] = {0};
+			char ap_type[16] = {0};
 			struct uci_element *e1;
 			struct uci_section *s = uci_to_section(e);
 			char section_ssid[32] = {0};
@@ -2870,10 +2873,6 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			uci_set(ctx, &ptr);
 			uci_save(ctx, ptr.p);
 
-			/* if guest isolation is set, set isolate for guest VIDs */
-
-			if (vid == a->cfg.pcfg->pvid)
-				continue;
 
 			memset(buf, 0, sizeof(buf));
 			snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
@@ -2885,7 +2884,35 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 			if (ptr.last->type != UCI_TYPE_OPTION)
 				continue;
 
-			strncpy(ifname, ptr.o->v.string, 16);
+			strncpy(ifname, ptr.o->v.string, sizeof(ifname) - 1);
+
+
+			snprintf(buf, sizeof(buf) - 1, "%s.%s.type",
+					pkg->e.name, s->e.name);
+			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
+			if (ret != UCI_OK)
+				continue;
+
+			if (ptr.last->type != UCI_TYPE_OPTION)
+				continue;
+
+			strncpy(ap_type, ptr.o->v.string, sizeof(ap_type) - 1);
+
+			/* if BSS is not FH, set primary vlan id in UCI */
+			if (strcmp(ap_type, "fronthaul")) {
+				snprintf(buf, sizeof(buf), "%d", a->pvid);
+				uci_set_wireless_interface_option("wireless",
+								  "wifi-iface",
+								  "ifname",
+								  ifname,
+								  "multi_ap_primary_vlan_id",
+								  buf);
+			}
+
+			/* if guest isolation is set, set isolate for guest VIDs */
+
+			if (vid == a->cfg.pcfg->pvid)
+				continue;
 
 			uci_set_wireless_interface_option("wireless",
 							  "wifi-iface",
@@ -2893,13 +2920,14 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 							  ifname,
 							  "wps_pushbutton",
 							  "0");
+
 			if (a->cfg.guest_isolation) {
 				uci_set_wireless_interface_option("wireless",
-							  "wifi-iface",
-							  "ifname",
-							  ifname,
-							  "isolate",
-							  "1");
+								  "wifi-iface",
+								  "ifname",
+								  ifname,
+								  "isolate",
+								  "1");
 			}
 		}
 	}

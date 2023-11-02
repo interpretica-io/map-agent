@@ -893,8 +893,12 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	/* remove from cfg */
 	list_for_each_entry(ap, &cfg->aplist, list) {
 		ap->vid = 1;
-		uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
-			ap->name, "vid", "");
+		uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT,
+						  "ifname", ap->name, "vid", "");
+
+		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+						  "ifname", ap->name,
+						  "multi_ap_primary_vlan_id", "");
 	}
 
 	if (cfg && cfg->pcfg)
@@ -1019,7 +1023,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	bool ret;
 	char auth_type_str[20] = {0};
 	char multiap_type[16] = {0};
-	char multiap_str[16] = {0};
+	char multiap_str[4] = {0};
+	char multiap_profile_str[4] = {0};
+
 	uint8_t multi_ap = 0;
 	char band_str[2] = {0};
 	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
@@ -1059,9 +1065,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	multi_ap |= (BIT1(5, out->mapie) << 1);
 	multi_ap |= BIT1(6, out->mapie);
-
-
-	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 
 	if (multi_ap == 1)
 		strncpy(multiap_type, "backhaul", 15);
@@ -1254,6 +1257,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 	}
 
+	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
+	snprintf(multiap_profile_str, sizeof(multiap_profile_str), "%d", cfg->map_profile);
+
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "network", bridge);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
@@ -1268,6 +1274,8 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 			interface_name, "device", device);
 	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
 			interface_name, "multi_ap", multiap_str);
+	uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE, "ifname",
+			interface_name, "multi_ap_profile", multiap_profile_str);
 	if (mfp > 0) {
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 				"ifname", interface_name,
