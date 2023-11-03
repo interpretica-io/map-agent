@@ -1222,6 +1222,8 @@ For layer 3 setup guide see [here](./docs/layer3_ts.md).
 
 ## DPP Easy Connect
 
+### Wi-Fi QR COde based Onboarding
+
 To enable URI generation and DPP chirping map-agent must have `dpp_uri` UCI
 configuration sections provided.
 
@@ -1313,6 +1315,28 @@ NOTE: Currently, `wpa_supplicant` will prioritize scanning over chirping. This
 means 5GHz is much less reliable as it will scan a larger number of channels and
 DPP chirp may get aborted. **For this reason is strongly recommended to use
 2.4GHz for DPP onboarding.**
+
+### Ethernet QR Code based Onboarding
+
+DPP Ethernet onboarding is implemented leveraging
+[libdpp](https://dev.iopsys.eu/multi-ap/libdpp).
+
+For DPP Ethernet onboarding, no additional configuration sections needs to be
+present, but map-agent must be compiled with the CLFAGS including `USE_LIBDPP`.
+
+The Ethernet QR code used for onboarding can be found under the UBUS API
+`dpp_enrollee_uri_eth`:
+```
+root@eagle-44d43771b930:~# ubus call map.agent dpp_enrollee_uri_eth
+{
+	"URI": "DPP:C:81/1,115/36;V:2;K:MDkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDIgACcwPoTjXxtZ2IJAjyZeH1kECGHXGhxhEEyPzcnpFo2ms=;;"
+}
+```
+
+Once onboarding is completed, an event will be available over UBUS:
+```
+{ "map.agent": {"event":"dpp","data":{"status":"success","reason":"completed"}} }
+```
 
 ## Misc
 
