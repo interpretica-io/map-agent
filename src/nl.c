@@ -79,7 +79,7 @@ static struct ts_iface *ts_configure_iface(struct ts_context *ts,
 	for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 		tsif = &ts->iface_array[i];
 		if (tsif->name[0] == '\0') {
-			strncpy(tsif->name, ifname, IFNAMSIZ);
+			strncpy(tsif->name, ifname, IFNAMSIZ - 1);
 			ts->check_tags = true;
 			break;
 		}
@@ -307,7 +307,7 @@ static void ts_set_system(struct ts_context *ts)
 	if (ts->primary_vid == 0)
 		return;
 
-	strncpy(cmd, "/lib/wifi/multiap ts keep", sizeof(cmd));
+	strncpy(cmd, "/lib/wifi/multiap ts keep", sizeof(cmd) - 1);
 
 	for (i = 0; i < ts->num_vids; i++) {
 		vid = ts->all_vids[i];
@@ -372,7 +372,7 @@ int if_updown(const char *ifname, bool up)
 	}
 
 	memset(&ifr, 0, sizeof(ifr));
-	strncpy(ifr.ifr_name, ifname, IFNAMSIZ);
+	strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
 
 	if (ioctl(fd, SIOCGIFFLAGS, &ifr) != 0) {
 		close(fd);

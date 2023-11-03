@@ -369,15 +369,14 @@ static void wifiagent_log_steer(struct agent *a,
 {
 	char ev[512] = {0};
 	unsigned char macaddr[6] = {0};
-	char ifname[16] = {0};
+	char ifname[IFNAMSIZ] = {0};
 	char type[32] = {0};
 
 	if (!stamac || !vifname || !steer_type)
 		return;
 
 	memcpy(macaddr, stamac, 6);
-	strncpy(ifname, vifname, 16);
-	ifname[15] = '\0';
+	strncpy(ifname, vifname, IFNAMSIZ - 1);
 	strncpy(type, steer_type, 31);
 
 	snprintf(ev, sizeof(ev), "{\"macaddr\":\""MACFMT"\""
@@ -3004,7 +3003,7 @@ char *agent_get_backhaul_ifname(struct agent *a, char *ifname)
 	if (!tb[0])
 		goto out;
 
-	strncpy(ifname, blobmsg_data(tb[0]), IFNAMSIZ);
+	strncpy(ifname, blobmsg_data(tb[0]), IFNAMSIZ - 1);
 
 	if (tb[1]) {
 		uint8_t macaddr[6] = {0};

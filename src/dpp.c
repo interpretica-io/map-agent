@@ -179,7 +179,7 @@ char *agent_get_backhaul_hex(struct agent *a, enum wifi_band band,
 
 		str2hex(ssid, strlen(ssid), hex_ssid);
 		str2hex(key, strlen(key), hex_key);
-		strncpy(encryption, ap->cfg->encryption, 32);
+		strncpy(encryption, ap->cfg->encryption, 31);
 		ifname = (char *)ap->cfg->name;
 		break;
 	}
@@ -392,7 +392,7 @@ int dpp_gen_uri_wifi(struct netif_bk *bk)
 	if (!strlen(buf))
 		return -1;
 
-	strncpy(p->uri, buf, sizeof(p->uri));
+	strncpy(p->uri, buf, sizeof(p->uri) - 1);
 	warn("|%s:%d| ifname:%s added uri:%s\n", __func__, __LINE__, p->ifname, p->uri);
 	/* TODO: write to UCI */
 
@@ -1001,14 +1001,14 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 
 		warn("|%s:%d| dpp-confobj-akm:%s\n", __func__, __LINE__, data);
 
-		strncpy(akm, data, sizeof(creds->akm));
+		strncpy(akm, data, sizeof(creds->akm) - 1);
 		creds->stored |= DPP_CONFOBJ_AKM;
 	} else if (!strcmp(event, "dpp-confobj-ssid")) {
 		char *ssid = creds->ssid;
 
 		warn("|%s:%d| dpp-confobj-ssid:%s\n", __func__, __LINE__, data);
 
-		strncpy(ssid, data, sizeof(creds->ssid));
+		strncpy(ssid, data, sizeof(creds->ssid) - 1);
 		creds->stored |= DPP_CONFOBJ_SSID;
 	} else if (!strcmp(event, "dpp-confobj-pass")) {
 		char *key;
@@ -1024,7 +1024,7 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 		warn("|%s:%d| dpp-confobj-pass:%s\n", __func__, __LINE__, data);
 		warn("|%s:%d| dpp-confobj-pass-ascii:%s\n", __func__, __LINE__, key);
 
-		strncpy(creds->key, key, sizeof(creds->key));
+		strncpy(creds->key, key, sizeof(creds->key) - 1);
 		creds->stored |= DPP_CONFOBJ_KEY;
 	} else if (!strcmp(event, "dpp-connector")) {
 		int len = strlen(data);

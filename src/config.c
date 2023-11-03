@@ -2252,8 +2252,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			list_add_tail(&n->list, &a->radiolist);
 		}
 
-		strncpy(n->name, ifname, 16);
-		n->name[15] = '\0';
+		strncpy(n->name, ifname, IFNAMSIZ - 1);
+		n->name[IFNAMSIZ - 1] = '\0';
 		if (band == 2) {
 			n->band = BAND_2;
 			rcpi_threshold = 70;
@@ -3841,7 +3841,7 @@ int config_calc_ifname(struct agent_config *cfg,
 		strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
 	} else {
 		/* legacy: option netdev 'wl' (or 'wlan') */
-		strncpy(fmt, cfg->netdev, sizeof(fmt));
+		strncpy(fmt, cfg->netdev, IFNAMSIZ - 1);
 		snprintf(ifname, IFNAMSIZ, "%s", cfg->netdev);
 		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", dev_num);
 		if (index > 0) {

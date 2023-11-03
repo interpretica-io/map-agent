@@ -661,7 +661,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 	};
 	struct tlv *tv[2][TLV_MAXNUM] = {0};
 	int ret = -1;
-	char ul_ifname[16] = {0};
+	char ul_ifname[IFNAMSIZ] = {0};
 	struct blob_buf bk = {0};
 	struct blob_attr *tb[3];
 	uint8_t almac[6] = {0};
@@ -716,7 +716,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 	if (!tb[0])
 		goto out;
 
-	strncpy(ul_ifname, blobmsg_data(tb[0]), IFNAMSIZ);
+	strncpy(ul_ifname, blobmsg_data(tb[0]), IFNAMSIZ - 1);
 
 	if (!strncmp(ul_ifname, cmdu->dev_ifname, IFNAMSIZ)) {
 		memcpy(a->ul_dev.ul_almac, almac, 6);
@@ -796,7 +796,7 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 
 	if (hwaddr_is_zero(resp->origin)) {
 		memcpy(resp->origin, cmdu->dev_macaddr, 6);
-		strncpy(resp->dev_ifname, cmdu->dev_ifname, 15);
+		strncpy(resp->dev_ifname, cmdu->dev_ifname, IFNAMSIZ - 1);
 	}
 
 	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),

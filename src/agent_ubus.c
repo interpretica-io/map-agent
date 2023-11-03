@@ -700,7 +700,7 @@ static int topology_query(struct ubus_context *ctx, struct ubus_object *obj,
 		strncpy(agent, blobmsg_data(tb[TOPOLOGY_QUERY_AGENT]),
 				sizeof(agent) - 1);
 	} else {
-		strncpy(agent, MULTICAST_ADDR_STR, 18);
+		strncpy(agent, MULTICAST_ADDR_STR, sizeof(agent));
 	}
 	if (!hwaddr_aton(agent, agent_mac))
 		return UBUS_STATUS_UNKNOWN_ERROR;

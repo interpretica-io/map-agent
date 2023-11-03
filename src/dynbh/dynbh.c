@@ -218,7 +218,7 @@ struct ethport *alloc_ethport_search(struct mapclient_private *priv,
 	if (!ap)
 		return NULL;
 
-	strncpy(ap->ifname, ifname, 16);
+	strncpy(ap->ifname, ifname, sizeof(ap->ifname) - 1);
 	timer_init(&ap->send_query, send_query_cb);
 	timer_init(&ap->bridge_add, bridge_readd);
 	list_add_tail(&ap->list, &priv->ethportlist);
@@ -380,7 +380,8 @@ static char *agent_get_backhaul_ifname(char *ifname)
 	if (!tb[0])
 		goto out;
 
-	strncpy(ifname, blobmsg_data(tb[0]), 16);
+	strncpy(ifname, blobmsg_data(tb[0]), 15);
+	ifname[15] = '\0';
 
 	blob_buf_free(&bk);
 	return ifname;
