@@ -51,14 +51,12 @@
 #include <openssl/ec.h>
 #endif
 
+#include <easy/easy.h>
 #include <i1905_wsc.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>
 #include <easy/easy.h>
 #include <map_module.h>
-#include <bufutil.h>
-
-#include <easy/easy.h>
 
 #include "timer.h"
 #include "utils/debug.h"
@@ -66,7 +64,6 @@
 #include "steer_rules.h"
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
-#include <easy/easy.h>
 #include <wifidefs.h>
 #include <dpp_api.h>
 #endif

@@ -38,7 +38,6 @@
 #include <1905_tlvs.h>
 #include <easymesh.h>
 #include <easy/easy.h>
-#include <easy/utils.h>
 #include <map_module.h>
 
 //#include "map_module.h"

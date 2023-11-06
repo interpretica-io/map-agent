@@ -41,10 +41,9 @@
 #include <netinet/in.h>
 #include <net/if.h>
 
+#include <easy/easy.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
-#include <easy/easy.h>
-#include <easy/utils.h>
 #include "wifi.h"
 
 #include <i1905_wsc.h>

@@ -24,7 +24,6 @@
 #include <libubus.h>
 
 #include <easy/easy.h>
-#include <easy/utils.h>
 
 #include "../timer.h"
 #include <cmdu.h>

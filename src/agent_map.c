@@ -50,12 +50,11 @@
 #include <cntlrsync.h>
 #endif
 
+#include <easy/easy.h>
 #include <cmdu.h>
 #include <cmdu_ackq.h>
 #include <1905_tlvs.h>
 #include <easymesh.h>
-#include <easy/easy.h>
-#include <easy/utils.h>
 #include <map_module.h>
 
 #include "utils/1905_ubus.h"

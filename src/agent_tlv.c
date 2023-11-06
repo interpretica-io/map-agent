@@ -28,12 +28,12 @@
 #include <libubus.h>
 #include <libubox/list.h>
 
+#include <easy/easy.h>
 #include <timer_impl.h>
 #include <cmdu.h>
 #include <1905_tlvs.h>
 #include <i1905_wsc.h>
 #include <easymesh.h>
-#include <bufutil.h>
 
 #include <uci.h>
 #include <map_module.h>
@@ -46,7 +46,6 @@
 #include <openssl/ec.h>
 #endif
 
-//#include "map_module.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
