@@ -1340,6 +1340,10 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 		if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 					    "ifname", interface_name,
+					    "multicast_to_unicast_all", buf,
+					    sizeof(buf)) &&
+		    wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
+					    "ifname", interface_name,
 					    "multicast_to_unicast", buf,
 					    sizeof(buf))) {
 			/* if option was not found - fh = enabled, bh = disabled */
@@ -1347,7 +1351,7 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 							  UCI_WLAN_IFACE,
 							  "ifname",
 							  interface_name,
-							  "multicast_to_unicast",
+							  "multicast_to_unicast_all",
 							  multi_ap == 1 ? "0" : "1");
 		}
 
