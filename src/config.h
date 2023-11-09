@@ -172,7 +172,7 @@ enum runfreq {
 
 struct agent_config_radio {
 	char name[16];
-	uint8_t band;
+	enum wifi_band band;
 	bool onboarded;
 	bool dedicated_backhaul;
 	uint16_t encryption;

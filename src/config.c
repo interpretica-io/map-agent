@@ -3172,7 +3172,7 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 
 int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,
 		const char *device, const char *ifname,
-		uint8_t band)
+		enum wifi_band band)
 {
 	struct uci_section *s;
 	struct uci_package *pkg;
@@ -3202,7 +3202,7 @@ int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx
 
 int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 		const char *device, const char *ifname,
-		int multi_ap, uint8_t band)
+		int multi_ap, enum wifi_band band)
 {
 	struct uci_section *s;
 	struct uci_package *pkg;
@@ -3572,7 +3572,7 @@ int agent_config_prepare(struct agent_config *cfg)
 	struct {
 		struct {
 			char device[16];
-			uint8_t band;
+			enum wifi_band band;
 		} dev_band[WIFI_DEVICE_MAX_NUM];
 		int count;
 	} band_map = {0};
@@ -3588,7 +3588,7 @@ int agent_config_prepare(struct agent_config *cfg)
 		struct uci_section *s = uci_to_section(e);
 		struct uci_section *wl_s;
 		const char *device, *ifname;
-		uint8_t band = BAND_UNKNOWN;
+		enum wifi_band band = BAND_UNKNOWN;
 
 		if (!(strncmp(s->type, UCI_WL_DEVICE, strlen(UCI_WL_DEVICE)))) {
 			const char *band_str;
@@ -3637,7 +3637,7 @@ int agent_config_prepare(struct agent_config *cfg)
 	/* radio sections need to be  */
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
-		uint8_t band = BAND_UNKNOWN;
+		enum wifi_band band = BAND_UNKNOWN;
 		int i = 0;
 
 		const char *wifname = NULL, *wmode = NULL;
