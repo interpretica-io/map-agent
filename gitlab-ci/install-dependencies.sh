@@ -38,6 +38,15 @@ exec_cmd make HAS_WIFI=1 WIFI_TYPE=TEST
 exec_cmd cp wifidefs.h wifiutils.h wifiops.h wifi.h /usr/include
 exec_cmd cp -a libwifi*.so* /usr/lib
 
+# libdpp
+cd /opt/dev
+rm -fr libdpp
+exec_cmd git clone -b devel https://dev.iopsys.eu/multi-ap/libdpp.git
+cd libdpp/lib
+exec_cmd make
+exec_cmd cp -a libdpp*.so* /usr/lib
+exec_cmd cp dpputils.h dpp_api.h dpp_sm.h json_helper.h timer.h utf8.h /usr/include
+
 # wifimngr
 cd /opt/dev
 rm -fr wifimngr
