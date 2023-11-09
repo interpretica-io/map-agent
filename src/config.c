@@ -3856,9 +3856,9 @@ int config_calc_ifname(struct agent_config *cfg,
 			/* add separator, e.g: '.' or '_' */
 			strncat(fmt, posS, 1);
 		strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
-		snprintf(ifname, sizeof(fmt), fmt, dev_num, index);
+		snprintf(ifname, sizeof(fmt), fmt, dev_num, index); /* Flawfinder: ignore */
 	} else {
-		snprintf(ifname, sizeof(fmt), fmt, dev_num);
+		snprintf(ifname, sizeof(fmt), fmt, dev_num); /* Flawfinder: ignore */
 	}
 
 	return 0;

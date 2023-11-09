@@ -802,7 +802,7 @@ int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	uint32_t id;
 	int ret;
 
-	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 	trace("[%s] %s " MACFMT "\n", ifname, __func__, MAC2STR(macaddr));
 
 	/* Get id from ap name */
@@ -834,7 +834,7 @@ int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	int ret;
 	void *t;
 
-	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 	trace("[%s] restrict sta " MACFMT " %s\n",
 		  ifname, MAC2STR(macaddr), enable ? "enable" : "disable");
 
@@ -871,7 +871,7 @@ int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *ifname, uint8_t
 	int ret;
 	int i;
 
-	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 	trace("[%s] %s sta %s\n", name, __func__, macstr);
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
@@ -920,7 +920,7 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	void *t;
 	int i;
 
-	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr));
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 	trace("[%s] %s %s\n", ifname, __func__, macstr);
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);

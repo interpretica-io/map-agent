@@ -27,7 +27,8 @@ exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libeasy.git
 cd libeasy
 exec_cmd make CFLAGS+="-I/usr/include/libnl3"
 exec_cmd cp -a libeasy*.so* /usr/lib
-exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h /usr/include/easy/
+exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h bufutil.h cryptutil.h ecc_cryptutil.h /usr/include/easy/
+
 
 cd /opt/dev
 rm -fr libwifi
@@ -61,7 +62,6 @@ exec_cmd cp -a cmdu.h /usr/include/
 exec_cmd cp -a cmdu_ackq.h /usr/include/
 exec_cmd cp -a 1905_tlvs.h /usr/include/
 exec_cmd cp -a i1905_wsc.h /usr/include/
-exec_cmd cp -a bufutil.h /usr/include/
 exec_cmd cp -a timer_impl.h /usr/include/
 exec_cmd cp -a libmidgen.so /usr/lib
 exec_cmd cp -a libieee1905.so /usr/lib

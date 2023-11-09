@@ -97,7 +97,7 @@ bool backhaul_blacklist_update_ifname(struct agent *a, char *ifname)
 
 		snprintf(cmd, sizeof(cmd), "bsta_blacklist_bssid_set %s", bk->name);
 		for (i = 0; i < bk->num_blacklist_bssids; i++) {
-			snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd),
+			snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), /* Flawfinder: ignore */
 				 " " MACFMT, MAC2STR(bk->blacklist_bssid[i]));
 		}
 

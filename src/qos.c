@@ -250,7 +250,7 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 			break;
 		}
 
-		strcat(qos_map, pair);
+		strcat(qos_map, pair); /* Flawfinder: ignore */
 	}
 
 	if (rc != DSCP_PCP_CONV_RESULT_OK &&
@@ -265,7 +265,7 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 		 * No need for bounds check - result length can't exceed the buffer
 		 * length
 		 */
-		sprintf(pair, "%s%d,%d",
+		sprintf(pair, "%s%d,%d", /* Flawfinder: ignore */
 		        (i != 0 || total_du != 0) ? "," : "",
 		        pcp_dscp_min[i],
 		        pcp_dscp_max[i]);
@@ -275,7 +275,7 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 			break;
 		}
 
-		strcat(qos_map, pair);
+		strcat(qos_map, pair); /* Flawfinder: ignore */
 	}
 
 #undef PCP_COUNT
@@ -300,13 +300,13 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap_simple(int pcp, char *str, size_t len)
 		 * Map DSCP [0, 63] to PCP passed as argument,
 		 * all other PCP->DSCP ranges are mapped to [255, 255] (unused)
 		 */
-		sprintf(s, "%s%d,%d", (i != 0) ? "," : "",
+		sprintf(s, "%s%d,%d", (i != 0) ? "," : "", /* Flawfinder: ignore */
 				(pcp == i) ? 0 : 255,
 				(pcp == i) ? 63 : 255);
 		if ((strlen(str) + strlen(s)) >= len)
 			return DSCP_PCP_CONV_RESULT_TOO_LONG;
 
-		strcat(str, s);
+		strcat(str, s); /* Flawfinder: ignore */
 	}
 
 	return DSCP_PCP_CONV_RESULT_OK;

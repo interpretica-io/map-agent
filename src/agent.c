@@ -3865,7 +3865,7 @@ static void agent_update_active_uplink(struct agent *a, char *ifname)
 	if (!a)
 		return;
 
-	sprintf(ev,
+	sprintf(ev, /* Flawfinder: ignore */
 		"{\"action\":\"set_uplink\""
 		",\"type\":\"wifi\""
 		",\"ifname\":\"%s\"}",

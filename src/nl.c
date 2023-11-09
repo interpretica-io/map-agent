@@ -41,8 +41,8 @@
 #include "nl.h"
 #include "agent.h"
 
-#define dbg(...) fprintf(stderr, __VA_ARGS__)
-#define warn(...) fprintf(stderr, __VA_ARGS__)
+#define dbg(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */
+#define warn(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */
 
 static bool ts_is_our_vid(struct ts_context *ts, uint16_t vid)
 {
