@@ -266,7 +266,7 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 		 * length
 		 */
 		sprintf(pair, "%s%d,%d", /* Flawfinder: ignore */
-		        (i != 0 || total_du != 0) ? "," : "",
+		        (i != 0) ? "," : "",
 		        pcp_dscp_min[i],
 		        pcp_dscp_max[i]);
 		final_len += strlen(pair);
