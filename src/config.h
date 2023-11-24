@@ -259,6 +259,8 @@ struct agent_config {
 	/* list of extension plugins */
 	struct list_head extlist;
 #endif
+	bool hide_bbss;
+
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */
