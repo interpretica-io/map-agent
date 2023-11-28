@@ -149,6 +149,7 @@ struct wifi_assoc_frame {
 #define STA_NBR_REFRESH_CNT             120        /** x5 = 10 mins in auto */
 #define STA_NBR_LIST_INTERVAL           2000  /** fetch bcn rpt after 2 secs of requesting*/
 #define STA_NBR_AGEOUT_INTERVAL         10000   /** sta bcnreport is dynamic; expires quickly */
+#define STA_STEERED_DEAUTH_INTERVAL     10   /** 10 sec after successful sterring sta will be cleaned up */
 
 typedef struct cntlr_preflist {
 	int num;
@@ -213,6 +214,7 @@ struct sta {
 	uint32_t steer_opportunity_tmo;     /** steer op timeout in msec */
 	struct timespec steer_opportunity;  /** steer opportunity time window */
 	atimer_t sta_steer_timer;           /** steer opportunity timer */
+	atimer_t sta_steer_deauth_timer;    /** time to deauth sta left after successful ster */
 	atimer_t sta_finalize_timer;        /** for sta cleanup */
 	int ref;                            /** ref counting purpose */
 	bool legacy_steered;                /** legacy steered */
