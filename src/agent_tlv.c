@@ -1904,8 +1904,21 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		memcpy(b->bssid, bssid, 6);
 		BUF_PUT_BE32(b->time_delta,
 				timestamp_diff_ms(curr_ts, s->last_update));
-		BUF_PUT_BE32(b->dl_thput, mb_rx_thput);
-		BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
+
+		/*
+		 * TODO kill mb_tx_thput/mb_rx_thput after libwifi report it
+		 * correctly for all drivers
+		 */
+		if (b->dl_thput)
+			BUF_PUT_BE32(b->dl_thput, s->est_rx_thput);
+		else
+			BUF_PUT_BE32(b->dl_thput, mb_rx_thput);
+
+		if (b->ul_thput)
+			BUF_PUT_BE32(b->ul_thput, s->est_tx_thput);
+		else
+			BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
+
 		b->ul_rcpi = rssi_to_rcpi(s->rssi[0]);
 		offset += sizeof(*b);
 	}

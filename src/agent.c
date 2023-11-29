@@ -977,6 +977,9 @@ static int update_sta_entry(struct netif_ap *vif, struct wifi_sta *e)
 				s->rx_thput = s->rx_bytes - rx_bytes_lastsec;
 			}
 
+			s->est_rx_thput = e->est_rx_thput;
+			s->est_tx_thput = e->est_tx_thput;
+
 			if (e->stats.tx_pkts != s->tx_pkts ||
 					e->stats.rx_pkts != s->rx_pkts) {
 

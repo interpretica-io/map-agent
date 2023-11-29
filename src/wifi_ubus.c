@@ -1992,6 +1992,8 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 			[9] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
 			[10] = { .name = "maxrate", .type = BLOBMSG_TYPE_INT32 },
 			[11] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
+			[12] = { .name = "est_rx_thput", .type = BLOBMSG_TYPE_INT32 },
+			[13] = { .name = "est_tx_thput", .type = BLOBMSG_TYPE_INT32 },
 		};
 		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
 
@@ -2015,6 +2017,9 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 		sta->conn_time = blobmsg_get_u64(sta_tb[4]);
 		sta->tx_airtime = blobmsg_get_u32(sta_tb[5]);
 		sta->rx_airtime = blobmsg_get_u32(sta_tb[6]);
+
+		sta->est_rx_thput = blobmsg_get_u32(sta_tb[12]);
+		sta->est_tx_thput = blobmsg_get_u32(sta_tb[13]);
 
 		wifi_ubus_get_sta_rssi(sta_tb[11], sta->rssi, sizeof(sta->rssi));
 		wifi_ubus_get_sta_caps(sta_tb[9], &sta->caps);

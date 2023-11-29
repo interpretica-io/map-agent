@@ -200,6 +200,8 @@ struct sta {
 	uint32_t rtx_pkts;         /** total retransmitted packets */
 	int tx_thput;              /** estimate based on tx-bytes per sec */
 	int rx_thput;              /** rx-bytes per sec */
+	int est_rx_thput;
+	int est_tx_thput;
 	int tx_airtime;
 	int rx_airtime;
 	int stale_stats_cnt;       /** number of times same stats obtained */
