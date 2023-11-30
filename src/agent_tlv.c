@@ -1909,12 +1909,12 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		 * TODO kill mb_tx_thput/mb_rx_thput after libwifi report it
 		 * correctly for all drivers
 		 */
-		if (b->dl_thput)
+		if (s->est_rx_thput)
 			BUF_PUT_BE32(b->dl_thput, s->est_rx_thput);
 		else
 			BUF_PUT_BE32(b->dl_thput, mb_rx_thput);
 
-		if (b->ul_thput)
+		if (s->est_tx_thput)
 			BUF_PUT_BE32(b->ul_thput, s->est_tx_thput);
 		else
 			BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
