@@ -4094,12 +4094,15 @@ static void wifi_bsta_check_cac_done(struct agent *a)
 }
 
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
-		uint8_t *bssid)
+			      uint8_t *bssid, uint32_t freq)
 {
 	int i;
 	char fmt[64] = {0};
 	int bssid_expired = 0;
+	struct wifi_bsta_status status = {};
 	struct wifi_radio_element *re = NULL;
+	uint32_t channel = 0;
+	uint32_t bandwidth = 0;
 
 	/* no operation if no bsta on same band is onboarded! */
 	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
@@ -4157,22 +4160,47 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			a->autocfg_interval);
 	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 
+	/* Get channel/bandwidth from bsta */
+	if (!wifi_bsta_status(bk->name, &status)) {
+		channel = status.channel;
+		bandwidth = wifi_bw_to_bw(status.bandwidth);
+	}
+
 	/* Update radio channel/bw/opclass */
 	re = wifi_ifname_to_radio_element(a, bk->name);
 	if (re) {
-		struct wifi_bsta_status status = {};
+		struct wifi_radio_status radio_status = {};
 
-		/* Get channel/bandwidth from bsta */
-		if (!wifi_bsta_status(bk->name, &status)) {
-			re->current_channel = status.channel;
-			re->current_bandwidth = wifi_bw_to_bw(status.bandwidth);
-			re->current_opclass = wifi_opclass_find_id_from_channel(&re->opclass,
+		re->current_channel = channel;
+		re->current_bandwidth = bandwidth;
+		re->current_opclass = wifi_opclass_find_id_from_channel(&re->opclass,
 					re->current_channel, re->current_bandwidth);
+
+		/* Fall back to radio status */
+		if (!re->current_channel) {
+			if (!wifi_radio_status(re->name, &radio_status)) {
+				channel = radio_status.channel;
+				bandwidth = radio_status.bandwidth;
+
+				re->current_channel = radio_status.channel;
+				re->current_bandwidth = radio_status.bandwidth;
+				re->current_opclass = radio_status.opclass;
+			}
 		}
 
 		/* Check CAC AP/BSTA action required */
 		if (wifi_bsta_handle_cac_required(a, re, bk))
 			return;
+	}
+
+	if (!channel && freq)
+		channel = f2c(freq);
+
+	if (channel) {
+		char fmt[512] = {};
+
+		snprintf(fmt, sizeof(fmt), "bsta_set_channel %s %u %u", bk->name, channel, bandwidth);
+		agent_exec_platform_scripts(fmt);
 	}
 
 	bk->connected = true;
@@ -4222,10 +4250,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		uint8_t bssid[6] = {0};
 		char bssid_str[18] = {0};
 		struct cmdu_buff *cmdu;
-		struct blob_attr *data[1];
-		static const struct blobmsg_policy data_attr[1] = {
+		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 },
 		};
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+		uint32_t freq = 0;
 		int remaining;
 
 		/* don't handle event if bk is not enabled */
@@ -4240,7 +4270,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			return;
 		}
 
-		blobmsg_parse(data_attr, 1, data, blobmsg_data(tb[2]),
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
 
 		strncpy(bssid_str, blobmsg_data(data[0]),
@@ -4248,7 +4278,10 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		hwaddr_aton(bssid_str, bssid);
 
-		wifi_bsta_connect(a, bk, bssid);
+		if (data[1])
+			freq = blobmsg_get_u32(data[1]);
+
+		wifi_bsta_connect(a, bk, bssid, freq);
 		agent_manage_bsta(a, bk);
 		cmdu = bk->bsta_steer.cmdu;
 		if (cmdu)
@@ -5638,13 +5671,15 @@ static void parse_bk(struct ubus_request *req, int type,
 	struct agent *a = bk->agent;
 	char bssid_str[18] = {0}, macaddr[18] = {0};
 	uint8_t bssid[6] = {0};
-	struct blob_attr *tb[2];
-	static const struct blobmsg_policy ap_attr[2] = {
+	uint32_t freq = 0;
+	static const struct blobmsg_policy ap_attr[] = {
 		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING }
+		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 }
 	};
+	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
 
-	blobmsg_parse(ap_attr, 2, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0])
 		return;
@@ -5657,6 +5692,9 @@ static void parse_bk(struct ubus_request *req, int type,
 		hwaddr_aton(bssid_str, bssid);
 	}
 
+	if (tb[2])
+		freq = blobmsg_get_u32(tb[2]);
+
 	if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
 		char fmt[64] = {0};
 
@@ -5667,7 +5705,7 @@ static void parse_bk(struct ubus_request *req, int type,
 
 		/* if connected and previously unconnected */
 		if (!bk->connected) {
-			wifi_bsta_connect(a, bk, bssid);
+			wifi_bsta_connect(a, bk, bssid, freq);
 			timer_set(&a->disable_unconnected_bstas_scheduler, 0);
 			timer_del(&a->bh_lost_timer);
 			timer_del(&a->bh_reconf_timer);

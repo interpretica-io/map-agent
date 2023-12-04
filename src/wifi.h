@@ -31,7 +31,7 @@ struct wifi_radio_status {
 
 	uint8_t opclass;
 	uint8_t channel;
-	uint8_t bandwidth;
+	uint32_t bandwidth;
 };
 
 struct wifi_request_neighbor_param {
@@ -168,6 +168,7 @@ int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow);
 
 
 int c2f(int chan);
+int f2c(int freq);
 int c2f_band(int chan, enum wifi_band band);
 uint32_t wifi_bw_to_bw(enum wifi_bw bw);
 enum wifi_bw bw_to_wifi_bw(uint32_t bandwidth);

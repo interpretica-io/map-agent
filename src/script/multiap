@@ -869,6 +869,58 @@ bsta_swap_to_link() {
 	wpa_cli -i "$1" save_config > /dev/null
 }
 
+bsta_get_radio() {
+	local iface=$1
+	local radio=""
+
+	bsta_get_device() {
+		config_get ifname $1 ifname
+		config_get device $1 device
+
+		[ "$ifname" != "$iface" ] && continue
+		radio="$device"
+	}
+
+	config_load wireless
+	config_foreach bsta_get_device wifi-iface $iface
+	echo "$radio"
+}
+
+bsta_set_channel() {
+	local ifname=$1
+	local channel=$2
+	local bandwidth=$3
+	local radio=""
+
+	radio=$(bsta_get_radio $ifname)
+	logger -t multiap "bsta_set_channel $ifname $channel/$bandwidth radio $radio"
+
+	[ -d /sys/module/ath12k ] || return
+
+	if [ -n "$radio" ]; then
+		chan=$(uci -q get wireless.$radio.channel)
+		htmode=$(uci -q get wireless.$radio.htmode)
+
+		case "$htmode" in
+			EHT*) bw=EHT$bandwidth ;;
+			HE*) bw=HE$bandwidth ;;
+			VHT*) bw=VHT$bandwidth ;;
+			HT*) bw=HT$bandwidth ;;
+			*) bw=EHT20 ;;
+		esac
+
+		if [ "$chan" != "$channel"  -o "$htmode" != "$bw" ]; then
+			logger -t multiap "update radio $radio channel $channel htmode $bw"
+			uci -q set wireless.$radio.channel=$channel
+			uci -q set wireless.$radio.htmode=$bw
+
+			uci commit wireless
+			wifi down $radio
+			wifi up $radio
+		fi
+	fi
+}
+
 set_uplink_backhaul_info() {
 	local ul_1905id=$1
 	local ul_mac=$2
@@ -1009,6 +1061,7 @@ case "$func" in
 	bsta_scan_on_enabled) bsta_scan_on_enabled $@;;
 	bsta_use_link) bsta_use_link $@;;
 	bsta_swap_to_link) bsta_swap_to_link $@;;
+	bsta_set_channel) bsta_set_channel $@;;
 	set_uplink) set_uplink $@;;
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;

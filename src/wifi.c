@@ -440,6 +440,26 @@ int c2f(int chan)
 	return freq;
 }
 
+int f2c(int freq)
+{
+        if (freq == 2484)
+                return 14;
+
+        if (freq < 2484)
+                return (freq - 2407) / 5;
+
+        if (freq >= 4910 && freq <= 4980)
+                return (freq - 4000) / 5;
+
+        if (freq >= 5150 && freq <= 5865)
+                return (freq - 5000) / 5;
+
+        if (freq > 5950 && freq <= 7115)
+                return (freq - 5950) / 5;
+
+        return -EINVAL;
+}
+
 uint32_t wifi_bw_to_bw(enum wifi_bw bw)
 {
 	uint32_t bandwidth;
@@ -456,6 +476,9 @@ uint32_t wifi_bw_to_bw(enum wifi_bw bw)
 		break;
 	case BW160:
 		bandwidth = 160;
+		break;
+	case BW320:
+		bandwidth = 320;
 		break;
 	case BW8080:
 		bandwidth = 8080;
@@ -487,6 +510,9 @@ enum wifi_bw bw_to_wifi_bw(uint32_t bandwidth)
 		break;
 	case 8080:
 		wifi_bw = BW8080;
+		break;
+	case 320:
+		wifi_bw = BW320;
 		break;
 	default:
 		wifi_bw = BW20;
