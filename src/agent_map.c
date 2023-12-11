@@ -2669,11 +2669,16 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (tv[3][0]) {
 		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *) tv[3][0]->data;
 
-		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
+		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__, __LINE__, tlv->num_ssid);
 
-		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
-		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
-		agent_fill_traffic_sep_policy(a, tlv);
+		if (tlv->num_ssid > 0) {
+			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+			agent_fill_traffic_sep_policy(a, tlv);
+		} else {
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+		}
+
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
@@ -3338,10 +3343,16 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_traffic_sep_policy *p =
 			(struct tlv_traffic_sep_policy *)tv[3][0]->data;
 
-		dbg("|%s:%d| TS policy received\n", __func__, __LINE__);
-		agent_fill_traffic_sep_policy(a, p);
-		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
-		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__,
+		    __LINE__, p->num_ssid);
+
+		if (p->num_ssid > 0) {
+			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+			agent_fill_traffic_sep_policy(a, p);
+		} else {
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+		}
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
@@ -7010,11 +7021,18 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	if (tlv) {
 		struct tlv_traffic_sep_policy *ts_tlv = (struct tlv_traffic_sep_policy *) tlv->data;
 
-		a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
-		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
-		agent_fill_traffic_sep_policy(a, ts_tlv);
+		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__, __LINE__, ts_tlv->num_ssid);
+
+		if (ts_tlv->num_ssid > 0) {
+			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+			agent_fill_traffic_sep_policy(a, ts_tlv);
+		} else {
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+		}
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
+
 	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 
 	return send_bss_configuration_result(a);
