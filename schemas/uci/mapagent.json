@@ -54,7 +54,7 @@
                     "description": "Old/alternate (to be deprecated) option to ifprefix."
                 },
                 {
-                    "name": "controller_mac",
+                    "name": "controller_macaddr",
                     "type": "string",
                     "required": "no",
                     "default": "",
@@ -107,6 +107,27 @@
                     "required": "no",
                     "default": false,
                     "description": "Perform scan at map-agent start-up. Disallow fresh scan on request."
+                },
+                {
+                    "name": "chan_ch_relay_mcast",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Send Operating Channel Report messages as relayed multicast."
+                },
+                {
+                    "name": "extplugin",
+                    "type": "list",
+                    "required": "no",
+                    "default": "",
+                    "description": "Name of extension to be loaded to map-agent, which may i.e. overload CMDU handling."
+                },
+                {
+                    "name": "hide_backhaul_bss",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "If set, will not set 'hidden' option for backhaul BSS' when writing to the wireless config."
                 }
             ]
         },
@@ -424,11 +445,11 @@
                     "description": "Whether the AP should be enabled. If vendor extensions are compiled in enabled=0 maps to disabled=1 in wireless config."
                 },
                 {
-                    "name": "disallow_bsta",
-                    "type": "boolean",
+                    "name": "disallow_bsta_profile",
+                    "type": "list",
                     "required": "no",
-                    "default": true,
-                    "description": "Disallow backhaul station connections of a certain profile. Used as a bitmap, 1 = profile 1 disallow, 2 = profile 2 disallowed, 3 = both"
+                    "default": "",
+                    "description": "Disallow backhaul station connections of a certain profile."
                 }
             ]
         },
