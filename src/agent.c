@@ -3892,13 +3892,13 @@ int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
 	trace("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__, __LINE__, MAC2STR(bssid), MAC2STR(p->target_bssid));
 
 	/* if steer was successful - write to config */
-//	if (p->result == 0x00) {
-//		char fmt[64] = {0};
-//
-//		wifi_set_iface_bssid(bk, bssid);
-//		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
-//		agent_exec_platform_scripts(fmt);
-//	}
+	if (p->result == 0x00) {
+		char fmt[64] = {0};
+
+		wifi_set_iface_bssid(bk, bssid);
+		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
+		agent_exec_platform_scripts(fmt);
+	}
 out:
 	cmdu_free(cmdu);
 	bk->bsta_steer.cmdu = NULL;
