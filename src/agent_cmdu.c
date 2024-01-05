@@ -1470,7 +1470,8 @@ struct cmdu_buff *agent_gen_cmdu_1905_ack(
 }
 
 struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
-		uint8_t *target_bssid, uint8_t *macaddr, uint16_t mid)
+		uint8_t *target_bssid, uint8_t *macaddr, uint8_t res,
+		uint16_t mid)
 {
 	trace("agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
@@ -1483,7 +1484,8 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		return NULL;
 	}
 
-	ret = agent_gen_tlv_backhaul_steer_resp(a, frm, target_bssid, macaddr);
+	ret = agent_gen_tlv_backhaul_steer_resp(a, frm, target_bssid, macaddr,
+						res);
 	if (ret)
 		goto out;
 

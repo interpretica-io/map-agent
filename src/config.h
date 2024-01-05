@@ -260,6 +260,7 @@ struct agent_config {
 	struct list_head extlist;
 #endif
 	bool hide_bbss;
+	bool backhaul_override;
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */

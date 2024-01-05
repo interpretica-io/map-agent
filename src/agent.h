@@ -333,11 +333,13 @@ struct netif_bk {
 	wifi_object_t radio;
 	struct agent *agent;
 	struct {
-		uint8_t new_bssid[6];
 		uint8_t prev_bssid[6];
-		struct cmdu_buff *cmdu;
+		uint8_t target_bssid[6];
+		uint16_t mid;
+		char ul_ifname[16];
+		bool expired;
 	} bsta_steer;
-	atimer_t connect_timer;
+	atimer_t steer_timeout;
 	struct timespec cac_start;
 	int cac_time;
 
@@ -830,6 +832,14 @@ struct node *agent_find_node(struct agent *c, uint8_t *almac);
 struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
 struct node *agent_add_node(struct agent *a, uint8_t *almac);
 
+void agent_clear_bsta_steer(struct netif_bk *bk);
+bool agent_bsta_steer_is_active(struct netif_bk *bk);
+void agent_bsta_steer_clear(struct netif_bk *bk);
+void agent_bsta_enable_all(struct agent *a);
+void agent_bsta_swap_to_link(struct agent *a, char *ifname);
+void agent_bsta_use_link(struct agent *a, char *ifname);
+int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid);
+
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta,
 		int pref_cnt, struct pref_neighbor *pref,
@@ -869,6 +879,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
+int wifi_bsta_disconnect(struct agent *a, const char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);

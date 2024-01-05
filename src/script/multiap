@@ -270,26 +270,37 @@ write_credentials() {
 	uci commit wireless
 }
 
-set_network() {
+set_network_bssid() {
 	local ifname=$1
-	local num=$2
-	local bssid=$3
+	local bssid=$2
+	local network_id=$(get_network_id $ifname)
 
-	wpa_cli -i $ifname set_n $num bssid $bssid
+	wpa_cli -i $ifname set_n $network_id bssid $bssid
 }
 
 bsta_steer() {
 	local ifname=$1
 	local bssid=$2
+	local network_id=$(get_network_id $ifname)
 
-	rc=$(wpa_cli -i $ifname set_n 0 bssid $bssid)
+	rc=$(wpa_cli -i $ifname set_n $network_id bssid $bssid)
 	[ "$rc" == "FAIL" ] && {
+		echo "FAIL: wpa_cli -i $ifname set_n 0 bssid $bssid" > /dev/console
 		echo "1"
 		return;
 	}
 
-	rc=$(wpa_cli -i $ifname roam $bssid)
+	# reassociate could be used but performed worse during testing
+	rc=$(wpa_cli -i $ifname disconnect)
 	[ "$rc" == "FAIL" ] && {
+		echo "FAIL: wpa_cli -i $ifname disconnect" > /dev/console
+		echo "1"
+		return;
+	}
+
+	rc=$(wpa_cli -i $ifname reconnect)
+	[ "$rc" == "FAIL" ] && {
+		echo "FAIL: wpa_cli -i $ifname reconnect" > /dev/console
 		echo "1"
 		return;
 	}
@@ -1046,7 +1057,7 @@ case "$func" in
 	write_credentials) write_credentials;;
 	sync_credentials) sync_credentials;;
 	bsta_steer) bsta_steer $@;;
-	set_network) set_network $@;;
+	set_network_bssid) set_network_bssid $@;;
 	write_bsta_config) write_bsta_config $@;;
 	teardown_iface) teardown_iface $@;;
 	bsta_to_wireless) bsta_to_wireless $@;;

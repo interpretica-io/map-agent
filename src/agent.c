@@ -100,68 +100,32 @@ static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
 static int wifi_del_sta(struct agent *a, const char *vif,
 		unsigned char *macaddr);
 
+
 static void bsta_steer_cb(atimer_t *t)
 {
-	struct tlv_backhaul_steer_resp *p;
-	struct cmdu_buff *cmdu;
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
-	struct netif_bk *bk = container_of(t, struct netif_bk, connect_timer);
+	struct netif_bk *bk = container_of(t, struct netif_bk, steer_timeout);
 	struct agent *a = bk->agent;
 	char fmt[64] = {0};
-	int ret;
-	struct node *n;
+	uint8_t *prev_bssid = bk->bsta_steer.prev_bssid;
 
 	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
-			"bsta %s\n",
-			__func__, __LINE__, MAC2STR(bk->bsta_steer.prev_bssid),
-			bk->name);
+	    "bsta %s\n", __func__, __LINE__, MAC2STR(prev_bssid), bk->name);
 
-	cmdu = bk->bsta_steer.cmdu;
+	wifi_set_iface_bssid(bk, prev_bssid);
 
-	wifi_set_iface_bssid(bk, bk->bsta_steer.prev_bssid);
-
-	//snprintf(fmt, sizeof(fmt), "set_network %.15s %d "MACFMT, bk->name, 0,
-	//		MAC2STR(bk->bsta_steer.prev_bssid));
-
-	char bssidstr[18] = {0};
-
-	hwaddr_ntoa(bk->bsta_steer.prev_bssid, bssidstr);
-
-	strncat(fmt, "set_network ", sizeof(fmt) - strlen(fmt) - 1);
-	strncat(fmt, bk->name, sizeof(fmt) - strlen(fmt) - 1);
-	strncat(fmt, " 0 ", sizeof(fmt) - strlen(fmt) - 1);
-	strncpy(fmt, bssidstr, sizeof(fmt) - strlen(fmt));
-	fmt[63] = '\0';
-
-	dbg("%s %d fmt = %s\n", __func__, __LINE__, fmt);
+	/* Flawfinder: ignore */
+	snprintf(fmt, sizeof(fmt), "set_network_bssid %s " MACFMT,
+		 bk->name, MAC2STR(prev_bssid));
 	agent_exec_platform_scripts(fmt);
 
-	n = agent_find_node(a, cmdu->origin);
-	if (!n)
-		goto out;
+	bk->bsta_steer.expired = true;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		goto out;
+	if (a->connected) {
+		/* if connected we can send response right away */
+		send_backhaul_sta_steer_response(a, bk, 0x01,
+						 bk->bsta_steer.ul_ifname);
+		agent_bsta_steer_clear(bk);
 	}
-
-	if (!tv[0][0])
-		goto out;
-
-	p = (struct tlv_backhaul_steer_resp *) tv[0][0]->data;
-	if (!p)
-		goto out;
-
-	p->result = 0x01;
-	if (!agent_gen_tlv_error_code(a, cmdu, NULL, 0x05))
-		goto out;
-
-	agent_send_cmdu(a, cmdu);
-out:
-	cmdu_free(cmdu);
-	bk->bsta_steer.cmdu = NULL;
 }
 
 static void agent_sighandler(int sig)
@@ -2567,18 +2531,10 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 				bk = agent_get_netif_bk_with_channel(a, opclass, channel);
 				if (bk) {
-					char fmt[64] = {0};
-
-					dbg("|%s:%d| swapping link to bsta %s\n",
-					    __func__, __LINE__, bk->name);
-
-					snprintf(fmt, sizeof(fmt),
-						"bsta_swap_to_link %s",
-						bk->name);
-					agent_exec_platform_scripts(fmt);
+					agent_bsta_swap_to_link(a, bk->name);
 					agent_config_reload(a);
 				} else
-					agent_exec_platform_scripts("bsta_enable_all");
+					agent_bsta_enable_all(a);
 			}
 		}
 
@@ -3077,9 +3033,9 @@ out:
 	return NULL;
 }
 
-static void wifi_bsta_disconnect(struct agent *a, const char *ifname)
+int wifi_bsta_disconnect(struct agent *a, const char *ifname)
 {
-	wifi_sta_disconnect_ap(ifname, 0);
+	return wifi_sta_disconnect_ap(ifname, 0);
 }
 
 static int agent_handle_bh_lost(struct agent *a)
@@ -3545,7 +3501,11 @@ static void agent_bh_lost_cb(atimer_t *t)
 		agent_schedule_fh_disable(a);
 #endif /* AGENT_ISLAND_PREVENTION */
 
-	agent_exec_platform_scripts("bsta_enable_all");
+	set_value_by_string("mapagent", "agent", "backhaul_override", "",
+			    UCI_TYPE_STRING);
+	a->cfg.backhaul_override = 0;
+
+	agent_bsta_enable_all(a);
 
 	a->progress_attempts = 0;
 	if (!a->progressing)
@@ -3594,10 +3554,7 @@ static void agent_disable_unconnected_bsta_cb(atimer_t *t)
 	}
 
 	if (best) {
-		char fmt[64] = {0};
-
-		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
-		agent_exec_platform_scripts(fmt);
+		agent_bsta_use_link(a, best->name);
 		if (!a->progressing)
 			timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);
 	}
@@ -3667,12 +3624,8 @@ static void agent_upgrade_backhaul_cb(atimer_t *t)
 				best = bk;
 		}
 
-		if (best) {
-			char fmt[64] = {0};
-
-			snprintf(fmt, sizeof(fmt), "bsta_use_link %s", best->name);
-			agent_exec_platform_scripts(fmt);
-		}
+		if (best)
+			agent_bsta_use_link(a, best->name);
 
 		a->progressing = false;
 
@@ -3854,55 +3807,106 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 #endif
 }
 
-int send_bsta_steer_resp(struct agent *a, struct cmdu_buff *cmdu,
-		struct netif_bk *bk, uint8_t *bssid)
+void agent_bsta_steer_clear(struct netif_bk *bk)
 {
-	struct tlv_backhaul_steer_resp *p;
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
-	int ret = -1;
-	struct node *n;
+	memset(bk->bsta_steer.target_bssid, 0, 6);
+	memset(bk->bsta_steer.prev_bssid, 0, 6);
+	bk->bsta_steer.mid = 0;
+	memset(bk->bsta_steer.ul_ifname, 0, sizeof(bk->bsta_steer.ul_ifname));
+	bk->bsta_steer.expired = false;
+}
 
-	n = agent_find_node(a, cmdu->origin);
-	if (!n)
-		goto out;
+bool agent_bsta_steer_is_active(struct netif_bk *bk)
+{
+	return (bk->bsta_steer.mid != 0 && bk->bsta_steer.expired == false);
+}
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		goto out;
-	}
+/* enable all bstas and start scanning
+*/
+void agent_bsta_enable_all(struct agent *a)
+{
+	if (a->cfg.backhaul_override)
+		return;
 
-	if (!tv[0][0])
-		goto out;
+	agent_exec_platform_scripts("bsta_enable_all");
+}
 
-	p = (struct tlv_backhaul_steer_resp *) tv[0][0]->data;
-	if (!p)
-		goto out;
+/* disconnect + disable all links except passed ifname
+ * enable + reconnect on ifname
+ */
+void agent_bsta_swap_to_link(struct agent *a, char *ifname)
+{
+	char fmt[64] = {0};
 
-	if (memcmp(bssid, p->target_bssid, 6)) {
-		p->result = 0x01;
-		if (!agent_gen_tlv_error_code(a, cmdu, NULL, 0x05))
-			goto out;
-	}
+	if (a->cfg.backhaul_override)
+		return;
 
-	timer_del(&bk->connect_timer);
-	ret = !agent_send_cmdu(a, cmdu);
+	err("|%s:%d| swapping link to bsta:%s override:%d\n", __func__, __LINE__, ifname, a->cfg.backhaul_override);
 
-	trace("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__, __LINE__, MAC2STR(bssid), MAC2STR(p->target_bssid));
+	snprintf(fmt, sizeof(fmt), "bsta_swap_to_link %s", ifname);
+	agent_exec_platform_scripts(fmt);
+}
 
-	/* if steer was successful - write to config */
-	if (p->result == 0x00) {
+/* disconnect and disable all links except passed ifname */
+void agent_bsta_use_link(struct agent *a, char *ifname)
+{
+	char fmt[64] = {0};
+
+	UNUSED(a);
+
+	snprintf(fmt, sizeof(fmt), "bsta_use_link %s", ifname);
+	agent_exec_platform_scripts(fmt);
+}
+
+void agent_bsta_disable_lower_priority(struct agent *a, char *ifname)
+{
+	char fmt[64] = {0};
+
+	if (a->cfg.backhaul_override)
+		return;
+	err("|%s:%d| disabling lower links than bsta:%s override:%d\n", __func__, __LINE__, ifname, a->cfg.backhaul_override);
+
+	snprintf(fmt, sizeof(fmt), "bsta_disable_lower_priority %s", ifname);
+	agent_exec_platform_scripts(fmt);
+}
+
+int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid)
+{
+	char fmt[128] = {0};
+
+	UNUSED(a);
+
+	snprintf(fmt, sizeof(fmt), "bsta_steer %s " MACFMT, /* Flawfinder: ignore */
+		 ifname, MAC2STR(target_bssid));
+
+	return agent_exec_platform_scripts(fmt);
+}
+
+int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssid)
+{
+	uint8_t *target_bssid = bk->bsta_steer.target_bssid;
+	uint8_t result = 0x01;
+
+	if (!memcmp(bssid, target_bssid, 6)) {
+		/* success */
 		char fmt[64] = {0};
 
+		result = 0x00;
+
+		/* write to config */
 		wifi_set_iface_bssid(bk, bssid);
 		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->name);
 		agent_exec_platform_scripts(fmt);
 	}
-out:
-	cmdu_free(cmdu);
-	bk->bsta_steer.cmdu = NULL;
-	return ret;
+
+	send_backhaul_sta_steer_response(a, bk, result, bk->name);
+
+	err("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__,
+	    __LINE__, MAC2STR(bssid), MAC2STR(target_bssid));
+
+	timer_del(&bk->steer_timeout);
+	agent_bsta_steer_clear(bk);
+	return 0;
 }
 
 static void agent_update_active_uplink(struct agent *a, char *ifname)
@@ -3975,7 +3979,6 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	struct netif_bk *new_bk = NULL;
 	struct netif_bk *sta;
 	uint32_t cac_time = 0;
-	char fmt[64] = {0};
 
 	if (!a->cfg.ap_follow_sta_dfs)
 		return 0;
@@ -4006,12 +4009,11 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 
 	if (new_bk) {
 		dbg("[%s] connect cac required use new link %s\n", bk->name, new_bk->name);
-		snprintf(fmt, sizeof(fmt), "bsta_use_link %s", new_bk->name);
 		config_enable_bsta(new_bk->cfg);
-		agent_exec_platform_scripts(fmt);
+		agent_bsta_use_link(a, new_bk->name);
 	} else {
 		dbg("connect cac required disconnect current link %s\n", bk->name);
-		agent_exec_platform_scripts("bsta_use_link none");
+		agent_bsta_use_link(a, "none");
 	}
 
 	wifi_bsta_disconnect(a, bk->name);
@@ -4241,15 +4243,15 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		wifi_bsta_disconnect(a, ifname);
 
 	/** if receive scan event from non-active link, while we are not trying
-	 *  to progress */
+	 *  to progress or backhaul steer */
 	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
-			&& ((!bk->connected && !a->progressing && a->connected)))
+			&& ((!bk->connected && !a->progressing && a->connected))
+			&& !agent_bsta_steer_is_active(bk))
 		wifi_bsta_disconnect(a, ifname);
 
 	if (add) {
 		uint8_t bssid[6] = {0};
 		char bssid_str[18] = {0};
-		struct cmdu_buff *cmdu;
 		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 },
@@ -4257,11 +4259,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
 		uint32_t freq = 0;
 		int remaining;
+		struct netif_bk *b;
 
-		/* don't handle event if bk is not enabled */
 		if (!tb[2])
 			return;
 
+		/* don't handle event if bk is not enabled */
 		if (!bk->cfg->enabled) {
 			dbg("|%s:%d| bsta is not enabled - higher prio is "\
 					"active, disconnect\n",
@@ -4270,8 +4273,11 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			return;
 		}
 
+
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
+		if (!data[0])
+			return;
 
 		strncpy(bssid_str, blobmsg_data(data[0]),
 				sizeof(bssid_str) - 1);
@@ -4283,9 +4289,6 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		wifi_bsta_connect(a, bk, bssid, freq);
 		agent_manage_bsta(a, bk);
-		cmdu = bk->bsta_steer.cmdu;
-		if (cmdu)
-			send_bsta_steer_resp(a, cmdu, bk, bssid);
 
 		timer_del(&a->bh_lost_timer);
 		timer_del(&a->bh_reconf_timer);
@@ -4295,13 +4298,37 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			timer_del(&a->fh_disable_timer);
 		}
 #endif /* AGENT_ISLAND_PREVENTION */
+
+		/* send any pending failed backhaul steer responses */
+		list_for_each_entry(b, &a->bklist, list) {
+			if (b->bsta_steer.expired == false ||
+			    b->bsta_steer.mid == 0)
+				continue;
+
+			send_backhaul_sta_steer_response(a, b, 0x01, bk->name);
+			agent_bsta_steer_clear(b);
+		}
+
+		if (agent_bsta_steer_is_active(bk)) {
+			/* steer was successful */
+
+			set_value_by_string("mapagent", "agent",
+					    "backhaul_override", "1",
+					    UCI_TYPE_STRING);
+			a->cfg.backhaul_override = 1;
+
+			agent_bsta_use_link(a, bk->name);
+			list_for_each_entry(b, &a->bklist, list) {
+				if (strncmp(b->name, bk->name, IFNAMSIZ) /* && !agent_bsta_steer_is_active(b) */)
+					config_disable_bsta(b->cfg);
+			}
+			agent_bsta_steer_handler(a, bk, bssid);
+			return;
+		}
+
 		remaining = timer_remaining_ms(&a->onboarding_scheduler);
 		if (remaining == -1 && bk->connected) {
-			char fmt[64] = {0};
-
-			snprintf(fmt, sizeof(fmt),
-				 "bsta_disable_lower_priority %s", ifname);
-			agent_exec_platform_scripts(fmt);
+			agent_bsta_disable_lower_priority(a, ifname);
 			agent_config_reload(a);
 			timer_set(&a->disable_unconnected_bstas_scheduler,
 					  15 * 1000);
@@ -5340,7 +5367,7 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 		return NULL;
 
 	snprintf(n->name, 15, "%s", ifname);
-	timer_init(&n->connect_timer, bsta_steer_cb);
+	timer_init(&n->steer_timeout, bsta_steer_cb);
 	n->wifi = WIFI_OBJECT_INVALID;
 	n->radio = WIFI_OBJECT_INVALID;
 
@@ -5696,12 +5723,7 @@ static void parse_bk(struct ubus_request *req, int type,
 		freq = blobmsg_get_u32(tb[2]);
 
 	if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
-		char fmt[64] = {0};
-
-		snprintf(fmt, sizeof(fmt),
-			 "bsta_disable_lower_priority %s", bk->name);
-
-		agent_exec_platform_scripts(fmt);
+		agent_bsta_disable_lower_priority(a, bk->name);
 
 		/* if connected and previously unconnected */
 		if (!bk->connected) {
@@ -6292,7 +6314,7 @@ int agent_init_interfaces(struct agent *a)
 
 			agent_exec_platform_scripts("bsta_scan_on_enabled");
 		} else {
-			agent_exec_platform_scripts("bsta_enable_all");
+			agent_bsta_enable_all(a);
 		}
 	} else {
 		timer_set(&a->upgrade_backhaul_scheduler, 30 * 1000);

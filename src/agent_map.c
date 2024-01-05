@@ -29,7 +29,7 @@
 #endif
 
 #define AGENT_WIFI_IFACE_MAX_NUM 8
-#define BSTA_STEER_TIMEOUT 7
+#define BSTA_STEER_TIMEOUT 20
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -463,9 +463,42 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 	return ret;
 }
 
-int send_backhaul_sta_steer_response(void *agent, struct cmdu_buff *cmdu)
+int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
+				     uint8_t result, char *ul_ifname)
 {
-	return 0;
+	struct agent *a = (struct agent *) agent;
+	struct cmdu_buff *cmdu = NULL;
+	int ret = -1;
+
+	cmdu = agent_gen_cmdu_backhaul_steer_resp(a,
+						  bk->bsta_steer.target_bssid,
+						  bk->macaddr, result,
+						  bk->bsta_steer.mid);
+	if (!cmdu)
+		return ret;
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+	if (ul_ifname)
+		strncpy(cmdu->dev_ifname, ul_ifname, IFNAMSIZ - 1);
+	if (result) {
+		ret = agent_gen_tlv_error_code(a, cmdu, NULL, 0x05);
+		if (ret)
+			goto out;
+	}
+
+	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, cmdu);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(cmdu));
+	}
+
+out:
+	cmdu_free(cmdu);
+	return ret;
 }
 
 int send_channel_scan_report(void *agent, struct cmdu_buff *cmdu)
@@ -5133,69 +5166,48 @@ error:
 	return ret;
 }
 
-int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *rx_cmdu,
+int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 				      struct node *n)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	//uint8_t bssid[6];
-	//struct tlv *tlv = NULL;
-	struct tlv_backhaul_steer_request *req;
+	struct tlv_backhaul_steer_request *steer_req;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	struct netif_bk *bk;
-	struct cmdu_buff *cmdu;
-	char fmt[128] = {0};
-	int rv = 0;
 	int timeout = BSTA_STEER_TIMEOUT;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
-	if (!tv[0][0])
+	steer_req = (struct tlv_backhaul_steer_request *) tv[0][0]->data;
+	if (!steer_req)
 		return -1;
 
-	req = (struct tlv_backhaul_steer_request *) tv[0][0]->data;
-	if (!req)
-		return -1;
-
-	bk = find_bkhaul_by_bssid(a, req->macaddr);
+	bk = find_bkhaul_by_bssid(a, steer_req->macaddr);
 	if (!bk)
 		return -1;
 
-	cmdu = agent_gen_cmdu_backhaul_steer_resp(a, req->target_bssid,
-			req->macaddr, cmdu_get_mid(rx_cmdu));
-	if (!cmdu)
-		return -1;
-
-	if (bk->bsta_steer.cmdu)
-		cmdu_free(bk->bsta_steer.cmdu);
-	bk->bsta_steer.cmdu = cmdu;
-
+	bk->bsta_steer.expired = false;
+	bk->bsta_steer.mid = cmdu_get_mid(cmdu);
 	wifi_get_iface_bssid(bk->name, bk->bsta_steer.prev_bssid);
+	memcpy(bk->bsta_steer.target_bssid, steer_req->target_bssid, 6);
 
-	snprintf(fmt, sizeof(fmt), "bsta_steer %s " MACFMT " %u", bk->name,
-			MAC2STR(req->target_bssid), req->target_channel);
-
-	trace("fmt = %s\n", fmt);
-
-	wifi_mod_bridge(a, bk->name, "remove");
-
-	rv = agent_exec_platform_scripts(fmt);
-	if (rv) {
-		wifi_mod_bridge(a, bk->name, "add");
+	ret = agent_bsta_steer(a, bk->name, bk->bsta_steer.target_bssid);
+	if (ret) {
 		timeout = 0;
+		/* TODO: could send response here directly */
+		dbg("%s: failed to exec fmt\n", __func__);
+	} else {
+		config_enable_bsta(bk->cfg); /* enable bsta as candidate */
 	}
 
-
-	//wifi_set_iface_bssid(bk, req->target_bssid);
-	timer_set(&bk->connect_timer, timeout * 1000); /* TODO: why the long timeout */
-
-	memcpy(cmdu->origin, rx_cmdu->origin, 6);
+	agent_get_backhaul_ifname(a, bk->bsta_steer.ul_ifname);
+	timer_set(&bk->steer_timeout, timeout * 1000);
 	return 0;
 }
 

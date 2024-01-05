@@ -3766,7 +3766,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 }
 
 int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
-		uint8_t *target_bssid, uint8_t *macaddr)
+		uint8_t *target_bssid, uint8_t *macaddr, uint8_t res)
 {
 	struct tlv *t;
 	struct tlv_backhaul_steer_resp *data;
@@ -3782,7 +3782,7 @@ int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
 
 	memcpy(data->target_bssid, target_bssid, 6);
 	memcpy(data->macaddr, macaddr, 6);
-	data->result = 0x0; /* default success */
+	data->result = res;
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {

@@ -1936,6 +1936,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_EXTENSION_PLUGIN,
 #endif
 		A_HIDE_BBSS,
+		A_BACKHAUL_OVERRIDE,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1962,6 +1963,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "extplugin", .type = UCI_TYPE_LIST },
 #endif
 		{ .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
+		{ .name = "backhaul_override", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2075,6 +2077,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	} else
 		a->hide_bbss = true;
 
+	if (tb[A_BACKHAUL_OVERRIDE])
+		a->backhaul_override = !!atoi(tb[A_BACKHAUL_OVERRIDE]->v.string);;
 
 	return 0;
 }
@@ -3265,67 +3269,8 @@ int config_find_radio(struct agent_config *cfg, struct uci_context *ctx,
 	return found;
 }
 
-void config_disable_bstas(struct agent_config *cfg)
-{
-	struct uci_context *ctx = NULL;
-	struct uci_package *pkg;
-	struct uci_section *section;
-	struct netif_bkcfg *bk;
-	bool reload = false;
 
-
-	list_for_each_entry(bk, &cfg->bklist, list) {
-		/* only disable onboarded bsta */
-//		if (!bk->cfg->onboarded)
-//			continue;
-
-		/* disable from wireless config */
-		pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
-		if (!pkg)
-			continue;
-
-		section = config_get_section(ctx, pkg, UCI_WLAN_IFACE, "ifname", bk->name);
-		if (!section) {
-			uci_unload(ctx, pkg);
-			continue;
-		}
-
-		set_value(ctx, pkg, section, "disabled", "1", UCI_TYPE_STRING);
-		uci_save(ctx, pkg);
-		reload = true;
-	}
-
-	if (reload) {
-		uci_commit(ctx, &pkg, false);
-		uci_unload(ctx, pkg);
-	}
-
-
-	list_for_each_entry(bk, &cfg->bklist, list) {
-		pkg = uci_load_pkg(&ctx, UCI_AGENT);
-		if (!pkg)
-			continue;
-
-		section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->name);
-		if (!section) {
-			uci_unload(ctx, pkg);
-			continue;
-		}
-
-		set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
-		uci_save(ctx, pkg);
-		bk->enabled = 0;
-	}
-
-	if (reload) {
-		uci_commit(ctx, &pkg, false);
-		uci_reload_services("wireless");
-	}
-
-	uci_free_context(ctx);
-}
-
-int config_set_bsta(struct netif_bkcfg *bk, int enable)
+int config_set_bsta(struct netif_bkcfg *bk, char *option, int enable)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
@@ -3342,9 +3287,9 @@ int config_set_bsta(struct netif_bkcfg *bk, int enable)
 		goto out_pkg;
 
 	if (enable)
-		set_value(ctx, pkg, section, "enabled", "1", UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, option, "1", UCI_TYPE_STRING);
 	else
-		set_value(ctx, pkg, section, "enabled", "0", UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, option, "0", UCI_TYPE_STRING);
 	uci_save(ctx, pkg);
 	bk->enabled = !!enable;
 	uci_commit(ctx, &pkg, false);
@@ -3357,12 +3302,12 @@ out_pkg:
 
 int config_disable_bsta(struct netif_bkcfg *bk)
 {
-	return config_set_bsta(bk, 0);
+	return config_set_bsta(bk, "enabled", 0);
 }
 
 int config_enable_bsta(struct netif_bkcfg *bk)
 {
-	return config_set_bsta(bk, 1);
+	return config_set_bsta(bk, "enabled", 1);
 }
 
 bool config_find_bsta_agent(struct agent_config *cfg, struct uci_context *ctx,

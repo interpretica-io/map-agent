@@ -134,7 +134,7 @@ int agent_gen_sta_mac(struct agent *agent,
 int agent_gen_reason_code(struct agent *agent,
 		struct cmdu_buff *frm, uint16_t reason_code);
 int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
-		uint8_t *target_bssid, uint8_t *macaddr);
+		uint8_t *target_bssid, uint8_t *macaddr, uint8_t res);
 int agent_gen_ap_oper_bss_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
