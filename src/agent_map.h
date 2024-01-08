@@ -71,6 +71,7 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint8_t report_elems_nr, uint8_t *report_elem,
 		uint16_t elem_len);
 int send_topology_query(void *agent, uint8_t *origin);
+int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu);
 int send_sta_steer_complete(void *agent, uint8_t *origin);
 #if (EASYMESH_VERSION > 2)
 int send_bss_configuration_request(struct agent *agent);

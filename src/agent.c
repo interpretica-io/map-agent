@@ -6352,6 +6352,24 @@ static void agent_boot_scan_cb(atimer_t *t)
 		timer_set(&a->boot_scan_scheduler, BOOT_UP_SCAN_ITV * 1000);
 }
 
+
+#define OPER_CHAN_REP_INTERVAL 60
+static void agent_periodic_run(atimer_t *t)
+{
+	struct agent *a = container_of(t, struct agent, agent_periodic_run);
+
+	a->uptime += 1;
+
+	trace("|%s:%d| periodic time (elapsed:%"PRIu64")\n", __func__, __LINE__,
+	      a->uptime);
+
+	if ((a->uptime % OPER_CHAN_REP_INTERVAL) == 0)
+		send_oper_channel_report(a, NULL);
+
+	timer_set(&a->agent_periodic_run, 1 * 1000);
+}
+
+
 static void agent_radio_stats_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
@@ -6999,6 +7017,7 @@ void run_agent(void)
 	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
 	timer_init(&w->radio_stats_scheduler, agent_radio_stats_cb);
 	timer_init(&w->boot_scan_scheduler, agent_boot_scan_cb);
+	timer_init(&w->agent_periodic_run, agent_periodic_run);
 
 	timer_init(&w->cfg.metric_report_timer, agent_metric_report_timer_cb);
 
@@ -7020,6 +7039,7 @@ void run_agent(void)
 	timer_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
 	w->boot_scan_tries = 0;
 	timer_set(&w->boot_scan_scheduler, BOOT_UP_SCAN_TIME * 1000);
+	timer_set(&w->agent_periodic_run, 1 * 1000);
 
 	agent_subscribe_for_cmdus(w);
 

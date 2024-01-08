@@ -665,6 +665,7 @@ struct wifi_sta_steer_list {
 
 /** struct agent - wifi agent */
 struct agent {
+	uint64_t uptime; /* uptime in seconds */
 	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
@@ -677,6 +678,7 @@ struct agent {
 	atimer_t init_ifaces_scheduler;
 	atimer_t enable_fhs_scheduler;
 	atimer_t boot_scan_scheduler;
+	atimer_t agent_periodic_run;
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
 
