@@ -570,7 +570,7 @@ struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid)
 	struct netif_bk *p;
 
 	list_for_each_entry(p, &a->bklist, list) {
-		if (!memcmp(p->bssid, bssid, 6))
+		if (!memcmp(p->macaddr, bssid, 6))
 			return p;
 	}
 
@@ -4122,10 +4122,10 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			(a->cfg.dbhcfg.bh_miss_tmo + 15) * 1000);
 	dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
 			" difftime exceeds 60s = %d\n", __func__, __LINE__,
-			MAC2STR(bssid),	MAC2STR(bk->wan_bssid), bssid_expired);
+			MAC2STR(bssid),	MAC2STR(bk->bssid), bssid_expired);
 
 
-	if (((!hwaddr_is_zero(bk->wan_bssid) && memcmp(bssid, bk->wan_bssid, 6)) ||
+	if (((!hwaddr_is_zero(bk->bssid) && memcmp(bssid, bk->bssid, 6)) ||
 	      bssid_expired) && !a->connected) {
 		dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
 		    "setting radio states to ACTIVE\n",
@@ -4139,7 +4139,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	agent_enable_fronthauls(a);
 
-	memcpy(bk->wan_bssid, bssid, 6);
+	memcpy(bk->bssid, bssid, 6);
 
 	/* Assign bssid to configs
 	 * If a bsta is solely onboarded using DPP, do not write anything
@@ -5712,7 +5712,7 @@ static void parse_bk(struct ubus_request *req, int type,
 		return;
 
 	strncpy(macaddr, blobmsg_data(tb[0]), 17);
-	hwaddr_aton(macaddr, bk->bssid);
+	hwaddr_aton(macaddr, bk->macaddr);
 
 	if (tb[1]) {
 		strncpy(bssid_str, blobmsg_data(tb[1]), 17);
@@ -5722,7 +5722,7 @@ static void parse_bk(struct ubus_request *req, int type,
 	if (tb[2])
 		freq = blobmsg_get_u32(tb[2]);
 
-	if (!hwaddr_is_zero(bssid) && memcmp(bk->bssid, bssid, 6)) {
+	if (!hwaddr_is_zero(bssid) && memcmp(bk->macaddr, bssid, 6)) {
 		agent_bsta_disable_lower_priority(a, bk->name);
 
 		/* if connected and previously unconnected */
@@ -6242,7 +6242,7 @@ int agent_init_interfaces(struct agent *a)
 		} else {
 			bn->cfg = b;
 			bn->agent = a;
-			memset(bn->bssid, 0, 6);
+			memset(bn->macaddr, 0, 6);
 		}
 
 		radio_name = wifi_ifname_to_radio(a, b->name);
@@ -7418,22 +7418,22 @@ int wifiagent_get_status(struct ubus_context *ctx,
 
 	a = blobmsg_open_array(&bb, "backhauls");
 	list_for_each_entry(bk, &agent->bklist, list) {
+		char macaddr[18] = {0};
 		char bssidstr[18] = {0};
-		char bssidwanstr[18] = {0};
 		char bssidcfgstr[18] = {0};
 
 		if (!bk->cfg)
 			continue;
 
+		hwaddr_ntoa(bk->macaddr, macaddr);
 		hwaddr_ntoa(bk->bssid, bssidstr);
-		hwaddr_ntoa(bk->wan_bssid, bssidwanstr);
 		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "name", bk->name);
 		blobmsg_add_u8(&bb, "enabled", bk->enabled);
 		blobmsg_add_u8(&bb, "connected", bk->connected);
+		blobmsg_add_string(&bb, "macaddr", macaddr);
 		blobmsg_add_string(&bb, "bssid", bssidstr);
-		blobmsg_add_string(&bb, "wan_bssid", bssidwanstr);
 		blobmsg_add_string(&bb, "ssid", bk->ssid);
 		blobmsg_add_u32(&bb, "channel", bk->channel);
 

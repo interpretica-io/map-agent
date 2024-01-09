@@ -315,8 +315,8 @@ struct netif_bk {
 	char name[16];
 	bool enabled;
 	int channel;
+	uint8_t macaddr[6];
 	uint8_t bssid[6];
-	uint8_t wan_bssid[6];
 	char ssid[33];
 	bool connected;
 	bool wps_active;

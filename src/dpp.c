@@ -363,7 +363,7 @@ int dpp_gen_uri_wifi(struct netif_bk *bk)
 	char *key;
 	int i;
 
-	if (!btostr(bk->bssid, 6, macstr)) {
+	if (!btostr(bk->macaddr, 6, macstr)) {
 		dbg("|%s:%d| mac byte array is corrupt!\n",
 			__func__, __LINE__);
 		return -1;

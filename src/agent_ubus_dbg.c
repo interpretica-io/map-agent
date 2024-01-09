@@ -173,8 +173,8 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "backhauls");
 	list_for_each_entry(bk, &agent->bklist, list) {
+		char macstr[18] = {0};
 		char bssidstr[18] = {0};
-		char bssidwanstr[18] = {0};
 		char bssidcfgstr[18] = {0};
 #if (EASYMESH_VERSION > 2)
 		int i;
@@ -182,15 +182,15 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		if (!bk->cfg)
 			continue;
 
+		hwaddr_ntoa(bk->macaddr, macstr);
 		hwaddr_ntoa(bk->bssid, bssidstr);
-		hwaddr_ntoa(bk->wan_bssid, bssidwanstr);
 		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "name", bk->name);
 		blobmsg_add_u8(&bb, "enabled", bk->enabled);
 		blobmsg_add_u8(&bb, "connected", bk->connected);
+		blobmsg_add_string(&bb, "macaddr", macstr);
 		blobmsg_add_string(&bb, "bssid", bssidstr);
-		blobmsg_add_string(&bb, "wan_bssid", bssidwanstr);
 		blobmsg_add_string(&bb, "ssid", bk->ssid);
 		blobmsg_add_u32(&bb, "channel", bk->channel);
 

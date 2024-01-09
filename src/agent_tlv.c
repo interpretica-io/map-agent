@@ -3489,7 +3489,7 @@ int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct
 	memcpy(p->radio, radio->macaddr, 6);
 	p->macaddr_included = 0;
 	list_for_each_entry(bk, &a->bklist, list) {
-		if (hwaddr_is_zero(bk->bssid))
+		if (hwaddr_is_zero(bk->macaddr))
 			continue;
 
 		bk_radio = wifi_ifname_to_radio_element(a,
@@ -3498,7 +3498,7 @@ int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, uint32_t radio_index, struct
 			continue;
 
 		if (!strcmp(radio->name, bk_radio->name)) {
-			memcpy(p->macaddr, bk->bssid, 6);
+			memcpy(p->macaddr, bk->macaddr, 6);
 			p->macaddr_included = BSTA_MACADDRESS_INCLUDED;
 			t->len += 6;
 			break;
