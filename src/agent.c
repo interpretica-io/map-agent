@@ -5327,18 +5327,6 @@ static int enumerate_wifi_objects(struct agent *a)
 	return 0;
 }
 
-int agent_get_wifi_interfaces(struct wifi_netdev *wifi)
-{
-	struct agent *a = this_agent;
-
-	if (!wifi || !a)
-		return -1;
-
-	memcpy(wifi, a->ifs, sizeof(a->ifs));
-
-	return 0;
-}
-
 struct netif_ap *netif_alloc_ap(const char *ifname)
 {
 	struct netif_ap *n = NULL;

@@ -354,14 +354,6 @@ struct netif_wds {
 	struct list_head list;
 };
 
-#if 0
-struct agent_msg {
-	void *ctx;
-	struct CMD_struct msg;
-	struct list_head list;
-};
-#endif
-
 #define WIFI_DEVICE_MAX_NUM	4
 #define WIFI_IFACE_MAX_NUM	16
 
