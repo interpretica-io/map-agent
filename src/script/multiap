@@ -332,7 +332,8 @@ write_bsta_config() {
 			[ "$old_bssid" == "$bssid" ] && break
 
 			uci -q set wireless.${section}.bssid=$bssid
-			wpa_cli -i "$bsta" set_n 0 bssid $bssid
+			network_id=$(get_network_id $bsta)
+			wpa_cli -i "$bsta" set_n $network_id bssid $bssid
 			wpa_cli -i "$bsta" save_config
 			echo 1
 		}
@@ -748,8 +749,9 @@ bsta_clear_bssid() {
 
 		[ -n "$iface" -a "$iface" != "$ifname" ] && return
 
+		network_id=$(get_network_id $ifname)
 		uci -q del wireless.$1.bssid
-		wpa_cli -i "$ifname" bssid 0 00:00:00:00:00:00 > /dev/null 2>&1
+		wpa_cli -i "$ifname" bssid $network_id 00:00:00:00:00:00 > /dev/null 2>&1
 		wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 	}
 
@@ -768,7 +770,9 @@ bsta_blacklist_bssid_set() {
 	shift
 	local bssid="$@"
 
-	wpa_cli -i "$ifname" set_network 0 bssid_ignore "$bssid" > /dev/null 2>&1
+	network_id=$(get_network_id $ifname)
+
+	wpa_cli -i "$ifname" set_network $network_id bssid_ignore "$bssid" > /dev/null 2>&1
 	wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 }
 
@@ -776,7 +780,9 @@ bsta_blacklist_bssid_clear() {
 	mapagent_blacklist_by_band() {
 		config_get ifname $1 ifname
 
-		wpa_cli -i "$ifname" set_network 0 bssid_ignore "" > /dev/null 2>&1
+		network_id=$(get_network_id $ifname)
+
+		wpa_cli -i "$ifname" set_network $ifname bssid_ignore "" > /dev/null 2>&1
 		wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 	}
 
@@ -858,7 +864,6 @@ bsta_use_link() {
 		local bsta="$2"
 
 		config_get ifname $1 ifname
-		config_get enabled $1 enabled
 
 		[ "$bsta" = "$ifname" ] && return
 
