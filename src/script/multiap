@@ -285,7 +285,12 @@ bsta_steer() {
 
 	rc=$(wpa_cli -i $ifname set_n $network_id bssid $bssid)
 	[ "$rc" == "FAIL" ] && {
-		echo "FAIL: wpa_cli -i $ifname set_n 0 bssid $bssid" > /dev/console
+		echo "1"
+		return;
+	}
+
+	rc=$(wpa_cli -i $ifname enable_n $network_id)
+	[ "$rc" == "FAIL" ] && {
 		echo "1"
 		return;
 	}
@@ -293,14 +298,12 @@ bsta_steer() {
 	# reassociate could be used but performed worse during testing
 	rc=$(wpa_cli -i $ifname disconnect)
 	[ "$rc" == "FAIL" ] && {
-		echo "FAIL: wpa_cli -i $ifname disconnect" > /dev/console
 		echo "1"
 		return;
 	}
 
 	rc=$(wpa_cli -i $ifname reconnect)
 	[ "$rc" == "FAIL" ] && {
-		echo "FAIL: wpa_cli -i $ifname reconnect" > /dev/console
 		echo "1"
 		return;
 	}
