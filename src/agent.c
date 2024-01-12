@@ -6054,6 +6054,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	int i;
 
 	list_for_each_entry(p, &a->aplist, list) {
+		num_sta = 128;
 		if (wifi_get_assoclist(p->name, sta, &num_sta))
 			continue;
 
