@@ -219,8 +219,8 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	if (vid)
 		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
 
-	trace("|%s:%d|cmdu:%d|egress:%s|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
-	      __func__, __LINE__, cmdu_get_type(cmdu), "TODO", dst_addr,
+	trace("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
+	      __func__, __LINE__, cmdu_get_type(cmdu), dst_addr,
 	      cmdu_get_mid(cmdu), cmdu->datalen, cmdu->dev_ifname, vid);
 	if (cmdu->datalen) {
 		char *tlv_str = NULL;
