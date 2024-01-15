@@ -397,7 +397,11 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	uint16_t mid = 0;
 	int ret = -1;
 
-	dbg("agent: %s: --->\n", __func__);
+	dbg("%s: --->\n", __func__);
+
+	radio = wifi_ifname_to_radio_element(a, ap->ifname);
+	if (!radio)
+		return -1;
 
 	cmdu = cmdu_alloc_simple(CMDU_UNASSOC_STA_LINK_METRIC_RESPONSE, &mid);
 	if (!cmdu) {
@@ -406,10 +410,8 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	}
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
-	radio = wifi_ifname_to_radio_element(a, ap->ifname);
 
 	ret = agent_gen_tlv_unassoc_sta_lm_report(a, cmdu, opclass, radio);
-
 	if (ret) {
 		cmdu_free(cmdu);
 		return -1;
@@ -428,7 +430,6 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	}
 
 	cmdu_free(cmdu);
-
 	return ret;
 }
 
@@ -3656,7 +3657,6 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	int ret = 0;
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 1, n->map_profile);
-
 	if (ret || !tv[0][0])
 		return -1;
 
@@ -3701,9 +3701,6 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 		return -1;
 
 	return agent_process_unassoc_sta_lm_query_tlv(a, query, cmdu);
-
-	trace("%s: --->\n", __func__);
-	return 0;
 }
 
 int handle_unassoc_sta_link_metrics_response(void *agent,
@@ -4658,6 +4655,12 @@ static void agent_una_sta_meas_timer_cb(atimer_t *t)
 	dbg("agent: %s: --->\n", __func__);
 
 	radio = wifi_ifname_to_radio_element(a, ap->ifname);
+	if (!radio){
+		dbg("[%s:%d] Did not find radio, re-try\n", __func__, __LINE__);
+		timer_set(&ap->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
+		return;
+	}
+
 	num_sta = radio->num_unassoc_sta;
 
 	for (i = 0; i < num_sta; i++) {
