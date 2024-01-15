@@ -267,7 +267,7 @@ typedef uint32_t wifi_object_t;
 
 /* fronthaul wifi (ap) interface */
 struct netif_ap {
-	char name[16];
+	char ifname[16];
 	int channel;
 	int bandwidth;
 	unsigned char bssid[6];
@@ -312,7 +312,7 @@ struct netif_ap {
 
 /* backhaul wifi (sta) interface */
 struct netif_bk {
-	char name[16];
+	char ifname[16];
 	bool enabled;
 	int channel;
 	uint8_t macaddr[6];
@@ -350,7 +350,7 @@ struct netif_bk {
 
 /* wds wifi (ap vlan) interface */
 struct netif_wds {
-	char name[16];
+	char ifname[16];
 	struct list_head list;
 };
 

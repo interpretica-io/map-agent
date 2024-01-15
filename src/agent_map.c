@@ -406,7 +406,7 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 	}
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
-	radio = wifi_ifname_to_radio_element(a, ap->name);
+	radio = wifi_ifname_to_radio_element(a, ap->ifname);
 
 	ret = agent_gen_tlv_unassoc_sta_lm_report(a, cmdu, opclass, radio);
 
@@ -970,7 +970,7 @@ static int add_neighbor(struct agent *a,
 	struct wifi_radio_element *r;
 
 	dbg("|%s:%d| adding neighbor " MACFMT " for %s\n",
-	    __func__, __LINE__, MAC2STR(bssid), ap->name);
+	    __func__, __LINE__, MAC2STR(bssid), ap->ifname);
 
 	/* add new neighbor to the nbrlist & fill in basic info */
 	memcpy(nbr.bssid, bssid, 6);
@@ -1746,7 +1746,7 @@ struct netif_ap *wifi_ssid_to_ifname(struct agent *a, char *device,
 		if (strncmp(ap->cfg->ssid, ssid, 32))
 			continue;
 
-		strncpy(ifname, ap->name, IFNAMSIZ - 1);
+		strncpy(ifname, ap->ifname, IFNAMSIZ - 1);
 		return ap;
 	}
 
@@ -1765,7 +1765,7 @@ struct netif_ap *wifi_get_first_available_ifname(struct agent *a, char *device, 
 		if (ap->cfg && strncmp(ap->cfg->device, device, IFNAMSIZ))
 			continue;
 
-		strncpy(ifname, ap->name, IFNAMSIZ - 1);
+		strncpy(ifname, ap->ifname, IFNAMSIZ - 1);
 		return ap;
 	}
 
@@ -2646,7 +2646,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	if (!rcfg)
 		return;
 
-	curr_util = calculate_radio_util(a, p->name);
+	curr_util = calculate_radio_util(a, p->ifname);
 	prev_util = p->prev_util;
 	if (((prev_util > rcfg->util_threshold) &&
 				(curr_util > rcfg->util_threshold)) ||
@@ -2654,7 +2654,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 			 (curr_util < rcfg->util_threshold)))
 		goto refresh_interval;
 
-	cmdu = prepare_ap_metrics_query((void *)a, p->name);
+	cmdu = prepare_ap_metrics_query((void *)a, p->ifname);
 	if (!cmdu)
 		goto refresh_interval;
 
@@ -3096,7 +3096,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	trace("%s: --->\n", __func__);
 
 	list_for_each_entry(p, &a->aplist, list) {
-		radio_name = wifi_ifname_to_radio(a, p->name);
+		radio_name = wifi_ifname_to_radio(a, p->ifname);
 		if (!radio_name)
 			continue;
 		trace("|%s %d|radio name %s\n", __func__, __LINE__, radio_name);
@@ -3145,7 +3145,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 		__func__, __LINE__, channel, param.bandwidth,
 		param.ht, param.vht, param.he);
 
-	return wifi_chan_switch(p->name, &param);
+	return wifi_chan_switch(p->ifname, &param);
 }
 
 int agent_config_channel_preference(struct agent *a,
@@ -3212,13 +3212,13 @@ static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 	list_for_each_entry(p, &a->aplist, list) {
 		struct wifi_radio_element *radio = NULL;
 
-		radio_name = wifi_ifname_to_radio(a, p->name);
+		radio_name = wifi_ifname_to_radio(a, p->ifname);
 		if (!radio_name)
 			continue;
-		radio = wifi_ifname_to_radio_element(a, p->name);
+		radio = wifi_ifname_to_radio_element(a, p->ifname);
 		if (!radio) {
 			dbg("|%s:%d| Couldn't find radio_element for [%s]\n",
-			     __func__, __LINE__, p->name);
+			     __func__, __LINE__, p->ifname);
 			return -1;
 		}
 		ret = memcmp(radio_id, &radio->macaddr, 6);
@@ -3791,14 +3791,14 @@ static int agent_sent_request_monitor_add(struct agent *a,
 	struct netif_ap *ap, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return wifi_monitor_sta_add(ap->name, sta_addr);
+	return wifi_monitor_sta_add(ap->ifname, sta_addr);
 }
 
 static int agent_sent_request_monitor_del(struct agent *a,
 	struct netif_ap *ap, uint8_t *sta_addr)
 {
 	trace("agent: %s: --->\n", __func__);
-	return wifi_monitor_sta_del(ap->name, sta_addr);
+	return wifi_monitor_sta_del(ap->ifname, sta_addr);
 }
 
 static int agent_sent_request_monitor_get(struct agent *a,
@@ -3809,7 +3809,7 @@ static int agent_sent_request_monitor_get(struct agent *a,
 
 	trace("agent: %s: --->\n", __func__);
 
-	ret = wifi_get_monitor_sta(ap->name, sta_addr, &monsta);
+	ret = wifi_get_monitor_sta(ap->ifname, sta_addr, &monsta);
 	if (!ret)
 		*rssi = monsta.rssi[0];
 
@@ -3935,7 +3935,7 @@ int agent_send_request_transition(void *agent, uint8_t *client_sta,
 	if (!client_sta || !pref)
 		return -1;
 
-	return wifi_req_bss_transition(ap->name, client_sta, 1, pref, timeout);
+	return wifi_req_bss_transition(ap->ifname, client_sta, 1, pref, timeout);
 }
 
 /*TODO: 11.4 Multi-AP Agent determination of target BSS
@@ -4004,7 +4004,7 @@ int agent_send_restrict_sta(void *agent, uint32_t count_sta,
 		return -1;
 
 	for (i = 0; i < count_sta; i++) {
-		ret |= wifi_restrict_sta(ap->name, client_sta[i], enable);
+		ret |= wifi_restrict_sta(ap->ifname, client_sta[i], enable);
 	}
 
 	return ret;
@@ -4137,12 +4137,12 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 			disallow = true;
 
 		trace("%s: %s assoc. for bBSS: " MACFMT " [%s]\n",
-			 __func__, disallow ? "Disallow" : "Allow", MAC2STR(data->bssid), ap->name);
+			 __func__, disallow ? "Disallow" : "Allow", MAC2STR(data->bssid), ap->ifname);
 
-		ret = wifi_set_backhaul_bss_association_mode(ap->name, disallow);
+		ret = wifi_set_backhaul_bss_association_mode(ap->ifname, disallow);
 		if (!ret) {
 			ap->cfg->disallow_assoc = disallow;
-			uci_apply_bss_association_mode(ap->name, disallow);
+			uci_apply_bss_association_mode(ap->ifname, disallow);
 		}
 
 		return ret;
@@ -4371,7 +4371,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 					MAC2STR(src_bssid),
 					MAC2STR(target.bssid));
 
-			agent_notify_iface_event(a, ap->name, "request_btm", ev_data);
+			agent_notify_iface_event(a, ap->ifname, "request_btm", ev_data);
 		}
 	} else if (ret == 1) {
 		/* BTM disallowed */
@@ -4657,7 +4657,7 @@ static void agent_una_sta_meas_timer_cb(atimer_t *t)
 
 	dbg("agent: %s: --->\n", __func__);
 
-	radio = wifi_ifname_to_radio_element(a, ap->name);
+	radio = wifi_ifname_to_radio_element(a, ap->ifname);
 	num_sta = radio->num_unassoc_sta;
 
 	for (i = 0; i < num_sta; i++) {
@@ -5194,10 +5194,10 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 
 	bk->bsta_steer.expired = false;
 	bk->bsta_steer.mid = cmdu_get_mid(cmdu);
-	wifi_get_iface_bssid(bk->name, bk->bsta_steer.prev_bssid);
+	wifi_get_iface_bssid(bk->ifname, bk->bsta_steer.prev_bssid);
 	memcpy(bk->bsta_steer.target_bssid, steer_req->target_bssid, 6);
 
-	ret = agent_bsta_steer(a, bk->name, bk->bsta_steer.target_bssid);
+	ret = agent_bsta_steer(a, bk->ifname, bk->bsta_steer.target_bssid);
 	if (ret) {
 		timeout = 0;
 		/* TODO: could send response here directly */
@@ -6097,7 +6097,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 	 */
 	if (protocol == 0x02) {
 		list_for_each_entry(ap, &a->aplist, list) {
-			if (!strcmp(ap->name, ifname)) {
+			if (!strcmp(ap->ifname, ifname)) {
 				is_ap_found = true;
 				break;
 			}
@@ -6563,7 +6563,7 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 		/* TODO: may want to split into 2 different CMDs */
 		snprintf(fmt, sizeof(fmt),
 			 "dpp set_bootstrap %s \"%s\" %s %s %s %d",
-			 ap->name, e->uri, encryption, hex_ssid, hex_key, port);
+			 ap->ifname, e->uri, encryption, hex_ssid, hex_key, port);
 		e->bootstrap_id = agent_exec_platform_scripts(fmt);
 		warn("|%s:%d|\n", __func__, __LINE__);
 		if (!strcmp(encryption, "dpp")) {

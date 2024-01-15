@@ -557,7 +557,7 @@ static void ts_configure(struct agent *a)
 		int band = 0;
 
 		dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
-				__LINE__, ap->name, ap->cfg->multi_ap);
+				__LINE__, ap->ifname, ap->cfg->multi_ap);
 		vid = ap->cfg->vid;
 
 		/* VID 1 is not allowed as guest VID */
@@ -567,20 +567,20 @@ static void ts_configure(struct agent *a)
 			vid = ts->primary_vid;
 		}
 
-		ts_configure_iface(ts, ap->name, vid);
+		ts_configure_iface(ts, ap->ifname, vid);
 
 		add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->name);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->name);
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->ifname);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->ifname);
 		}
 		else {
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->name, wds->name);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->name, wds->name);
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wds->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wds->ifname);
 			}
 		}
 
@@ -593,15 +593,15 @@ static void ts_configure(struct agent *a)
 		else
 			continue;
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->name);
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
 	}
 
 	/* Backhaul stations */
 	list_for_each_entry(bk, &a->bklist, list) {
-		dbg("BK name %s\n", bk->name);
+		dbg("BK name %s\n", bk->ifname);
 
-		tsif = ts_configure_iface(ts, bk->name, 0);
+		tsif = ts_configure_iface(ts, bk->ifname, 0);
 		if (tsif)
 			tsif->is_bsta = true;
 	}

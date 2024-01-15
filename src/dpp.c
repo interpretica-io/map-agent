@@ -1083,14 +1083,14 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 		struct wifi_radio_element *re;
 		struct agent_config_radio *rcfg;
 
-		warn("|%s:%d| All credentials are received for ifname:%s! Trigger write\n", __func__, __LINE__, bk->name);
-		wifi_apply_iface_cfg(bk->name, creds->akm,
+		warn("|%s:%d| All credentials are received for ifname:%s! Trigger write\n", __func__, __LINE__, bk->ifname);
+		wifi_apply_iface_cfg(bk->ifname, creds->akm,
 				     creds->ssid, creds->key);
 		timer_set(&a->onboarding_scheduler, 5 * 1000);
 		creds->stored = creds->stored & ~(DPP_CONFOBJ_SSID | DPP_CONFOBJ_KEY | DPP_CONFOBJ_AKM);
 
 		bk->cfg->onboarded = true;
-		re = wifi_ifname_to_radio_element(a, bk->name);
+		re = wifi_ifname_to_radio_element(a, bk->ifname);
 		if (re)
 			re->onboarded = 1;
 		uci_set_wireless_interface_option("mapagent", "radio", "device",
@@ -1104,13 +1104,13 @@ void dpp_enrollee_evh(void *agent, struct blob_attr *msg)
 		struct wifi_radio_element *re;
 		struct agent_config_radio *rcfg;
 
-		warn("|%s:%d| DPP creds received for ifname:%s!\n", __func__, __LINE__, bk->name);
+		warn("|%s:%d| DPP creds received for ifname:%s!\n", __func__, __LINE__, bk->ifname);
 
 		//timer_set(&a->onboarding_scheduler, 5 * 1000);
 		creds->stored = creds->stored & ~(DPP_NETACCESSKEY | DPP_CONNECTOR | DPP_CSIGN);
 
 		bk->cfg->dpp_onboarded = true;
-		re = wifi_ifname_to_radio_element(a, bk->name);
+		re = wifi_ifname_to_radio_element(a, bk->ifname);
 		if (re)
 			re->dpp_onboarded = 1;
 		uci_set_wireless_interface_option("mapagent", "radio", "device",
@@ -1330,7 +1330,7 @@ void dpp_period_chirp(atimer_t *t)
 
 	if (!bk->dpp_cfg) {
 		dbg("|%s:%d| no chirp cfg found for bsta:%s\n", __func__,
-		    __LINE__, bk->name);
+		    __LINE__, bk->ifname);
 		timer_set(&bk->dpp_do_chirp, 10 * 1000);
 		return;
 	}
@@ -1571,12 +1571,12 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			if (!bk)
 				continue;
 
-			wifi_apply_iface_cfg(bk->name, dpp_akm_str(conf->akm),
+			wifi_apply_iface_cfg(bk->ifname, dpp_akm_str(conf->akm),
 					     (char *)conf->ssid,
 					     (char *)conf->passphrase);
 			bk->cfg->onboarded = true;
 
-			radio = wifi_ifname_to_radio_element(a, bk->name);
+			radio = wifi_ifname_to_radio_element(a, bk->ifname);
 			if (!radio)
 				continue;
 

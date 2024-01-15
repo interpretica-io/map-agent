@@ -63,7 +63,7 @@ void backhaul_bssid_clear(struct agent *a, struct netif_bk *bk)
 		memset(bk->cfg->bssid, 0, 6);
 
 		snprintf(fmt + strlen(fmt), sizeof(fmt) - strlen(fmt),
-			" %s", bk->name);
+			" %s", bk->ifname);
 	}
 
 	agent_exec_platform_scripts(fmt);
@@ -91,11 +91,11 @@ bool backhaul_blacklist_update_ifname(struct agent *a, char *ifname)
 
 		if (ifname) {
 			/* if ifname is passed, only update that ifname */
-			if (strncmp(ifname, bk->name, 16))
+			if (strncmp(ifname, bk->ifname, 16))
 				continue;
 		}
 
-		snprintf(cmd, sizeof(cmd), "bsta_blacklist_bssid_set %s", bk->name);
+		snprintf(cmd, sizeof(cmd), "bsta_blacklist_bssid_set %s", bk->ifname);
 		for (i = 0; i < bk->num_blacklist_bssids; i++) {
 			snprintf(cmd + strlen(cmd), sizeof(cmd) - strlen(cmd), /* Flawfinder: ignore */
 				 " " MACFMT, MAC2STR(bk->blacklist_bssid[i]));

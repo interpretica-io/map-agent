@@ -186,7 +186,7 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		hwaddr_ntoa(bk->bssid, bssidstr);
 		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
 		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "name", bk->name);
+		blobmsg_add_string(&bb, "name", bk->ifname);
 		blobmsg_add_u8(&bb, "enabled", bk->enabled);
 		blobmsg_add_u8(&bb, "connected", bk->connected);
 		blobmsg_add_string(&bb, "macaddr", macstr);

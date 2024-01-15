@@ -971,7 +971,7 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 		int i;
 
 		tt = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "ifname", bk->name);
+		blobmsg_add_string(&bb, "ifname", bk->ifname);
 		hwaddr_ntoa(bk->macaddr, mac);
 		blobmsg_add_string(&bb, "macaddr", mac);
 		blobmsg_add_u32(&bb, "num_blacklist_bssids", bk->num_blacklist_bssids);

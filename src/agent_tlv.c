@@ -2778,8 +2778,8 @@ int agent_clear_traffic_sep(struct agent *a)
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", acfg->name, wds->name);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", acfg->name, wds->name);
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", acfg->name, wds->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", acfg->name, wds->ifname);
 			}
 		}
 

@@ -361,7 +361,7 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	if (!pkg)
 		return ret;
 
-	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->name);
+	section = config_get_section(ctx, pkg, UCI_BK_AGENT, "ifname", bk->ifname);
 	if (!section)
 		goto out_pkg;
 
