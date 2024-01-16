@@ -534,7 +534,7 @@ int writeto_configfile(const char *filename, void *in, size_t len)
 	int fp;
 
 
-	fp = open(filename, O_WRONLY | O_CREAT, 0664);
+	fp = open(filename, O_WRONLY | O_CREAT | O_TRUNC, 0664);
 	if (fp < 0)
 		return -1;
 
