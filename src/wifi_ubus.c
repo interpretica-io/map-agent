@@ -1913,6 +1913,7 @@ static int wifi_ubus_get_sta_rate(struct blob_attr *msg,
 
 
 static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
+				   struct wifi_sta *sta,
 				   struct wifi_sta_stats *stats)
 {
 	static const struct blobmsg_policy stats_policy[] = {
@@ -1944,8 +1945,8 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 	stats->rx_bytes = blobmsg_get_u64(tb[5]);
 	stats->rx_fail_pkts = blobmsg_get_u64(tb[6]);
 
-	wifi_ubus_get_sta_rate(tb[7], &stats->tx_rate);
-	wifi_ubus_get_sta_rate(tb[8], &stats->rx_rate);
+	wifi_ubus_get_sta_rate(tb[7], &sta->tx_rate);
+	wifi_ubus_get_sta_rate(tb[8], &sta->rx_rate);
 
 	return 0;
 }
@@ -2023,7 +2024,7 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 
 		wifi_ubus_get_sta_rssi(sta_tb[11], sta->rssi, sizeof(sta->rssi));
 		wifi_ubus_get_sta_caps(sta_tb[9], &sta->caps);
-		wifi_ubus_get_sta_stats(sta_tb[3], &sta->stats);
+		wifi_ubus_get_sta_stats(sta_tb[3], sta, &sta->stats);
 
 		num++;
 

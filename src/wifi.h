@@ -1,9 +1,13 @@
 #ifndef WIFI_H
 #define WIFI_H
 
-#include "wifidefs.h"
+#include <wifidefs.h>
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
+
+#define WIFI_REASON_DISASSOC_STA_HAS_LEFT 8
+#define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
+#define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
 
 /* Extra - try to remove it ... */
 struct supp_channel {

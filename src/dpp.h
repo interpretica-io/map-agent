@@ -2,7 +2,7 @@
 #define DPP_H
 
 /* TOOD: lazy */
-#include "wifidefs.h"
+#include <wifidefs.h>
 #ifdef USE_LIBDPP
 #include <dpputils.h>
 #endif

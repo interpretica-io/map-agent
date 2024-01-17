@@ -921,8 +921,8 @@ static int update_sta_entry(struct netif_ap *vif, struct wifi_sta *e)
 			}
 
 			s->connected_ms = e->conn_time * 1000;
-			s->tx_rate = e->stats.tx_rate.rate;
-			s->rx_rate = e->stats.rx_rate.rate;
+			s->tx_rate = e->tx_rate.rate;
+			s->rx_rate = e->rx_rate.rate;
 
 			s->tx_thput = 0;
 			s->rx_thput = 0;
