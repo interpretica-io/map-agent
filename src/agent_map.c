@@ -82,8 +82,8 @@
 #include "agent_ubus.h"
 #include "agent_map.h"
 #include "cmdu_validate.h"
+#include "backhaul_blacklist.h"
 #include "backhaul.h"
-
 #include "cmdu_extension.h"
 #if (EASYMESH_VERSION > 2)
 #include "qos.h"

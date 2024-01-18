@@ -778,9 +778,9 @@ struct agent {
 	atimer_t dpp_legacy_timeout;
 #endif
 	/* dynamic backhaul */
-	atimer_t upgrade_backhaul_scheduler;
-	bool progressing;
-	int progress_attempts;
+	atimer_t dynbh_scheduler;
+	bool dynbh_upgrade_ongoing; /* when true upgrade attempt ongoing */
+	int dynbh_attempts; /* number of upgrade attempts since connection */
 	bool connected;
 	struct timespec dynbh_last_start;
 	struct timespec dynbh_last_end;
@@ -824,13 +824,11 @@ struct node *agent_find_node(struct agent *c, uint8_t *almac);
 struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
 struct node *agent_add_node(struct agent *a, uint8_t *almac);
 
-void agent_clear_bsta_steer(struct netif_bk *bk);
 bool agent_bsta_steer_is_active(struct netif_bk *bk);
-void agent_bsta_steer_clear(struct netif_bk *bk);
-void agent_bsta_enable_all(struct agent *a);
-void agent_bsta_swap_to_link(struct agent *a, char *ifname);
-void agent_bsta_use_link(struct agent *a, char *ifname);
 int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid);
+void agent_bsta_steer_clear(struct netif_bk *bk);
+
+void wifi_bsta_check_cac_done(struct agent *a);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta,
@@ -842,6 +840,7 @@ extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
 
 extern int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 		char *fh_ifname, int enable);
+bool agent_has_downstream(struct agent *a);
 
 extern int wifiagent_get_status(struct ubus_context *ctx,
 					struct ubus_request_data *req);
@@ -870,8 +869,6 @@ struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
-char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
-int wifi_bsta_disconnect(struct agent *a, const char *ifname);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
@@ -881,13 +878,17 @@ void free_scanlist_neighbors(struct wifi_radio_element *re);
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 void reschedule_nbrlist_update(struct netif_ap *ap);
 void agent_disable_local_cntlr(struct agent *a);
+void agent_schedule_fh_disable(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_aplist(struct agent *a);
 void clear_bklist(struct agent *a);
 void clear_wdslist(struct agent *a);
-bool agent_has_active_backhaul(struct agent *a);
+
+void parse_bk(struct ubus_request *req, int type,
+		struct blob_attr *msg);
+
 int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac);

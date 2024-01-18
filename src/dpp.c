@@ -71,6 +71,7 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "backhaul.h"
+#include "backhaul_blacklist.h"
 
 static void dpp_fd_timeout(atimer_t *t);
 

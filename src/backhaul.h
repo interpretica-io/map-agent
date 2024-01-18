@@ -1,17 +1,26 @@
 #ifndef BACKHAUL_H
 #define BACKHAUL_H
 
-void backhaul_bssid_clear(struct agent *a, struct netif_bk *bk);
-void backhaul_blacklist_clear(struct agent *a);
-bool backhaul_blacklist_update(struct agent *a);
-bool backhaul_blacklist_update_ifname(struct agent *a, char *ifname);
-bool backhaul_blacklist_contains(struct agent *a, struct netif_bk *bk,
-				   uint8_t *bssid);
-bool backhaul_blacklist_add(struct agent *a, struct netif_bk *bk,
-			      uint8_t *bssid);
-bool backhaul_blacklist_del(struct agent *a, struct netif_bk *bk,
-			      uint8_t *bssid);
-bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
-			     uint8_t ssidlen, uint8_t *bssid);
+void dynbh_bsta_enable_all(struct agent *a);
+void dynbh_bsta_swap_to_link(struct agent *a, char *ifname);
+void dynbh_bsta_use_link(struct agent *a, char *ifname);
+void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname);
+void dynbh_bsta_scan_on_enabled(struct agent *a);
+void dynbh_upgrade_backhaul_cb(atimer_t *t);
+void dynbh_bh_reconf_cb(atimer_t *t);
+void dynbh_bh_lost_cb(atimer_t *t);
+void dynbh_disable_unconnected_bsta_cb(atimer_t *t);
+int dynbh_handle_bh_lost(struct agent *a);
+
+void agent_check_bsta_connections(struct agent *a);
+void agent_manage_bsta(struct agent *a, struct netif_bk *bk);
+bool agent_is_bsta_connected(struct agent *a);
+bool agent_is_backhaul_type_eth(void);
+bool agent_has_active_backhaul(struct agent *a);
+char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
+void agent_trigger_bsta_sync(atimer_t *t);
+void agent_update_active_uplink(struct agent *a, char *ifname);
+
+int wifi_bsta_disconnect(struct agent *a, const char *ifname);
 
 #endif
