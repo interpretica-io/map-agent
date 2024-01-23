@@ -163,6 +163,8 @@ int wifi_req_neighbor(const char *ifname, uint8_t *sta,
 		      struct wifi_request_neighbor_param *param);
 
 int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status);
+int wifi_set_qos_map(const char *ifname, uint8_t *qos_map, size_t qos_map_len);
+int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr);
 
 /* WiFi STA interface APIs */
 int wifi_sta_info(const char *ifname, struct wifi_sta *sta);

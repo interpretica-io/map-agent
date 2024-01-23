@@ -2390,3 +2390,68 @@ out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }
+
+int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
+                          uint8_t *qos_map, size_t qos_map_len)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+	void *arr;
+	size_t i;
+
+	trace("[%s] %s map of len %zu\n", ifname, __func__, qos_map_len);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+
+	arr = blobmsg_open_array(&bb, "set");
+	for (i = 0; i < qos_map_len; ++i) {
+		blobmsg_add_u32(&bb, NULL, qos_map[i]);
+	}
+	blobmsg_close_array(&bb, arr);
+
+	ret = ubus_invoke(ubus_ctx, id, "set_qos_map", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
+
+int wifi_ubus_send_qos_map_conf(struct ubus_context *ubus_ctx, const char *ifname,
+                                uint8_t *macaddr)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	char macstr[18] = {};
+	uint32_t id;
+	int ret;
+
+	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
+
+	trace("[%s] %s " MACFMT "\n", ifname, __func__, MAC2STR(macaddr));
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	/* Setup required params */
+	blobmsg_add_string(&bb, "sta", macstr);
+
+	ret = ubus_invoke(ubus_ctx, id, "send_qos_map_conf", bb.head, NULL, NULL, 1 * 1000);
+	blob_buf_free(&bb);
+
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}

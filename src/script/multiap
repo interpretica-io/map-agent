@@ -19,14 +19,13 @@ onbrd_band=0
 
 usage() {
 	cat <<EOF
-Usage: $0 [wireless_teardown|setup_network|setup_wireless|write_credentials|set_qos_map]
+Usage: $0 [wireless_teardown|setup_network|setup_wireless|write_credentials]
 Platform specific Multi-AP script to prepare network and wifi subsystem based on
 mapagent configuration.
 wireless_teardown - tear down ifaces in /etc/config/wireless
 setup_network     - prepare /etc/config/network
 setup_wireless    - prepare /etc/config/wireless
 write_credentials - write bBSS credentials to fBSS
-set_qos_map       - set QoS map for the given interface
 EOF
 	exit 1
 }
@@ -1039,20 +1038,6 @@ db_get() {
 	db -q get $@
 }
 
-set_qos_map() {
-	local iface="$1"
-	local map="$2"
-
-	hostapd_cli -i "$iface" set_qos_map_set "$map"
-}
-
-send_qos_map_conf() {
-	local iface="$1"
-	local mac="$2"
-
-	hostapd_cli -i "$iface" send_qos_map_conf "$mac"
-}
-
 func=$1
 shift
 
@@ -1085,8 +1070,6 @@ case "$func" in
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;
 	db_get) db_get $@;;
-	set_qos_map) set_qos_map $@;;
-	send_qos_map_conf) send_qos_map_conf $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

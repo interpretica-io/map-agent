@@ -127,8 +127,8 @@ int qos_del_dscp_rule(void *agent,
 }
 
 enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
-                                          char *qos_map,
-                                          size_t qos_map_len)
+                                          uint8_t qos_map[58],
+                                          size_t *qos_map_len)
 {
 	/* Internal constants */
 #define PCP_COUNT       (8)
@@ -151,7 +151,7 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 	uint8_t dscp_up[DSCP_UP_EXC_MAX][2];
 	size_t total_du = 0;
 	size_t i, j;
-	size_t final_len;
+	size_t final_len = 0;
 
 	memset(pcp_dscp, 0, sizeof(pcp_dscp));
 
@@ -237,20 +237,9 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 	/* Write out pcp_X_dscp_min,pcp_X_dscp_max */
 	final_len = 0;
 	for (i = 0; i < total_du; ++i) {
-		char pair[TMP_BUF_LEN];
-
-		/*
-		 * No need for bounds check - result length can't exceed the buffer
-		 * length
-		 */
-		sprintf(pair, "%d,%d,", dscp_up[i][0], dscp_up[i][1]);
-		final_len += strlen(pair);
-		if (final_len > qos_map_len) {
-			rc = DSCP_PCP_CONV_RESULT_TOO_LONG;
-			break;
-		}
-
-		strcat(qos_map, pair); /* Flawfinder: ignore */
+		qos_map[i * 2 + 0] = dscp_up[i][0];
+		qos_map[i * 2 + 1] = dscp_up[i][1];
+		final_len += 2;
 	}
 
 	if (rc != DSCP_PCP_CONV_RESULT_OK &&
@@ -259,23 +248,12 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 
 	/* Write out PCP_x_DSCP_min, PCP_x_DSCP_max */
 	for (i = 0; i < PCP_COUNT; ++i) {
-		char pair[TMP_BUF_LEN];
-
 		/*
 		 * No need for bounds check - result length can't exceed the buffer
 		 * length
 		 */
-		sprintf(pair, "%s%d,%d", /* Flawfinder: ignore */
-		        (i != 0) ? "," : "",
-		        pcp_dscp_min[i],
-		        pcp_dscp_max[i]);
-		final_len += strlen(pair);
-		if (final_len > qos_map_len) {
-			rc = DSCP_PCP_CONV_RESULT_TOO_LONG;
-			break;
-		}
-
-		strcat(qos_map, pair); /* Flawfinder: ignore */
+		qos_map[final_len++] = pcp_dscp_min[i];
+		qos_map[final_len++] = pcp_dscp_max[i];
 	}
 
 #undef PCP_COUNT
@@ -286,27 +264,27 @@ enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
 #undef RANGE_TOTAL
 #undef TMP_BUF_LEN
 
+	if (rc == DSCP_PCP_CONV_RESULT_OK) {
+		*qos_map_len = final_len;
+	}
+
 	return rc;
 }
 
-enum dscp_pcp_conv_result dscp_pcp2qosmap_simple(int pcp, char *str, size_t len)
+enum dscp_pcp_conv_result dscp_pcp2qosmap_simple(int pcp,
+                                                 uint8_t qos_map[58],
+                                                 size_t *qos_map_len)
 {
 	size_t i;
 
 	for (i = 0; i <= 0x7; ++i) {
-		char s[50];
-
 		/*
 		 * Map DSCP [0, 63] to PCP passed as argument,
 		 * all other PCP->DSCP ranges are mapped to [255, 255] (unused)
 		 */
-		sprintf(s, "%s%d,%d", (i != 0) ? "," : "", /* Flawfinder: ignore */
-				(pcp == i) ? 0 : 255,
-				(pcp == i) ? 63 : 255);
-		if ((strlen(str) + strlen(s)) >= len)
-			return DSCP_PCP_CONV_RESULT_TOO_LONG;
-
-		strcat(str, s); /* Flawfinder: ignore */
+		qos_map[i * 2] = (pcp == i) ? 0 : 255;
+		qos_map[i * 2 + 1] = (pcp == i) ? 63 : 255;
+		*qos_map_len += 2;
 	}
 
 	return DSCP_PCP_CONV_RESULT_OK;
@@ -336,7 +314,8 @@ int qos_apply_dscp_rules(void *agent)
 	dbg("%s: applying DSCP rules...\n", __func__);
 	i = 0;
 	list_for_each_entry(r, &a->qos_rules, list) {
-		char str[512] = { '\0' };
+		uint8_t qos_map[58];
+		size_t  qos_map_len;
 
 		/*
 		 * TODO: this part is a little bit strange because it was made
@@ -355,10 +334,11 @@ int qos_apply_dscp_rules(void *agent)
 			continue;
 		}
 
+		qos_map_len = 0;
 		if (r->spr.output < 0x08) {
-			rc = dscp_pcp2qosmap_simple(r->spr.output, str, sizeof(str) - 1);
+			rc = dscp_pcp2qosmap_simple(r->spr.output, qos_map, &qos_map_len);
 		} else if (r->spr.output == 0x08) {
-			rc = dscp_pcp2qosmap(r->dscp.dscp_pcp, str, sizeof(str) - 1);
+			rc = dscp_pcp2qosmap(r->dscp.dscp_pcp, qos_map, &qos_map_len);
 		} else {
 			err("%s: unsupported SPR output value\n", __func__);
 			rc = DSCP_PCP_CONV_RESULT_FAIL;
@@ -373,20 +353,21 @@ int qos_apply_dscp_rules(void *agent)
 		list_for_each_entry(fcfg, &a->cfg.aplist, list) {
 			int rv;
 
-			rv = runCmd("/lib/wifi/multiap set_qos_map %s %s", fcfg->name, str);
+			rv = wifi_set_qos_map(fcfg->name, qos_map, qos_map_len);
 			if (rv != 0) {
 				if (qos_map_likely_broken == 0) {
-					err("%s: setting qos map failed. "
+					err("%s: setting qos map on '%s' failed. "
 						"Silencing errors on future attempts\n",
-						__func__);
+						__func__,
+						fcfg->name);
 					qos_map_likely_broken = 1;
 				} else {
-					info("Failed to set QoS Map '%s' on '%s'", str, fcfg->name);
+					info("Failed to set QoS Map on '%s'\n", fcfg->name);
 				}
 			}
 		}
 
-		dbg("%s: DSCP rule applied: %s\n", __func__, str);
+		dbg("%s: DSCP rule applied\n", __func__);
 	}
 
 	qos_sync_rules_to_nodes(agent);
@@ -403,15 +384,10 @@ int qos_sync_rules_to_nodes(void *agent)
 	struct node *n = NULL;
 
 	list_for_each_entry(n, &a->nodelist, list) {
-		char mac[18];
-
-		hwaddr_ntoa(n->alid, mac);
-
 		list_for_each_entry(fcfg, &a->cfg.aplist, list) {
 			int rv;
 
-			rv = runCmd("/lib/wifi/multiap send_qos_map_conf %s %s", fcfg->name,
-						mac);
+			rv = wifi_send_qos_map_conf(fcfg->name, n->alid);
 			if (rv != 0) {
 				err("%s: sending QoS map configuration failed with code %d\n",
 					__func__, rv);
