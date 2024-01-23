@@ -383,6 +383,9 @@ int qos_sync_rules_to_nodes(void *agent)
 	struct netif_apcfg *fcfg = NULL;
 	struct node *n = NULL;
 
+	if (list_empty(&a->qos_rules))
+		return 0;
+
 	list_for_each_entry(n, &a->nodelist, list) {
 		list_for_each_entry(fcfg, &a->cfg.aplist, list) {
 			int rv;
