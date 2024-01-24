@@ -259,19 +259,6 @@ int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason)
 	return ret;
 }
 
-int wifi_req_bss_transition(const char *ifname, unsigned char *sta,
-			    uint8_t pref_num, struct nbr *pref,
-			    unsigned int tmo)
-{
-	struct ubus_context *ctx = ubus_connect(NULL);
-	int ret;
-
-	ret = wifi_ubus_request_transition(ctx, ifname, sta, pref_num, pref, tmo);
-
-	ubus_free(ctx);
-	return ret;
-}
-
 int wifi_radio_status(const char *name, struct wifi_radio_status *status)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
@@ -283,13 +270,13 @@ int wifi_radio_status(const char *name, struct wifi_radio_status *status)
 	return ret;
 }
 
-int wifi_req_btm(const char *ifname, uint8_t *sta, int bsss_nr, uint8_t *bsss,
+int wifi_req_btm(const char *ifname, uint8_t *sta, uint8_t pref_num, struct nbr *pref,
 		 struct wifi_btmreq *req)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_req_btm(ctx, ifname, sta, bsss_nr, bsss, req);
+	ret = wifi_ubus_req_btm(ctx, ifname, sta, pref_num, pref, req);
 
 	ubus_free(ctx);
 	return ret;

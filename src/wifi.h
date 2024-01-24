@@ -9,6 +9,8 @@
 #define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
 #define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
 
+#define WIFI_BEACON_PERIOD_MS 100
+
 /* Extra - try to remove it ... */
 struct supp_channel {
 	uint8_t channel;
@@ -150,11 +152,8 @@ int wifi_get_monitor_sta(const char *ifname, uint8_t *sta, struct wifi_monsta *m
 int wifi_add_neighbor(const char *ifname, struct nbr *nbr);
 int wifi_del_neighbor(const char *ifname, unsigned char *bssid);
 int wifi_get_neighbor_list(const char *ifname, struct nbr *nbrs, int *nr);
-int wifi_req_bss_transition(const char *ifname, unsigned char *sta,
-			    uint8_t pref_num, struct nbr *pref,
-			    unsigned int tmo);
-int wifi_req_btm(const char *ifname, uint8_t *sta, int bsss_nr, uint8_t *bsss,
-		 struct wifi_btmreq *b);
+int wifi_req_btm(const char *ifname, uint8_t *sta, uint8_t pref_num, struct nbr *pref,
+		 struct wifi_btmreq *req);
 int wifi_chan_switch(const char *ifname, struct chan_switch_param *param);
 int wifi_ap_set_state(const char *ifname, bool up);
 int wifi_add_vendor_ie(const char *ifname, int mgmt, char *oui, char *data);

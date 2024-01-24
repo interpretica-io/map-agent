@@ -3737,7 +3737,7 @@ bool agent_rcpi_steer(void)
 }
 
 static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
-		uint8_t req_mode, uint8_t num_sta, uint8_t *sta_list,
+		bool steering_mandate, uint8_t num_sta, uint8_t *sta_list,
 		struct sta_error_response  *sta_resp, uint32_t *cnt)
 {
 	struct sta *s;
@@ -3749,17 +3749,17 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 	for (i = 0; i < num_sta; i++) {
 
 		list_for_each_entry(s, &ap->stalist, list) {
-			dbg("|%s:%d| sta:" MACFMT "\n",
+			dbg("|%s:%d| sta: " MACFMT "\n",
 			    __func__, __LINE__, MAC2STR(s->macaddr));
 			res = memcmp(s->macaddr, &sta_list[i * 6], 6);
 			if (!res) {
 				found = true;
 				/**
-				 * Here as the sta is present check that in this case
-				 * for steering opportunity put that in the array
+				 * Add the associated station to the agent opportunity list only
+				 * if opportunity steering was requested.
 				 */
 				/* TODO: move smwhr else */
-				if (req_mode == 0x00) {
+				if (steering_mandate == false) {
 					memcpy(a->sta_steer_list[a->sta_steerlist_count].sta_mac,
 							&sta_list[i * 6], 6);
 					a->sta_steerlist_count++;
@@ -3768,8 +3768,8 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 			}
 		}
 		if (!found) {
-			dbg("|%s:%d| STA client not found\n",
-			    __func__, __LINE__);
+			dbg("|%s:%d| sta: " MACFMT " not found\n",
+			    __func__, __LINE__, MAC2STR(s->macaddr));
 			memcpy(sta_resp[count].sta_mac, &sta_list[i * 6], 6);
 			sta_resp[count].response = 0x02;
 			count++;
@@ -3925,14 +3925,32 @@ out:
 	return ret;
 }
 
-int agent_send_request_transition(void *agent, uint8_t *client_sta,
-	struct netif_ap *ap, struct nbr *pref, uint32_t timeout)
+#define BTM_VALIDITY_TM_MSEC 10 * 1000
+static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *ap,
+			struct nbr *pref, uint8_t steer_req_mode, uint32_t disassoc_tmo)
 {
+	struct wifi_btmreq req = {};
+
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta || !pref)
 		return -1;
 
-	return wifi_req_bss_transition(ap->ifname, client_sta, 1, pref, timeout);
+	/* Preferred Candidate List Included */
+	req.mode |= WIFI_BTMREQ_PREF_INC;
+
+	/* Inform client of imminent disassociation */
+	if (steer_req_mode & STEER_REQUEST_BTM_DISASSOC_IMM) {
+		req.mode |= WIFI_BTMREQ_DISASSOC_IMM;
+		req.disassoc_tmo=disassoc_tmo / WIFI_BEACON_PERIOD_MS;
+	}
+
+	/* Inform client of Abridged field */
+	if (steer_req_mode & STEER_REQUEST_BTM_ABRIDGED)
+		req.mode |= WIFI_BTMREQ_ABRIDGED;
+
+	req.validity_int=BTM_VALIDITY_TM_MSEC / WIFI_BEACON_PERIOD_MS;
+
+	return wifi_req_btm(ap->ifname, client_sta, 1, pref, &req);
 }
 
 /*TODO: 11.4 Multi-AP Agent determination of target BSS
@@ -4306,7 +4324,8 @@ static int agent_sta_disallowed(struct agent *a,
 
 static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 		uint8_t *src_bssid, uint8_t *sta_mac, struct pref_neighbor *pref_target,
-		struct sta_error_response *sta_resp, int count, uint8_t req_mode)
+		struct sta_error_response *sta_resp, uint32_t count,
+		uint8_t steer_req_mode, uint32_t disassoc_tmo)
 {
 	trace("agent: %s: --->\n", __func__);
 
@@ -4355,8 +4374,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 
 		agent_pref_neighbor_to_nbr(&target, &pref);
 
-		/* BTM steering */
-		ret = agent_send_request_transition(a, sta_mac, ap, &pref, 0);
+		ret = agent_request_btm(a, sta_mac, ap, &pref, steer_req_mode, disassoc_tmo);
 		if (!ret) {
 			char ev_data[512] = {0};
 
@@ -4394,8 +4412,9 @@ int agent_process_steer_request_tlv(void *agent,
 	struct sta_error_response sta_resp[MAX_STA];
 	uint32_t count = 0;
 	uint8_t mode = 0x00;
-	uint8_t req_mode = 0x00;
+	bool steering_mandate;
 	uint16_t op_window;
+	uint16_t disassoc_tmo;
 	uint8_t bssid[6] = { 0 };
 	uint8_t num_sta;
 	uint8_t *stalist = NULL;
@@ -4406,16 +4425,22 @@ int agent_process_steer_request_tlv(void *agent,
 	memcpy(bssid, &data[offset], 6);
 	offset += 6;
 	mode = data[offset++];
-	trace("mode: %d\n", mode);
-	req_mode = (mode & STEER_REQUEST_MODE) >> 7;
-	trace("request_mode: %d\n", req_mode);
 	op_window = BUF_GET_BE16(data[offset]);
 	offset += 2;
+	disassoc_tmo = BUF_GET_BE16(data[offset]);
+	offset +=2;
 
-	if (req_mode == 0x00) {
+	steering_mandate = !!((mode & STEER_REQUEST_MODE) >> 7);
+
+	dbg("|%s|:mode: %x\n", __func__ , mode);
+	dbg("|%s|:steer_mode: %s\n", __func__, steering_mandate ? "mandate" : "opportunity");
+	dbg("|%s|:steer_opp_window: %d\n", __func__, op_window);
+	dbg("|%s|:btm_disassoc_timer: %d\n", __func__, disassoc_tmo);
+
+	if (steering_mandate == false) {
 		/* Here we start the steer opportunity timer */
 		if (a->is_sta_steer_start == 1) {
-			trace("Error steering opportunity timer already running\n");
+			err("|%s:%d|:Steering opportunity timer already running\n", __func__, __LINE__);
 			return -1;
 		}
 
@@ -4424,17 +4449,13 @@ int agent_process_steer_request_tlv(void *agent,
 		 * satisfied according to section 11.2
 		 */
 		if (op_window == 0) {
-			trace("Error steering opportunity timer value is zero\n");
+			err("|%s:%d|:Steering opportunity timer value is zero\n", __func__, __LINE__);
 			return -1;
 		}
 
 		a->is_sta_steer_start = 1;
 		a->sta_steerlist_count = 0;
 		timer_set(&a->sta_steer_req_timer, op_window * 1000);
-
-	} else if (req_mode != 0x01) {
-		trace("Invalid request mode");
-		return -1;
 	}
 
 	/* TODO check the rcpi based steering rule section 11.3*/
@@ -4445,25 +4466,13 @@ int agent_process_steer_request_tlv(void *agent,
 	 * The src bssid is with which the STA is associated so
 	 * Here we need to check that the STA is associated with the
 	 * src_bssid according to section 11.1 of the steer mandate
-	 * Here we trace the values
 	 */
-	dbg("btm_disassoc_imminent: %d\n",
-			/* FIXME unused */
-			(mode & STEER_REQUEST_BTM_DISASSOC_IMM) >> 6);
-	dbg("btm_abridged: %d\n",
-			/* FIXME unused */
-			(mode & STEER_REQUEST_BTM_ABRIDGED) >> 5);
-	dbg("steer_opp_window: %d\n", op_window);
-	dbg("btm_disassoc_timer: %d\n", BUF_GET_BE16(data[offset]));
-	offset += 2;
-
 	num_sta = data[offset++];
-	dbg("[%s:%d] sta_list_cnt: %d\n",
-	    __func__, __LINE__, num_sta);
+	dbg("|%s|: sta_list_cnt: %d\n", __func__ , num_sta);
 	if (num_sta > 0) {
 		stalist = calloc(num_sta, 6 * sizeof(uint8_t));
 		if (!stalist) {
-			dbg("%s:%d -ENOMEM\n", __func__, __LINE__);
+			err("|%s:%d| -ENOMEM\n", __func__, __LINE__);
 			return -1;
 		}
 	}
@@ -4471,15 +4480,14 @@ int agent_process_steer_request_tlv(void *agent,
 	for (i = 0; i < num_sta; i++) {
 		memcpy(&stalist[i * 6], &data[offset], 6);
 		offset += 6;
-		dbg("sta_mac: " MACFMT "\n", MAC2STR(&stalist[i * 6]));
+		dbg("|%s|:sta_mac: " MACFMT "\n", __func__ , MAC2STR(&stalist[i * 6]));
 	}
 
 	num_bss = data[offset++];
-	dbg("target_bssid_list_cnt: %d\n", num_bss);
+	dbg("|%s|:target_bssid_list_cnt: %d\n", __func__, num_bss);
 
-	if (num_bss == 0 && req_mode != 0x00) {
-		trace("[%s:%d]Error steer mandate: target BSSID not present\n",
-		      __func__, __LINE__);
+	if (num_bss == 0 && steering_mandate == true) {
+		err("|%s:%d|:Error steerig mandate: target BSSID not present\n",__func__, __LINE__);
 		ret = -1;
 		goto out;
 	}
@@ -4487,7 +4495,7 @@ int agent_process_steer_request_tlv(void *agent,
 	if (num_bss > 0) {
 		pref_arr = calloc(num_bss, sizeof(struct pref_neighbor));
 		if (!pref_arr) {
-			dbg("%s:%d -ENOMEM\n", __func__, __LINE__);
+			err("|%s:%d| -ENOMEM\n", __func__, __LINE__);
 			ret = -1;
 			goto out;
 		}
@@ -4507,8 +4515,8 @@ int agent_process_steer_request_tlv(void *agent,
 	/* Check src bssid present */
 	ap = wifi_get_netif_by_bssid(a, bssid);
 	if (!ap) {
-		trace("[%s:%d] Error BSSID " MACFMT " not present",
-			  __func__, __LINE__, MAC2STR(bssid));
+		err("|%s:%d| Error BSSID " MACFMT " not present",
+			 __func__, __LINE__, MAC2STR(bssid));
 		for (i = 0; i < num_sta; i++) {
 			memcpy(sta_resp[count].sta_mac, &stalist[i * 6], 6);
 			sta_resp[count++].response = 0x02;
@@ -4528,9 +4536,9 @@ int agent_process_steer_request_tlv(void *agent,
 				/* Call for transition of sta */
 				ret = agent_try_steer_sta(a, ap, bssid,
 						s->macaddr, &pref_arr[0],
-						sta_resp, count, req_mode);
+						sta_resp, 0, mode, disassoc_tmo);
 				if (ret)
-					dbg("[%s:%d] Couldn't steer " MACFMT "\n",
+					trace("[%s:%d] Couldn't steer " MACFMT "\n",
 					    __func__, __LINE__, MAC2STR(s->macaddr));
 				else
 					num_steered++;
@@ -4539,49 +4547,58 @@ int agent_process_steer_request_tlv(void *agent,
 			goto send_ack;
 		/* Zero or more than one BSS */
 		} else {
-			trace("[%s:%d] Error condition\n", __func__, __LINE__);
+			err("|%s:%d| Error condition\n", __func__, __LINE__);
 			ret = -1;
 			goto out;
 		}
 	}
 
-	/* At least one STA: check if associated with src bssid & fill-in sta_resp */
-	ret = agent_set_sta_resp(a, ap, req_mode, num_sta, stalist, sta_resp, &count);
+
+	/**
+	 * At least one station
+	 *
+	 * See section 11.1:
+	 *   If a STA specified in the Client Steering Request message is not associated
+	 *   with the source BSSID specified in the same message (an error scenario),
+	 *   for each of those unassociated STAs, the Multi-AP Agent shall include an Error Code TLV
+	 *   with the reason code field set to 0x02 and the STA MAC address field included per
+	 *   section 17.2.36 in the 1905 Ack message.
+	 */
+	ret = agent_set_sta_resp(a, ap, steering_mandate, num_sta, stalist, sta_resp, &count);
 	if (ret == -1)
 		/* None of the stations from the stalist found attached to ap */
 		goto send_ack;
 
 	/* Number of STAs and BSSIDs are equal, map STA to BSSID */
-	if (num_sta == num_bss) {
+	if ((num_sta == num_bss) && (steering_mandate == true)) {
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, ap, bssid,
 					&stalist[i * 6], &pref_arr[i],
-					sta_resp, count, req_mode);
+					sta_resp, count, mode, disassoc_tmo);
 		}
 	}
 	/* Multiple STAs and single BSSID, send all STAs to same BSSID */
-	else if (num_bss == 1) {
-
+	else if ((num_bss == 1) && (steering_mandate == true)) {
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, ap, bssid,
 					&stalist[i * 6], &pref_arr[0],
-					sta_resp, count, req_mode);
+					sta_resp, count, mode, disassoc_tmo);
 		}
 	}
 	/* No BSSID specified for the STAs */
-	else if (num_bss == 0) {
-		dbg("[%s:%d] target BSSID not present\n", __func__, __LINE__);
+	else if ((num_bss == 0) && (steering_mandate == false)) {
+		dbg("|%s| target BSSID not present\n", __func__);
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, ap, bssid,
 					&stalist[i * 6], NULL,
-					sta_resp, count, req_mode);
+					sta_resp, count, mode, disassoc_tmo);
 		}
 	/* Unspecified error condition */
 	} else {
-		trace("[%s:%d] Error condition\n", __func__, __LINE__);
+		err("[%s:%d] Error condition\n", __func__, __LINE__);
 		ret = -1;
 		goto out;
 	}
@@ -6108,10 +6125,16 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 
 		if (is_ap_found) {
 			struct nbr pref;
+			uint8_t steer_req_mode = 0;
+
+			/* Inform client of imminent disassociation */
+			steer_req_mode |= STEER_REQUEST_BTM_DISASSOC_IMM;
+			/* Inform client of Abridged field */
+			steer_req_mode |= STEER_REQUEST_BTM_ABRIDGED;
 
 			memcpy(pref.bssid, bss_mac, 6);
-			agent_send_request_transition(a, sta_mac,
-					ap, &pref, 0);
+			agent_request_btm(a, sta_mac,
+					ap, &pref, steer_req_mode, 0);
 		}
 	}
 

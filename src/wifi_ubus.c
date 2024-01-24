@@ -859,63 +859,13 @@ out:
 	return ret;
 }
 
-
 int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
-		      int bsss_nr, uint8_t *bsss, struct wifi_btmreq *req)
+		    uint8_t pref_num, struct nbr *pref, struct wifi_btmreq *req)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	char macstr[18] = {};
 	uint32_t id;
-	void *a;
-	int ret;
-	int i;
-
-	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
-	trace("[%s] %s sta %s\n", name, __func__, macstr);
-
-	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-	ret = ubus_lookup_id(ubus_ctx, name, &id);
-	if (ret != UBUS_STATUS_OK)
-		goto out;
-
-	blob_buf_init(&bb, 0);
-	blobmsg_add_string(&bb, "client", macstr);
-
-	a = blobmsg_open_array(&bb, "bssid");
-	for (i = 0; i < bsss_nr; i++) {
-		hwaddr_ntoa(&bsss[i * 6], macstr);
-		blobmsg_add_string(&bb, "", macstr);
-	}
-	blobmsg_close_array(&bb, a);
-
-	blobmsg_add_u32(&bb, "mode", req->mode);
-	blobmsg_add_u32(&bb, "disassoc_tmo", req->disassoc_tmo);
-	blobmsg_add_u32(&bb, "vlidity_int", req->validity_int);
-	blobmsg_add_u32(&bb, "bssterm_dur", req->bssterm_dur);
-	if (req->mbo.valid) {
-		blobmsg_add_u32(&bb, "mbo_reason", req->mbo.reason);
-		blobmsg_add_u32(&bb, "mbo_cell_pref", req->mbo.cell_pref);
-		blobmsg_add_u32(&bb, "mbo_reassoc_delay", req->mbo.reassoc_delay);
-	}
-
-	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
-			  NULL, NULL, 2 * 1000);
-	blob_buf_free(&bb);
-
-out:
-	trace("[%s] %s ret %d\n", ifname, __func__, ret);
-	return ret;
-}
-
-int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr,
-				 uint8_t pref_num, struct nbr *pref, int validity_int)
-{
-	struct blob_buf bb = {};
-	char name[256] = {};
-	char macstr[18] = {};
-	uint32_t id;
-	uint8_t mode = 0;
 	int ret;
 	void *t;
 	int i;
@@ -959,20 +909,16 @@ int wifi_ubus_request_transition(struct ubus_context *ubus_ctx, const char *ifna
 	}
 	blobmsg_close_array(&bb, t);
 
-	if (validity_int)
-		blobmsg_add_u32(&bb, "validity_int", validity_int);
+	blobmsg_add_u32(&bb, "mode", req->mode);
 
-	if (pref_num)
-		/* Preferred Candidate List Included */
-		mode |= WIFI_BTMREQ_PREF_INC;
+	if (req->disassoc_tmo)
+		blobmsg_add_u32(&bb, "disassoc_tmo", req->disassoc_tmo);
 
-	/* Inform client of imminent disassociation */
-	mode |= WIFI_BTMREQ_DISASSOC_IMM;
+	if (req->validity_int)
+		blobmsg_add_u32(&bb, "validity_int", req->validity_int);
 
-	/* BTM Abridged bit set to 1 */
-	mode |= STEER_REQUEST_BTM_ABRIDGED;
-
-	blobmsg_add_u32(&bb, "mode", mode);
+	if (req->bssterm_dur)
+		blobmsg_add_u32(&bb, "validity_int", req->bssterm_dur);
 
 	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
 			  NULL, NULL, 2 * 1000);

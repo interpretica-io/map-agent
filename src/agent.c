@@ -98,6 +98,9 @@ static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
 		char *ifname, uint8_t assoc_event, uint16_t reason);
 static int wifi_del_sta(struct agent *a, const char *vif,
 		unsigned char *macaddr);
+static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
+		uint8_t pref_num, struct nbr *pref, uint32_t validity_int);
+
 
 
 static void bsta_steer_cb(atimer_t *t)
@@ -1132,7 +1135,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = wifi_req_bss_transition(vif->ifname, s->macaddr, 1, &wifi_nbr_el, 0);
+		ret = agent_req_btm_steer(vif->ifname, s->macaddr, 1, &wifi_nbr_el, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->ifname,
 					"steer_btmreq", wifi_nbr_el.bssid);
@@ -1153,8 +1156,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-			ret = wifi_req_bss_transition(vif->ifname, s->macaddr,
-						1, &wifi_nbr_el, 0);
+			ret = agent_req_btm_steer(vif->ifname, s->macaddr,1, &wifi_nbr_el, 0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->ifname,
 						"steer_btmreq", wifi_nbr_el.bssid);
@@ -3104,35 +3106,59 @@ static void agent_enable_fronthauls(struct agent *a)
 		agent_ap_set_state(a, ap, true);
 }
 
-#ifdef AGENT_ISLAND_PREVENTION
-static int agent_sent_req_btm(struct agent *a, struct netif_ap *ap,
-		struct sta *s, uint32_t tmo)
+static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
+		uint8_t pref_num, struct nbr *pref, uint32_t validity_int)
 {
 	struct wifi_btmreq req = {};
-	uint32_t tbtts = 0;
 
-	dbg("Calling wifi.ap.%s wifi_req_btm for sta " MACFMT "\n",
-			ap->ifname, MAC2STR(s->macaddr));
+	dbg("Calling wifi.ap.%s request_btm for sta " MACFMT "\n",
+			ifname, MAC2STR(sta_macaddr));
+
+	if (pref_num)
+		req.mode |= WIFI_BTMREQ_PREF_INC;
+
+	/* Inform remaining clients of imminent disassociation */
+	/* disassoc_tmo kept as 0*/
+	req.mode |= WIFI_BTMREQ_DISASSOC_IMM;
+
+	/* BTM Abridged bit set to 1 */
+	req.mode |= STEER_REQUEST_BTM_ABRIDGED;
+
+	req.validity_int = validity_int / WIFI_BEACON_PERIOD_MS;
+
+	if (wifi_req_btm(ifname, sta_macaddr, pref_num, pref, &req)) {
+		err("|%s:%d|Failed calling wifi.ap.%s request_btm for sta " MACFMT "\n",
+			__func__, __LINE__, ifname, MAC2STR(sta_macaddr));
+		return -1;
+	}
+
+	return 0;
+}
+
+#ifdef AGENT_ISLAND_PREVENTION
+/* Time in seconds until the AP sends a Disassociation frame to the STA */
+#define STA_DISCONNECT_TM	30
+static int agent_req_btm_bssterm(const char *ap_name, unsigned char *sta_macaddr,
+		uint32_t disassoc_tmo)
+{
+	struct wifi_btmreq req = {};
+
+	dbg("Calling wifi.ap.%s request_btm for sta " MACFMT "\n",
+			ap_name, MAC2STR(sta_macaddr));
 
 	/* Inform remaining clients of imminent disassociation */
 	req.mode |= WIFI_BTMREQ_DISASSOC_IMM;
 	/* Inform clients about BSS termination */
 	req.mode |= WIFI_BTMREQ_BSSTERM_INC;
 
-	/* Number of beacon transmission times (TBTTs) until the AP sends
-	 * a Disassociation frame to STA. 0 indicates that the AP has not
-	 * determined when it will send a Disassociation.
-	 */
-	tbtts = tmo * 1000 / 100; /* beacon_int: ~100ms */
-
 	/* Duration - number of minutes for which the BSS is not present.
 	 * Value of 0 is reserved. Value 65 535 when the BSS is terminated
 	 * for a period longer than or equal to 65 535 minutes.
 	 */
 	req.bssterm_dur = 1; /* away (min) */
-	req.disassoc_tmo = tbtts;
+	req.disassoc_tmo = disassoc_tmo / WIFI_BEACON_PERIOD_MS;
 
-	if (wifi_req_btm(ap->ifname, s->macaddr, 0, NULL, &req)) {
+	if (wifi_req_btm(ap_name, sta_macaddr, 0, NULL, &req)) {
 		dbg("|%s:%d| failed to send wifi_req_btm\n", __func__, __LINE__);
 		return -1;
 	}
@@ -3158,7 +3184,7 @@ void agent_schedule_fh_disable(struct agent *a)
 	list_for_each_entry(ap, &a->aplist, list) {
 		/* Try to steer all remaining (b)STAs away */
 		list_for_each_entry(s, &ap->stalist, list) {
-			agent_sent_req_btm(a, ap, s, STA_DISCONNECT_TM);
+			agent_req_btm_bssterm(ap->ifname, s->macaddr, STA_DISCONNECT_TM * 1000);
 		}
 	}
 
@@ -6851,7 +6877,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 		agent_pref_neighbor_to_nbr(&pref[i], &wifi_nbr_list[i]);
 	}
 
-	ret = wifi_req_bss_transition(ifname, s->macaddr, prefcnt, wifi_nbr_list, 0);
+	ret = agent_req_btm_steer(ifname, s->macaddr, prefcnt, wifi_nbr_list, 0);
 
 	if (ret)
 		dbg("Failed to send BTM request to " MACFMT "\n",
