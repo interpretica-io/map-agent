@@ -933,8 +933,6 @@ bsta_set_channel() {
 			uci -q set wireless.$radio.htmode=$bw
 
 			uci commit wireless
-			wifi down $radio
-			wifi up $radio
 		fi
 	fi
 }
