@@ -261,6 +261,7 @@ struct agent_config {
 #endif
 	bool hide_bbss;
 	bool backhaul_override;
+	bool off_channel_monitor;
 
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */

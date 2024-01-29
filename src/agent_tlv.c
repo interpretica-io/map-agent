@@ -250,8 +250,9 @@ int agent_gen_ap_caps(struct agent *a,
 	/* Support Unassociated STA Link Metrics reporting on
 	 * the channels its BSSs are currently operating on.
 	 */
-	/* TODO: use UCI config */
 	data->cap |= UNASSOC_STA_REPORTING_ONCHAN;
+	if (a->cfg.off_channel_monitor)
+		data->cap |= UNASSOC_STA_REPORTING_OFFCHAN;
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {

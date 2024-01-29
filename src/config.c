@@ -1937,6 +1937,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #endif
 		A_HIDE_BBSS,
 		A_BACKHAUL_OVERRIDE,
+		A_OFF_CHAN_MONITOR,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -1964,6 +1965,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #endif
 		{ .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
 		{ .name = "backhaul_override", .type = UCI_TYPE_STRING },
+		{ .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2079,6 +2081,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_BACKHAUL_OVERRIDE])
 		a->backhaul_override = !!atoi(tb[A_BACKHAUL_OVERRIDE]->v.string);;
+
+	if (tb[A_OFF_CHAN_MONITOR])
+		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);;
 
 	return 0;
 }

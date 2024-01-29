@@ -4833,7 +4833,8 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 			for (i = 0; i < query->num_channel; i++) {
 				int j;
 
-				if (radio->current_channel != query->ch[i].channel) {
+				if (a->cfg.off_channel_monitor == false &&
+				    radio->current_channel != query->ch[i].channel) {
 					dbg("[%s:%d] query channel[%d]=%d differs " \
 					    "from current (%d)\n", __func__, __LINE__, i,
 					    query->ch[i].channel,
