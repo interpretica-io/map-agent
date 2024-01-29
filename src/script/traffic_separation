@@ -488,16 +488,16 @@ EOF
 
 		# isolate eth map ports
 		for port in $all_ports ; do
-			ebtables -D FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
-			ebtables -D FORWARD -i $port -o $wds -j DROP  > /dev/null 2>&1
+			ebtables -D FORWARD -i $wds -o $port -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+			ebtables -D FORWARD -i $port -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP  > /dev/null 2>&1
 		done
 
 		[ "$action" != "add" ] && return
 
 		for port in $map_ports ; do
 			[ "$port" = "$bk_ifname" ] && continue
-			ebtables -A FORWARD -i $wds -o $port -j DROP > /dev/null 2>&1
-			ebtables -A FORWARD -i $port -o $wds -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i $wds -o $port -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+			ebtables -A FORWARD -i $port -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 		done
 
 		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
