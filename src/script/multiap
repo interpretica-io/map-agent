@@ -781,7 +781,7 @@ bsta_blacklist_bssid_clear() {
 
 		network_id=$(get_network_id $ifname)
 
-		wpa_cli -i "$ifname" set_network $ifname bssid_ignore "" > /dev/null 2>&1
+		wpa_cli -i "$ifname" set_network $network_id bssid_ignore "" > /dev/null 2>&1
 		wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 	}
 
