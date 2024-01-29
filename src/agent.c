@@ -2622,6 +2622,50 @@ out_json:
 		json_object_put(jmsg);
 out_str:
 		free(str);
+	} else if (!strcmp(event, "assoc-failure")) {
+		/* { "wifi.sta": {"ifname":"wl0","event":"assoc-failure","data":{"macaddr":"00:0a:52:06:2e:b9", "status":12}} } */
+		struct blob_attr *bdata[2];
+		static const struct blobmsg_policy data_attr[2] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "status", .type = BLOBMSG_TYPE_INT32 },
+		};
+		char mac_str[18] = {0};
+		uint8_t mac[6] = {0};
+		struct agent_config *cfg = &a->cfg;
+		struct policy_cfg *pcfg;
+		int status, status_code = 0;
+
+		blobmsg_parse(data_attr, 2, bdata, blobmsg_data(tb[2]),
+				blobmsg_data_len(tb[2]));
+
+		if (!bdata[0] || !bdata[1] || !cfg)
+			return;
+
+		pcfg = cfg->pcfg;
+		if (!pcfg)
+			return;
+
+		status = blobmsg_get_u32(bdata[1]);
+		if (status == 12) /* mac list deny */
+			status_code = 33; /* QoS AP lacks sufficient bandwidth */
+
+		strncpy(mac_str, blobmsg_data(bdata[0]), sizeof(mac_str) - 1);
+		hwaddr_aton(mac_str, mac);
+		if (pcfg->report_sta_assocfails) {
+			if (timestamp_expired(&a->last_unassoc,
+					      ASSOC_TIMEOUT * 1000)) {
+				timestamp_update(&a->last_unassoc);
+				a->unassoc_cnt = 1;
+				send_failed_connection_msg(a, mac, status_code, 0);
+			} else {
+				if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
+					a->unassoc_cnt++;
+					send_failed_connection_msg(a, mac, status_code, 0);
+				}
+			}
+		}
+		wifi_topology_notification(a, mac, ifname, 0, 0x01);
+		wifi_del_sta(a, ifname, mac);
 	}
 }
 
