@@ -2075,15 +2075,15 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #endif
 
 	if (tb[A_HIDE_BBSS]) {
-		a->hide_bbss = !!atoi(tb[A_HIDE_BBSS]->v.string);;
+		a->hide_bbss = !!atoi(tb[A_HIDE_BBSS]->v.string);
 	} else
 		a->hide_bbss = true;
 
 	if (tb[A_BACKHAUL_OVERRIDE])
-		a->backhaul_override = !!atoi(tb[A_BACKHAUL_OVERRIDE]->v.string);;
+		a->backhaul_override = !!atoi(tb[A_BACKHAUL_OVERRIDE]->v.string);
 
 	if (tb[A_OFF_CHAN_MONITOR])
-		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);;
+		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);
 
 	return 0;
 }
@@ -2500,7 +2500,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 	if (!bk->onboarded) {
-		struct agent *agnt = container_of(a, struct agent, cfg);;
+		struct agent *agnt = container_of(a, struct agent, cfg);
 		struct dpp_peer *peer = agnt->own_peer;
 		struct dpp_conf_req *req = &peer->e_req;
 		int idx = req->num_bsta;

@@ -620,7 +620,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 		      blobmsg_get_u32(attr_data[2]), blobmsg_get_u32(attr_data[1]));
 
 		entry.id = (uint8_t) blobmsg_get_u32(attr_data[0]);
-		entry.bandwidth = blobmsg_get_u32(attr_data[1]);;
+		entry.bandwidth = blobmsg_get_u32(attr_data[1]);
 		entry.max_txpower = (uint8_t) blobmsg_get_u32(attr_data[2]);
 
 		blobmsg_for_each_attr(cur_chan, attr_data[3], rem_chan) {

@@ -1762,7 +1762,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	data = (struct tlv_ap_metrics *) t->data;
 
 	memcpy(data->bssid, bss->bssid, 6);
-	data->channel_utilization = radio->total_utilization;;
+	data->channel_utilization = radio->total_utilization;
 	ap = wifi_get_netif_by_bssid(a, bss->bssid);
 	if (!ap)
 		return -1;
@@ -2747,7 +2747,7 @@ int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 int agent_fill_8021q_setting_from_tlv(struct agent *a,
 		struct tlv_default_8021q_settings *p)
 {
-	uint16_t pvid = BUF_GET_BE16(p->pvid);;
+	uint16_t pvid = BUF_GET_BE16(p->pvid);
 	uint8_t pcp = p->pcp;
 
 	return agent_fill_8021q_setting(a, pvid, pcp);
