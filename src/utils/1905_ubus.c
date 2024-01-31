@@ -186,6 +186,47 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 	ctx->status = 0;
 }
 
+int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx, uint8_t *origin, int frag_scheme)
+{
+	struct blob_buf b;
+	char dst_addr[18] = { 0 };
+	uint16_t msgid = 0;
+	int ret = 0;
+	uint32_t id;
+
+	trace("|%s:%d| Entry\n", __func__, __LINE__);
+
+	memset(&b, 0, sizeof(struct blob_buf));
+	blob_buf_init(&b, 0);
+
+	hwaddr_ntoa(origin, dst_addr);
+	blobmsg_add_string(&b, "dst", dst_addr);
+	blobmsg_add_u32(&b, "mode", (uint32_t)frag_scheme);
+
+	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
+		trace("[%s:%d] not present ieee1905", __func__, __LINE__);
+		goto out;
+	}
+
+	ret = ubus_invoke(ubus_ctx, id, "frag_scheme",
+	                  b.head, NULL,
+	                  &msgid,
+	                  1000);
+	if (ret) {
+		trace("[%s:%d] ubus call failed for |ieee1905 send|",
+		      __func__, __LINE__);
+		goto out;
+	}
+
+	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
+	blob_buf_free(&b);
+	return msgid;
+
+out:
+	blob_buf_free(&b);
+	return -1;
+}
+
 int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 			    struct cmdu_buff *cmdu, uint16_t *msgid,
 			    uint16_t vid)

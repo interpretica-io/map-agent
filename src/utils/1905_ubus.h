@@ -10,6 +10,7 @@
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 			  uint16_t msg_type, char *ifname);
+int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx, uint8_t *origin, int frag_scheme);
 int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 			    struct cmdu_buff *cmdu, uint16_t *msgid,
 			    uint16_t vid);

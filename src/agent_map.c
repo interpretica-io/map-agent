@@ -90,6 +90,7 @@
 #include "qos.h"
 #endif
 
+#define FRAG_DATA_SIZE         (1400)
 #define UBUS_TIMEOUT            1000
 
 /* TODO/FIXME: hardcoded 5 sec */
@@ -7111,6 +7112,31 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 		trace("%s: ---> resp_type %d\n", __func__, resp_type);
 		if (resp_type != CMDU_TYPE_NONE)
 			cookie = (void *) cmdu_clone(cmdu);
+	}
+
+	if (cmdu->datalen >= FRAG_DATA_SIZE) {
+		int frag_scheme = CMDU_FRAG_SCHEME_BOUNDARY_TLV;
+		struct node *n = NULL;
+
+		n = agent_find_node(a, cmdu->origin);
+		if (n != NULL) {
+			switch (n->map_profile) {
+				case 3:
+				case 4:
+				case 5:
+				case 6:
+					frag_scheme = CMDU_FRAG_SCHEME_BOUNDARY_OCTET;
+					break;
+				case 0:
+				case 1:
+				case 2:
+				default:
+					frag_scheme = CMDU_FRAG_SCHEME_BOUNDARY_TLV;
+					break;
+			}
+		}
+
+		ieee1905_ubus_send_frag_scheme(a->ubus_ctx, cmdu->origin, frag_scheme);
 	}
 
 	trace("%s: ---> cookie %p\n", __func__, cookie);
