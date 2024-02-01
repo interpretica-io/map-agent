@@ -5908,8 +5908,16 @@ int agent_init_interfaces(struct agent *a)
 			}
 
 			dynbh_bsta_scan_on_enabled(a);
+			dynbh_handle_bh_lost(a);
 		} else {
+			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
+
 			dynbh_bsta_enable_all(a);
+			if (dbcfg) {
+				timer_set(&a->bh_reconf_timer,
+					  dbcfg->bh_reconf_tmo * 1000);
+				timestamp_update(&a->disconnect_t);
+			}
 		}
 	} else {
 		timer_set(&a->dynbh_scheduler, 30 * 1000);
