@@ -154,7 +154,7 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		timeout = 60 * 30; /* 30 minutes */
 
 	if ((agent_has_downstream(a) && !a->dynbh_upgrade_ongoing) ||
-	    agent_is_backhaul_type_eth()) {
+	    agent_is_backhaul_type_eth() || a->cfg.backhaul_override) {
 		timer_set(&a->dynbh_scheduler,
 				  timeout * 1000);
 		return;
