@@ -933,6 +933,7 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 	blob_buf_init(&bb, 0);
 	blobmsg_add_u32(&bb, "autoconfig_trigger", timer_remaining_ms(&a->autocfg_dispatcher));
 	t = blobmsg_open_table(&bb, "dynamic_backhaul");
+	blobmsg_add_u32(&bb, "num_attempts", a->dynbh_attempts);
 	blobmsg_add_u32(&bb, "next_attempt", timer_remaining_ms(&a->dynbh_scheduler));
 	blobmsg_add_u32(&bb, "last_attempt_start", timestamp_diff_ms(now, a->dynbh_last_start));
 	blobmsg_add_u32(&bb, "last_attempt_end", timestamp_diff_ms(now, a->dynbh_last_end));
