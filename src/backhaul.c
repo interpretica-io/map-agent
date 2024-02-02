@@ -116,6 +116,28 @@ void dynbh_bsta_scan_on_enabled(struct agent *a)
 	agent_exec_platform_scripts("bsta_scan_on_enabled");
 }
 
+void dynbh_bsta_clear_bssid(struct agent *a, char *ifname)
+{
+	char fmt[64] = {0};
+
+	UNUSED(a);
+
+	strncpy(fmt, "bsta_clear_bssid", sizeof(fmt) - 1);
+
+	if (ifname) {
+		snprintf(fmt + strlen(fmt),
+			 sizeof(fmt) - strlen(fmt), " %s",
+			 ifname);
+	}
+
+	agent_exec_platform_scripts(fmt);
+}
+
+void dynbh_bsta_clear_all_bssid(struct agent *a)
+{
+	dynbh_bsta_clear_bssid(a, NULL);
+}
+
 void dynbh_upgrade_backhaul_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, dynbh_scheduler);
@@ -125,8 +147,10 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	wifi_bsta_check_cac_done(a);
 
 	if (a->dynbh_attempts == 1)
-		timeout = 60 * 5; /* 5 minutes */
-	else if (a->dynbh_attempts >= 2)
+		timeout = 60 * 4; /* 4 minutes */
+	else if (a->dynbh_attempts == 2)
+		timeout = 60 * 6; /* 6 minutes */
+	else if (a->dynbh_attempts >= 3)
 		timeout = 60 * 30; /* 30 minutes */
 
 	if ((agent_has_downstream(a) && !a->dynbh_upgrade_ongoing) ||
@@ -140,6 +164,23 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		dynbh_bsta_scan_on_enabled(a);
 		a->dynbh_upgrade_ongoing = true;
 		a->dynbh_attempts++;
+
+		/* clean BSSIDs of better backhauls to get new connection */
+		if (a->dynbh_attempts > 3 && !a->cfg.backhaul_override &&
+		    /* do not clear BSSIDs when trying to
+		     * reconnect over existing backhaul */
+		    timer_remaining_ms(&a->bh_lost_timer) == -1 &&
+		    timer_remaining_ms(&a->bh_reconf_timer) == -1) {
+			struct netif_bk *bk = NULL;
+
+			list_for_each_entry(bk, &a->bklist, list) {
+				if (!bk->cfg->enabled || bk->connected)
+					continue;
+
+				dynbh_bsta_clear_bssid(a, bk->ifname);
+			}
+		}
+
 		timer_set(&a->dynbh_scheduler, 15 * 1000);
 		timestamp_update(&a->dynbh_last_start);
 	} else {
@@ -205,7 +246,7 @@ void dynbh_bh_reconf_cb(atimer_t *t)
 		return;
 	}
 
-	agent_exec_platform_scripts("bsta_clear_bssid");
+	dynbh_bsta_clear_all_bssid(a);
 	agent_config_reload(a);
 }
 

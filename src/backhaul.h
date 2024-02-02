@@ -6,6 +6,8 @@ void dynbh_bsta_swap_to_link(struct agent *a, char *ifname);
 void dynbh_bsta_use_link(struct agent *a, char *ifname);
 void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname);
 void dynbh_bsta_scan_on_enabled(struct agent *a);
+void dynbh_bsta_clear_bssid(struct agent *a, char *ifname);
+
 void dynbh_upgrade_backhaul_cb(atimer_t *t);
 void dynbh_bh_reconf_cb(atimer_t *t);
 void dynbh_bh_lost_cb(atimer_t *t);
