@@ -70,8 +70,7 @@ dynbh/dynbhd: dynbh/dynbh.o dynbh/dbh_nl.o
 
 extensions:
 	@echo "$(plugin_subdirs)"
-	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i all; done
-
+	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i all || exit 1; done
 
 check: FORCE
 	@cppcheck --quiet --enable=all --inconclusive --std=c99 \
@@ -98,6 +97,6 @@ coverage: test mapagent
 
 clean:
 	rm -f *.o *.so utils/*.o utils/*.so ipc/*.o $(EXECS)
-	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i clean; done
+	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i clean || exit 1; done
 
 FORCE:
