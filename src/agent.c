@@ -3431,6 +3431,12 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		struct netif_ap *ap;
 		struct dpp_enrollee *e;
 
+		/*
+		 * QoS rules are volatile and cannot be stored, so they have to be
+		 * reapplied after hostapd restarts
+		 */
+		qos_apply_dscp_rules(agent);
+
 		if (memcmp(a->cntlr_almac, a->almac, 6))
 			return;
 
