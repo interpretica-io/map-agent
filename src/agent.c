@@ -4021,6 +4021,7 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	//uint16_t vlan = 0;
 	struct blob_attr *tb[5];
 	struct wifi_radio_element *radio;
+	struct agent_config_radio *rcfg;
 	struct agent *a = (struct agent *) c;
 	static const struct blobmsg_policy ap_attr[5] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
@@ -4074,6 +4075,12 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 			radio->name, "onboarded", "1");
 
 	timer_set(&a->onboarding_scheduler, timeout * 1000);
+
+	rcfg = get_agent_config_radio(&a->cfg, ifname);
+	if (!rcfg)
+		return;
+
+	rcfg->onboarded = true;
 
 #if 0 /* Not used at present */
 	vlan = 0;
