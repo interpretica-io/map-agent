@@ -6137,10 +6137,8 @@ static void agent_start_controller_conditionally(struct agent *a)
 	dbg("|%s:%d| No controller observed for over %d seconds\n",
 	    __func__, __LINE__, max_misstime);
 
-	if (a->cntlr_select.local)
-		start_controller = true;
 #ifdef AGENT_DYNAMIC_CNTRL
-	else if (a->cntlr_select.autostart)
+	if (a->cntlr_select.autostart)
 		start_controller = true;
 #endif
 
