@@ -141,6 +141,25 @@ void dynbh_bsta_clear_all_bssid(struct agent *a)
 	dynbh_bsta_clear_bssid(a, NULL);
 }
 
+struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
+{
+	struct netif_bk *bk = NULL, *best = NULL;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
+		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
+		    bk->connected, bk->cfg->priority);
+
+		if (!bk->cfg->enabled || !bk->connected)
+			continue;
+
+		if (!best || bk->cfg->priority < best->cfg->priority)
+			best = bk;
+	}
+
+	return best;
+}
+
 void dynbh_upgrade_backhaul_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, dynbh_scheduler);
@@ -187,24 +206,14 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		timer_set(&a->dynbh_scheduler, 15 * 1000);
 		timestamp_update(&a->dynbh_last_start);
 	} else {
-		struct netif_bk *bk, *best = NULL;
+		struct netif_bk *best;
 
 		/* ensure latest configs and states are loaded prior to finding
 		 * best bsta
 		 */
 		agent_check_bsta_connections(a);
 
-		list_for_each_entry(bk, &a->bklist, list) {
-			dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
-					__func__, __LINE__, bk->ifname,
-					bk->cfg->enabled, bk->connected, bk->cfg->priority);
-			if (!bk->cfg->enabled || !bk->connected)
-				continue;
-
-			if (!best || bk->cfg->priority > best->cfg->priority)
-				best = bk;
-		}
-
+		best = dynbh_get_best_connected_bsta(a);
 		if (best)
 			dynbh_bsta_use_link(a, best->ifname);
 
@@ -409,11 +418,26 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
 			ifname, (enabled ? "enabled" : "disabled"));
 
-	if (enabled && bk->connected) {
-		if (!if_isbridge_interface(ifname)) {
+	if (enabled && bk->connected && bk->cfg->enabled) {
+		struct netif_bk *best;
+
+		best = dynbh_get_best_connected_bsta(a);
+		if (!best) /* should not be possible */
+			return;
+
+		if (!if_isbridge_interface(ifname) &&
+		    (bk == best || agent_bsta_steer_is_active(bk))) {
+			struct netif_bk *b;
+
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
+
+			list_for_each_entry(b, &a->bklist, list) {
+				if (if_isbridge_interface(b->ifname))
+					wifi_mod_bridge(a, b->ifname, "remove");
+			}
+
 			wifi_mod_bridge(a, ifname, "add");
 		}
 	} else {
