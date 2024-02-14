@@ -68,6 +68,15 @@ setup_conf() {
 	map_genconf
 }
 
+bsta_disable() {
+	local ifname=$1
+
+	network_id=$(get_network_id $ifname)
+	wpa_cli -i "$ifname" disconnect > /dev/console
+	wpa_cli -i "$ifname" disable_network $network_id > /dev/console
+	wpa_cli -i "$ifname" save_config > /dev/console
+}
+
 sync_credentials() {
 	bands=""
 	json_init
@@ -307,6 +316,23 @@ bsta_steer() {
 		return;
 	}
 }
+
+
+bsta_steer_with_disassoc() {
+	local ifname=$1
+	local bssid=$2
+
+	bk_ifname=$(
+		flock -x 200
+		json_load "$(cat $MAPFILE)"
+		json_get_var bk_ifname ifname
+		json_cleanup
+		echo $bk_ifname
+	) 200>/var/lock/map.backhaul.lock
+	bsta_disable $bk_ifname
+	bsta_steer $ifname $bssid
+}
+
 
 write_bsta_config() {
 	local ifname=$1
@@ -1036,6 +1062,18 @@ db_get() {
 	db -q get $@
 }
 
+bsta_scan() {
+	ifname=$1
+
+	network_id=$(get_network_id $ifname)
+
+	logger -t multiap "bsta_scan $ifname id ${network_id}"
+
+	wpa_cli -i "$ifname" enable_network $network_id > /dev/null 2>&1
+	wpa_cli -i "$ifname" reconnect > /dev/null 2>&1
+	wpa_cli -i "$ifname" save_config > /dev/null 2>&1
+}
+
 func=$1
 shift
 
@@ -1048,6 +1086,7 @@ case "$func" in
 	write_credentials) write_credentials;;
 	sync_credentials) sync_credentials;;
 	bsta_steer) bsta_steer $@;;
+	bsta_steer_with_disassoc) bsta_steer_with_disassoc $@;;
 	set_network_bssid) set_network_bssid $@;;
 	write_bsta_config) write_bsta_config $@;;
 	teardown_iface) teardown_iface $@;;
@@ -1068,6 +1107,7 @@ case "$func" in
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;
 	db_get) db_get $@;;
+	bsta_scan) bsta_scan $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

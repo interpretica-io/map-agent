@@ -54,6 +54,7 @@
 #endif
 #include "config.h"
 #include "agent.h"
+#include "backhaul.h"
 #include "agent_map.h"
 #include "agent_ubus.h"
 #include "agent_cmdu.h"
@@ -221,6 +222,20 @@ enum {
 static const struct blobmsg_policy search_policy_params[__SEARCH_POLICY_MAX] = {
 	[SEARCH_POLICY_BAND] = { .name = "band", .type = BLOBMSG_TYPE_INT32 },
 };
+
+enum {
+	SET_BH_BAND,
+	SET_BH_TARGET_BSSID,
+	SET_BH_FORCE_DISASSOC,
+	__SET_BH_MAX,
+};
+
+static const struct blobmsg_policy set_bh_params[__SET_BH_MAX] = {
+	[SET_BH_BAND] = { .name = "band", .type = BLOBMSG_TYPE_INT32 },
+	[SET_BH_TARGET_BSSID] = { .name = "target_bssid", .type = BLOBMSG_TYPE_STRING },
+	[SET_BH_FORCE_DISASSOC] = { .name = "force_disassoc", .type = BLOBMSG_TYPE_INT32 },
+};
+
 
 static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
@@ -994,6 +1009,90 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 	return UBUS_STATUS_OK;
 }
 
+static int agent_set_backhaul(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct netif_bk *bk;
+	struct blob_attr *tb[__SET_BH_MAX];
+	int ret;
+	uint8_t b;
+	enum wifi_band band;
+	uint8_t target_bssid[6] = {0};
+	bool force_disassoc = false;
+
+	blobmsg_parse(set_bh_params, __SET_BH_MAX, tb, blob_data(msg),
+			blob_len(msg));
+
+	if (!tb[SET_BH_BAND]) {
+		dbg("%s(): band not specified!\n", __func__);
+		set_value_by_string("mapagent", "agent", "backhaul_override", "",
+				    UCI_TYPE_STRING);
+		a->cfg.backhaul_override = 0;
+		dynbh_bsta_enable_all(a);
+		a->dynbh_attempts = 0;
+		if (!a->dynbh_upgrade_ongoing)
+			timer_set(&a->dynbh_scheduler, 0 * 1000);
+
+		agent_config_reload(a);
+		return UBUS_STATUS_OK;
+	}
+
+	b = blobmsg_get_u32(tb[SET_BH_BAND]);
+	if (b == 2)
+		band = BAND_2;
+	else if (b == 5)
+		band = BAND_5;
+	else if (b == 6)
+		band = BAND_6;
+	else
+		return UBUS_STATUS_INVALID_ARGUMENT;
+
+	if (tb[SET_BH_TARGET_BSSID]) {
+		hwaddr_aton(blobmsg_get_string(tb[SET_BH_TARGET_BSSID]),
+			    target_bssid);
+	}
+
+	bk = find_bkhaul_by_band(a, band);
+	if (!bk) {
+		dbg("%s(): bSTA for band:%d not specified\n", __func__, b);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	if (tb[SET_BH_FORCE_DISASSOC]) {
+		char ul_ifname[16] = {0};
+		struct netif_bk *ul_bk;
+
+		agent_get_backhaul_ifname(a, ul_ifname);
+
+		ul_bk = agent_get_netif_bk_by_name(a, ul_ifname);
+		if (ul_bk)
+			config_disable_bsta(ul_bk->cfg);
+		force_disassoc = !!blobmsg_get_u32(tb[SET_BH_BAND]);
+	}
+
+	ret = agent_bsta_steer(a, bk->ifname, target_bssid, force_disassoc);
+	if (ret) {
+		dbg("%s(): steer returned with error code\n", __func__);
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	} else {
+		config_enable_bsta(bk->cfg); /* enable bsta as candidate */
+	}
+
+	bk->bsta_steer.trigger = BK_STEER_LOCAL;
+	bk->bsta_steer.expired = false;
+	bk->bsta_steer.mid = 1;
+	wifi_get_iface_bssid(bk->ifname, bk->bsta_steer.prev_bssid);
+	memcpy(bk->bsta_steer.target_bssid, target_bssid, 6);
+
+	agent_get_backhaul_ifname(a, bk->bsta_steer.ul_ifname);
+	timer_set(&bk->steer_timeout, 20 * 1000);
+
+	return UBUS_STATUS_OK;
+}
+
+
 static int agent_trigger_dynamic_upgrade(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)
@@ -1348,6 +1447,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("timers", agent_timers),
 		UBUS_METHOD_NOARG("dynamic_backhaul_upgrade", agent_trigger_dynamic_upgrade),
 		UBUS_METHOD_NOARG("backhaul_blacklist", agent_backhaul_blacklist),
+		UBUS_METHOD("set_backhaul", agent_set_backhaul, set_bh_params),
 #if (EASYMESH_VERSION > 2)
 		UBUS_METHOD_NOARG("bss_config_request", bss_config_request),
 		UBUS_METHOD_NOARG("ec_key", print_ec_key),

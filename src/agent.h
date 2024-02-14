@@ -310,6 +310,11 @@ struct netif_ap {
 	uint8_t prev_util;
 };
 
+enum bk_steer_trigger {
+	BK_STEER_MANDATE,
+	BK_STEER_LOCAL
+};
+
 /* backhaul wifi (sta) interface */
 struct netif_bk {
 	char ifname[16];
@@ -338,6 +343,7 @@ struct netif_bk {
 		uint16_t mid;
 		char ul_ifname[16];
 		bool expired;
+		enum bk_steer_trigger trigger;
 	} bsta_steer;
 	atimer_t steer_timeout;
 	struct timespec cac_start;
@@ -825,7 +831,9 @@ struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
 struct node *agent_add_node(struct agent *a, uint8_t *almac);
 
 bool agent_bsta_steer_is_active(struct netif_bk *bk);
-int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid);
+bool agent_bsta_steer_is_active_all(struct agent *a);
+int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid,
+		     bool force_disassoc);
 void agent_bsta_steer_clear(struct netif_bk *bk);
 
 void wifi_bsta_check_cac_done(struct agent *a);

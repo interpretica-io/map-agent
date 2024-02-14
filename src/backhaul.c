@@ -99,7 +99,7 @@ void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname)
 {
 	char fmt[64] = {0};
 
-	if (a->cfg.backhaul_override)
+	if (a->cfg.backhaul_override || agent_bsta_steer_is_active_all(a))
 		return;
 
 	dbg("|%s:%d| disabling lower links than bsta:%s override:%d\n",
@@ -305,13 +305,17 @@ void dynbh_bh_lost_cb(atimer_t *t)
 				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
 }
 
-int dynbh_handle_bh_lost(struct agent *a)
+int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 {
-	trace("|%s:%d| detected backhaul link loss!\n",
-		  __func__, __LINE__);
+	trace("|%s:%d| detected backhaul link loss bk:%s!\n",
+		  __func__, __LINE__, bk->ifname);
 
 	struct agent_config *cfg;
 	struct dyn_bh_cfg *c;
+	char fmt[128] = {0};
+
+	snprintf(fmt, sizeof(fmt), "bsta_scan %s", bk->ifname);
+	agent_exec_platform_scripts(fmt);
 
 	if (!a)
 		return -1;
@@ -412,7 +416,7 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 			if (bk->cfg->enabled) {
 				char ul_ifname[16] = {0};
 
-				dynbh_handle_bh_lost(a);
+				dynbh_handle_bh_lost(a, bk);
 
 				if (agent_get_backhaul_ifname(a, ul_ifname)) {
 					if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ))

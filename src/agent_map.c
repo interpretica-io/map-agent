@@ -5217,8 +5217,9 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	bk->bsta_steer.mid = cmdu_get_mid(cmdu);
 	wifi_get_iface_bssid(bk->ifname, bk->bsta_steer.prev_bssid);
 	memcpy(bk->bsta_steer.target_bssid, steer_req->target_bssid, 6);
+	bk->bsta_steer.trigger = BK_STEER_MANDATE;
 
-	ret = agent_bsta_steer(a, bk->ifname, bk->bsta_steer.target_bssid);
+	ret = agent_bsta_steer(a, bk->ifname, bk->bsta_steer.target_bssid, false);
 	if (ret) {
 		timeout = 0;
 		/* TODO: could send response here directly */

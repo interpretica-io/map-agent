@@ -122,7 +122,10 @@ static void bsta_steer_cb(atimer_t *t)
 
 	bk->bsta_steer.expired = true;
 
-	if (a->connected) {
+
+	if (bk->bsta_steer.trigger == BK_STEER_LOCAL) {
+		agent_bsta_steer_clear(bk);
+	} else if (a->connected) {
 		/* if connected we can send response right away */
 		send_backhaul_sta_steer_response(a, bk, 0x01,
 						 bk->bsta_steer.ul_ifname);
@@ -3503,14 +3506,38 @@ bool agent_bsta_steer_is_active(struct netif_bk *bk)
 	return (bk->bsta_steer.mid != 0 && bk->bsta_steer.expired == false);
 }
 
-int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid)
+bool agent_bsta_steer_is_active_all(struct agent *a)
+{
+	struct netif_bk *bk = NULL;
+
+	list_for_each_entry(bk, &a->bklist, list)
+		if (agent_bsta_steer_is_active(bk))
+			return true;
+
+	return false;
+}
+
+
+int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid,
+		     bool force_disassoc)
 {
 	char fmt[128] = {0};
 
 	UNUSED(a);
 
-	snprintf(fmt, sizeof(fmt), "bsta_steer %s " MACFMT, /* Flawfinder: ignore */
-		 ifname, MAC2STR(target_bssid));
+	if (force_disassoc) {
+		snprintf(fmt, sizeof(fmt), "bsta_steer_with_disassoc %s",
+			 ifname);
+	} else
+		snprintf(fmt, sizeof(fmt), "bsta_steer %s",
+			 ifname);
+
+	if (hwaddr_is_zero(target_bssid)|| hwaddr_is_bcast(target_bssid)) {
+		snprintf(fmt + strlen(fmt), sizeof(fmt) - strlen(fmt), " any");
+	} else {
+		snprintf(fmt + strlen(fmt), sizeof(fmt) - strlen(fmt), /* Flawfinder: ignore */
+			 " " MACFMT, MAC2STR(target_bssid));
+	}
 
 	return agent_exec_platform_scripts(fmt);
 }
@@ -3520,7 +3547,10 @@ int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssi
 	uint8_t *target_bssid = bk->bsta_steer.target_bssid;
 	uint8_t result = 0x01;
 
-	if (!memcmp(bssid, target_bssid, 6)) {
+	if (!memcmp(bssid, target_bssid, 6) ||
+	    /* if target was any BSSID, treat connection over correct
+	     * bsta as success */
+	    hwaddr_is_zero(target_bssid) || hwaddr_is_bcast(target_bssid)) {
 		/* success */
 		char fmt[64] = {0};
 
@@ -3532,7 +3562,8 @@ int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssi
 		agent_exec_platform_scripts(fmt);
 	}
 
-	send_backhaul_sta_steer_response(a, bk, result, bk->ifname);
+	if (bk->bsta_steer.trigger == BK_STEER_MANDATE)
+		send_backhaul_sta_steer_response(a, bk, result, bk->ifname);
 
 	err("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__,
 	    __LINE__, MAC2STR(bssid), MAC2STR(target_bssid));
@@ -3918,7 +3949,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			    b->bsta_steer.mid == 0)
 				continue;
 
-			send_backhaul_sta_steer_response(a, b, 0x01, bk->ifname);
+			/* should always be true from here */
+			if (bk->bsta_steer.trigger == BK_STEER_MANDATE)
+				send_backhaul_sta_steer_response(a, b, 0x01, bk->ifname);
 			agent_bsta_steer_clear(b);
 		}
 
@@ -3952,7 +3985,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		if (bk->cfg->enabled) {
 			char ul_ifname[16] = {0};
 
-			dynbh_handle_bh_lost(a);
+			dynbh_handle_bh_lost(a, bk);
 
 			if (agent_get_backhaul_ifname(a, ul_ifname)) {
 				if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ)) {
@@ -5348,7 +5381,8 @@ void parse_bk(struct ubus_request *req, int type,
 
 			if (bk->cfg->enabled) {
 				char ul_ifname[16] = {0};
-				dynbh_handle_bh_lost(a);
+
+				dynbh_handle_bh_lost(a, bk);
 
 				if (agent_get_backhaul_ifname(a, ul_ifname)) {
 					if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ))
@@ -5921,7 +5955,7 @@ int agent_init_interfaces(struct agent *a)
 			}
 
 			dynbh_bsta_scan_on_enabled(a);
-			dynbh_handle_bh_lost(a);
+			dynbh_handle_bh_lost(a, sta);
 		} else {
 			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
 
