@@ -128,9 +128,14 @@ struct action_frame_container {
 	uint8_t bssid[6];
 	uint8_t seq_num[2];
 	uint8_t category_code;
-	uint8_t action_code;
-	uint8_t dialog_token;
-	uint8_t tags[];
+	union {
+		/* Category 05: Radio measurement*/
+		struct {
+			uint8_t action_code;
+			uint8_t dialog_token;
+			uint8_t tags[];
+		} __attribute__((packed)) rrm;
+	} u;
 } __attribute__((packed));
 
 struct sta_error_response {

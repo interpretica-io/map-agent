@@ -2065,46 +2065,57 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 	if (frame) {
 		struct action_frame_container *frame_ptr;
-		uint16_t head_len = sizeof(struct action_frame_container);
-		uint16_t tags_len = len - head_len;
-		uint16_t pos = 0;
-		int count = 0;
 		struct sta *s;
 
 		frame_ptr = (struct action_frame_container *) frame;
-
-		/* Count action frame elements (Measurement Reports) */
-		while (pos < tags_len) {
-			if (frame_ptr->tags[pos] != 0x27) /* EID 39 - Meas Report */
-				warn("|%s:%d| action frame contains unsupported" \
-					 "Element ID\n", __func__, __LINE__);
-			/* +2 for tag_no & tag_len */
-			pos += (frame_ptr->tags[pos+1] + 2);
-			count++;
-		}
 
 		s = find_sta_by_mac(a, frame_ptr->src);
 		if (!s)
 			goto out_frame;
 
-		if (!s->supports_bcnreport)
-			s->supports_bcnreport = true;
+		trace("|%s:%d| Action Frame belongs to category %d\n",
+				__func__, __LINE__, frame_ptr->category_code);
 
-		trace("|%s:%d| sending beacon metrics response to the cntlr\n",
-				__func__, __LINE__);
+		if (frame_ptr->category_code == WIFI_ACTION_RADIO_MEASUREMENT) {
+			if (frame_ptr->u.rrm.action_code == WIFI_RRM_RADIO_MEASUREMENT_REPORT) {
+				uint16_t head_len = frame_ptr->u.rrm.tags - frame;
+				uint16_t tags_len = len - head_len;
+				uint16_t pos = 0;
+				int count = 0;
 
-		/* TODO: consider adding some time constrains on the metrics
-		 * received, so that we don't use outdated data. Current
-		 * implementation seems to  work with accordance to
-		 * specification (10.3.3 & 17.2.28) though. This is the
-		 * good place to add constraints in case of future issues.
-		 * Please check issue 5455 for more details.
-		 */
+				if (!s->supports_bcnreport)
+					s->supports_bcnreport = true;
 
-		send_beacon_metrics_response(a, frame_ptr->src,
-				count, frame_ptr->tags, tags_len);
+				/* Count action frame elements (Measurement Reports) */
+				while (pos < tags_len) {
+					if (frame_ptr->u.rrm.tags[pos] != 0x27) /* EID 39 - Meas Report */
+						warn("|%s:%d| Measurement report frame contains unsupported" \
+							 "Element ID\n", __func__, __LINE__);
+					/* +2 for tag_no & tag_len */
+					pos += (frame_ptr->u.rrm.tags[pos+1] + 2);
+					count++;
+				}
 
-		free(frame);
+				trace("|%s:%d| sending beacon metrics response to the cntlr\n",
+						__func__, __LINE__);
+
+				/* TODO: consider adding some time constrains on the metrics
+				 * received, so that we don't use outdated data. Current
+				 * implementation seems to  work with accordance to
+				 * specification (10.3.3 & 17.2.28) though. This is the
+				 * good place to add constraints in case of future issues.
+				 * Please check issue 5455 for more details.
+				*/
+
+				send_beacon_metrics_response(a, frame_ptr->src,
+						count, frame_ptr->u.rrm.tags, tags_len);
+
+				free(frame);
+			} else {
+				trace("|%s:%d| Action Frame is not a Radio Measurement Response\n",
+					__func__, __LINE__);
+			}
+		}
 	}
 
 	return 0;
