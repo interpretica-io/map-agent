@@ -698,7 +698,7 @@ bsta_scan_on_enabled() {
 
 			network_id=$(get_network_id $ifname)
 			logger -t multiap "bsta_scan_on_enabled $ifname $band id ${network_id}"
-			wpa_cli -i "$ifname" enable_network "$network_id}" > /dev/null 2>&1
+			wpa_cli -i "$ifname" enable_network $network_id > /dev/null 2>&1
 			wpa_cli -i "$ifname" reconnect > /dev/null 2>&1
 			wpa_cli -i "$ifname" save_config > /dev/null 2>&1
 		done
