@@ -61,7 +61,7 @@
 */
 void dynbh_bsta_enable_all(struct agent *a)
 {
-	if (a->cfg.backhaul_override)
+	if (a->cfg.backhaul_override || agent_bsta_steer_is_active_all(a))
 		return;
 
 	agent_exec_platform_scripts("bsta_enable_all");
@@ -112,6 +112,9 @@ void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname)
 void dynbh_bsta_scan_on_enabled(struct agent *a)
 {
 	UNUSED(a);
+
+	if (a->cfg.backhaul_override || agent_bsta_steer_is_active_all(a))
+		return;
 
 	agent_exec_platform_scripts("bsta_scan_on_enabled");
 }
@@ -312,13 +315,18 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 
 	struct agent_config *cfg;
 	struct dyn_bh_cfg *c;
-	char fmt[128] = {0};
-
-	snprintf(fmt, sizeof(fmt), "bsta_scan %s", bk->ifname);
-	agent_exec_platform_scripts(fmt);
 
 	if (!a)
 		return -1;
+
+
+	if (!agent_bsta_steer_is_active_all(a)) {
+		char fmt[128] = {0};
+
+		snprintf(fmt, sizeof(fmt), "bsta_scan %s", bk->ifname);
+		agent_exec_platform_scripts(fmt);
+	}
+
 
 	cfg = &a->cfg;
 	if (!cfg) {
