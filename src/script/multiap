@@ -965,14 +965,34 @@ bsta_set_channel() {
 	local bandwidth=$3
 	local radio=""
 
-	radio=$(bsta_get_radio $ifname)
-	logger -t multiap "bsta_set_channel $ifname $channel/$bandwidth radio $radio"
-
 	[ -d /sys/module/ath12k ] || return
+
+	radio=$(bsta_get_radio $ifname)
+	logger -t multiap "bsta_set_channel $ifname $channel radio $radio"
 
 	if [ -n "$radio" ]; then
 		chan=$(uci -q get wireless.$radio.channel)
 		htmode=$(uci -q get wireless.$radio.htmode)
+		band=$(uci -q get wireless.$radio.band)
+
+		[ "$band" = "5g" ] || {
+			#logger -t multiap "bsta_set_channel skip due to band $band"
+			return
+		}
+
+		# Don't start CAC on extender - workaround
+		# we will follow bsta after supplicant will send
+		# UPDATE message to hostapd.
+		# Don't block bsta assoc
+		# Remove it when CSA will break ongoing continous CAC
+		channel=36
+		case "$htmode" in
+			*160) bandwidth=80 ;;
+			*80) bandwidth=80 ;;
+			*40) bandwidth=40 ;;
+			*20) bandwidth=20 ;;
+			*) bandwidth=20 ;;
+		esac
 
 		case "$htmode" in
 			EHT*) bw=EHT$bandwidth ;;
@@ -983,7 +1003,7 @@ bsta_set_channel() {
 		esac
 
 		if [ "$chan" != "$channel"  -o "$htmode" != "$bw" ]; then
-			logger -t multiap "update radio $radio channel $channel htmode $bw"
+			logger -t multiap "update radio $radio channel $channel htmode $bw - skip startup CAC"
 			uci -q set wireless.$radio.channel=$channel
 			uci -q set wireless.$radio.htmode=$bw
 
