@@ -171,6 +171,10 @@ int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason);
 
 int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow);
 
+/* WiFi send managment action frame*/
+int wifi_send_action(const char *ifname, uint8_t *dst_mac,
+				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len);
+
 
 int c2f(int chan);
 int f2c(int freq);

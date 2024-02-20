@@ -79,4 +79,6 @@ int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
 int wifi_ubus_send_qos_map_conf(struct ubus_context *ubus_ctx, const char *ifname,
                                 uint8_t *macaddr);
 
+int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *dst_mac,
+				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len);
 #endif /* WIFI_UBUS_H */

@@ -405,6 +405,18 @@ int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow)
 	return ret;
 }
 
+int wifi_send_action(const char *ifname, uint8_t *dst_mac,
+				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_send_action(ctx, ifname, dst_mac, src_mac, wait, freq, bytes, len);
+
+	ubus_free(ctx);
+	return ret;
+}
+
 int c2f_band(int chan, enum wifi_band band)
 {
 
