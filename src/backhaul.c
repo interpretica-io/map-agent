@@ -349,7 +349,7 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 		if (!bk->cfg->enabled || !bk->connected)
 			continue;
 
-		if (!best || bk->cfg->priority > best->cfg->priority)
+		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
 	}
 
