@@ -56,12 +56,12 @@ int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 	return ret;
 }
 
-int wifi_stop_cac(const char *name)
+int wifi_stop_cac(const char *name, int channel, enum wifi_bw bw)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_stop_cac(ctx, name);
+	ret = wifi_ubus_stop_cac(ctx, name, channel, bw);
 
 	ubus_free(ctx);
 	return ret;

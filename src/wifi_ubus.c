@@ -170,9 +170,11 @@ out:
 	return ret;
 }
 
-int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
+int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio,
+		       int channel, enum wifi_bw bw)
 {
 	struct blob_buf bb = {};
+	int bandwidth;
 	char name[256] = {};
 	uint32_t id;
 	int ret;
@@ -186,6 +188,31 @@ int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio)
 		goto out;
 
 	blob_buf_init(&bb, 0);
+
+	if (channel) {
+		blobmsg_add_u32(&bb, "channel", channel);
+
+		switch (bw) {
+		case BW20:
+			bandwidth = 20;
+			break;
+		case BW40:
+			bandwidth = 40;
+			break;
+		case BW80:
+			bandwidth = 80;
+			break;
+		case BW160:
+			bandwidth = 160;
+			break;
+		default:
+			bandwidth = 20;
+			break;
+		}
+
+		blobmsg_add_u32(&bb, "bandwidth", bandwidth);
+	}
+
 	ret = ubus_invoke(ubus_ctx, id, "stop_cac", bb.head, NULL, NULL, 3 * 1000);
 	blob_buf_free(&bb);
 

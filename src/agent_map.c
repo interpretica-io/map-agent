@@ -6030,7 +6030,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		if (WARN_ON(!re))
 			continue;
 
-		ret = wifi_stop_cac(re->name);
+		ret = wifi_stop_cac(re->name, 0, 0);
 		if (!ret) {
 			/* We are done with this request */
 			memset(&re->cac_request, 0, sizeof(re->cac_request));

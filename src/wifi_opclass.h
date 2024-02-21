@@ -64,6 +64,7 @@ bool wifi_opclass_cac_required(struct wifi_radio_opclass *opclass,
 			       int ctrl_channel,
 			       int bandwidth,
 			       uint32_t *cac_time);
+bool wifi_opclass_cac_ongoing(struct wifi_radio_opclass *opclass);
 bool wifi_opclass_id_all_channels_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 int wifi_opclass_id_num_channels_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 int wifi_opclass_id_num_channels_unsupported(struct wifi_radio_opclass *opclass, uint8_t id);

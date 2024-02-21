@@ -125,7 +125,7 @@ int wifi_scan(const char *name, struct scan_param_ex *p,
 int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num);
 int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 		   enum wifi_cac_method method);
-int wifi_stop_cac(const char *name);
+int wifi_stop_cac(const char *name, int channel, enum wifi_bw bw);
 int wifi_opclass_preferences(const char *radio,
 			     struct wifi_radio_opclass *opclass);
 

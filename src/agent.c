@@ -3593,19 +3593,8 @@ static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *
 				    int channel, int bandwidth, uint32_t *cac_time)
 {
 	struct wifi_radio_opclass opclass = {};
-	struct netif_ap *ap;
-	bool ap_found = false;
 
-	/* Check any AP configured */
-	list_for_each_entry(ap, &a->aplist, list) {
-		if (strcmp(ap->radio_name, re->name))
-			continue;
-
-		ap_found = true;
-		break;
-	}
-
-	if (!ap_found)
+	if (!wifi_radio_to_ap(a, re->name))
 		return false;
 
 	/* Get fresh opclass preferences */
@@ -3853,6 +3842,46 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	a->connected = true;
 }
 
+static void wifi_bsta_event_scan_failed(struct agent *a, struct netif_bk *bk)
+{
+	struct wifi_radio_element *re = NULL;
+	struct wifi_radio_opclass opclass = {};
+
+	trace("[%s] %s called\n", bk->ifname, __func__);
+
+	if (bk->connected)
+		return;
+
+	if (!bk->cfg->enabled)
+		return;
+
+	if (bk->cfg->band != BAND_5)
+		return;
+
+	re = wifi_ifname_to_radio_element(a, bk->ifname);
+	if (!re)
+		return;
+
+	if (!wifi_radio_to_ap(a, re->name)) {
+		trace("[%s] %s !ap_found\n", bk->ifname, __func__);
+		return;
+	}
+
+	/* Get fresh opclass preferences */
+	if (WARN_ON(wifi_opclass_preferences(re->name, &opclass))) {
+		return;
+	}
+
+	if (!wifi_opclass_cac_ongoing(&opclass)) {
+		trace("[%s] no cac_ongoing\n", bk->ifname);
+		return;
+	}
+
+	dbg("[%s] cac ongoing skip CAC %s\n", bk->ifname, re->name);
+	WARN_ON(wifi_stop_cac(re->name, 36, BW80));
+	return;
+}
+
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0};
@@ -3892,6 +3921,11 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			&& ((!bk->connected && !a->dynbh_upgrade_ongoing && a->connected))
 			&& !agent_bsta_steer_is_active(bk))
 		wifi_bsta_disconnect(a, ifname);
+
+	if (!strcmp(event, "scan-failed")) {
+		wifi_bsta_event_scan_failed(a, bk);
+		return;
+	}
 
 	if (add) {
 		uint8_t bssid[6] = {0};

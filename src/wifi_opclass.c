@@ -410,10 +410,11 @@ void wifi_opclass_dump(struct wifi_radio_opclass *opclass)
 		dbg("opclass: %u\n", entry->id);
 		for (j = 0; j < entry->channel_num; j++) {
 			channel = &entry->channel[j];
-			dbg("\tchan %u pref %u reason %u\n",
+			dbg("\tchan %u pref %u reason %u dfs %u\n",
 			    channel->channel,
 			    (channel->preference & CHANNEL_PREF_MASK) >> 4,
-			    channel->preference & CHANNEL_PREF_REASON);
+			    channel->preference & CHANNEL_PREF_REASON,
+			    channel->dfs);
 			for (k =0; k < ARRAY_SIZE(channel->ctrl_channels); k++) {
 				if (channel->ctrl_channels[k])
 					dbg("\t\t ctrl: %u\n", channel->ctrl_channels[k]);
@@ -747,6 +748,26 @@ bool wifi_opclass_cac_required(struct wifi_radio_opclass *opclass,
 		return true;
 	default:
 		break;
+	}
+
+	return false;
+}
+
+bool wifi_opclass_cac_ongoing(struct wifi_radio_opclass *opclass)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int i, j;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (channel->dfs == WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC)
+				return true;
+		}
 	}
 
 	return false;

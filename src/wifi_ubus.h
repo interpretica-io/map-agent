@@ -18,7 +18,7 @@ int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *name, bool
 
 int wifi_ubus_start_cac(struct ubus_context *ubus_ctx, const char *radio,
 			int channel, enum wifi_bw bw, enum wifi_cac_method method);
-int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio);
+int wifi_ubus_stop_cac(struct ubus_context *ubus_ctx, const char *radio, int channel, enum wifi_bw bw);
 int wifi_ubus_del_neighbor(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *bssid);
 int wifi_ubus_add_neighbor(struct ubus_context *ubus_ctx, const char *ifname, struct nbr *nbr);
 int wifi_ubus_list_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
