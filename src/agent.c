@@ -2947,34 +2947,21 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 {
-	char cmd[256] = {0};
-	int offset = 0;
-	struct blob_buf bb = {0};
-	int ret;
-	uint32_t id;
+	int ret = -1;
 	bool add;
-
 	add = !strcmp(action, "add");
-
-	if (!strncmp(a->cfg.al_bridge, "br-", 3))
-		offset = 3;
 
 	/* add wds iface to bridge */
 
-	snprintf(cmd, sizeof(cmd), "network.interface.%s", (a->cfg.al_bridge + offset));
+	dbg("|%s:%d| %s interface %s to bridge %s using libeasy API\n", __func__,
+	    __LINE__, (add ? "Adding" : "Deleting"),
+	    ifname, a->cfg.al_bridge);
 
-	dbg("|%s:%d| %s interface %s to bridge %s using netifd API\n", __func__,
-			__LINE__, (add ? "Adding" : "Deleting"),
-			ifname, a->cfg.al_bridge + offset);
 
-	blob_buf_init(&bb, 0);
-
-	blobmsg_add_string(&bb, "name", ifname);
-
-	id = ubus_get_object(a->ubus_ctx, cmd);
-	snprintf(cmd, sizeof(cmd), "%s_device", action);
-	ret = ubus_invoke(a->ubus_ctx, id, cmd, bb.head,
-			NULL, NULL, 3 * 1000);
+	if (add && !if_isbridge_interface(ifname))
+		ret = br_addif(a->cfg.al_bridge, ifname);
+	else if(!add && if_isbridge_interface(ifname))
+		ret = br_delif(a->cfg.al_bridge, ifname);
 
 	/* explicitly disable if removing from bridge */
 	if (!ret && !add) {
@@ -2985,7 +2972,6 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 				__LINE__, ifname, rc);
 	}
 
-	blob_buf_free(&bb);
 	return ret;
 }
 
