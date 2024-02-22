@@ -5978,7 +5978,8 @@ int agent_init_interfaces(struct agent *a)
 
 	if (!agent_has_active_backhaul(a) && timer_remaining_ms(&a->bh_lost_timer) == -1) {
 		if (a->cfg.ap_follow_sta_dfs) {
-			struct netif_bk *sta;
+			struct netif_bk *sta = NULL;
+			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
 
 			list_for_each_entry(sta, &a->bklist, list) {
 				dbg("[%s] connect %s bsta\n", sta->ifname, sta->cac_time ? "disable" : "enable");
@@ -5989,7 +5990,11 @@ int agent_init_interfaces(struct agent *a)
 			}
 
 			dynbh_bsta_scan_on_enabled(a);
-			dynbh_handle_bh_lost(a, sta);
+			if (dbcfg->bh_miss_tmo)
+				/* Trigger bh link loss timer */
+				timer_set(&a->bh_lost_timer, dbcfg->bh_miss_tmo * 1000);
+
+			timestamp_update(&a->disconnect_t);
 		} else {
 			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
 
