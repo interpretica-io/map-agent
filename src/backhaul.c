@@ -459,7 +459,7 @@ bool agent_is_backhaul_type_eth(void)
 	blob_buf_init(&bk, 0);
 
 	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		dbg("%s: Failed to parse %s\n", __func__, MAP_UPLINK_PATH);
 		goto out;
 	}
 
@@ -494,7 +494,7 @@ char *agent_get_backhaul_ifname(struct agent *a, char *ifname)
 	blob_buf_init(&bk, 0);
 
 	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		dbg("%s: Failed to parse %s\n", __func__, MAP_UPLINK_PATH);
 		goto out;
 	}
 

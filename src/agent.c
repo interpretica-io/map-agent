@@ -7198,7 +7198,7 @@ int wifiagent_get_bk_info(struct ubus_context *ctx,
 	blob_buf_init(&bk, 0);
 
 	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		dbg("Failed to parse %s\n", MAP_UPLINK_PATH);
+		dbg("%s: Failed to parse %s\n", __func__, MAP_UPLINK_PATH);
 		goto out;
 	}
 
