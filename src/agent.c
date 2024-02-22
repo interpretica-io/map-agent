@@ -5976,7 +5976,9 @@ int agent_init_interfaces(struct agent *a)
 	}
 #endif
 
-	if (!agent_has_active_backhaul(a) && timer_remaining_ms(&a->bh_lost_timer) == -1) {
+	if (!agent_has_active_backhaul(a)
+	    && timer_remaining_ms(&a->bh_lost_timer) == -1
+	    && !list_empty(&a->bklist) && !list_empty(&cfg->bklist)) {
 		if (a->cfg.ap_follow_sta_dfs) {
 			struct netif_bk *sta = NULL;
 			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
@@ -6005,7 +6007,7 @@ int agent_init_interfaces(struct agent *a)
 				timestamp_update(&a->disconnect_t);
 			}
 		}
-	} else {
+	} else if (!list_empty(&a->bklist) && !list_empty(&cfg->bklist)) {
 		timer_set(&a->dynbh_scheduler, 30 * 1000);
 	}
 
