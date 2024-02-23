@@ -739,19 +739,19 @@ static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		*mfp = 0;
 	} else if ((auth_type & WPS_AUTH_WPA) && (auth_type & WPS_AUTH_WPA2)) {
 		strncat(encrypt_val, "wpa-mixed", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if (auth_type & WPS_AUTH_WPAPSK) {
 		strncat(encrypt_val, "psk", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if (auth_type & WPS_AUTH_WPA2PSK) {
 		strncat(encrypt_val, "psk2", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if (auth_type & WPS_AUTH_WPA) {
 		strncat(encrypt_val, "wpa", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if (auth_type & WPS_AUTH_WPA2) {
 		strncat(encrypt_val, "wpa2", elen);
-		*mfp = 1;
+		*mfp = 0;
 	} else if (auth_type & WPS_AUTH_OPEN) {
 		strncat(encrypt_val, "none", elen);
 	} else
