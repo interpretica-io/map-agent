@@ -4055,16 +4055,10 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ)) {
 					char ev[512] = {0};
 
-					dbg("%s: called.\n", __func__);
-
-					if (!a)
-						return;
-
 					sprintf(ev,
 						"{\"action\":\"unset_uplink\""
 						",\"type\":\"wifi\"}");
 
-					trace("cntlrinfo: %s\n", ev);
 					agent_notify_event(a, "map.agent", ev);
 					agent_exec_platform_scripts("unset_uplink wifi");
 				}
