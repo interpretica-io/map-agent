@@ -349,6 +349,10 @@ struct netif_bk {
 	struct timespec cac_start;
 	int cac_time;
 
+	uint32_t total_connect_time; /* time used as uplink (seconds) */
+	struct timespec connect_t;
+	struct timespec disconnect_t;
+
 #define BSTA_BLACKLIST_MAX_NUM 16
 	int num_blacklist_bssids;
 	uint8_t blacklist_bssid[16][6];
@@ -792,7 +796,9 @@ struct agent {
 	bool connected;
 	struct timespec dynbh_last_start;
 	struct timespec dynbh_last_end;
+	uint32_t wifi_backhaul_time;
 	struct timespec connect_t;
+	struct timespec start_t;
 	struct timespec disconnect_t;
 	uint8_t backhaul_macaddr[2][6];
 	struct timespec backhaul_change_t;

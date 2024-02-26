@@ -1,12 +1,20 @@
 #ifndef BACKHAUL_H
 #define BACKHAUL_H
 
+void dynbh_update_agent_connect_t(struct agent *a);
+void dynbh_update_agent_disconnect_t(struct agent *a);
+void dynbh_update_bk_connect_t(struct agent *a, struct netif_bk *bk);
+void dynbh_update_bk_disconnect_t(struct agent *a, struct netif_bk *bk);
+
 void dynbh_bsta_enable_all(struct agent *a);
 void dynbh_bsta_swap_to_link(struct agent *a, char *ifname);
 void dynbh_bsta_use_link(struct agent *a, char *ifname);
 void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname);
 void dynbh_bsta_scan_on_enabled(struct agent *a);
 void dynbh_bsta_clear_bssid(struct agent *a, char *ifname);
+
+struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a);
+uint8_t dynbh_get_best_bsta_priority(struct agent *a);
 
 void dynbh_upgrade_backhaul_cb(atimer_t *t);
 void dynbh_bh_reconf_cb(atimer_t *t);
@@ -21,7 +29,7 @@ bool agent_is_backhaul_type_eth(void);
 bool agent_has_active_backhaul(struct agent *a);
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
 void agent_trigger_bsta_sync(atimer_t *t);
-void agent_update_active_uplink(struct agent *a, char *ifname);
+void agent_update_active_uplink(struct agent *a, struct netif_bk *bk);
 
 int wifi_bsta_disconnect(struct agent *a, const char *ifname);
 

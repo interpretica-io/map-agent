@@ -1092,7 +1092,6 @@ static int agent_set_backhaul(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
-
 static int agent_trigger_dynamic_upgrade(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)

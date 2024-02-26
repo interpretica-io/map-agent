@@ -77,3 +77,26 @@ int timer_remaining_ms(atimer_t *t)
 
 	return res.tv_sec * 1000 + res.tv_usec / 1000;
 }
+
+bool timestamp_less_than(const struct timespec *lhs, const struct timespec *rhs)
+{
+	if (lhs->tv_sec == rhs->tv_sec)
+		return lhs->tv_nsec < rhs->tv_nsec;
+	else
+		return lhs->tv_sec < rhs->tv_sec;
+}
+
+bool timestamp_greater_than(const struct timespec *lhs, const struct timespec *rhs)
+{
+	return timestamp_less_than(rhs, lhs);
+}
+
+bool timestamp_greater_or_equal(const struct timespec *lhs, const struct timespec *rhs)
+{
+	return !timestamp_less_than(lhs, rhs);
+}
+
+bool timestamp_less_or_equal(const struct timespec *lhs, const struct timespec *rhs)
+{
+	return !timestamp_less_than(rhs, lhs);
+}

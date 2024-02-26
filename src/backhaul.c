@@ -57,6 +57,37 @@
 
 
 
+void dynbh_update_agent_connect_t(struct agent *a)
+{
+	timestamp_update(&a->connect_t);
+}
+
+void dynbh_update_agent_disconnect_t(struct agent *a)
+{
+	timestamp_update(&a->disconnect_t);
+}
+
+void dynbh_update_bk_connect_t(struct agent *a, struct netif_bk *bk)
+{
+	if (timestamp_greater_than(&bk->connect_t, &bk->disconnect_t)) {
+		bk->total_connect_time += timestamp_elapsed_sec(&bk->connect_t);
+		a->wifi_backhaul_time += timestamp_elapsed_sec(&bk->connect_t);
+	}
+
+	timestamp_update(&a->connect_t);
+	timestamp_update(&bk->connect_t);
+}
+
+void dynbh_update_bk_disconnect_t(struct agent *a, struct netif_bk *bk)
+{
+	if (timestamp_greater_than(&bk->connect_t, &bk->disconnect_t)) {
+		bk->total_connect_time += timestamp_elapsed_sec(&bk->connect_t);
+		a->wifi_backhaul_time += timestamp_elapsed_sec(&bk->connect_t);
+	}
+
+	timestamp_update(&bk->disconnect_t);
+}
+
 /* enable all bstas and start scanning
 */
 void dynbh_bsta_enable_all(struct agent *a)
@@ -160,10 +191,76 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 	return best;
 }
 
+uint8_t dynbh_get_best_bsta_priority(struct agent *a)
+{
+	struct netif_bk *bk = NULL;
+	uint8_t best = 255;
+
+	list_for_each_entry(bk, &a->bklist, list) {
+		if (bk->cfg && bk->cfg->priority < best)
+			best = bk->cfg->priority;
+	}
+
+	return best;
+}
+
+#define DYNBH_WINDOW (15 * 1000)
+static void dynbh_send_start_event(struct agent *a, struct netif_bk *curr)
+{
+	char ev[256] = {0};
+
+
+	snprintf(ev, sizeof(ev), "{"\
+		"\"event\":\"dynbh\","\
+		"\"data\": {"\
+			"\"action\":\"%s\","\
+			"\"upgrade_window\":%d,"\
+			"\"current_backhaul\":\"%s\","\
+			"\"current_priority\":%d,"\
+		"}"\
+		"}",	"start", DYNBH_WINDOW / 1000, (curr ? curr->ifname : "none"),
+			(curr ? curr->cfg->priority : -1)
+		);
+	agent_notify_event(a, "map.agent", ev);
+}
+
+static void dynbh_send_end_event(struct agent *a, struct netif_bk *curr,
+				 int best_prio, int timeout, bool success)
+{
+	char ev[256] = {0};
+	bool curr_is_best = false;
+
+	if (curr && best_prio == curr->cfg->priority)
+		curr_is_best = true;
+
+	snprintf(ev, sizeof(ev), "{"\
+		"\"event\":\"dynbh\","\
+		"\"data\": {"\
+			"\"status\":\"%s\","\
+			"\"reason\":\"%s\","\
+			"\"ifname\":\"%s\","\
+			"\"priority\":%d,"\
+			"\"best\":%s,"\
+			"\"time_to_next_attempt\": %d,"\
+		"}"\
+		"}",	(success ? "successful" : "unsuccessful"),
+			"completed", (curr ? curr->ifname : "none"),
+			(curr ? curr->cfg->priority : -1),
+			(curr_is_best ? "true":"false"),
+			timeout
+		);
+
+	agent_notify_event(a, "map.agent", ev);
+}
+
+
 void dynbh_upgrade_backhaul_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, dynbh_scheduler);
 	int timeout = 30; /* 30s default */
+	uint8_t best_prio = dynbh_get_best_bsta_priority(a);
+	struct netif_bk *best;
+
 
 	/* Check CAC */
 	wifi_bsta_check_cac_done(a);
@@ -175,12 +272,25 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	else if (a->dynbh_attempts >= 3)
 		timeout = 60 * 30; /* 30 minutes */
 
+	best = dynbh_get_best_connected_bsta(a);
+	if (!best && a->dynbh_upgrade_ongoing) {
+		/* no connected bSTA, consider upgrade a failure */
+		dynbh_send_end_event(a, NULL, best_prio, timeout, false);
+		a->dynbh_upgrade_ongoing = false;
+		timer_set(&a->dynbh_scheduler, timeout * 1000);
+		timestamp_update(&a->dynbh_last_end);
+		return;
+	}
+
+	/* exceptions for which triggering dynbh is not relevant */
 	if ((agent_has_downstream(a) && !a->dynbh_upgrade_ongoing) ||
+	    (best && (best->cfg->priority == best_prio) && !a->dynbh_upgrade_ongoing) ||
 	    agent_is_backhaul_type_eth() || a->cfg.backhaul_override) {
 		timer_set(&a->dynbh_scheduler,
 				  timeout * 1000);
 		return;
 	}
+
 
 	if (!a->dynbh_upgrade_ongoing) {
 		dynbh_bsta_scan_on_enabled(a);
@@ -203,19 +313,31 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 			}
 		}
 
-		timer_set(&a->dynbh_scheduler, 15 * 1000);
+		dynbh_send_start_event(a, best);
+
+		timer_set(&a->dynbh_scheduler, DYNBH_WINDOW);
 		timestamp_update(&a->dynbh_last_start);
-	} else {
-		struct netif_bk *best;
+	} else { /* a->dynbh_upgrade_ongoing == true */
+		bool success = false;
 
 		/* ensure latest configs and states are loaded prior to finding
 		 * best bsta
 		 */
 		agent_check_bsta_connections(a);
 
-		best = dynbh_get_best_connected_bsta(a);
-		if (best)
-			dynbh_bsta_use_link(a, best->ifname);
+		/* best will be set otherwise early exit*/
+		dynbh_bsta_use_link(a, best->ifname);
+
+		if (timer_remaining_ms(&a->disable_unconnected_bstas_scheduler) > 0)
+			timer_del(&a->disable_unconnected_bstas_scheduler);
+
+		success = (timestamp_elapsed_sec(&best->connect_t) < (DYNBH_WINDOW / 1000));
+		if (success) {
+			timeout = 30;
+			a->dynbh_attempts = 0;
+		}
+
+		dynbh_send_end_event(a, best, best_prio, timeout, success);
 
 		a->dynbh_upgrade_ongoing = false;
 
@@ -560,20 +682,28 @@ void agent_trigger_bsta_sync(atimer_t *t)
 	agent_exec_platform_scripts("bsta_to_wireless");
 }
 
-void agent_update_active_uplink(struct agent *a, char *ifname)
+void agent_update_active_uplink(struct agent *a, struct netif_bk *bk)
 {
 	char ev[512] = {0};
+	char *ifname = bk->ifname;
+	uint8_t best_prio = 0;
+	bool best = false;
 
 	dbg("%s: called.\n", __func__);
 
 	if (!a)
 		return;
 
+	best_prio = dynbh_get_best_bsta_priority(a);
+	best = (best_prio == bk->cfg->priority);
+
 	sprintf(ev, /* Flawfinder: ignore */
 		"{\"action\":\"set_uplink\""
 		",\"type\":\"wifi\""
-		",\"ifname\":\"%s\"}",
-		ifname);
+		",\"ifname\":\"%s\""
+		",\"best\":%s}",
+		ifname, (best ? "true" : "false")
+		);
 
 	trace("cntlrinfo: %s\n", ev);
 	agent_notify_event(a, "map.agent", ev);

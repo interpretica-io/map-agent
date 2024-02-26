@@ -2958,10 +2958,26 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 	    ifname, a->cfg.al_bridge);
 
 
-	if (add && !if_isbridge_interface(ifname))
-		ret = br_addif(a->cfg.al_bridge, ifname);
-	else if(!add && if_isbridge_interface(ifname))
-		ret = br_delif(a->cfg.al_bridge, ifname);
+	if (add /* && !if_isbridge_interface(ifname) */) {
+		struct netif_bk *bk;
+
+		bk = find_bkhaul_by_ifname(a, ifname);
+		if (bk)
+			dynbh_update_bk_connect_t(a, bk);
+
+		if (!if_isbridge_interface(ifname))
+			ret = br_addif(a->cfg.al_bridge, ifname);
+	}
+	else if(!add /* && if_isbridge_interface(ifname) */) {
+		struct netif_bk *bk;
+
+		bk = find_bkhaul_by_ifname(a, ifname);
+		if (bk)
+			dynbh_update_bk_disconnect_t(a, bk);
+
+		if (if_isbridge_interface(ifname))
+			ret = br_delif(a->cfg.al_bridge, ifname);
+	}
 
 	/* explicitly disable if removing from bridge */
 	if (!ret && !add) {
@@ -3816,10 +3832,10 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	//backhaul_blacklist_clear(a);
 
-	timestamp_update(&a->connect_t);
+	dynbh_update_agent_connect_t(a);
 	/* TODO: eth always takes priority */
 	if (!agent_is_backhaul_type_eth())
-		agent_update_active_uplink(a, bk->ifname);
+		agent_update_active_uplink(a, bk);
 	a->autocfg_interval = 5;
 	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
 			a->autocfg_interval);
@@ -3868,6 +3884,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		agent_exec_platform_scripts(fmt);
 	}
 
+	dynbh_update_bk_connect_t(a, bk);
 	bk->connected = true;
 	a->connected = true;
 }
@@ -4044,6 +4061,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 					  15 * 1000);
 		}
 	} else if (del) {
+		if (bk->connected)
+			dynbh_update_bk_disconnect_t(a, bk);
+
 		bk->connected = false;
 		/* Handle link loss if this was supposed to be an active bsta */
 		if (bk->cfg->enabled) {
@@ -4064,6 +4084,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				}
 			}
 		}
+
 		wifi_mod_bridge(a, ifname, "remove");
 		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {
@@ -6038,7 +6059,7 @@ int agent_init_interfaces(struct agent *a)
 				timestamp_update(&a->disconnect_t);
 			}
 		}
-	} else if (!list_empty(&a->bklist) && !list_empty(&cfg->bklist)) {
+	} else if (!list_empty(&a->bklist) && !list_empty(&cfg->bklist) && !a->dynbh_upgrade_ongoing) {
 		timer_set(&a->dynbh_scheduler, 30 * 1000);
 	}
 
@@ -6049,6 +6070,7 @@ int agent_init_interfaces(struct agent *a)
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 		timer_set(&a->reload_scheduler, 5 * 1000);
 	}
+
 	return 0;
 }
 
@@ -6769,6 +6791,8 @@ void run_agent(void)
 
 	nl_wds_start_all(w);
 
+	timestamp_update(&w->start_t);
+
 	uloop_run();
 
 /* out_and_exit: */
@@ -7216,36 +7240,88 @@ int wifiagent_get_info(struct ubus_context *ctx,
 int wifiagent_get_bk_info(struct ubus_context *ctx,
 		struct ubus_request_data *req)
 {
-	struct blob_buf bk = { 0 };
-	struct blob_attr *tb[4];
-	static const struct blobmsg_policy bk_attr[4] = {
+	struct blob_buf bkfile = { 0 }, bb = { 0 };
+	struct netif_bk *bk = NULL;
+	struct agent *a = this_agent;
+	struct blob_attr *tb[5];
+	static const struct blobmsg_policy bk_attr[5] = {
 		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_TABLE },
-		[3] = { .name = "backhaul_device_macaddr", .type = BLOBMSG_TYPE_TABLE },
+		[1] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+		[3] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "backhaul_macaddr", .type = BLOBMSG_TYPE_STRING },
 	};
 	int ret;
+	void *t, *tt;
+	uint32_t wifi_bk_uptime = a->wifi_backhaul_time;
 
-	blob_buf_init(&bk, 0);
+	blob_buf_init(&bkfile, 0);
 
-	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
+	if (!blobmsg_add_json_from_file(&bkfile, MAP_UPLINK_PATH)) {
 		dbg("%s: Failed to parse %s\n", __func__, MAP_UPLINK_PATH);
 		goto out;
 	}
 
-	ret = blobmsg_parse(bk_attr, 4, tb, blob_data(bk.head), blob_len(bk.head));
+	ret = blobmsg_parse(bk_attr, 5, tb, blob_data(bkfile.head), blob_len(bkfile.head));
 	if (ret)
 		goto out;
 
-	ubus_send_reply(ctx, req, bk.head);
-	blob_buf_free(&bk);
+	blob_buf_init(&bb, 0);
+	t = blobmsg_open_table(&bb, "active_backhaul");
+	if (tb[0])
+		blobmsg_add_blob(&bb, tb[0]);
+	if (tb[1])
+		blobmsg_add_blob(&bb, tb[1]);
+	if (tb[2])
+		blobmsg_add_blob(&bb, tb[2]);
+	if (tb[3])
+		blobmsg_add_blob(&bb, tb[3]);
+	if (tb[4])
+		blobmsg_add_blob(&bb, tb[4]);
+	blobmsg_close_table(&bb, t);
+
+	bk = dynbh_get_best_connected_bsta(a);
+	if (bk)
+		wifi_bk_uptime += timestamp_elapsed_sec(&bk->connect_t);
+
+	blobmsg_add_u32(&bb, "agent_uptime", timestamp_elapsed_sec(&a->start_t));
+	blobmsg_add_u32(&bb, "wifi_backhaul_uptime", wifi_bk_uptime);
+	tt = blobmsg_open_array(&bb, "backhauls");
+	list_for_each_entry(bk, &a->bklist, list) {
+		void *ttt;
+		char macaddr[18] = {0};
+		char bssidstr[18] = {0};
+		char bssidcfgstr[18] = {0};
+		uint32_t tot_uptime = bk->total_connect_time;
+
+		if (!bk->cfg)
+			continue;
+
+		hwaddr_ntoa(bk->macaddr, macaddr);
+		hwaddr_ntoa(bk->bssid, bssidstr);
+		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
+
+		ttt = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "name", bk->ifname);
+		blobmsg_add_u8(&bb, "connected", bk->connected);
+		blobmsg_add_string(&bb, "macaddr", macaddr);
+		blobmsg_add_string(&bb, "bssid", bssidstr);
+		if (bk->connected)
+			tot_uptime += timestamp_elapsed_sec(&bk->connect_t);
+		blobmsg_add_u32(&bb, "total_uptime", tot_uptime);
+		blobmsg_close_table(&bb, ttt);
+	}
+
+	blobmsg_close_array(&bb, tt);
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bkfile);
+	blob_buf_free(&bb);
 
 	return UBUS_STATUS_OK;
 out:
-	blob_buf_free(&bk);
+	blob_buf_free(&bkfile);
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
-
 
 int agent_switch_according_to_pref(struct agent *a)
 {

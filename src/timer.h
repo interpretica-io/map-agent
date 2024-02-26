@@ -25,4 +25,10 @@ int timer_del(atimer_t *t);
 int timer_pending(atimer_t *t);
 int timer_remaining_ms(atimer_t *t);
 
+bool timestamp_less_than(const struct timespec *lhs, const struct timespec *rhs);
+bool timestamp_greater_than(const struct timespec *lhs, const struct timespec *rhs);
+bool timestamp_greater_or_equal(const struct timespec *lhs, const struct timespec *rhs);
+bool timestamp_less_or_equal(const struct timespec *lhs, const struct timespec *rhs);
+
+
 #endif /* ATIMER_H */
