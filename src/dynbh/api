@@ -25,9 +25,11 @@ issue_discovery() {
 }
 
 remove_from_bridge() {
+	local bridge=$2
+
 	config_get ifname "$section" ifname
 
-	ubus call network.interface.$bridge remove_device '{"name":"$ifname"}'
+	brctl delif $bridge $ifname
 }
 
 update_bstas() {
@@ -55,7 +57,7 @@ up() {
 #	echo "$1" > "$MAPFILE"
 
 	config_load "mapagent"
-	bridge=$(uci get mapagent.agent.al_bridge | cut -d '-' -f2)
+	bridge=$(uci get mapagent.agent.al_bridge)
 	config_foreach remove_from_bridge bsta $bridge
 	config_foreach update_bstas bsta down
 }
