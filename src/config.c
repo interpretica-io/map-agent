@@ -1983,6 +1983,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_PROFILE])
 		a->map_profile = atoi(tb[A_PROFILE]->v.string);
+	else
+		a->map_profile = DEFAULT_MULTIAP_PROFILE;
 
 	if (tb[A_BRCM_SETUP])
 		a->brcm_setup = atoi(tb[A_BRCM_SETUP]->v.string);
