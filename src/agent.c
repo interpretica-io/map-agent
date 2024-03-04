@@ -2945,11 +2945,10 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 }
 
-int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
+int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add)
 {
 	int ret = -1;
-	bool add;
-	add = !strcmp(action, "add");
+	char *ifname = bk->ifname;
 
 	/* add wds iface to bridge */
 
@@ -2959,21 +2958,13 @@ int wifi_mod_bridge(struct agent *a, char *ifname, char *action)
 
 
 	if (add /* && !if_isbridge_interface(ifname) */) {
-		struct netif_bk *bk;
-
-		bk = find_bkhaul_by_ifname(a, ifname);
-		if (bk)
-			dynbh_update_bk_connect_t(a, bk);
+		dynbh_update_bk_connect_t(a, bk);
 
 		if (!if_isbridge_interface(ifname))
 			ret = br_addif(a->cfg.al_bridge, ifname);
 	}
 	else if(!add /* && if_isbridge_interface(ifname) */) {
-		struct netif_bk *bk;
-
-		bk = find_bkhaul_by_ifname(a, ifname);
-		if (bk)
-			dynbh_update_bk_disconnect_t(a, bk);
+		dynbh_update_bk_disconnect_t(a, bk);
 
 		if (if_isbridge_interface(ifname))
 			ret = br_delif(a->cfg.al_bridge, ifname);
@@ -4085,7 +4076,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			}
 		}
 
-		wifi_mod_bridge(a, ifname, "remove");
+		wifi_mod_bridge(a, bk, false);
 		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {
 		bk->wps_active = true;
@@ -5463,7 +5454,7 @@ void parse_bk(struct ubus_request *req, int type,
 		bk->connected = false;
 		/* if disconnected - check if it is a part of the bridge */
 		if (if_isbridge_interface(bk->ifname)) {
-			wifi_mod_bridge(a, bk->ifname, "remove");
+			wifi_mod_bridge(a, bk, false);
 
 			if (bk->cfg->enabled) {
 				char ul_ifname[16] = {0};

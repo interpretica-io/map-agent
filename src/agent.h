@@ -884,7 +884,7 @@ struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
 		uint8_t *hwaddr);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
-int wifi_mod_bridge(struct agent *a, char *ifname, char *action);
+int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);

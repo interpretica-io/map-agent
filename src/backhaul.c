@@ -557,14 +557,14 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 
 			list_for_each_entry(b, &a->bklist, list) {
 				if (if_isbridge_interface(b->ifname))
-					wifi_mod_bridge(a, b->ifname, "remove");
+					wifi_mod_bridge(a, b, false);
 			}
 
-			wifi_mod_bridge(a, ifname, "add");
+			wifi_mod_bridge(a, bk, true);
 		}
 	} else {
 		if (if_isbridge_interface(ifname)) {
-			wifi_mod_bridge(a, ifname, "remove");
+			wifi_mod_bridge(a, bk, false);
 
 			/* Handle bk link loss if this is an active bsta */
 			if (bk->cfg->enabled) {
