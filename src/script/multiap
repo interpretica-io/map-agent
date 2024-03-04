@@ -1020,7 +1020,7 @@ set_uplink_backhaul_info() {
 		flock -x 200
 		json_load "$(cat $MAPFILE)"
 		json_add_string "backhaul_device_id" "$ul_1905id"
-		json_add_string "backhaul_macddr" "$ul_mac"
+		json_add_string "backhaul_macaddr" "$ul_mac"
 		json_dump > "$MAPFILE"
 		json_cleanup
 	) 200>/var/lock/map.backhaul.lock
