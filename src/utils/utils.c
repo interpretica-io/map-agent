@@ -560,3 +560,4 @@ bool is_vid_valid(unsigned int vid)
 {
         return (vid < TS_VID_INVALID) && (vid > 0);
 }
+

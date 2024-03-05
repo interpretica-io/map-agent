@@ -23,10 +23,11 @@
 #if (EASYMESH_VERSION >2)
 #include <openssl/err.h>
 #include <openssl/bn.h>
-#include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <openssl/ec.h>
 #endif
+
+#include <openssl/evp.h>
 
 #define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT 20
@@ -1988,7 +1989,129 @@ bool agent_is_ts_enabled(struct agent *a)
 	return true;
 }
 
+static bool has_ap_autoconfig_wsc_changed(struct agent *a,
+					  struct tlv *tlvs[][TLV_MAXNUM],
+					  size_t tlvs_size, uint8_t *sha256_out)
+{
+	enum {
+		AP_RADIO_ID = 0,
+		WSC = 1,
+		DEFAULT_8021Q_SETTINGS = 2,
+		TRAFFIC_SEPARATION_POLICY = 3,
+
+		MAX_TLV_TYPES = 4
+	};
+
+	uint8_t new_sha256[SHA256_LENGTH];
+	const struct wifi_radio_element *radio;
+	uint8_t bssid[6];
+	EVP_MD_CTX *ctx;
+	int i;
+	bool ret = true;
+
+	if (tlvs_size != MAX_TLV_TYPES) {
+		err("%s: Unsupported version of CMDU.\n", __func__);
+		return true;
+	}
+
+	memcpy(bssid, tlvs[AP_RADIO_ID][0]->data, 6);
+	radio = wifi_get_radio_by_mac(a, bssid);
+	if (!radio) {
+		err("%s: Unknown radio.\n", __func__);
+		return true;
+	}
+
+	/* Calculate SHA-256 hash from all TLVs data */
+	ctx = EVP_MD_CTX_new();
+	if (!ctx)
+		return true;
+
+	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL))
+		goto error_cleanup;
+
+	if (!EVP_DigestUpdate(ctx, tlvs[AP_RADIO_ID][0]->data, tlv_length(tlvs[AP_RADIO_ID][0])))
+		goto error_cleanup;
+
+	/* Use decrypted data of WSC TLVs */
+	i = 0;
+	while (i < TLV_MAXNUM && tlvs[WSC][i]) {
+		struct wps_credential wps_out = { 0 };
+		uint8_t *ext_out = NULL;
+		uint16_t ext_len = 0;
+		int ret = 0;
+		uint16_t m2_len = tlv_length(tlvs[WSC][i]);
+		/* It's workaround as wsc_process_m2 modifies m2 buffer */
+		uint8_t *m2_tmp = malloc(m2_len);
+
+		if (!m2_tmp)
+			goto error_cleanup;
+
+		memcpy(m2_tmp, tlvs[WSC][i]->data, m2_len);
+
+		ret = wsc_process_m2(radio->autconfig.m1_frame,
+				     radio->autconfig.m1_size,
+				     radio->autconfig.key, m2_tmp, m2_len,
+				     &wps_out, &ext_out, &ext_len);
+
+		free(m2_tmp);
+
+		if (ret) {
+			ret = false;
+			goto error_cleanup;
+		}
+
+		if (!EVP_DigestUpdate(ctx, &wps_out, sizeof(wps_out))) {
+			free(ext_out);
+			goto error_cleanup;
+		}
+
+		if (ext_out && !EVP_DigestUpdate(ctx, ext_out, ext_len)) {
+			free(ext_out);
+			goto error_cleanup;
+		}
+
+		free(ext_out);
+
+		++i;
+	}
+
+	if (tlvs[DEFAULT_8021Q_SETTINGS][0] &&
+	    !EVP_DigestUpdate(ctx, tlvs[DEFAULT_8021Q_SETTINGS][0]->data,
+			      tlv_length(tlvs[DEFAULT_8021Q_SETTINGS][0]))) {
+		goto error_cleanup;
+	}
+
+	if (tlvs[TRAFFIC_SEPARATION_POLICY][0] &&
+	    !EVP_DigestUpdate(ctx, tlvs[TRAFFIC_SEPARATION_POLICY][0]->data,
+			      tlv_length(tlvs[TRAFFIC_SEPARATION_POLICY][0]))) {
+		goto error_cleanup;
+	}
+
+	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
+		goto error_cleanup;
+
+	EVP_MD_CTX_free(ctx);
+
+	dbg("%s: current SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	    radio->autconfig_wsc_sha256[0], radio->autconfig_wsc_sha256[1],
+	    radio->autconfig_wsc_sha256[2], radio->autconfig_wsc_sha256[3],
+	    radio->autconfig_wsc_sha256[4], radio->autconfig_wsc_sha256[5]);
+
+	dbg("%s: new SHA256:     %02x%02x%02x%02x%02x%02x...\n", __func__,
+	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3],
+	    new_sha256[4], new_sha256[5]);
+
+	memcpy(sha256_out, new_sha256, SHA256_LENGTH);
+
+	return memcmp(radio->autconfig_wsc_sha256, new_sha256, SHA256_LENGTH);
+
+error_cleanup:
+	EVP_MD_CTX_free(ctx);
+	return ret;
+}
+
 #define RELOAD_TIMEOUT 5
+#define AP_AUTOCONFIG_TLVS_SIZE 4
 
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
@@ -1996,8 +2119,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	struct agent *a = (struct agent *) agent;
 	uint8_t bssid[6];
 	struct wifi_radio_element *radio;
-	struct tlv *tv[4][TLV_MAXNUM] = {0};
+	struct tlv *tv[AP_AUTOCONFIG_TLVS_SIZE][TLV_MAXNUM] = {0};
 	int ret = 0, num = 0;
+	uint8_t new_sha256[SHA256_LENGTH] = {0};
 
 	trace("%s: --->\n", __func__);
 
@@ -2012,12 +2136,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
-	if (tv[2][0]) {
-		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[2][0]->data;
-		//uci_apply_default_8021q_settings(tlv);
-		agent_fill_8021q_setting_from_tlv(a, tlv);
-	}
-
 	memcpy(bssid, tv[0][0]->data, 6);
 
 	radio = wifi_get_radio_by_mac(a, bssid);
@@ -2025,6 +2143,24 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
+
+	if (!has_ap_autoconfig_wsc_changed(a, tv, AP_AUTOCONFIG_TLVS_SIZE, new_sha256)) {
+		info("%s: The same config received, skip radio configuration for: " MACFMT "\n",
+		     __func__, MAC2STR(radio->macaddr));
+
+		radio->state = AUTOCFG_HEARTBEAT;
+		goto teardown;
+	}
+
+	dbg("%s: New config received for radio: " MACFMT"\n",
+		     __func__, MAC2STR(radio->macaddr));
+
+	if (tv[2][0]) {
+		struct tlv_default_8021q_settings *tlv = (struct tlv_default_8021q_settings *) tv[2][0]->data;
+		//uci_apply_default_8021q_settings(tlv);
+		agent_fill_8021q_setting_from_tlv(a, tlv);
+	}
+
 
 	if (radio->dedicated_backhaul) {
 		dbg("|%s:%d| %s is dedicated backhaul"\
@@ -2164,6 +2300,11 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
 	agent_autoconfig_event(a, radio->name, "success", "completed");
+
+	/* Save successfully processed autoconfig wsc SHA256 */
+	memcpy(radio->autconfig_wsc_sha256, new_sha256, SHA256_LENGTH);
+	dbg("%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3], new_sha256[4], new_sha256[5]);
 
 exit:
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */

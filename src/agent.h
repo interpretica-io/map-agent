@@ -534,6 +534,7 @@ struct wifi_cac_request {
 	uint8_t report_failed_status;
 };
 
+#define SHA256_LENGTH 32
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -604,6 +605,7 @@ struct wifi_radio_element {
 	uint16_t mid;
 	uint16_t wsc_mid;
 	uint16_t renew_mid; /* debug purposes */
+	uint8_t autconfig_wsc_sha256[SHA256_LENGTH];
 
 #if (EASYMESH_VERSION > 2)
 	bool dpp_onboarded;

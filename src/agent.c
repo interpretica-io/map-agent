@@ -4874,6 +4874,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		enum autocfg_state state;
 		uint16_t mid;
 		uint16_t wsc_mid;
+		uint8_t autconfig_wsc_sha256[SHA256_LENGTH];
 	} apcfg_state[WIFI_DEVICE_MAX_NUM] = {0};
 	struct agent *a = (struct agent *)req->priv;
 	struct json_object *json_msg;
@@ -4906,6 +4907,9 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 			apcfg_state[i].state = a->radios[i].state;
 			apcfg_state[i].mid = a->radios[i].mid;
 			apcfg_state[i].wsc_mid = a->radios[i].wsc_mid;
+			memcpy(apcfg_state[i].autconfig_wsc_sha256,
+			       a->radios[i].autconfig_wsc_sha256,
+			       SHA256_LENGTH);
 		}
 		prev_len = a->num_radios;
 		/* clears radio apcfg states */
@@ -4946,6 +4950,9 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 				a->radios[i].state = apcfg_state[j].state;
 				a->radios[i].mid = apcfg_state[j].mid;
 				a->radios[i].wsc_mid = apcfg_state[j].wsc_mid;
+				memcpy(a->radios[i].autconfig_wsc_sha256,
+				       apcfg_state[i].autconfig_wsc_sha256,
+				       SHA256_LENGTH);
 			}
 		}
 
