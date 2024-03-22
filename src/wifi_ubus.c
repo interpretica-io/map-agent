@@ -2364,6 +2364,69 @@ out:
 	return ret;
 }
 
+int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *dst_mac,
+				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len)
+{
+
+	struct blob_buf bb = {};
+	char name[256] = {};
+	char dst_macstr[18] = {};
+	char src_macstr[18] = {};
+	char *frame_str = NULL;
+	uint32_t id;
+	int ret;
+
+	if (len == 0 || bytes == NULL) {
+		ret = -1;
+		goto out;
+	}
+
+	hwaddr_ntoa(dst_mac, dst_macstr);
+	trace("[%s] %s %s\n", ifname, __func__, dst_macstr);
+
+	if (src_mac)
+		hwaddr_ntoa(src_mac, src_macstr);
+
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	/* code the octet stream towards hex string */
+	frame_str = calloc(len * 2 + 1, sizeof(uint8_t));
+	if (!frame_str) {
+		ret = -1;
+		goto out;
+	}
+	btostr(bytes, len, frame_str);
+
+	blob_buf_init(&bb, 0);
+	/* the client STA MAC addr */
+	blobmsg_add_string(&bb, "dst", dst_macstr);
+	blobmsg_add_string(&bb, "frame", frame_str);
+	/* source MAC addr of the frame*/
+	if (src_mac)
+		blobmsg_add_string(&bb, "src", src_macstr);
+	/* Frequency*/
+	if (freq)
+		blobmsg_add_u32(&bb, "freq", freq);
+	/* Wait time*/
+	if (wait)
+		blobmsg_add_u32(&bb, "wait", wait);
+
+	ret = ubus_invoke(ubus_ctx, id, "send_action", bb.head,
+			  NULL, NULL, 2 * 1000);
+	if (ret)
+		warn("[%s] %s send_action failed!\n", ifname, __func__);
+
+	blob_buf_free(&bb);
+
+out:
+	free(frame_str);
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
+
 
 #if (EASYMESH_VERSION > 2)
 int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
@@ -2427,69 +2490,6 @@ int wifi_ubus_send_qos_map_conf(struct ubus_context *ubus_ctx, const char *ifnam
 	blob_buf_free(&bb);
 
 out:
-	trace("[%s] %s ret %d\n", ifname, __func__, ret);
-	return ret;
-}
-
-int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *dst_mac,
-				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len)
-{
-
-	struct blob_buf bb = {};
-	char name[256] = {};
-	char dst_macstr[18] = {};
-	char src_macstr[18] = {};
-	char *frame_str = NULL;
-	uint32_t id;
-	int ret;
-
-	if (len == 0 || bytes == NULL) {
-		ret = -1;
-		goto out;
-	}
-
-	hwaddr_ntoa(dst_mac, dst_macstr);
-	trace("[%s] %s %s\n", ifname, __func__, dst_macstr);
-
-	if (src_mac)
-		hwaddr_ntoa(src_mac, src_macstr);
-
-	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
-	ret = ubus_lookup_id(ubus_ctx, name, &id);
-	if (ret != UBUS_STATUS_OK)
-		goto out;
-
-	/* code the octet stream towards hex string */
-	frame_str = calloc(len * 2 + 1, sizeof(uint8_t));
-	if (!frame_str) {
-		ret = -1;
-		goto out;
-	}
-	btostr(bytes, len, frame_str);
-
-	blob_buf_init(&bb, 0);
-	/* the client STA MAC addr */
-	blobmsg_add_string(&bb, "dst", dst_macstr);
-	blobmsg_add_string(&bb, "frame", frame_str);
-	/* source MAC addr of the frame*/
-	if (src_mac)
-		blobmsg_add_string(&bb, "src", src_macstr);
-	/* Frequency*/
-	if (freq)
-		blobmsg_add_u32(&bb, "freq", freq);
-	/* Wait time*/
-	if (wait)
-		blobmsg_add_u32(&bb, "wait", wait);
-
-	ret = ubus_invoke(ubus_ctx, id, "send_action", bb.head,
-			  NULL, NULL, 2 * 1000);
-	if (ret)
-		warn("[%s] %s send_action failed!\n", ifname, __func__);
-
-	blob_buf_free(&bb);
-
-out:
-	free(frame_str);
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;
 }

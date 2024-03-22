@@ -74,15 +74,14 @@ int wifi_ubus_bsta_status(struct ubus_context *ubus_ctx, const char *ifname,
 			  struct wifi_bsta_status *bsta_status);
 int wifi_ubus_ap_mbo_disallow_assoc(struct ubus_context *ubus_ctx,
 				    const char *ifname, bool allow);
-
+int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *dst_mac,
+				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len);
 #if (EASYMESH_VERSION > 2)
 int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,
                           uint8_t *qos_map, size_t qos_map_len);
 int wifi_ubus_send_qos_map_conf(struct ubus_context *ubus_ctx, const char *ifname,
                                 uint8_t *macaddr);
 
-int wifi_ubus_send_action(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *dst_mac,
-				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len);
 #ifdef USE_LIBDPP
 int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 			       const char *ifname, uint8_t *dst, uint8_t *frame,

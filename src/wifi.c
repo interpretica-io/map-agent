@@ -215,6 +215,7 @@ int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status)
 	return ret;
 }
 
+#if (EASYMESH_VERSION > 2)
 int wifi_set_qos_map(const char *ifname, uint8_t *qos_map, size_t qos_map_len)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
@@ -236,7 +237,7 @@ int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr)
 	ubus_free(ctx);
 	return ret;
 }
-
+#endif
 int wifi_get_assoclist(const char *ifname, uint8_t *stas, int *num_stas)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
