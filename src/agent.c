@@ -1229,7 +1229,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	struct agent *a = vif->agent;
 	struct stax *x;
 
-	if(!a->cfg.pcfg) {
+	if (!a->cfg.pcfg) {
 		/* Do nothing */
 		return 0;
 	}
