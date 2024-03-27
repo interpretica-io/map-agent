@@ -99,8 +99,9 @@ static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
 		char *ifname, uint8_t assoc_event, uint16_t reason);
 static int wifi_del_sta(struct agent *a, const char *vif,
 		unsigned char *macaddr);
-static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
-		uint8_t pref_num, struct nbr *pref, uint32_t validity_int);
+static int agent_req_btm_steer(struct agent *a, const char *ifname,
+		unsigned char *sta_macaddr, uint8_t pref_num, struct nbr *pref,
+		uint32_t validity_int);
 
 
 
@@ -630,6 +631,13 @@ int agent_config_reload(struct agent *a)
 	return ret;
 }
 
+uint8_t agent_steer_next_dialog_token(struct agent *a)
+{
+	a->steer_dialog_token %= 255;
+
+	return ++a->steer_dialog_token;
+}
+
 typedef void (*destructor)(void *);
 
 #define delete_expired_entries(vif, type, h, l, ts_member, tmo, func, _nr) \
@@ -1127,7 +1135,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 		info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 				s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-		ret = agent_req_btm_steer(vif->ifname, s->macaddr, 1, &wifi_nbr_el, 0);
+		ret = agent_req_btm_steer(a, vif->ifname, s->macaddr, 1, &wifi_nbr_el, 0);
 		if (!ret) {
 			wifiagent_log_steer(a, s->macaddr, vif->ifname,
 					"steer_btmreq", wifi_nbr_el.bssid);
@@ -1148,7 +1156,7 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			info("Try {%d} to BTM Steer " MACFMT " =======>\n",
 					s->steer_btm_cnt, MAC2STR(s->macaddr));
 
-			ret = agent_req_btm_steer(vif->ifname, s->macaddr,1, &wifi_nbr_el, 0);
+			ret = agent_req_btm_steer(a, vif->ifname, s->macaddr,1, &wifi_nbr_el, 0);
 			if (!ret)
 				wifiagent_log_steer(a, s->macaddr, vif->ifname,
 						"steer_btmreq", wifi_nbr_el.bssid);
@@ -3151,7 +3159,7 @@ static void agent_enable_fronthauls(struct agent *a)
 		agent_ap_set_state(a, ap, true);
 }
 
-static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
+static int agent_req_btm_steer(struct agent *a, const char *ifname, unsigned char *sta_macaddr,
 		uint8_t pref_num, struct nbr *pref, uint32_t validity_int)
 {
 	struct wifi_btmreq req = {};
@@ -3161,6 +3169,8 @@ static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
 
 	if (pref_num)
 		req.mode |= WIFI_BTMREQ_PREF_INC;
+
+	req.dialog_token = agent_steer_next_dialog_token(a);
 
 	/* Inform remaining clients of imminent disassociation */
 	/* disassoc_tmo kept as 0*/
@@ -3183,8 +3193,9 @@ static int agent_req_btm_steer(const char *ifname, unsigned char *sta_macaddr,
 #ifdef AGENT_ISLAND_PREVENTION
 /* Time in seconds until the AP sends a Disassociation frame to the STA */
 #define STA_DISCONNECT_TM	30
-static int agent_req_btm_bssterm(const char *ap_name, unsigned char *sta_macaddr,
-		uint32_t disassoc_tmo)
+static int agent_req_btm_bssterm(struct agent *a, const char *ap_name,
+				 unsigned char *sta_macaddr,
+				 uint32_t disassoc_tmo)
 {
 	struct wifi_btmreq req = {};
 
@@ -3202,6 +3213,7 @@ static int agent_req_btm_bssterm(const char *ap_name, unsigned char *sta_macaddr
 	 */
 	req.bssterm_dur = 1; /* away (min) */
 	req.disassoc_tmo = disassoc_tmo / WIFI_BEACON_PERIOD_MS;
+	req.dialog_token = agent_steer_next_dialog_token(a);
 
 	if (wifi_req_btm(ap_name, sta_macaddr, 0, NULL, &req)) {
 		dbg("|%s:%d| failed to send wifi_req_btm\n", __func__, __LINE__);
@@ -3229,7 +3241,7 @@ void agent_schedule_fh_disable(struct agent *a)
 	list_for_each_entry(ap, &a->aplist, list) {
 		/* Try to steer all remaining (b)STAs away */
 		list_for_each_entry(s, &ap->stalist, list) {
-			agent_req_btm_bssterm(ap->ifname, s->macaddr, STA_DISCONNECT_TM * 1000);
+			agent_req_btm_bssterm(a, ap->ifname, s->macaddr, STA_DISCONNECT_TM * 1000);
 		}
 	}
 
@@ -6990,7 +7002,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 		agent_pref_neighbor_to_nbr(&pref[i], &wifi_nbr_list[i]);
 	}
 
-	ret = agent_req_btm_steer(ifname, s->macaddr, prefcnt, wifi_nbr_list, 0);
+	ret = agent_req_btm_steer(a, ifname, s->macaddr, prefcnt, wifi_nbr_list, 0);
 
 	if (ret)
 		dbg("Failed to send BTM request to " MACFMT "\n",

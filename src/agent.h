@@ -756,6 +756,9 @@ struct agent {
 	struct list_head extlist;
 #endif
 
+	/* BTM steer request */
+	uint8_t steer_dialog_token; /** steer dialog token */
+
 	/* steering opportunity */
 	bool is_sta_steer_start; /* To know whether STA steering is on going */
 	atimer_t sta_steer_req_timer; /** steer opportunity timer */
@@ -845,6 +848,8 @@ struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);
 void agent_config_load_post_action(struct agent *a);
 int agent_config_reload(struct agent *a);
+
+uint8_t agent_steer_next_dialog_token(struct agent *a);
 
 extern void run_agent(void);
 

@@ -947,6 +947,9 @@ int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *ifname, uint8_t
 	if (req->bssterm_dur)
 		blobmsg_add_u32(&bb, "validity_int", req->bssterm_dur);
 
+	if (req->dialog_token)
+		blobmsg_add_u32(&bb, "dialog_token", req->dialog_token);
+
 	ret = ubus_invoke(ubus_ctx, id, "request_btm", bb.head,
 			  NULL, NULL, 2 * 1000);
 	if (ret)

@@ -4075,6 +4075,7 @@ static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *
 			struct nbr *pref, uint8_t steer_req_mode, uint32_t disassoc_tmo)
 {
 	struct wifi_btmreq req = {};
+	struct agent *a = (struct agent *) agent;
 
 	trace("agent: %s: --->\n", __func__);
 	if (!client_sta || !pref)
@@ -4086,15 +4087,15 @@ static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *
 	/* Inform client of imminent disassociation */
 	if (steer_req_mode & STEER_REQUEST_BTM_DISASSOC_IMM) {
 		req.mode |= WIFI_BTMREQ_DISASSOC_IMM;
-		req.disassoc_tmo=disassoc_tmo / WIFI_BEACON_PERIOD_MS;
+		req.disassoc_tmo = disassoc_tmo / WIFI_BEACON_PERIOD_MS;
 	}
 
 	/* Inform client of Abridged field */
 	if (steer_req_mode & STEER_REQUEST_BTM_ABRIDGED)
 		req.mode |= WIFI_BTMREQ_ABRIDGED;
 
-	req.validity_int=BTM_VALIDITY_TM_MSEC / WIFI_BEACON_PERIOD_MS;
-
+	req.validity_int = BTM_VALIDITY_TM_MSEC / WIFI_BEACON_PERIOD_MS;
+	req.dialog_token = agent_steer_next_dialog_token(a);
 	return wifi_req_btm(ap->ifname, client_sta, 1, pref, &req);
 }
 
