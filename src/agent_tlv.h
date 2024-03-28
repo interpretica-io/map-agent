@@ -29,6 +29,12 @@ struct tlv_vendor_bbss {
 		} bbss[];
 	} radios[];
 } __attribute__((packed));
+
+struct tlv_vendor_disassociate_sta {
+	uint8_t oui[3];
+	uint8_t macaddr[6];
+	uint16_t reason;
+} __attribute__((packed));
 #endif
 
 int get_radio_index(struct agent *a, uint8_t *mac);

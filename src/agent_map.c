@@ -1156,6 +1156,54 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 			   struct node *n)
 {
 	trace("%s: --->\n", __func__);
+#ifdef EASYMESH_VENDOR_EXT
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
+
+	if (!validate_vendor_specific(rx_cmdu, tv, 1, n->map_profile)) {
+		err("cmdu validation: [VENDOR_SPECIFIC] failed\n");
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		struct tlv_vendor_disassociate_sta *tlv;
+		const uint8_t vendor_oui[4] = {0};
+		uint8_t oui2[3];
+		uint32_t oui = 0;
+		struct sta *s;
+		uint16_t reason = 0;
+
+		tlv = (struct tlv_vendor_disassociate_sta *)tv[0][0]->data;
+
+		BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
+#ifdef EASYMESH_VENDOR_EXT_OUI
+		oui = EASYMESH_VENDOR_EXT_OUI;
+		BUF_PUT_BE24(vendor_oui, oui);
+#endif
+
+		memcpy(oui2, vendor_oui, 3);
+		/* TODO: use the same vendor oui-type instead of a new oui2 */
+		oui2[2] += 2;
+
+		/* if it is not a known vendor TLV, then drop */
+		if (memcmp(oui2, tlv->oui, 3)) {
+			warn("%s: vendor TLV not known\n", __func__);
+			return -1;
+		}
+
+		s = find_sta_by_mac(a, tlv->macaddr);
+		if (!s || !s->vif) {
+			warn("%s: STA ("MACFMT") not found\n", __func__,
+					MAC2STR(tlv->macaddr));
+			return -1;
+		}
+
+		reason = BUF_GET_BE16(tlv->reason);
+		wifi_ubus_disconnect_sta(a->ubus_ctx, s->vif->ifname,
+					 tlv->macaddr, reason);
+	}
+
+#endif
 	return 0;
 }
 
