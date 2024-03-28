@@ -1113,8 +1113,9 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 		radio = &a->radios[r];
 		opclass = &radio->opclass;
 
-		if (!wifi_opclass_dfs_supported(opclass))
-			continue;
+		/* Report all available channels also non-DFS */
+		//if (!wifi_opclass_dfs_supported(opclass))
+		//	continue;
 
 		for (i = 0; i < opclass->entry_num; i++) {
 			entry = &opclass->entry[i];
@@ -1124,15 +1125,16 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 
 				if (!wifi_opclass_is_channel_supported(chan))
 					continue;
-				if (!wifi_opclass_is_dfs_channel(chan))
-					continue;
-				if (!wifi_opclass_is_channel_dfs_available(chan))
+				if (wifi_opclass_is_dfs_channel(chan) && !wifi_opclass_is_channel_dfs_available(chan))
 					continue;
 
 				t->data[offset++] = entry->id;
 				t->data[offset++] = chan->channel;
 
-				time = 60;
+				if (wifi_opclass_is_dfs_channel(chan))
+					time = 60;
+				else
+					time = 0;
 				BUF_PUT_BE16(t->data[offset], time);
 				offset += 2;
 				num++;
