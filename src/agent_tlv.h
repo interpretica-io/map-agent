@@ -18,6 +18,19 @@
 #define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
 
 #ifdef EASYMESH_VENDOR_EXT
+
+/* Vendor TLV types supported by our implementation */
+enum tlv_vendor_type_impl {
+	TLV_VENDOR_TYPE_IMPL_UNSPEC = 0,
+	TLV_VENDOR_TYPE_IMPL_PROBE_REQ = 1, /* Probe Requests */
+};
+
+/* Vendor TLV structure for our implementation */
+struct tlv_vendor_impl {
+	struct tlv_vendor_specific vendor;
+	uint8_t vendor_type; /* Belongs to tlv_vendor_type_impl enumeration */
+} __attribute__((packed));
+
 struct tlv_vendor_bbss {
 	uint8_t oui[3];
 	uint8_t num_radios;
@@ -35,6 +48,13 @@ struct tlv_vendor_disassociate_sta {
 	uint8_t macaddr[6];
 	uint16_t reason;
 } __attribute__((packed));
+
+struct tlv_vendor_probe_req {
+	struct tlv_vendor_impl vendor_impl;
+	uint8_t macaddr[6];
+	uint8_t rcpi;
+} __attribute__((packed));
+
 #endif
 
 int get_radio_index(struct agent *a, uint8_t *mac);
@@ -127,6 +147,8 @@ int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
 #ifdef EASYMESH_VENDOR_EXT
 int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
+		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t rcpi);
 #endif
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
@@ -213,4 +235,10 @@ int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
 #if (EASYMESH_VERSION > 5)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);
 #endif
+
+#ifdef EASYMESH_VENDOR_EXT
+int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
+	struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t rcpi);
+#endif
+
 #endif /* MAPAGENT_TLV_H */
