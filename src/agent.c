@@ -128,7 +128,8 @@ static void bsta_steer_cb(atimer_t *t)
 		agent_bsta_steer_clear(bk);
 	} else if (a->connected) {
 		/* if connected we can send response right away */
-		send_backhaul_sta_steer_response(a, bk, 0x01,
+		bk->bsta_steer.reason = ERR_REASON_BH_STEERING_NOT_FOUND;
+		send_backhaul_sta_steer_response(a, bk,
 						 bk->bsta_steer.ul_ifname);
 		agent_bsta_steer_clear(bk);
 	}
@@ -3581,7 +3582,6 @@ int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid,
 int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssid)
 {
 	uint8_t *target_bssid = bk->bsta_steer.target_bssid;
-	uint8_t result = 0x01;
 
 	if (!memcmp(bssid, target_bssid, 6) ||
 	    /* if target was any BSSID, treat connection over correct
@@ -3590,16 +3590,16 @@ int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssi
 		/* success */
 		char fmt[64] = {0};
 
-		result = 0x00;
-
 		/* write to config */
 		wifi_set_iface_bssid(bk, bssid);
 		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->ifname);
 		agent_exec_platform_scripts(fmt);
+	} else {
+		bk->bsta_steer.reason = ERR_REASON_BH_STEERING_NOT_FOUND;
 	}
 
 	if (bk->bsta_steer.trigger == BK_STEER_MANDATE)
-		send_backhaul_sta_steer_response(a, bk, result, bk->ifname);
+		send_backhaul_sta_steer_response(a, bk, bk->ifname);
 
 	err("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__,
 	    __LINE__, MAC2STR(bssid), MAC2STR(target_bssid));
@@ -4017,8 +4017,10 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				continue;
 
 			/* should always be true from here */
-			if (bk->bsta_steer.trigger == BK_STEER_MANDATE)
-				send_backhaul_sta_steer_response(a, b, 0x01, bk->ifname);
+			if (bk->bsta_steer.trigger == BK_STEER_MANDATE) {
+				b->bsta_steer.reason = ERR_REASON_BH_STEERING_ASSOC_REJ;
+				send_backhaul_sta_steer_response(a, b, bk->ifname);
+			}
 			agent_bsta_steer_clear(b);
 		}
 

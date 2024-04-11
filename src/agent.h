@@ -359,6 +359,7 @@ struct netif_bk {
 		char ul_ifname[16];
 		bool expired;
 		enum bk_steer_trigger trigger;
+		int reason;
 	} bsta_steer;
 	atimer_t steer_timeout;
 	struct timespec cac_start;

@@ -470,7 +470,7 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 }
 
 int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
-				     uint8_t result, char *ul_ifname)
+				     char *ul_ifname)
 {
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu = NULL;
@@ -478,7 +478,8 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 
 	cmdu = agent_gen_cmdu_backhaul_steer_resp(a,
 						  bk->bsta_steer.target_bssid,
-						  bk->macaddr, result,
+						  bk->macaddr,
+						  bk->bsta_steer.reason ? 0x01 : 0x00,
 						  bk->bsta_steer.mid);
 	if (!cmdu)
 		return ret;
@@ -486,9 +487,9 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 	if (ul_ifname)
 		strncpy(cmdu->dev_ifname, ul_ifname, IFNAMSIZ - 1);
-	if (result) {
+	if (bk->bsta_steer.reason) {
 		ret = agent_gen_tlv_error_code(a, cmdu,
-				NULL, ERR_REASON_BH_STEERING_NOT_FOUND);
+				NULL, bk->bsta_steer.reason);
 		if (ret)
 			goto out;
 	}
@@ -5610,11 +5611,20 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 
 	bk = find_bkhaul_by_bssid(a, steer_req->macaddr);
-	if (!bk)
+	if (!bk) {
+		struct netif_bk fail_bk;
+
+		memcpy(fail_bk.bsta_steer.target_bssid, steer_req->target_bssid, 6);
+		memcpy(fail_bk.macaddr, steer_req->macaddr, 6);
+		fail_bk.bsta_steer.mid = cmdu_get_mid(cmdu);
+		fail_bk.bsta_steer.reason = ERR_REASON_BH_STEERING_NOT_FOUND;
+		send_backhaul_sta_steer_response(a, &fail_bk, fail_bk.ifname);
 		return -1;
+	}
 
 	bk->bsta_steer.expired = false;
 	bk->bsta_steer.mid = cmdu_get_mid(cmdu);
+	bk->bsta_steer.reason = 0x00;
 	wifi_get_iface_bssid(bk->ifname, bk->bsta_steer.prev_bssid);
 	memcpy(bk->bsta_steer.target_bssid, steer_req->target_bssid, 6);
 	bk->bsta_steer.trigger = BK_STEER_MANDATE;

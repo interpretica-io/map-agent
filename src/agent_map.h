@@ -71,7 +71,7 @@ int send_beacon_metrics_response(void *agent, uint8_t *sta_addr,
 		uint8_t report_elems_nr, uint8_t *report_elem,
 		uint16_t elem_len);
 int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
-				     uint8_t result, char *ul_ifname);
+				     char *ul_ifname);
 int send_topology_query(void *agent, uint8_t *origin);
 int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu);
 int send_sta_steer_complete(void *agent, uint8_t *origin);
