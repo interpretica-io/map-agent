@@ -124,7 +124,6 @@ static void bsta_steer_cb(atimer_t *t)
 
 	bk->bsta_steer.expired = true;
 
-
 	if (bk->bsta_steer.trigger == BK_STEER_LOCAL) {
 		agent_bsta_steer_clear(bk);
 	} else if (a->connected) {

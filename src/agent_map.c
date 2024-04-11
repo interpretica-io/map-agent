@@ -487,7 +487,8 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	if (ul_ifname)
 		strncpy(cmdu->dev_ifname, ul_ifname, IFNAMSIZ - 1);
 	if (result) {
-		ret = agent_gen_tlv_error_code(a, cmdu, NULL, 0x05);
+		ret = agent_gen_tlv_error_code(a, cmdu,
+				NULL, ERR_REASON_BH_STEERING_NOT_FOUND);
 		if (ret)
 			goto out;
 	}
@@ -4059,11 +4060,13 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 		for (j = 0; j < query->ch[i].num_sta; j++) {
 			memcpy(sta, query->ch[i].sta[j].macaddr, 6);
 			ap = get_netif_by_sta(a, sta);
-			if (ap) {
-				sta_resp[err_tlv_cnt].response = 0x01;
-				memcpy(sta_resp[err_tlv_cnt].sta_mac, sta, 6);
-				err_tlv_cnt++;
-			}
+			if (!ap)
+				continue;
+
+			sta_resp[err_tlv_cnt].response = ERR_REASON_STA_ASSOCIATED;
+			memcpy(sta_resp[err_tlv_cnt].sta_mac, sta, 6);
+			err_tlv_cnt++;
+
 			if (err_tlv_cnt >= MAX_UNASSOC_STAMACS)
 				break;
 		}
@@ -4164,7 +4167,7 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 			dbg("|%s:%d| sta: " MACFMT " not found\n",
 			    __func__, __LINE__, MAC2STR(s->macaddr));
 			memcpy(sta_resp[count].sta_mac, &sta_list[i * 6], 6);
-			sta_resp[count].response = 0x02;
+			sta_resp[count].response = ERR_REASON_STA_NOT_ASSOCIATED;
 			count++;
 		}
 	}
@@ -4913,7 +4916,7 @@ int agent_process_steer_request_tlv(void *agent,
 			 __func__, __LINE__, MAC2STR(bssid));
 		for (i = 0; i < num_sta; i++) {
 			memcpy(sta_resp[count].sta_mac, &stalist[i * 6], 6);
-			sta_resp[count++].response = 0x02;
+			sta_resp[count++].response = ERR_REASON_STA_NOT_ASSOCIATED;
 			goto send_ack;
 		}
 	}
@@ -5368,7 +5371,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 		dbg("Specified STA not associated with a BSS operated"\
 				 " by the Multi-AP Agent!\n");
 
-		sta_resp[0].response = 0x02;
+		sta_resp[0].response = ERR_REASON_STA_NOT_ASSOCIATED;
 		memcpy(sta_resp[0].sta_mac, query->sta_macaddr, 6);
 
 		/* If a Multi-AP Agent receives a Beacon Metrics Query message,
