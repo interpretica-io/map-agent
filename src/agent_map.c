@@ -2174,6 +2174,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	struct tlv *tv[AP_AUTOCONFIG_TLVS_SIZE][TLV_MAXNUM] = {0};
 	int ret = 0, num = 0;
 	uint8_t new_sha256[SHA256_LENGTH] = {0};
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+	bool full_reconf_required = false;
+#endif /* CHECK_PARTIAL_WIFI_RELOAD */
 
 	trace("%s: --->\n", __func__);
 
@@ -2282,6 +2285,53 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			dbg("[%s %d] new interface added",__func__, __LINE__);
 		}
 
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+		if (ap) {
+			ap->reconfig_reason = 0;
+
+			if (!ap->cfg) {
+				dbg("[%s, %s] apconf !apcfg - do full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			} else {
+				char enc[20];
+				int mfp;
+
+				if (strcmp(ap->cfg->ssid, (char *) out.ssid)) {
+					dbg("[%s, %s] apconf ssid different %s vs %s - RECONFIG_SSID\n", radio->name, ifname,
+					    (char *) out.ssid, ap->cfg->ssid);
+					ap->reconfig_reason |= AGENT_AP_RECONFIG_SSID;
+				}
+
+				if (strcmp(ap->cfg->key, (char *) out.key)) {
+					dbg("[%s, %s] apconf key different %s vs %s - RECONFIG_PSK\n", radio->name, ifname,
+					    (char *) out.key, ap->cfg->key);
+					ap->reconfig_reason |= AGENT_AP_RECONFIG_PSK;
+				}
+
+				memset(enc, 0, sizeof(enc));
+				if (!get_encryption_value(out.auth_type, out.enc_type, enc, sizeof(enc), &mfp)) {
+					dbg("[%s, %s] apconf !encryption - do full reconf\n", radio->name, ifname);
+					full_reconf_required = true;
+				} else {
+					if (strcmp(enc, ap->cfg->encryption)) {
+						dbg("[%s, %s] apconf encryption changed %s vs %s\n", radio->name, ifname, enc, ap->cfg->encryption);
+						full_reconf_required = true;
+					}
+				}
+			}
+
+			if (!strlen(ap->ssid)) {
+				dbg("[%s, %s] apconf no AP ssid configured do issue full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			}
+
+			if (!ap->enabled) {
+				dbg("[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			}
+		}
+#endif /* CHECK_PARTIAL_WIFI_RELOAD */
+
 		ret = wsc_get_exts(ext, extlen, &exts);
 		if (ret) {
 			err("Failed to process IOPSYS vendor ext for interface "\
@@ -2357,6 +2407,15 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	memcpy(radio->autconfig_wsc_sha256, new_sha256, SHA256_LENGTH);
 	dbg("%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3], new_sha256[4], new_sha256[5]);
+
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+	if (!full_reconf_required) {
+		dbg("apconf %s skip full reconf\n", radio->name);
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_CRED;
+		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		goto teardown;
+	}
+#endif /* CHECK_PARTIAL_WIFI_RELOAD */
 
 exit:
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */

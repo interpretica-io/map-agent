@@ -282,6 +282,34 @@ write_credentials() {
 	uci commit wireless
 }
 
+set_ap_ssid() {
+	local ifname=$1
+	local ssid=$2
+
+	[ -n "$ifname" -o -n "$ssid" ] || return
+
+	logger -t multiap "set_ap_ssid $ifname $ssid"
+	hostapd_cli -i $ifname set ssid $ssid
+	#hostapd_cli -i $ifname raw STOP_AP
+	hostapd_cli -i $ifname raw STOP_BSS
+	hostapd_cli -i $ifname raw UPDATE_BEACON
+	hostapd_cli -i $ifname raw START_BSS
+}
+
+set_ap_psk() {
+	local ifname=$1
+	local psk=$2
+
+	[ -n "$ifname" -o -n "$psk" ] || return
+
+	logger -t multiap "set_ap_psk $ifname $psk"
+	hostapd_cli -i $ifname set wpa_passphrase $psk
+	#hostapd_cli -i $ifname raw STOP_AP
+	hostapd_cli -i $ifname raw STOP_BSS
+	hostapd_cli -i $ifname raw UPDATE_BEACON
+	hostapd_cli -i $ifname raw START_BSS
+}
+
 set_network_bssid() {
 	local ifname=$1
 	local bssid=$2
@@ -617,8 +645,7 @@ bsta_to_wireless() {
 	diff=$(config_foreach mapagent_bsta_to_wireless bsta)
 
 #	[ "$diff" != "" ] && {
-
-		ubus call uci commit '{"config":"wireless"}'
+		uci commit wireless
 #	}
 }
 
@@ -1170,6 +1197,8 @@ case "$func" in
 	db_get) db_get $@;;
 	bsta_scan) bsta_scan $@;;
 	cce) advertise_cce $@;;
+	set_ap_ssid) set_ap_ssid $@;;
+	set_ap_psk) set_ap_psk $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

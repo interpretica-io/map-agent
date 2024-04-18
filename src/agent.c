@@ -6156,6 +6156,32 @@ static void agent_reload_cb(atimer_t *t)
 		agent_apply_traffic_separation(a);
 	}
 
+	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_CRED)) {
+		struct netif_ap *ap = NULL;
+		char cmd[512] = {};
+
+		dbg("|%s:%d| apconf reload APs credentials\n", __func__, __LINE__);
+
+		list_for_each_entry(ap, &a->aplist, list) {
+			if (!ap->cfg)
+				continue;
+
+			if (ap->reconfig_reason & AGENT_AP_RECONFIG_SSID) {
+				dbg("%s apconf reconfig ssid %s\n", ap->ifname, ap->cfg->ssid);
+				snprintf(cmd, sizeof(cmd), "set_ap_ssid %s %s", ap->ifname, ap->cfg->ssid);
+				agent_exec_platform_scripts(cmd);
+			}
+
+			if (ap->reconfig_reason & AGENT_AP_RECONFIG_PSK) {
+				dbg("%s apconf reconfig psk %s\n", ap->ifname, ap->cfg->key);
+				snprintf(cmd, sizeof(cmd), "set_ap_psk %s %s", ap->ifname, ap->cfg->key);
+				agent_exec_platform_scripts(cmd);
+			}
+
+			ap->reconfig_reason = 0;
+		}
+	}
+
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {
 		dbg("|%s:%d| apconf reload wireless\n", __func__, __LINE__);
 		uci_reload_services("wireless");

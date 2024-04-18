@@ -720,7 +720,7 @@ bool uci_set_wireless_interface_option(const char *package_name,
 	return false;
 }
 
-static bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
+bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		char *encrypt_val, size_t elen, int *mfp)
 {
 	if (!encrypt_val)

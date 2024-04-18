@@ -67,6 +67,10 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #define AGENT_RECONFIG_REASON_AP_AUTOCONF	0x01
 #define AGENT_RECONFIG_REASON_VLAN_SETUP	0x02
 #define AGENT_RECONFIG_REASON_VLAN_TEARDOWN	0x04
+#define AGENT_RECONFIG_REASON_AP_CRED		0x08
+
+#define AGENT_AP_RECONFIG_SSID			0x01
+#define AGENT_AP_RECONFIG_PSK			0x02
 
 #define AGENT_MAX_CMDU 0x10000
 
@@ -317,6 +321,8 @@ struct netif_ap {
 
 	/* previous channel utilization threshold value */
 	uint8_t prev_util;
+
+	uint8_t reconfig_reason;
 };
 
 enum bk_steer_trigger {
