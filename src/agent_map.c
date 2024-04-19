@@ -2415,7 +2415,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
-		if (ap) {
+		if (ap && a->cfg.partial_wifi_reload) {
 			ap->reconfig_reason = 0;
 
 			if (!ap->cfg) {
@@ -2458,6 +2458,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				dbg("[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
 				full_reconf_required = true;
 			}
+		}
+
+		/* Do default/old wifi reconf */
+		if (!a->cfg.partial_wifi_reload) {
+			dbg("[%s, %s] apconf issue full reconf - partial_wifi_reload not set\n", radio->name, ifname);
+			full_reconf_required = true;
 		}
 #endif /* CHECK_PARTIAL_WIFI_RELOAD */
 

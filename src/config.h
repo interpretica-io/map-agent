@@ -262,6 +262,10 @@ struct agent_config {
 	bool chan_ch_relay_mcast;
 #endif
 
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+	bool partial_wifi_reload;
+#endif
+
 #ifdef VENDOR_EXTENSION
 	/* list of extension plugins */
 	struct list_head extlist;

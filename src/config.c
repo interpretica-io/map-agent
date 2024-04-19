@@ -2054,6 +2054,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 		A_CH_CHAN_RELAY_MCAST,
 #endif
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+		A_PARTIAL_WIFI_RELOAD,
+#endif
 #ifdef VENDOR_EXTENSION
 		A_EXTENSION_PLUGIN,
 #endif
@@ -2081,6 +2084,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 		{ .name = "chan_ch_relay_mcast", .type = UCI_TYPE_STRING },
+#endif
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+		{ .name = "partial_wifi_reload", .type = UCI_TYPE_STRING },
 #endif
 #ifdef VENDOR_EXTENSION
 		{ .name = "extplugin", .type = UCI_TYPE_LIST },
@@ -2181,6 +2187,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->chan_ch_relay_mcast = !!atoi(tb[A_CH_CHAN_RELAY_MCAST]->v.string);
 	else
 		a->chan_ch_relay_mcast = false;
+#endif
+
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+	if (tb[A_PARTIAL_WIFI_RELOAD])
+		a->partial_wifi_reload = !!atoi(tb[A_PARTIAL_WIFI_RELOAD]->v.string);
+	else
+		a->partial_wifi_reload = false;
 #endif
 
 #ifdef VENDOR_EXTENSION
