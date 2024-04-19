@@ -972,6 +972,8 @@ struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
 struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
 		const char *radio);
+struct wifi_netdev *wifi_ifname_to_netdev(struct agent *a,
+		const char *ifname);
 void agent_set_post_scan_action_pref(struct agent *agent, const char *radio,
 				     bool opclass_preferences);
 struct wifi_netdev *wifi_radio_id_to_netdev(struct agent *a,

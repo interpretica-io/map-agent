@@ -232,6 +232,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 	return NULL;
 }
 
+/* TODO: deprecate */
 struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
 		const char *radio)
 {
@@ -245,6 +246,24 @@ struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
 			!strncmp(a->ifs[i].radio, radio, 15)) {
 
 			return &a->ifs[i];
+		}
+	}
+
+	return NULL;
+}
+
+struct wifi_netdev *wifi_ifname_to_netdev(struct agent *a,
+		const char *ifname)
+{
+	int i, j;
+
+	if (!ifname)
+		return NULL;
+
+	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
+		for (j = 0; j < WIFI_IFACE_MAX_NUM; j++) {
+			if (!strncmp(a->ifs[i].iface[j].name, ifname, 15))
+				return &a->ifs[i];
 		}
 	}
 
@@ -2900,16 +2919,16 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		[1] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
-	char radio[18] = {0}, event[14] = {0};
+	char ifname[18] = {0}, event[14] = {0};
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1])
 		return;
 
-	strncpy(radio, blobmsg_data(tb[1]), sizeof(radio) - 1);
+	strncpy(ifname, blobmsg_data(tb[1]), sizeof(ifname) - 1);
 	strncpy(event, blobmsg_data(tb[0]), sizeof(event) - 1);
 
-	dbg("%s: Handling %s for %s\n", __func__, event, radio);
+	dbg("%s: Handling %s for %s\n", __func__, event, ifname);
 
 	if (!strcmp(event, "ap-enabled")) {
 		/* TODO: do this on event-basis, meaning don't teardown
@@ -2940,7 +2959,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		}
 	} else if (!strcmp(event, "scan_finished")) {
 		struct wifi_netdev *ndev =
-			wifi_radio_to_netdev(a, radio);
+			wifi_ifname_to_netdev(a, ifname);
 
 		if (WARN_ON(!ndev || !ndev->re)) {
 			dbg("%s: Current radio_element not found.\n", __func__);
@@ -2952,7 +2971,8 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	} else if (!strcmp(event, "survey")) {
 		if (!tb[2])
 			return;
-		wifi_radio_handle_survey_evt(a, radio, tb[2]);
+		/* FIXME: use ifname instead of radio name */
+		wifi_radio_handle_survey_evt(a, ifname, tb[2]);
 	} else
 		dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 
