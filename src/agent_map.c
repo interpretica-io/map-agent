@@ -2050,8 +2050,13 @@ static bool has_ap_autoconfig_wsc_changed(struct agent *a,
 		WSC = 1,
 		DEFAULT_8021Q_SETTINGS = 2,
 		TRAFFIC_SEPARATION_POLICY = 3,
-
+#if (EASYMESH_VERSION >= 6)
+		AP_MLD_CONFIG = 4,
+		BACKHAUL_STA_MLD_CONFIG = 5,
+		MAX_TLV_TYPES = 6
+#else
 		MAX_TLV_TYPES = 4
+#endif
 	};
 
 	uint8_t new_sha256[SHA256_LENGTH];
@@ -2139,6 +2144,20 @@ static bool has_ap_autoconfig_wsc_changed(struct agent *a,
 		goto error_cleanup;
 	}
 
+#if (EASYMESH_VERSION >= 6)
+	if (tlvs[AP_MLD_CONFIG][0] &&
+	    !EVP_DigestUpdate(ctx, tlvs[AP_MLD_CONFIG][0]->data,
+			      tlv_length(tlvs[AP_MLD_CONFIG][0]))) {
+		goto error_cleanup;
+	}
+
+	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0] &&
+	    !EVP_DigestUpdate(ctx, tlvs[BACKHAUL_STA_MLD_CONFIG][0]->data,
+			      tlv_length(tlvs[BACKHAUL_STA_MLD_CONFIG][0]))) {
+		goto error_cleanup;
+	}
+#endif
+
 	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
 		goto error_cleanup;
 
@@ -2162,9 +2181,120 @@ error_cleanup:
 	return ret;
 }
 
-#define RELOAD_TIMEOUT 5
-#define AP_AUTOCONFIG_TLVS_SIZE 4
+#if (EASYMESH_VERSION >= 6)
+static int mlo_process_mld_config(struct agent *a, uint8_t *tlv_data)
+{
+	struct tlv_ap_mld_config *tlv = (struct tlv_ap_mld_config *) tlv_data;
+	uint8_t num_mlds;
+	int offset = 0;
+	int i;
 
+	num_mlds = tlv->num_mlds;
+	offset++;
+
+	for (i = 0; i < num_mlds; i++) {
+		uint8_t num_affiliated_aps;
+		bool mld_complete = false;
+		bool mac_present = false;
+		uint8_t ssidlen = 0;
+		uint8_t ssid[33] = {0};
+		uint8_t caps;
+		uint8_t id;
+		char idstr[4] = {0};
+		int j;
+
+		UNUSED(mac_present);
+
+		mac_present = (tlv_data[offset++] & AP_MLD_CONF_AP_MLD_ADDR_VALID);
+		ssidlen = tlv_data[offset++];
+		if (ssidlen > 32) {
+			dbg("%s: Unexpected ssidlen:%d in mld config\n",
+				__func__, ssidlen);
+			break;
+		}
+
+		memcpy(ssid, &tlv_data[offset], ssidlen);
+		offset += ssidlen;
+		offset += 6; /* skip AP_MLD_MAC_Addr */
+		caps = tlv_data[offset++];
+		UNUSED(caps); /* TODO: compare against our local caps */
+
+		offset += 20; /* step past reserved bytes */
+
+		num_affiliated_aps = tlv_data[offset++];
+		for (j = 0; j < num_affiliated_aps; j++) {
+			struct wifi_radio_element *re;
+			struct netif_apcfg *apcfg;
+			uint8_t ruid[6] = {0};
+			char mldname[16] = {0};
+			char *encryption = NULL;
+			char type[16] = {0};
+			char *key = NULL;
+
+			mac_present = (tlv_data[offset++] & AP_MLD_CONF_AP_MLD_ADDR_VALID);
+			memcpy(ruid, &tlv_data[offset], 6);
+			offset += 6;
+
+			offset += 6; /* skip Affiliated_AP_MAC_Addr */
+			id = tlv_data[offset++];
+			offset += 18; /* step past reserved bytes */
+
+			re = wifi_get_radio_by_mac(a, ruid);
+			if (!re) {
+				warn("%s: no radio with ruid:"MACFMT"\n",
+					__func__, MAC2STR(ruid));
+				continue;
+			}
+
+			apcfg = agent_config_ap_by_ssid(&a->cfg, re->band,
+							(char *)ssid);
+			if (!apcfg) {
+				warn("%s: no matching AP found for ssid:%s\n",
+				     __func__, (char *)ssid);
+				continue;
+			}
+
+			if (mld_complete == false) {
+				key = apcfg->key;
+				encryption = apcfg->encryption;
+				if (apcfg->multi_ap == 1)
+					strncpy(type, "backhaul", 15);
+				else if (apcfg->multi_ap == 3)
+					strncpy(type, "combined", 15);
+				else
+					strncpy(type, "fronthaul", 15);
+
+				uci_apply_agent_mld_config(&a->cfg, id, (char *)ssid,
+							key, type, encryption, 0);
+				uci_apply_wireless_mld_config(&a->cfg, id, (char *)ssid, key, encryption);
+			}
+
+			if (strlen((char *)ssid) && key && strlen(type) && encryption)
+				mld_complete = true;
+
+			snprintf(idstr, sizeof(idstr), "%d", id);
+			uci_set_wireless_interface_option("mapagent", "ap",
+							  "ifname", apcfg->name,
+							  "mld_id", idstr);
+
+			snprintf(mldname, sizeof(mldname), "mld%d", id);
+			uci_set_wireless_interface_option("wireless",
+							  "wifi-iface",
+							  "ifname", apcfg->name,
+							  "mld", mldname);
+		}
+	}
+
+	return 0;
+}
+#endif
+
+#define RELOAD_TIMEOUT 5
+#if (EASYMESH_VERSION >= 6)
+#define AP_AUTOCONFIG_TLVS_SIZE 6 /* TODO: it is actully 7 with wsc m8 */
+#else
+#define AP_AUTOCONFIG_TLVS_SIZE 4
+#endif
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
@@ -2215,7 +2345,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		//uci_apply_default_8021q_settings(tlv);
 		agent_fill_8021q_setting_from_tlv(a, tlv);
 	}
-
 
 	if (radio->dedicated_backhaul) {
 		dbg("|%s:%d| %s is dedicated backhaul"\
@@ -2401,6 +2530,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
+
+#if (EASYMESH_VERSION >= 6)
+	if (tv[4][0])
+		mlo_process_mld_config(a, tv[4][0]->data);
+#endif
+
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
 	/* Save successfully processed autoconfig wsc SHA256 */
@@ -6768,7 +6903,13 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 
 #define CMDU_TYPE_MAP_START	0x8000
-#define CMDU_TYPE_MAP_END	0x8028
+#if (EASYMESH_VERSION >= 6)
+#define CMDU_TYPE_MAP_END	0x8043
+#elif (EASYMESH_VERSION >= 3)
+#define CMDU_TYPE_MAP_END	0x8037
+#else
+#define CMDU_TYPE_MAP_END	0x8033
+#endif
 
 #if (EASYMESH_VERSION > 2)
 	#undef CMDU_TYPE_MAP_END

@@ -70,6 +70,20 @@ enum agent_steer_policy {
 	AGENT_STEER_RCPI_ALLOW,		/* agent may steer based on rcpi */
 };
 
+#if (EASYMESH_VERSION >= 6)
+struct mld_credential {
+	uint8_t id;
+	uint8_t key[65];
+	uint8_t ssid[33];
+	char encryption[32];
+	uint16_t vlanid;
+	uint8_t multi_ap;
+	bool enabled;
+	uint8_t num_affiliated_aps;
+	struct list_head list;
+};
+#endif
+
 /* per-bss interface config is good for now.
  * per-sta config is overkill, or maybe not ;)
  */
@@ -86,6 +100,9 @@ struct netif_apcfg {
 	bool assoc_control;
 #if (EASYMESH_VERSION > 2)
 	bool advertise_cce;
+#endif
+#if (EASYMESH_VERSION >= 6)
+	uint8_t mld_id;
 #endif
 	/* int steer_policy; */
 
@@ -224,6 +241,10 @@ struct agent_config {
 	struct list_head chirplist;
 	bool persist_uri;
 #endif
+#if (EASYMESH_VERSION >= 6)
+	struct list_head mldlist;
+#endif
+
 	uint8_t map_profile;
 	bool brcm_setup;
 	bool configured;
@@ -312,10 +333,7 @@ int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 int config_del_iface(const char *config, const char *type, const char *ifname);
 struct uci_section *config_add_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *config, const char *type,
-		const char *key, const char *value);
-int config_add_default_wifi_iface(const char *config, const char *type,
-		const char *ifname, const char *device, const char *network,
-		const char *mode);
+		const char *key, const char *value, const char *section_name);
 
 bool uci_check_wifi_iface(const char *package_name, const char *ifname,
 		const char *section);
@@ -361,4 +379,14 @@ void uci_apply_bss_association_mode(const char *interface_name, bool disallow_as
 bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		char *encrypt_val, size_t elen, int *mfp);
 
+#if (EASYMESH_VERSION >= 6)
+struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
+					    enum wifi_band band,
+					    char *ssid);
+int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
+			 char *ssid, char *key, char *type,
+			 char *encryption, uint16_t vlanid);
+int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
+			 char *ssid, char *key, char *encryption);
+#endif
 #endif

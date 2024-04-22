@@ -827,15 +827,30 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAX
 		[3] = { .type = MAP_TLV_TRAFFIC_SEPARATION_POLICY,
 				.present = TLV_PRESENT_OPTIONAL_ONE,
 				.minlen = 1, /* tlv_traffic_sep_policy: num_ssid */
-		}
+		},
+#if (EASYMESH_VERSION >= 6)
+		[4] = { .type = MAP_TLV_AP_MLD_CONFIG,
+			.present = TLV_PRESENT_OPTIONAL_ONE,
+			.minlen = 1, /* tlv_ap_radio_adv_cap */
+		},
+		[5] = { .type = MAP_TLV_BACKHAUL_STA_MLD_CONFIG,
+			.present = TLV_PRESENT_OPTIONAL_ONE,
+			.minlen = 1, /* tlv_ap_radio_adv_cap */
+		},
+#endif
+
 	};
 	int num = 0;
 	int ret;
+	int policy_len = 4;
 
 	trace("%s |" MACFMT "|CMDU: ap autoconfig WSC\n",
 	      __func__, MAC2STR(cmdu->origin));
 
-	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 4);
+#if (EASYMESH_VERSION >= 6)
+	policy_len = 6;
+#endif
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, policy_len);
 	if (ret) {
 		dbg("%s: parse_tlv failed\n", __func__);
 		return false;

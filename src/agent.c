@@ -4508,6 +4508,64 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 	}
 }
 
+#if (EASYMESH_VERSION >= 6)
+static void parse_radio_mlo_ap_caps(struct ubus_request *req, int type,
+			      struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	static const struct blobmsg_policy stats_attr[] = {
+		[0] = { .name = "emlsr_supported", .type = BLOBMSG_TYPE_INT8 },
+		[1] = { .name = "emlmr_supported", .type = BLOBMSG_TYPE_INT8 },
+		[2] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
+		[3] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
+
+	};
+	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
+
+	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0])
+		re->wifi7_caps.ap_emlsr_support = !!blobmsg_get_u8(tb[0]);
+
+	if (tb[1])
+		re->wifi7_caps.ap_emlmr_support = !!blobmsg_get_u8(tb[1]);
+
+	if (tb[2])
+		re->wifi7_caps.max_ap_links = blobmsg_get_u32(tb[2]);
+
+	if (tb[3])
+		re->wifi7_caps.ap_ttlm = blobmsg_get_u32(tb[3]);
+}
+
+static void parse_radio_mlo_bsta_caps(struct ubus_request *req, int type,
+			      struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	static const struct blobmsg_policy stats_attr[] = {
+		[0] = { .name = "emlsr_supported", .type = BLOBMSG_TYPE_INT8 },
+		[1] = { .name = "emlmr_supported", .type = BLOBMSG_TYPE_INT8 },
+		[2] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
+		[3] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
+
+	};
+	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
+
+	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0])
+		re->wifi7_caps.bsta_emlsr_support = !!blobmsg_get_u8(tb[0]);
+
+	if (tb[1])
+		re->wifi7_caps.bsta_emlmr_support = !!blobmsg_get_u8(tb[1]);
+
+	if (tb[2])
+		re->wifi7_caps.max_bsta_links = blobmsg_get_u32(tb[2]);
+
+	if (tb[3])
+		re->wifi7_caps.bsta_ttlm = blobmsg_get_u32(tb[3]);
+}
+#endif
+
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -4529,6 +4587,10 @@ static void parse_radio(struct ubus_request *req, int type,
 		[13] = { .name = "vendor_id", .type = BLOBMSG_TYPE_STRING },
 		[14] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
 		[15] = { .name = "cac_methods", .type = BLOBMSG_TYPE_ARRAY },
+#if (EASYMESH_VERSION >= 6)
+		[16] = { .name = "ap_caps", .type = BLOBMSG_TYPE_TABLE },
+		[17] = { .name = "sta_caps", .type = BLOBMSG_TYPE_TABLE },
+#endif
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
@@ -4624,6 +4686,13 @@ static void parse_radio(struct ubus_request *req, int type,
 	if (tb[15])
 		parse_radio_cac_methods(req, type, tb[15]);
 
+#if (EASYMESH_VERSION >= 6)
+	if (tb[16])
+		parse_radio_mlo_ap_caps(req, type, tb[16]);
+
+	if (tb[17])
+		parse_radio_mlo_bsta_caps(req, type, tb[17]);
+#endif
 	//Put the preference as per the config file
 	agent_config_opclass(re);
 }

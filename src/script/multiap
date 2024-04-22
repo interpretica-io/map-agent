@@ -481,11 +481,24 @@ teardown_iface() {
 			#uci -q delete wireless.${section}.key
 			uci -q delete wireless.${section}.multi_ap_backhaul_ssid
 			uci -q delete wireless.${section}.multi_ap_backhaul_key
+			uci -q delete wireless.${section}.mld
 		}
 
 		config_load wireless
 
 		config_foreach write_wireless wifi-iface $1
+	}
+
+
+	mapagent_teardown_mld() {
+		local section=$1
+		local mld_id=$2
+
+		config_get id $section id
+
+		[ "$mld_id" != "$id" ] && return
+
+		uci -q delete mapagent.${section}
 	}
 
 	mapagent_teardown_bss() {
@@ -499,13 +512,15 @@ teardown_iface() {
 
 		[ "$iface" != "$ifname" ] && return
 
-		config_get ifname $section ifname
+		config_get mld_id $section mld_id
 		uci -q set mapagent.${section}.enabled="0"
-		#uci -q set mapagent.${section}.ssid="DISABLED-SSID"
-		#uci -q del mapagent.${section}.key
-		#uci -q del mapagent.${section}.vid
 
-		# subshell in hopes to maintain mapagent config loaded
+		[ "$mld_id" != "" ] && {
+			uci -q delete mapagent.${section}.mld_id
+			uci -q delete wireless.mld${mld_id}
+			config_foreach mapagent_teardown_mld mld $mld_id
+		}
+
 		(mapagent_teardown_wireless $ifname)
 	}
 

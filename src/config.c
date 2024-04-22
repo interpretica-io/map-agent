@@ -486,47 +486,91 @@ out:
 	return rv;
 }
 
-#if 0
-char *agent_config_get_ethwan(char *ifname)
+/*
+bool uci_add_wireless_iface_sec(const char *package_name, const char *interface_name,
+		const char *section_type, const char *section_name)
 {
 	struct uci_context *ctx;
+	struct uci_package *pkg;
+	struct uci_section *s = NULL;
 	struct uci_ptr ptr = {0};
+	bool ret = false;
+
+	if (!interface_name || !package_name)
+		return false;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
-		return NULL;
+		return false;
 
-	//ptr.value = value;
-	ptr.package = "ports";
-	ptr.section = "WAN";
+	if (uci_load(ctx, package_name, &pkg))
+		goto out_ctx;
+
+	ptr.p = pkg;
+
+	if (section_name) {
+		ptr.section = section_name;
+		ptr.value = section_type;
+		ptr.option = NULL;
+		uci_set(ctx, &ptr);
+		if (uci_save(ctx, ptr.p) != UCI_OK)
+			goto out_unload;
+	} else {
+		if (uci_add_section(ctx, pkg, section_type, &s) != UCI_OK)
+			goto out_unload;
+
+		if (uci_save(ctx, pkg) != UCI_OK)
+			goto out_unload;
+
+		ptr.section = s->e.name;
+	}
+
+	ptr.value = interface_name;
 	ptr.option = "ifname";
 	ptr.target = UCI_TYPE_OPTION;
+	uci_lookup_ptr(ctx, &ptr, NULL, false);
 
-	if (uci_lookup_ptr(ctx, &ptr, NULL, false)) {
-		uci_free_context(ctx);
-		return NULL;
-	}
+	uci_set(ctx, &ptr);
+	uci_save(ctx, ptr.p);
+	uci_commit(ctx, &pkg, false);
 
-	if (ptr.flags != UCI_LOOKUP_COMPLETE) {
-		uci_free_context(ctx);
-		return NULL;
-	}
-
-	strncpy(ifname, ptr.o->v.string, 15);
-
+	ret = true;
+out_unload:
+	uci_unload(ctx, pkg);
+out_ctx:
 	uci_free_context(ctx);
-	return ifname;
+	return ret;
 }
-#endif
-
+*/
 struct uci_section *config_add_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *config, const char *type,
-		const char *key, const char *value)
+		const char *name, const char *key, const char *value)
 {
 	struct uci_section *section = NULL;
 	struct uci_ptr ptr = {0};
-	int rv = -1;
 
+	ptr.p = pkg;
+
+	section = config_get_section(ctx, pkg, type, key, value);
+	if (!section) {
+		if (name) {
+			ptr.section = name;
+			ptr.value = type;
+			ptr.option = NULL;
+			uci_set(ctx, &ptr);
+			if (uci_save(ctx, ptr.p) != UCI_OK)
+				goto out;
+		} else {
+			if (uci_add_section(ctx, pkg, type, &section) != UCI_OK)
+				goto out;
+
+			if (uci_save(ctx, pkg) != UCI_OK)
+				goto out;
+		}
+	}
+
+
+#if 0
 	section = config_get_section(ctx, pkg, type, key, value);
 	if (!section) {
 		rv = uci_add_section(ctx, pkg, type, &section);
@@ -537,7 +581,7 @@ struct uci_section *config_add_section(struct uci_context *ctx,
 		if (rv)
 			goto out_pkg;
 	}
-
+#endif
 	ptr.value = value;
 	ptr.package = config;
 	ptr.section = section->e.name;
@@ -548,82 +592,10 @@ struct uci_section *config_add_section(struct uci_context *ctx,
 	uci_set(ctx, &ptr);
 	uci_save(ctx, ptr.p);
 
-out_pkg:
+out:
 	return section;
 }
 
-int config_add_default_wifi_iface(const char *config, const char *type,
-		const char *ifname, const char *device, const char *network,
-		const char *mode)
-{
-	struct uci_context *ctx;
-	struct uci_package *pkg;
-	struct uci_section *section;
-
-	ctx = uci_alloc_context();
-	if (!ctx)
-		goto out;
-
-	if (uci_load(ctx, config, &pkg) != UCI_OK) {
-		dbg("config file 'wireless' not found!\n");
-		goto out_uci;
-	}
-
-	section = config_add_section(ctx, pkg, config, type, "ifname", ifname);
-	if (!section)
-		return -1;
-
-
-	set_value(ctx, pkg, section, "device", device, UCI_TYPE_STRING);
-	set_value(ctx, pkg, section, "network", network, UCI_TYPE_STRING);
-	//set_value(ctx, pkg, section, "mode", mode, UCI_TYPE_STRING);
-
-	uci_commit(ctx, &pkg, false);
-
-	uci_unload(ctx, pkg);
-out_uci:
-	uci_free_context(ctx);
-out:
-	return 0;
-}
-
-int config_add_default_agent_iface(const char *config, const char *type,
-		const char *ifname, enum wifi_band band)
-{
-	struct uci_context *ctx;
-	struct uci_package *pkg;
-	struct uci_section *section;
-
-	ctx = uci_alloc_context();
-	if (!ctx)
-		goto out;
-
-	if (uci_load(ctx, config, &pkg) != UCI_OK) {
-		dbg("config file 'wireless' not found!\n");
-		goto out_uci;
-	}
-
-	section = config_add_section(ctx, pkg, config, type, "ifname", ifname);
-	if (!section)
-		return -1;
-
-	trace("band = %d\n", band);
-
-	if (band == BAND_5)
-		set_value(ctx, pkg, section, "band", "5", UCI_TYPE_STRING);
-	if (band == BAND_2)
-		set_value(ctx, pkg, section, "band", "2", UCI_TYPE_STRING);
-	if (band == BAND_6)
-		set_value(ctx, pkg, section, "band", "6", UCI_TYPE_STRING);
-
-	uci_commit(ctx, &pkg, false);
-
-	uci_unload(ctx, pkg);
-out_uci:
-	uci_free_context(ctx);
-out:
-	return 0;
-}
 
 /* below functions are mostly taken from ieee1905d */
 bool uci_check_wifi_iface(const char *package_name, const char *ifname,
@@ -1367,6 +1339,201 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 	return M2_PROCESS_OK;
 }
 /* end of functions taken from ieee1905d */
+
+#if (EASYMESH_VERSION >= 6)
+struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
+					    enum wifi_band band,
+					    char *ssid)
+{
+	struct netif_apcfg *ap = NULL;
+
+	list_for_each_entry(ap, &cfg->aplist, list) {
+		if (band == ap->band && !strcmp(ssid, ap->ssid))
+			return ap;
+	}
+
+	return NULL;
+}
+
+static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
+					char *ssid, char *key, char *type,
+					char *encryption, uint16_t vlanid,
+					bool add)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	bool updated = false;
+	char idstr[4] = {0};
+	int rc = -1;
+
+	if (id == 0) {
+		warn("%s: invalid mld-id:%d\n", __func__, id);
+		return -1;
+	}
+
+	warn("Applying map-agent MLD configuration:\n");
+	warn("  - ID              : %d\n", id);
+	warn("  - SSID            : %s\n", ssid);
+	warn("  - NETWORK_KEY     : %s\n", key);
+	warn("  - TYPE            : %s\n", type);
+	warn("  - AUTH_TYPE       : %s\n", encryption);
+	warn("  - VLANID          : %d\n", vlanid);
+
+
+	pkg = uci_load_pkg(&ctx, "mapagent");
+	if (!pkg)
+		return -1;
+
+	snprintf(idstr, sizeof(idstr), "%d", id);
+	if (add) {
+		section = config_add_section(ctx, pkg, UCI_AGENT, "mld", NULL, "id", idstr);
+		if (!section) {
+			warn("%s: failed to add mld section for id:%s\n", __func__,
+			     idstr);
+			goto out;
+		}
+	} else {
+		section = config_get_section(ctx, pkg, "mld", "id", idstr);
+		if (!section) {
+			warn("%s: failed to get mld section for id:%s\n", __func__,
+			     idstr);
+			goto out;
+		}
+	}
+
+	if (encryption && strlen(encryption)) {
+		dbg("%s: setting value encryption:%s\n", __func__, encryption);
+		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
+		updated = true;
+	}
+	if (ssid && strlen(ssid)) {
+		dbg("%s: setting value ssid:%s\n", __func__, ssid);
+		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
+		updated = true;
+	}
+	if (key && strlen(key)) {
+		dbg("%s: setting value key:%s\n", __func__, key);
+		set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
+		updated = true;
+	}
+	if (type && strlen(type)) {
+		dbg("%s: setting value type:%s\n", __func__, type);
+		set_value(ctx, pkg, section, "type", type, UCI_TYPE_STRING);
+		updated = true;
+	}
+	if (is_vid_valid(vlanid)) {
+		char vlanidstr[5] = {0};
+
+		snprintf(vlanidstr, sizeof(vlanidstr), "%d", vlanid);
+
+		set_value(ctx, pkg, section, "vid", vlanidstr, UCI_TYPE_STRING);
+		updated = true;
+	}
+
+	if (updated) {
+		uci_commit(ctx, &pkg, false);
+	}
+
+	rc = 0;
+out:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return rc;
+}
+
+int uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
+			  char *ssid, char *key, char *type, char *encryption,
+			  uint16_t vlanid)
+{
+	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, encryption,
+				      vlanid, false);
+}
+
+int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
+			 char *ssid, char *key, char *type,
+			 char *encryption, uint16_t vlanid)
+{
+	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, encryption,
+				      vlanid, true);
+}
+
+int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
+			 	  	   char *ssid, char *key,
+					   char *encryption)
+{
+	char mldname[16] = {0};
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section = NULL;
+	struct uci_element *e;
+	struct uci_ptr ptr = {0};
+
+	if (id == 0) {
+		warn("%s: invalid mld-id:%d\n", __func__, id);
+		return -1;
+	}
+
+	warn("Applying wireless MLD configuration:\n");
+	warn("  - ID              : %d\n", id);
+	warn("  - SSID            : %s\n", ssid);
+	warn("  - NETWORK_KEY     : %s\n", key);
+	warn("  - AUTH_TYPE       : %s\n", encryption);
+
+
+	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+	if (!pkg)
+		return -1;
+
+	snprintf(mldname, sizeof(mldname), "mld%d", id);
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if ((strncmp(s->type, "wifi-mld", 8)))
+			continue;
+
+		if ((strncmp(s->e.name, mldname, sizeof(mldname))))
+			continue;
+
+		section = s;
+		break;
+	}
+
+	if (!section) {
+		ptr.p = pkg;
+		ptr.section = mldname;
+		ptr.value = "wifi-mld";
+		ptr.option = NULL;
+		uci_set(ctx, &ptr);
+		if (uci_save(ctx, ptr.p) != UCI_OK)
+			goto out;
+		section = ptr.s;
+	}
+
+	set_value(ctx, pkg, section, "sae_pwe", "1", UCI_TYPE_STRING);
+	if (encryption && strlen(encryption)) {
+		dbg("%s: setting value encryption:%s\n", __func__, encryption);
+		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
+	}
+	if (ssid && strlen(ssid)) {
+		dbg("%s: setting value ssid:%s\n", __func__, ssid);
+		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
+	}
+	if (key && strlen(key)) {
+		dbg("%s: setting value key:%s\n", __func__, key);
+		set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
+	}
+
+	uci_commit(ctx, &pkg, false);
+out:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+
+	return 0;
+}
+
+#endif
 
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 		const char *name)
@@ -2492,6 +2659,9 @@ static int agent_config_get_ap(struct agent_config *a,
 		AP_TYPE,
 		AP_BSTA_DISALLOW,
 		AP_DISALLOW_ASSOC,
+#if (EASYMESH_VERSION >= 6)
+		AP_MLD_ID,
+#endif
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2513,7 +2683,10 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "vid", .type = UCI_TYPE_STRING },
 		{ .name = "type", .type = UCI_TYPE_STRING },
 		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST },
-		{ .name = "disallow_assoc", .type = UCI_TYPE_STRING }
+		{ .name = "disallow_assoc", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION >= 6)
+		{ .name = "mld_id", .type = UCI_TYPE_STRING },
+#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_apcfg *ap;
@@ -2677,6 +2850,10 @@ static int agent_config_get_ap(struct agent_config *a,
 	if (tb[AP_DISALLOW_ASSOC])
 		ap->disallow_assoc = atoi(tb[AP_DISALLOW_ASSOC]->v.string);
 
+#if (EASYMESH_VERSION >= 6)
+	if (tb[AP_MLD_ID])
+		ap->mld_id = atoi(tb[AP_MLD_ID]->v.string);
+#endif
 	return 0;
 }
 
@@ -2923,6 +3100,104 @@ out_error:
 
 #endif
 
+#if (EASYMESH_VERSION >= 6)
+static int agent_config_get_mld(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		MLD_ENABLED,
+		MLD_ID,
+		MLD_SSID,
+		MLD_KEY,
+		MLD_SEC,
+		MLD_VLAN,
+		MLD_TYPE,
+		NUM_MLD_ATTRS
+	};
+	const struct uci_parse_option opts[] = {
+		[MLD_ENABLED] = { .name = "enabled", .type = UCI_TYPE_STRING },
+		[MLD_ID] = { .name = "id", .type = UCI_TYPE_STRING },
+		[MLD_SSID] = { .name = "ssid", .type = UCI_TYPE_STRING },
+		[MLD_KEY] = { .name = "key", .type = UCI_TYPE_STRING },
+		[MLD_SEC] = { .name = "encryption", .type = UCI_TYPE_STRING },
+		[MLD_VLAN] = { .name = "vid", .type = UCI_TYPE_STRING },
+		[MLD_TYPE] = { .name = "type", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_MLD_ATTRS];
+	struct mld_credential *cred;
+
+	cred = calloc(1, sizeof(*cred));
+	if (!cred)
+		return -1;
+
+	uci_parse_section(s, opts, NUM_MLD_ATTRS, tb);
+
+	if (tb[MLD_ENABLED]) {
+		const char *val = tb[MLD_ENABLED]->v.string;
+
+		cred->enabled = atoi(val);
+	} else {
+		cred->enabled = true;
+	}
+
+	if (tb[MLD_ID]) {
+		const char *val = tb[MLD_ID]->v.string;
+
+		cred->id = atoi(val);
+	} else {
+		free(cred);
+		return -1;
+	}
+
+
+	if (tb[MLD_SSID])
+		strncpy((char *) cred->ssid, tb[MLD_SSID]->v.string, 32);
+
+	if (tb[MLD_SEC]) {
+		const char *encryption;
+
+		encryption = tb[MLD_SEC]->v.string;
+		strncpy(cred->encryption, encryption, sizeof(cred->encryption) - 1);
+	}
+
+	if (tb[MLD_KEY])
+		strncpy((char *) cred->key, tb[MLD_KEY]->v.string, 64);
+
+	if (tb[MLD_VLAN]) {
+		cred->vlanid = (uint16_t) atoi(tb[MLD_VLAN]->v.string);
+		if (!is_vid_valid(cred->vlanid)) {
+			dbg("|%s:%d| cred:%s vid:%d is not valid\n", __func__,
+			     __LINE__, cred->ssid, cred->vlanid);
+			free(cred);
+			return -1;
+		}
+	} else {
+		/* if missing option vid in ap section use 1 as default */
+		cred->vlanid = 1;
+	}
+
+	if (tb[MLD_TYPE]) {
+		const char *type = tb[MLD_TYPE]->v.string;
+
+		if (!strcmp(type, "backhaul"))
+			cred->multi_ap = 1;
+		else if (!strcmp(type, "fronthaul"))
+			cred->multi_ap = 2;
+		else if (!strcmp(type, "combined"))
+			cred->multi_ap = 3;
+		else {
+			free(cred);
+			return -1;
+		}
+	}
+
+	list_add(&cred->list, &a->mldlist);
+
+	return 0;
+
+}
+#endif
+
 int agent_config_load(struct agent_config *cfg)
 {
 	struct uci_context *ctx;
@@ -2982,6 +3257,10 @@ int agent_config_load(struct agent_config *cfg)
 		else if (!strcmp(s->type, "dpp_chirp"))
 			agent_config_get_dpp_chirp(cfg, s);
 #endif
+#if (EASYMESH_VERSION >= 6)
+		else if (!strcmp(s->type, "mld"))
+			agent_config_get_mld(cfg, s);
+#endif
 	}
 
 	uci_free_context(ctx);
@@ -2999,7 +3278,7 @@ int config_generate_radio(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, "radio", "device", device);
+	s = config_add_section(ctx, pkg, UCI_AGENT, "radio", NULL, "device", device);
 	if (!s)
 		return -1;
 
@@ -3027,8 +3306,8 @@ int config_generate_bsta_agent(struct agent_config *cfg, struct uci_context *ctx
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_BK_AGENT, "device",
-			device);
+	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_BK_AGENT, NULL, "device",
+			       device);
 	if (!s)
 		return -1;
 
@@ -3057,8 +3336,8 @@ int config_generate_ap_agent(struct agent_config *cfg, struct uci_context *ctx,
 	if (rv)
 		return -1;
 
-	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_AP_AGENT, "ifname",
-		ifname);
+	s = config_add_section(ctx, pkg, UCI_AGENT, UCI_AP_AGENT, NULL, "ifname",
+			       ifname);
 	if (!s) {
 		uci_unload(ctx, pkg);
 		return -1;
@@ -3483,6 +3762,9 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->chirplist);
 #endif
 	INIT_LIST_HEAD(&cfg->radiolist);
+#if (EASYMESH_VERSION >= 6)
+	INIT_LIST_HEAD(&cfg->mldlist);
+#endif
 
 #ifdef VENDOR_EXTENSION
 	INIT_LIST_HEAD(&cfg->extlist);
@@ -3580,6 +3862,19 @@ int clean_all_dpp_uris(struct agent_config *cfg)
 	return 0;
 }
 #endif
+#if (EASYMESH_VERSION >= 6)
+int clean_all_mlds(struct agent_config *cfg)
+{
+	struct mld_credential *p, *tmp;
+
+	list_for_each_entry_safe(p, tmp, &cfg->mldlist, list) {
+		list_del(&p->list);
+		free(p);
+	}
+
+	return 0;
+}
+#endif
 
 int agent_config_clean(struct agent_config *cfg)
 {
@@ -3588,6 +3883,9 @@ int agent_config_clean(struct agent_config *cfg)
 #endif
 #if (EASYMESH_VERSION > 2)
 	clean_all_dpp_uris(cfg);
+#endif
+#if (EASYMESH_VERSION >= 6)
+	clean_all_mlds(cfg);
 #endif
 	clean_all_ap(cfg);
 	clean_all_bk(cfg);
@@ -3599,6 +3897,7 @@ int agent_config_clean(struct agent_config *cfg)
 	}
 	if (cfg->cscfg)
 		free(cfg->cscfg);
+
 	return 0;
 }
 
@@ -3694,8 +3993,8 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	snprintf(opclassid_str, 20, "%u", opclass_id);
 	trace("|%s %d| opclass [ %s] channel no. [%d]\n", __func__, __LINE__,
 		opclassid_str, channel_num);
-	s = config_add_section(ctx, pkg, UCI_AGENT, "opclass", "opclassid",
-		opclassid_str);
+	s = config_add_section(ctx, pkg, UCI_AGENT, "opclass", NULL, "opclassid",
+			       opclassid_str);
 	if (!s) {
 		ret = -1;
 		goto out;
@@ -3889,3 +4188,8 @@ void uci_apply_bss_association_mode(const char *interface_name, bool disallow_as
 					  interface_name, "disallow_assoc",
 					  disallow_assoc ? "1" : "0");
 }
+
+
+#if (EASYMESH_VERSION >= 6)
+
+#endif

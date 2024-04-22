@@ -2112,6 +2112,7 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 						uint16_t mid)
 {
 	struct cmdu_buff *frm;
+	int i;
 
 	frm = cmdu_alloc_simple(CMDU_EARLY_AP_CAPABILITY_REPORT, &mid);
 	if (!frm) {
@@ -2123,22 +2124,54 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 	cmdu_set_mid(frm, mid);
 
 	if (agent_gen_ap_caps(a, frm)) {
-		dbg("%s: agent_gen_ap_caps failed.\n", __func__);
+		err("%s: agent_gen_ap_caps failed.\n", __func__);
 		goto out;
 	}
 
+	for (i = 0; i < a->num_radios; ++i) {
+		if (agent_gen_ap_radio_basic_cap(a, frm, a->radios + i)) {
+			err("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);
+			goto out;
+		}
+	}
+
+	/* AP HT Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		if (agent_gen_ap_ht_caps(a, frm, i))
+			dbg("%s: agent_gen_ap_ht_caps failed.\n", __func__);
+	}
+
+	/* AP VHT Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		if (agent_gen_ap_vht_caps(a, frm, i))
+			dbg("%s: agent_gen_ap_vht_caps failed.\n", __func__);
+	}
+
+	/* AP HE Capabilities TLV */
+	for (i = 0; i < a->num_radios; i++) {
+		if (agent_gen_ap_he_caps(a, frm, i))
+			dbg("%s: agent_gen_ap_he_caps failed.\n", __func__);
+	}
+
+	for (i = 0; i < a->num_radios; i++) {
+		if (agent_gen_ap_wifi6_caps(a, frm, a->radios + i))
+			dbg("%s: agent_gen_ap_wifi6_caps failed.\n", __func__);
+	}
+
+	for (i = 0; i < a->num_radios; ++i) {
+		if (agent_gen_ap_radio_adv_cap(a, frm, a->radios + i))
+			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
+	}
 	if (agent_gen_akm_suite_cap(a, frm)) {
-		dbg("%s: agent_gen_akm_suite_cap failed.\n", __func__);
+		err("%s: agent_gen_akm_suite_cap failed.\n", __func__);
 		goto out;
 	}
 
-	if (agent_gen_wifi7_agent_caps(a, frm)) {
-		dbg("%s: agent_gen_wifi7_agent_cap failed.\n", __func__);
-		goto out;
-	}
+	if (agent_gen_wifi7_agent_caps(a, frm))
+		err("%s: agent_gen_wifi7_agent_cap failed.\n", __func__);
 
 	if (agent_gen_profile2_ap_cap(a, frm)) {
-		dbg("%s: agent_gen_profile2_ap_cap failed.\n", __func__);
+		err("%s: agent_gen_profile2_ap_cap failed.\n", __func__);
 		goto out;
 	}
 

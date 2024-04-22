@@ -553,6 +553,35 @@ struct wifi_cac_request {
 	uint8_t report_failed_status;
 };
 
+#if (EASYMESH_VERSION >= 6)
+struct wifi7_radio_capabilities {
+	uint8_t max_ap_links;
+	uint8_t max_bsta_links;
+	uint8_t ap_ttlm;
+	uint8_t bsta_ttlm;
+
+	bool sta_non_mlo_support;
+	bool ap_str_support;
+	bool ap_nstr_support;
+	bool ap_emlsr_support;
+	bool ap_emlmr_support;
+
+	bool bsta_str_support;
+	bool bsta_nstr_support;
+	bool bsta_emlsr_support;
+	bool bsta_emlmr_support;
+
+	int ap_str_freqsep;
+	int ap_emlsr_freqsep;
+	int ap_emlmr_freqsep;
+
+	int bsta_str_freqsep;
+	int bsta_emlsr_freqsep;
+	int bsta_emlmr_freqsep;
+
+};
+#endif
+
 #define SHA256_LENGTH 32
 struct wifi_radio_element {
 	char name[16];
@@ -654,6 +683,10 @@ struct wifi_radio_element {
 	uint32_t cac_methods;			/**< bitmap of wifi_cac_method */
 	struct wifi_cac_request cac_request;
 	atimer_t preference_report_timer;
+#if (EASYMESH_VERSION >= 6)
+	struct wifi7_radio_capabilities wifi7_caps;
+#endif
+
 };
 
 struct wifi_netdev {

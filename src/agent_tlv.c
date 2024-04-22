@@ -4447,12 +4447,13 @@ int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
 }
 
 #endif
-#if (EASYMESH_VERSION > 5)
+#if (EASYMESH_VERSION >= 6)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 {
-	struct tlv *t;
+	struct wifi_radio_element *r = &a->radios[0];
 	struct tlv_wifi7_agent_caps *data;
 	int offset = 0;
+	struct tlv *t;
 	int i;
 
 	t = cmdu_reserve_tlv(frm, 512);
@@ -4464,11 +4465,11 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 	data = (struct tlv_wifi7_agent_caps *) t->data;
 
-	data->max_mldnum = 3;
+	data->max_mldnum = 8;
 	offset++;
-	data->max_linknum = 0xf0; /* 14 Affiliated APs, 0 affiliated BSTAs */
+	data->max_linknum = r->wifi7_caps.max_ap_links; /* 14 Affiliated APs, 0 affiliated BSTAs */
 	offset++;
-	data->flag = 0; /* Dont support TID-to-Link Mapping */
+	data->flag = r->wifi7_caps.ap_ttlm; /* Dont support TID-to-Link Mapping */
 	offset++;
 
 	offset += 13; /* reserved */
@@ -4477,28 +4478,89 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 	offset++;
 
 	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *r = a->radios + i;
+		struct wifi7_radio_capabilities *caps;
+		int cap_iter;
+
+		r = a->radios + i;
+
+		caps = &r->wifi7_caps;
 
 		memcpy(&t->data[offset], r->macaddr, 6);
 		offset += 6;
-		offset += 24; /* reserved */
+		t->data[offset++] = WIFI7_AP_STA_NON_MLO_SUPPORTED; /* sta_non_mlo */
+		offset += 23; /* reserved */
 
-		t->data[offset++] = WIFI7_AP_MLO_EMLMR_SUPPORTED; /* ap_mlo */
-		t->data[offset++] = 0; /* bsta_mlo */
-		t->data[offset++] = 0; /* ap_str->num */
-		t->data[offset++] = 0; /* ap_nstr->num */
-		t->data[offset++] = 0; /* ap_emlsr->num */
-		t->data[offset++] = 1; /* ap_emlmr->num */
-		memcpy(&t->data[offset], r->macaddr, 6);
-		offset += 6; /* ruid */
-		t->data[offset++] = 0; /* freq sep info provided */
+		if (caps->ap_str_support)
+			t->data[offset] |= WIFI7_AP_MLO_STR_SUPPORTED; /* ap_mlo */
+		if (caps->ap_nstr_support)
+			t->data[offset] |= WIFI7_AP_MLO_NSTR_SUPPORTED; /* ap_mlo */
+		if (caps->ap_emlsr_support)
+			t->data[offset] |= WIFI7_AP_MLO_EMLSR_SUPPORTED; /* ap_mlo */
+		if (caps->ap_emlmr_support)
+			t->data[offset] |= WIFI7_AP_MLO_EMLMR_SUPPORTED; /* ap_mlo */
+		offset++;
 
-		t->data[offset++] = 0; /* bsta_str->num */
-		t->data[offset++] = 0; /* bsta_nstr->num */
-		t->data[offset++] = 0; /* bsta_emlsr->num */
-		t->data[offset++] = 0; /* bsta_emlmr->num */
+		if (caps->bsta_str_support)
+			t->data[offset] |= WIFI7_BSTA_MLO_STR_SUPPORTED; /* bsta_mlo */
+		if (caps->bsta_nstr_support)
+			t->data[offset] |= WIFI7_BSTA_MLO_NSTR_SUPPORTED; /* bsta_mlo */
+		if (caps->bsta_emlsr_support)
+			t->data[offset] |= WIFI7_BSTA_MLO_EMLSR_SUPPORTED; /* bsta_mlo */
+		if (caps->bsta_emlmr_support)
+			t->data[offset] |= WIFI7_BSTA_MLO_EMLMR_SUPPORTED; /* bsta_mlo */
+		offset++;
 
-		//data->num_radio++;
+
+#define NUM_MLO_MODES 6
+		for (cap_iter = 0; cap_iter < NUM_MLO_MODES; cap_iter++) {
+			uint8_t *num = &t->data[offset++];
+			int j;
+
+			*num = 0;
+			for (j = 0; j < a->num_radios; j++) {
+				struct wifi_radio_element *subr = a->radios + i;
+				struct wifi7_radio_capabilities *caps2 = &subr->wifi7_caps;
+
+				if (cap_iter == 0 && caps->ap_str_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				} else if (cap_iter == 1 && caps->ap_emlsr_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				} else if (cap_iter == 2 && caps->ap_emlmr_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				} else if (cap_iter == 3 && caps->bsta_str_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				} else if (cap_iter == 4 && caps->bsta_emlsr_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				} else if (cap_iter == 5 && caps->bsta_emlmr_support &&
+					   caps2->ap_str_support) {
+					(*num)++;
+					memcpy(&t->data[offset], subr->macaddr, 6);
+					offset += 6;
+					t->data[offset++] = 0; /* freq sep info */
+				}
+			}
+		}
+#undef NUM_MLO_MODES
 	}
 
 	t->len = offset;
