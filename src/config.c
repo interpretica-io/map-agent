@@ -1511,7 +1511,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		section = ptr.s;
 	}
 
-	set_value(ctx, pkg, section, "sae_pwe", "1", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "sae_pwe", "2", UCI_TYPE_STRING);
 	if (encryption && strlen(encryption)) {
 		dbg("%s: setting value encryption:%s\n", __func__, encryption);
 		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
