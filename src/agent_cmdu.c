@@ -1485,9 +1485,17 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 	}
 
 	ret = agent_gen_tlv_backhaul_steer_resp(a, frm, target_bssid, macaddr,
-						res);
+						(res ? 0x01 : 0x00));
 	if (ret)
 		goto out;
+
+	if (res) {
+		ret = agent_gen_tlv_error_code(a, frm,
+				NULL, res);
+		if (ret)
+			goto out;
+	}
+
 
 	cmdu_put_eom(frm);
 

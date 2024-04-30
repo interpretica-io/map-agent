@@ -479,7 +479,7 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	cmdu = agent_gen_cmdu_backhaul_steer_resp(a,
 						  bk->bsta_steer.target_bssid,
 						  bk->macaddr,
-						  bk->bsta_steer.reason ? 0x01 : 0x00,
+						  bk->bsta_steer.reason,
 						  bk->bsta_steer.mid);
 	if (!cmdu)
 		return ret;
@@ -487,12 +487,6 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 	if (ul_ifname)
 		strncpy(cmdu->dev_ifname, ul_ifname, IFNAMSIZ - 1);
-	if (bk->bsta_steer.reason) {
-		ret = agent_gen_tlv_error_code(a, cmdu,
-				NULL, bk->bsta_steer.reason);
-		if (ret)
-			goto out;
-	}
 
 	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
 			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
@@ -504,7 +498,6 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 		     __func__, cmdu_get_type(cmdu));
 	}
 
-out:
 	cmdu_free(cmdu);
 	return ret;
 }
