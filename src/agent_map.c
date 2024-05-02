@@ -1146,60 +1146,86 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 	return 0;
 }
 
+#ifdef EASYMESH_VENDOR_EXT
+
+int handle_vendor_specific_disassociate_sta(void *agent,
+		struct tlv_vendor_disassociate_sta *tlv)
+{
+	struct agent *a = (struct agent *) agent;
+	uint16_t reason = 0;
+	struct sta *s;
+
+	s = find_sta_by_mac(a, tlv->macaddr);
+	if (!s || !s->vif) {
+		warn("%s: STA ("MACFMT") not found\n", __func__,
+			MAC2STR(tlv->macaddr));
+		return -1;
+	}
+
+	reason = BUF_GET_BE16(tlv->reason);
+	wifi_ubus_disconnect_sta(a->ubus_ctx, s->vif->ifname,
+				 tlv->macaddr, reason);
+	return 0;
+}
+
+#endif
 
 int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 			   struct node *n)
 {
 	trace("%s: --->\n", __func__);
 #ifdef EASYMESH_VENDOR_EXT
-	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
+	struct tlv_vendor_specific *tlv;
+	struct tlv_vendor_impl *tlv_impl;
+	const uint8_t vendor_oui[4] = {0};
+	uint32_t oui = 0;
 
 	if (!validate_vendor_specific(rx_cmdu, tv, 1, n->map_profile)) {
 		err("cmdu validation: [VENDOR_SPECIFIC] failed\n");
 		return -1;
 	}
 
-	if (tv[0][0]) {
-		struct tlv_vendor_disassociate_sta *tlv;
-		const uint8_t vendor_oui[4] = {0};
-		uint8_t oui2[3];
-		uint32_t oui = 0;
-		struct sta *s;
-		uint16_t reason = 0;
+	if (!tv[0][0]) {
+		return -1;
+	}
 
-		tlv = (struct tlv_vendor_disassociate_sta *)tv[0][0]->data;
+	tlv = (struct tlv_vendor_specific *)tv[0][0]->data;
 
-		BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #ifdef EASYMESH_VENDOR_EXT_OUI
-		oui = EASYMESH_VENDOR_EXT_OUI;
-		BUF_PUT_BE24(vendor_oui, oui);
+	oui = EASYMESH_VENDOR_EXT_OUI;
+	BUF_PUT_BE24(vendor_oui, oui);
 #endif
 
-		memcpy(oui2, vendor_oui, 3);
-		/* TODO: use the same vendor oui-type instead of a new oui2 */
-		oui2[2] += 2;
+	if (memcmp(vendor_oui, tlv->oui, 3)) {
+		warn("%s: unknown vendor TLV\n", __func__);
+		return -1;
+	}
 
-		/* if it is not a known vendor TLV, then drop */
-		if (memcmp(oui2, tlv->oui, 3)) {
-			warn("%s: vendor TLV not known\n", __func__);
-			return -1;
-		}
+	if (tv[0][0]->len < sizeof(struct tlv_vendor_impl)) {
+		warn("%s: invalid length of vendor TLV\n", __func__);
+		return -1;
+	}
 
-		s = find_sta_by_mac(a, tlv->macaddr);
-		if (!s || !s->vif) {
-			warn("%s: STA ("MACFMT") not found\n", __func__,
-					MAC2STR(tlv->macaddr));
-			return -1;
-		}
+	tlv_impl = (struct tlv_vendor_impl *)tv[0][0]->data;
 
-		reason = BUF_GET_BE16(tlv->reason);
-		wifi_ubus_disconnect_sta(a->ubus_ctx, s->vif->ifname,
-					 tlv->macaddr, reason);
+	switch (tlv_impl->vendor_type) {
+		case TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA:
+			if (tv[0][0]->len < sizeof(struct tlv_vendor_disassociate_sta)) {
+				warn("%s: invalid length of vendor Disassociate STA TLV\n",
+				     __func__);
+				return -1;
+			}
+			return handle_vendor_specific_disassociate_sta(agent,
+				(struct tlv_vendor_disassociate_sta *)tlv_impl);
+		default:
+			warn("%s: unknown type of vendor TLV\n", __func__);
+			break;
 	}
 
 #endif
-	return 0;
+	return -1;
 }
 
 int handle_link_metric_query(void *agent, struct cmdu_buff *rx_cmdu,

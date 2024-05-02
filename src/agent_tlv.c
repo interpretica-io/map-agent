@@ -3120,7 +3120,6 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	struct tlv_vendor_bbss *data;
 	int i, ret;
 	int offset = 0;
-	uint8_t oui2[3];
 	const uint8_t vendor_oui[4] = {0};
 	uint32_t oui = 0;
 
@@ -3138,12 +3137,15 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 	t->type = TLV_TYPE_VENDOR_SPECIFIC;
 
 	data = (struct tlv_vendor_bbss *) t->data;
-	/* TODO: use the same vendor oui-type instead of a new oui2 here */
-	memcpy(oui2, vendor_oui, 3);
-	oui2[2]++;
 
-	memcpy(data->oui, oui2, 3);
-	offset += 3;
+	/*
+	 * Fill basic vendor fields and then jump straight out of basic vendor
+	 * header
+	 */
+	memcpy(data->vendor_impl.vendor.oui, vendor_oui, 3);
+	data->vendor_impl.vendor_type = TLV_VENDOR_TYPE_IMPL_BBSS;
+	offset += sizeof(struct tlv_vendor_impl);
+
 	data->num_radios = a->num_radios;
 	offset += 1;
 

@@ -23,6 +23,8 @@
 enum tlv_vendor_type_impl {
 	TLV_VENDOR_TYPE_IMPL_UNSPEC = 0,
 	TLV_VENDOR_TYPE_IMPL_PROBE_REQ = 1, /* Probe Requests */
+	TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA = 2, /* Disassociate STA */
+	TLV_VENDOR_TYPE_IMPL_BBSS = 3, /* BBSS */
 };
 
 /* Vendor TLV structure for our implementation */
@@ -32,7 +34,7 @@ struct tlv_vendor_impl {
 } __attribute__((packed));
 
 struct tlv_vendor_bbss {
-	uint8_t oui[3];
+	struct tlv_vendor_impl vendor_impl;
 	uint8_t num_radios;
 	struct __attribute__((packed)) radio {
 		uint8_t radio_id[6];
@@ -44,7 +46,7 @@ struct tlv_vendor_bbss {
 } __attribute__((packed));
 
 struct tlv_vendor_disassociate_sta {
-	uint8_t oui[3];
+	struct tlv_vendor_impl vendor_impl;
 	uint8_t macaddr[6];
 	uint16_t reason;
 } __attribute__((packed));
