@@ -312,7 +312,9 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 
 /* END TODO */
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
-		const char *ifname);
+						  const char *device);
+struct agent_config_radio *get_agent_config_radio_from_iface(struct agent_config *c,
+							     const char *ifname);
 char *agent_config_get_ethwan(char *ifname);
 
 int agent_config_init(struct agent *a, struct agent_config *cfg);

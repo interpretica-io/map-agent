@@ -327,8 +327,16 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 	const char *radio;
 
 	radio = wifi_ifname_to_radio(a, ifname);
-	if (!radio)
-		return NULL;
+	if (!radio) {
+		struct agent_config_radio *rcfg;
+
+		/* do a backup lookup from configs */
+		rcfg = get_agent_config_radio_from_iface(&a->cfg, ifname);
+		if (!rcfg)
+			return NULL;
+
+		radio = (char *)rcfg->name;
+	}
 
 	return wifi_radio_to_radio_element(a, radio);
 }

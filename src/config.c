@@ -1594,16 +1594,37 @@ static struct steer_policy *get_steer_policy_by_name(struct netif_apcfg *c,
 }
 
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
-							const char *ifname)
+							const char *device)
 {
 	struct agent_config_radio *p;
 
 	list_for_each_entry(p, &c->radiolist, list) {
-		if (!strcmp(ifname, p->name))
+		if (!strcmp(device, p->name))
 			return p;
 	}
 
 	return NULL;
+}
+
+struct agent_config_radio *get_agent_config_radio_from_iface(struct agent_config *c,
+							const char *ifname)
+{
+	struct netif_apcfg *apcfg;
+	struct netif_bkcfg *bkcfg;
+	char *device;
+
+	apcfg = get_netif_apcfg_by_name(c, ifname);
+	if (apcfg) {
+		device = (char *)apcfg->device;
+	} else {
+		bkcfg = get_netif_bkcfg_by_name(c, ifname);
+		if (!bkcfg)
+			return NULL;
+
+		device = (char *)bkcfg->device;
+	}
+
+	return get_agent_config_radio(c, device);
 }
 
 void stax_add_entry(struct list_head *h, char *sta_macstr)
