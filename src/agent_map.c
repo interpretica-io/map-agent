@@ -3615,7 +3615,7 @@ static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 			     __func__, __LINE__, p->ifname);
 			return -1;
 		}
-		ret = memcmp(radio_id, &radio->macaddr, 6);
+		ret = memcmp(radio_id, radio->macaddr, 6);
 		if (ret == 0) {
 			if (p->cfg->multi_ap != 2)
 				continue;
