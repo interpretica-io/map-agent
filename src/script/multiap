@@ -1116,7 +1116,56 @@ update_isolate_ebtables() {
 
 }
 
+update_acs() {
+	local band=$1
+	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+	local bk_type
+
+
+	[ "$brcm_setup" != "1" ] && return; # today only supported for brcm
+
+	set_acs() {
+		local section=$1
+		local mode=$2
+		local tband=$3
+		local channel
+
+		config_get type $section type
+		config_get band $section band
+		config_get ifname $section ifname
+		config_get device $section device
+
+		[ "$device" = "" ] && return
+
+		channel="$(uci -q get wireless.${device}.channel)"
+
+		[ "$channel" != "auto" ] && return
+
+		[ "$tband" = "" -o  "$band" = "$tband" ] || return
+
+		[ "$type" != "fronthaul" ] && return
+
+		acs_cli2 -i $ifname mode $mode > /dev/null 2>&1
+	}
+
+	bk_type=$(
+		flock -x 200
+		json_load "$(cat $MAPFILE)"
+		json_get_var bk_type type
+		json_cleanup
+		echo $bk_type
+	) 200>/var/lock/map.backhaul.lock
+
+	config_load mapagent
+	if [ "$bk_type" = "eth" ]; then
+		config_foreach set_acs ap "2" $band
+	elif [ "$bk_type" = "wifi" ]; then
+		config_foreach set_acs ap "0" $band
+	fi
+}
+
 set_uplink() {
+	local island_prevention="$(uci -q get mapagent.agent.island_prevention)"
 	local type=$1
 	local ifname=$2
 	local hwaddr
@@ -1135,11 +1184,10 @@ set_uplink() {
 	) 200>/var/lock/map.backhaul.lock
 	json_cleanup
 
-	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
-
 	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
 		ubus call map.agent toggle_fh '{"enable":true, "prevent_island":true, "ifname":"all"}'
 	fi
+	update_acs
 	update_isolate_ebtables
 }
 
@@ -1220,6 +1268,7 @@ case "$func" in
 	bsta_use_link) bsta_use_link $@;;
 	bsta_swap_to_link) bsta_swap_to_link $@;;
 	bsta_set_channel) bsta_set_channel $@;;
+	update_acs) update_acs $@;;
 	set_uplink) set_uplink $@;;
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;

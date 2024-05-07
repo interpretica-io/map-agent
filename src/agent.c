@@ -2974,7 +2974,6 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		/* completely re-init data */
 		timer_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
-
 		if (may_enable_fhs(a))
 			/* Enable fronthauls */
 			timer_set(&a->enable_fhs_scheduler,
@@ -5906,6 +5905,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			update_neighbors_from_scancache(a, &re->scanresults);
 		}
 	}
+	agent_exec_platform_scripts("update_acs");
 }
 
 int agent_get_system_info(struct agent *a)
