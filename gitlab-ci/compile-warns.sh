@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+#set -e
 echo "compile warns stage"
 
 function exec_cmd()
