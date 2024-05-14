@@ -1536,6 +1536,33 @@ out:
 	return 0;
 }
 
+struct mld_credential *agent_get_mld_credential_by_id(struct agent_config *cfg,
+						      uint8_t id)
+{
+	struct mld_credential *mld = NULL;
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		if (mld->id == id)
+			return mld;
+	}
+
+
+	return NULL;
+}
+
+struct mld_credential *agent_create_mld(struct agent_config *cfg, uint8_t id)
+{
+	struct mld_credential *mld;
+
+	mld = calloc(1, sizeof(*mld));
+	if (!mld)
+		return NULL;
+
+	mld->id = id;
+
+	return mld;
+}
+
 #endif
 
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
@@ -3163,11 +3190,26 @@ static int agent_config_get_mld(struct agent_config *a,
 	struct uci_option *tb[NUM_MLD_ATTRS];
 	struct mld_credential *cred;
 
-	cred = calloc(1, sizeof(*cred));
-	if (!cred)
-		return -1;
-
 	uci_parse_section(s, opts, NUM_MLD_ATTRS, tb);
+
+	if (tb[MLD_ID]) {
+		const char *val = tb[MLD_ID]->v.string;
+		uint8_t id;
+
+		id = atoi(val);
+
+		cred = agent_get_mld_credential_by_id(cfg, id);
+		if (!cred) {
+			cred = agent_create_mld(cfg, id);
+			if (!cred) {
+				warn("%s: OOM!\n", __func__);
+				return -1;
+			}
+		}
+	} else {
+		warn("%s: MLD section missing ID!\n", __func__);
+		return -1;
+	}
 
 	if (tb[MLD_ENABLED]) {
 		const char *val = tb[MLD_ENABLED]->v.string;
@@ -3176,16 +3218,6 @@ static int agent_config_get_mld(struct agent_config *a,
 	} else {
 		cred->enabled = true;
 	}
-
-	if (tb[MLD_ID]) {
-		const char *val = tb[MLD_ID]->v.string;
-
-		cred->id = atoi(val);
-	} else {
-		free(cred);
-		return -1;
-	}
-
 
 	if (tb[MLD_SSID])
 		strncpy((char *) cred->ssid, tb[MLD_SSID]->v.string, 32);
