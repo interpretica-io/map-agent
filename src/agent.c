@@ -214,6 +214,7 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 {
 	int i, j;
 	const char *ret;
+	struct agent_config_radio *rcfg;
 
 	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
 		for (j = 0; j < WIFI_IFACE_MAX_NUM; j++) {
@@ -224,6 +225,13 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 				return ret;
 			}
 		}
+	}
+
+	/* do a backup lookup from configs */
+	rcfg = get_agent_config_radio_from_iface(&a->cfg, ifname);
+	if (rcfg) {
+		ret = rcfg->name;
+		return ret;
 	}
 
 	trace("|%s %d| couldn't find radio for ifname %s\n",
@@ -327,16 +335,8 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 	const char *radio;
 
 	radio = wifi_ifname_to_radio(a, ifname);
-	if (!radio) {
-		struct agent_config_radio *rcfg;
-
-		/* do a backup lookup from configs */
-		rcfg = get_agent_config_radio_from_iface(&a->cfg, ifname);
-		if (!rcfg)
-			return NULL;
-
-		radio = (char *)rcfg->name;
-	}
+	if (!radio)
+		return NULL;
 
 	return wifi_radio_to_radio_element(a, radio);
 }
