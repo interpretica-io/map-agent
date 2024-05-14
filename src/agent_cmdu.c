@@ -1193,11 +1193,8 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION > 2)
 		if (a->cfg.map_profile > 2) {
 			/* AP Wi-Fi 6 Capabilities TLV */
-			for (i = 0; i < a->num_radios; i++) {
+			for (i = 0; i < a->num_radios; i++)
 				ret = agent_gen_ap_wifi6_caps(a, resp, a->radios + i);
-				if (ret)
-					goto error;
-			}
 
 			/* Device 1905 Layer Security Capability TLV */
 			ret = agent_gen_device_1905_layer_security_cap(a, resp);
