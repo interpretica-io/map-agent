@@ -2203,7 +2203,7 @@ error_cleanup:
 }
 
 #if (EASYMESH_VERSION >= 6)
-static int mlo_process_mld_config(struct agent *a, uint8_t *tlv_data)
+static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 {
 	struct tlv_ap_mld_config *tlv = (struct tlv_ap_mld_config *) tlv_data;
 	uint8_t num_mlds;
@@ -2290,7 +2290,7 @@ static int mlo_process_mld_config(struct agent *a, uint8_t *tlv_data)
 				uci_apply_wireless_mld_config(&a->cfg, id, (char *)ssid, key, encryption);
 			}
 
-			if (strlen((char *)ssid) && key && strlen(type) && encryption)
+			if (!mld_complete && strlen((char *)ssid) && key && strlen(type) && encryption)
 				mld_complete = true;
 
 			snprintf(idstr, sizeof(idstr), "%d", id);
@@ -2306,6 +2306,108 @@ static int mlo_process_mld_config(struct agent *a, uint8_t *tlv_data)
 		}
 	}
 
+	return 0;
+}
+
+static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
+{
+	//struct tlv_bsta_mld_config *tlv = (struct tlv_bsta_mld_config *) tlv_data;
+	bool bsta_mac_present = false;
+	bool ap_mac_present = false;
+	uint8_t num_affiliated_bstas;
+	bool added = false;
+	int offset = 0;
+	uint8_t caps;
+	int i;
+
+	UNUSED(ap_mac_present);
+	UNUSED(bsta_mac_present);
+
+	bsta_mac_present = (tlv_data[offset] & BSTA_MLD_CONF_BSTA_MLD_ADDR_VALID);
+	ap_mac_present = (tlv_data[offset] & BSTA_MLD_CONF_AP_MLD_ADDR_VALID);
+	offset++;
+
+	offset += 6; /* skip bSTA_MLD_MAC_Addr */
+	offset += 6; /* skip AP_MLD_MAC_Addr */
+
+	caps = tlv_data[offset++];
+	UNUSED(caps); /* TODO: compare against our local caps */
+
+	offset += 17; /* step past reserved bytes */
+
+	num_affiliated_bstas = tlv_data[offset++];
+	for (i = 0; i < num_affiliated_bstas; i++) {
+		bool affiliated_mac_present = false;
+		struct mld_credential *mld = NULL;
+		struct wifi_radio_element *re;
+		struct netif_bkcfg *bkcfg;
+		uint8_t ruid[6] = {0};
+		char mldname[16] = {0};
+		char idstr[4] = {0};
+		uint8_t id = 0;
+
+		UNUSED(affiliated_mac_present);
+
+		affiliated_mac_present = (tlv_data[offset++] & BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID);
+
+		memcpy(ruid, &tlv_data[offset], 6);
+		offset += 6;
+
+		offset += 6; /* skip Affilated_bSTA_MAC_Addr */
+		offset += 19; /* step past reserved bytes */
+
+		re = wifi_get_radio_by_mac(a, ruid);
+		if (!re) {
+			warn("%s: no radio with ruid:"MACFMT"\n",
+				__func__, MAC2STR(ruid));
+			continue;
+		}
+
+		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
+		if (!bkcfg) {
+			warn("%s: no bsta with band:%d\n",
+				__func__, re->band);
+			continue;
+		}
+
+		if (bkcfg->onboarded == false) {
+			warn("%s: bsta:%s is not yet onboarded, skip\n", __func__, bkcfg->name);
+			continue;
+		}
+
+		mld = agent_get_bsta_mld_credential_by_ssid(&a->cfg, bkcfg->ssid);
+		if (mld) {
+			id = mld->id;
+		} else {
+			id = a->cfg.num_mld + 1;
+		}
+
+		if (!added) {
+			/* only add once per TLV
+			 * all bstas that are a part of the MLD must
+			 * have the same credentials
+			 */
+
+			uci_apply_agent_mld_config(&a->cfg, id,
+						   bkcfg->ssid, bkcfg->key,
+						   "station", bkcfg->encryption,
+						   0);
+
+			uci_apply_wireless_mld_config(&a->cfg, id,
+						      bkcfg->ssid, bkcfg->key,
+						      bkcfg->encryption);
+			added = true;
+		}
+
+		snprintf(idstr, sizeof(idstr), "%d", id);
+		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
+						  bkcfg->name, "mld_id", idstr);
+
+		snprintf(mldname, sizeof(mldname), "mld%d", id);
+		uci_set_wireless_interface_option("wireless", "wifi-iface",
+						  "ifname", bkcfg->name,
+						  "mld", mldname);
+	}
 	return 0;
 }
 #endif
@@ -2552,16 +2654,23 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
-	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
-				__func__, __LINE__, radio->name);
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
 
 #if (EASYMESH_VERSION >= 6)
 	if (tv[4][0])
-		mlo_process_mld_config(a, tv[4][0]->data);
+		mlo_process_ap_mld_config(a, tv[4][0]->data);
+
+	if (tv[5][0])
+		mlo_process_bsta_mld_config(a, tv[5][0]->data);
 #endif
+
+	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
+				__func__, __LINE__, radio->name);
+
+
+
 
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 

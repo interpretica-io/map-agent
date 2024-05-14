@@ -4534,27 +4534,27 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 		memcpy(&t->data[offset], r->macaddr, 6);
 		offset += 6;
-		t->data[offset++] = WIFI7_AP_STA_NON_MLO_SUPPORTED; /* sta_non_mlo */
+		t->data[offset++] = WIFI7_AP_STA_NON_MLO_SUPPORTED;
 		offset += 23; /* reserved */
 
 		if (caps->ap_str_support)
-			t->data[offset] |= WIFI7_AP_MLO_STR_SUPPORTED; /* ap_mlo */
+			t->data[offset] |= WIFI7_AP_MLO_STR_SUPPORTED;
 		if (caps->ap_nstr_support)
-			t->data[offset] |= WIFI7_AP_MLO_NSTR_SUPPORTED; /* ap_mlo */
+			t->data[offset] |= WIFI7_AP_MLO_NSTR_SUPPORTED;
 		if (caps->ap_emlsr_support)
-			t->data[offset] |= WIFI7_AP_MLO_EMLSR_SUPPORTED; /* ap_mlo */
+			t->data[offset] |= WIFI7_AP_MLO_EMLSR_SUPPORTED;
 		if (caps->ap_emlmr_support)
-			t->data[offset] |= WIFI7_AP_MLO_EMLMR_SUPPORTED; /* ap_mlo */
+			t->data[offset] |= WIFI7_AP_MLO_EMLMR_SUPPORTED;
 		offset++;
 
 		if (caps->bsta_str_support)
-			t->data[offset] |= WIFI7_BSTA_MLO_STR_SUPPORTED; /* bsta_mlo */
+			t->data[offset] |= WIFI7_BSTA_MLO_STR_SUPPORTED;
 		if (caps->bsta_nstr_support)
-			t->data[offset] |= WIFI7_BSTA_MLO_NSTR_SUPPORTED; /* bsta_mlo */
+			t->data[offset] |= WIFI7_BSTA_MLO_NSTR_SUPPORTED;
 		if (caps->bsta_emlsr_support)
-			t->data[offset] |= WIFI7_BSTA_MLO_EMLSR_SUPPORTED; /* bsta_mlo */
+			t->data[offset] |= WIFI7_BSTA_MLO_EMLSR_SUPPORTED;
 		if (caps->bsta_emlmr_support)
-			t->data[offset] |= WIFI7_BSTA_MLO_EMLMR_SUPPORTED; /* bsta_mlo */
+			t->data[offset] |= WIFI7_BSTA_MLO_EMLMR_SUPPORTED;
 		offset++;
 
 
@@ -4573,37 +4573,37 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				} else if (cap_iter == 1 && caps->ap_emlsr_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				} else if (cap_iter == 2 && caps->ap_emlmr_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				} else if (cap_iter == 3 && caps->bsta_str_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				} else if (cap_iter == 4 && caps->bsta_emlsr_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				} else if (cap_iter == 5 && caps->bsta_emlmr_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
 					memcpy(&t->data[offset], subr->macaddr, 6);
 					offset += 6;
-					t->data[offset++] = 0; /* freq sep info */
+					t->data[offset++] = 0;
 				}
 			}
 		}

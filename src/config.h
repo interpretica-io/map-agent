@@ -71,13 +71,21 @@ enum agent_steer_policy {
 };
 
 #if (EASYMESH_VERSION >= 6)
+enum mld_type {
+	MLD_TYPE_UNKNOWN,
+	MLD_TYPE_BACKHAUL_BSS,
+	MLD_TYPE_FRONTHAUL_BSS,
+	MLD_TYPE_COMBINED_BSS,
+	MLD_TYPE_BACKHAUL_STA,
+};
+
 struct mld_credential {
 	uint8_t id;
 	uint8_t key[65];
 	uint8_t ssid[33];
 	char encryption[32];
 	uint16_t vlanid;
-	uint8_t multi_ap;
+	enum mld_type type;
 	bool enabled;
 	uint8_t num_affiliated_aps;
 	struct list_head list;
@@ -242,6 +250,7 @@ struct agent_config {
 	bool persist_uri;
 #endif
 #if (EASYMESH_VERSION >= 6)
+	int num_mld;
 	struct list_head mldlist;
 #endif
 
@@ -386,9 +395,13 @@ bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		char *encrypt_val, size_t elen, int *mfp);
 
 #if (EASYMESH_VERSION >= 6)
+struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
+					      enum wifi_band band);
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid);
+struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
+							     char *ssid);
 int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
 			 char *ssid, char *key, char *type,
 			 char *encryption, uint16_t vlanid);

@@ -831,11 +831,11 @@ bool validate_ap_autoconfig_wsc(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAX
 #if (EASYMESH_VERSION >= 6)
 		[4] = { .type = MAP_TLV_AP_MLD_CONFIG,
 			.present = TLV_PRESENT_OPTIONAL_ONE,
-			.minlen = 1, /* tlv_ap_radio_adv_cap */
+			.minlen = 1,
 		},
 		[5] = { .type = MAP_TLV_BACKHAUL_STA_MLD_CONFIG,
 			.present = TLV_PRESENT_OPTIONAL_ONE,
-			.minlen = 1, /* tlv_ap_radio_adv_cap */
+			.minlen = 1,
 		},
 #endif
 

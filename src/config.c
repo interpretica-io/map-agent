@@ -1344,6 +1344,64 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 /* end of functions taken from ieee1905d */
 
 #if (EASYMESH_VERSION >= 6)
+struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
+							     char *ssid)
+{
+	struct mld_credential *mld = NULL;
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		if (mld->type == MLD_TYPE_BACKHAUL_STA &&
+		    !strcmp(ssid, (char *)mld->ssid))
+			return mld;
+	}
+
+
+	return NULL;
+}
+
+struct mld_credential *agent_get_mld_credential_by_id(struct agent_config *cfg,
+						      uint8_t id)
+{
+	struct mld_credential *mld = NULL;
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		if (mld->id == id)
+			return mld;
+	}
+
+
+	return NULL;
+}
+
+struct mld_credential *agent_create_mld(struct agent_config *cfg, uint8_t id)
+{
+	struct mld_credential *mld;
+
+	mld = calloc(1, sizeof(*mld));
+	if (!mld)
+		return NULL;
+
+	mld->id = id;
+	mld->enabled = true;
+	mld->vlanid = 1;
+	list_add(&mld->list, &cfg->mldlist);
+	cfg->num_mld++;
+	return mld;
+}
+
+struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
+					      enum wifi_band band)
+{
+	struct netif_bkcfg *bk = NULL;
+
+	list_for_each_entry(bk, &cfg->bklist, list) {
+		if (band == bk->band)
+			return bk;
+	}
+
+	return NULL;
+}
+
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid)
@@ -1363,6 +1421,7 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 					char *encryption, uint16_t vlanid,
 					bool add)
 {
+	struct mld_credential *mld = NULL;
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_section *section;
@@ -1390,11 +1449,22 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 
 	snprintf(idstr, sizeof(idstr), "%d", id);
 	if (add) {
-		section = config_add_section(ctx, pkg, UCI_AGENT, "mld", NULL, "id", idstr);
+		section = config_get_section(ctx, pkg, "mld", "id", idstr);
 		if (!section) {
-			warn("%s: failed to add mld section for id:%s\n", __func__,
-			     idstr);
-			goto out;
+			section = config_add_section(ctx, pkg, UCI_AGENT, "mld", NULL, "id", idstr);
+			if (!section) {
+				warn("%s: failed to add mld section for id:%s\n", __func__, idstr);
+				goto out;
+			}
+		}
+
+		mld = agent_get_mld_credential_by_id(cfg, id);
+		if (!mld) {
+			mld = agent_create_mld(cfg, id);
+			if (!mld) {
+				warn("%s: OOM!\n", __func__);
+				goto out;
+			}
 		}
 	} else {
 		section = config_get_section(ctx, pkg, "mld", "id", idstr);
@@ -1403,34 +1473,51 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 			     idstr);
 			goto out;
 		}
+
+		mld = agent_get_mld_credential_by_id(cfg, id);
+		if (!mld) {
+			warn("%s: OOM!\n", __func__);
+			goto out;
+		}
 	}
 
 	if (encryption && strlen(encryption)) {
 		dbg("%s: setting value encryption:%s\n", __func__, encryption);
 		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
+		strncpy(mld->encryption, encryption, sizeof(mld->encryption) - 1);
 		updated = true;
 	}
 	if (ssid && strlen(ssid)) {
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);
 		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
+		strncpy((char *) mld->ssid, ssid, 32);
 		updated = true;
 	}
 	if (key && strlen(key)) {
 		dbg("%s: setting value key:%s\n", __func__, key);
 		set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
+		strncpy((char *) mld->key, key, 64);
 		updated = true;
 	}
 	if (type && strlen(type)) {
 		dbg("%s: setting value type:%s\n", __func__, type);
 		set_value(ctx, pkg, section, "type", type, UCI_TYPE_STRING);
+		if (!strcmp(type, "backhaul"))
+			mld->type = MLD_TYPE_BACKHAUL_BSS;
+		else if (!strcmp(type, "fronthaul"))
+			mld->type = MLD_TYPE_FRONTHAUL_BSS;
+		else if (!strcmp(type, "combined"))
+			mld->type = MLD_TYPE_COMBINED_BSS;
+		else if (!strcmp(type, "station"))
+			mld->type = MLD_TYPE_BACKHAUL_STA;
 		updated = true;
 	}
 	if (is_vid_valid(vlanid)) {
 		char vlanidstr[5] = {0};
 
 		snprintf(vlanidstr, sizeof(vlanidstr), "%d", vlanid);
-
 		set_value(ctx, pkg, section, "vid", vlanidstr, UCI_TYPE_STRING);
+		mld->vlanid = vlanid;
 		updated = true;
 	}
 
@@ -1535,34 +1622,6 @@ out:
 
 	return 0;
 }
-
-struct mld_credential *agent_get_mld_credential_by_id(struct agent_config *cfg,
-						      uint8_t id)
-{
-	struct mld_credential *mld = NULL;
-
-	list_for_each_entry(mld, &cfg->mldlist, list) {
-		if (mld->id == id)
-			return mld;
-	}
-
-
-	return NULL;
-}
-
-struct mld_credential *agent_create_mld(struct agent_config *cfg, uint8_t id)
-{
-	struct mld_credential *mld;
-
-	mld = calloc(1, sizeof(*mld));
-	if (!mld)
-		return NULL;
-
-	mld->id = id;
-
-	return mld;
-}
-
 #endif
 
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
@@ -3188,7 +3247,7 @@ static int agent_config_get_mld(struct agent_config *a,
 		[MLD_TYPE] = { .name = "type", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_MLD_ATTRS];
-	struct mld_credential *cred;
+	struct mld_credential *mld;
 
 	uci_parse_section(s, opts, NUM_MLD_ATTRS, tb);
 
@@ -3198,10 +3257,10 @@ static int agent_config_get_mld(struct agent_config *a,
 
 		id = atoi(val);
 
-		cred = agent_get_mld_credential_by_id(cfg, id);
-		if (!cred) {
-			cred = agent_create_mld(cfg, id);
-			if (!cred) {
+		mld = agent_get_mld_credential_by_id(a, id);
+		if (!mld) {
+			mld = agent_create_mld(a, id);
+			if (!mld) {
 				warn("%s: OOM!\n", __func__);
 				return -1;
 			}
@@ -3214,54 +3273,56 @@ static int agent_config_get_mld(struct agent_config *a,
 	if (tb[MLD_ENABLED]) {
 		const char *val = tb[MLD_ENABLED]->v.string;
 
-		cred->enabled = atoi(val);
+		mld->enabled = atoi(val);
 	} else {
-		cred->enabled = true;
+		mld->enabled = true;
 	}
 
 	if (tb[MLD_SSID])
-		strncpy((char *) cred->ssid, tb[MLD_SSID]->v.string, 32);
+		strncpy((char *) mld->ssid, tb[MLD_SSID]->v.string, 32);
 
 	if (tb[MLD_SEC]) {
 		const char *encryption;
 
 		encryption = tb[MLD_SEC]->v.string;
-		strncpy(cred->encryption, encryption, sizeof(cred->encryption) - 1);
+		strncpy(mld->encryption, encryption, sizeof(mld->encryption) - 1);
 	}
 
 	if (tb[MLD_KEY])
-		strncpy((char *) cred->key, tb[MLD_KEY]->v.string, 64);
+		strncpy((char *) mld->key, tb[MLD_KEY]->v.string, 64);
 
 	if (tb[MLD_VLAN]) {
-		cred->vlanid = (uint16_t) atoi(tb[MLD_VLAN]->v.string);
-		if (!is_vid_valid(cred->vlanid)) {
+		mld->vlanid = (uint16_t) atoi(tb[MLD_VLAN]->v.string);
+		if (!is_vid_valid(mld->vlanid)) {
 			dbg("|%s:%d| cred:%s vid:%d is not valid\n", __func__,
-			     __LINE__, cred->ssid, cred->vlanid);
-			free(cred);
+			     __LINE__, mld->ssid, mld->vlanid);
+			free(mld);
 			return -1;
 		}
 	} else {
 		/* if missing option vid in ap section use 1 as default */
-		cred->vlanid = 1;
+		mld->vlanid = 1;
 	}
 
 	if (tb[MLD_TYPE]) {
 		const char *type = tb[MLD_TYPE]->v.string;
 
 		if (!strcmp(type, "backhaul"))
-			cred->multi_ap = 1;
+			mld->type = MLD_TYPE_BACKHAUL_BSS;
 		else if (!strcmp(type, "fronthaul"))
-			cred->multi_ap = 2;
+			mld->type = MLD_TYPE_FRONTHAUL_BSS;
 		else if (!strcmp(type, "combined"))
-			cred->multi_ap = 3;
+			mld->type = MLD_TYPE_COMBINED_BSS;
+		else if (!strcmp(type, "station"))
+			mld->type = MLD_TYPE_BACKHAUL_STA;
 		else {
-			free(cred);
+			list_del(&mld->list);
+			free(mld);
 			return -1;
 		}
 	}
 
-	list_add(&cred->list, &a->mldlist);
-
+	a->num_mld++;
 	return 0;
 
 }
@@ -3285,6 +3346,9 @@ int agent_config_load(struct agent_config *cfg)
 	}
 
 	a->own_peer->e_req.num_bsta = 0;
+#endif
+#if (EASYMESH_VERSION >= 6)
+	cfg->num_mld = 0;
 #endif
 #endif
 
