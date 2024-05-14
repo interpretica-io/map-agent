@@ -91,6 +91,7 @@ struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 struct cmdu_buff *agent_gen_vendor_specific_probe_req(
 	struct agent *a,
 	uint8_t *sta_mac,
+	uint8_t *bssid,
 	uint8_t rcpi);
 #endif
 

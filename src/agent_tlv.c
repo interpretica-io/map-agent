@@ -3192,7 +3192,8 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 }
 
 int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t rcpi)
+		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid,
+		uint8_t rcpi)
 {
 	struct tlv *t;
 	struct tlv_vendor_probe_req *data;
@@ -3209,7 +3210,7 @@ int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
 #endif
 
 	/* prepare TLVs */
-	t = cmdu_reserve_tlv(frm, 32);
+	t = cmdu_reserve_tlv(frm, 40);
 	if (!t) {
 		dbg("%s: -ENOMEM\n", __func__);
 		return -1;
@@ -3222,6 +3223,7 @@ int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
 	memcpy(data->vendor_impl.vendor.oui, vendor_oui, 3);
 	data->vendor_impl.vendor_type = TLV_VENDOR_TYPE_IMPL_PROBE_REQ;
 	memcpy(data->macaddr, sta_mac, 6);
+	memcpy(data->bssid, bssid, 6);
 	data->rcpi = rcpi;
 
 	ret = cmdu_put_tlv(frm, t);

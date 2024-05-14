@@ -2709,6 +2709,7 @@ out_str:
 	}
 #ifdef EASYMESH_VENDOR_EXT
 	else if (!strcmp(event, "probe-req")) {
+		struct netif_ap *iface = get_netif_by_name(a, ifname);
 		static const struct blobmsg_policy data_attr[2] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
@@ -2717,6 +2718,9 @@ out_str:
 		struct cmdu_buff *cmdu;
 		char mac_str[18] = {0};
 		uint8_t mac[6] = {0};
+
+		if (iface == NULL)
+			return;
 
 		blobmsg_parse(data_attr, 2, bdata, blobmsg_data(tb[2]),
 			blobmsg_data_len(tb[2]));
@@ -2729,7 +2733,8 @@ out_str:
 
 		/* send vendor probe request to map controller */
 		cmdu = agent_gen_vendor_specific_probe_req(a,
-			mac, rssi_to_rcpi((int32_t)blobmsg_get_u32(bdata[1])));
+			mac, iface->bssid,
+			rssi_to_rcpi((int32_t)blobmsg_get_u32(bdata[1])));
 		if (cmdu) {
 			agent_send_cmdu(a, cmdu);
 			cmdu_free(cmdu);

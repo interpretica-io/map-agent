@@ -54,6 +54,7 @@ struct tlv_vendor_disassociate_sta {
 struct tlv_vendor_probe_req {
 	struct tlv_vendor_impl vendor_impl;
 	uint8_t macaddr[6];
+	uint8_t bssid[6];
 	uint8_t rcpi;
 } __attribute__((packed));
 
@@ -150,7 +151,7 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 #ifdef EASYMESH_VENDOR_EXT
 int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t rcpi);
+		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid, uint8_t rcpi);
 #endif
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
@@ -240,7 +241,7 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);
 
 #ifdef EASYMESH_VENDOR_EXT
 int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-	struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t rcpi);
+	struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid, uint8_t rcpi);
 #endif
 
 #endif /* MAPAGENT_TLV_H */
