@@ -1195,6 +1195,9 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		uci_set_wireless_interface_option(UCI_WIRELESS,
 				UCI_WLAN_IFACE,	"ifname", interface_name,
 				"hidden", (cfg->hide_bbss ? "1" : ""));
+		uci_set_wireless_interface_option(UCI_WIRELESS,
+				UCI_WLAN_IFACE,	"ifname", interface_name,
+				"max_inactivity", "10");
 	} else {
 		char buf[2] = {0};
 
