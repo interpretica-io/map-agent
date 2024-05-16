@@ -1738,8 +1738,8 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	struct blob_attr *tb[ARRAY_SIZE(ev_attr)];
 	struct wifi_radio_element *radio;
 	char *ifname, *event;
-	char *chan = NULL;
-	char *bw = NULL;
+	uint32_t chan = 0;
+	uint32_t bw = 0;
 
 	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1] || !tb[2])
@@ -1768,8 +1768,8 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 			return;
 		}
 
-		chan = blobmsg_data(data[0]);
-		bw = blobmsg_data(data[1]);
+		chan = atoi(blobmsg_data(data[0]));
+		bw = atoi(blobmsg_data(data[1]));
 
 		if (!strcmp(blobmsg_data(data[2]), "radar") ||
 		    !strcmp(blobmsg_data(data[2]), "move-start"))
@@ -1791,22 +1791,39 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 			return;
 		}
 
-		chan = blobmsg_data(data[0]);
-		bw = blobmsg_data(data[1]);
+		chan = atoi(blobmsg_data(data[0]));
+		bw = atoi(blobmsg_data(data[1]));
+	} else if (!strcmp(event, "ap-csa-finished")) {
+		static const struct blobmsg_policy data_attr[] = {
+			[0] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 },
+			[1] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+		};
+		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+		uint32_t freq;
+
+		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
+			      blobmsg_data_len(tb[2]));
+
+		if (!data[0] || !data[1]) {
+			WARN_ON(1);
+			return;
+		}
+
+		freq = blobmsg_get_u32(data[0]);
+		bw = blobmsg_get_u32(data[1]);
+		chan = f2c(freq);
 	}
 
 	if (!chan || !bw)
 		return;
 
-	if (!atoi(chan) || !atoi(bw))
+	if (radio->reported_channel == chan &&
+	    radio->reported_bandwidth == bw)
 		return;
 
-	if (radio->reported_channel == atoi(chan) &&
-	    radio->reported_bandwidth == atoi(bw))
-		return;
+	radio->current_channel = chan;
+	radio->current_bandwidth = bw;
 
-	radio->current_channel = atoi(chan);
-	radio->current_bandwidth = atoi(bw);
 	radio->current_opclass = wifi_opclass_find_id_from_channel(&radio->opclass,
 			radio->current_channel, radio->current_bandwidth);
 
@@ -2961,7 +2978,7 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		[1] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
 	};
-	char ifname[18] = {0}, event[14] = {0};
+	char ifname[18] = {0}, event[64] = {0};
 
 	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1])
