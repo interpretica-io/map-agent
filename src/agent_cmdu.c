@@ -288,7 +288,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 // #endif
 
 			ap = wifi_get_netif_by_bssid(a, bss->bssid);
-			if (ap == NULL)
+			if (ap == NULL || !ap->cfg)
 				continue;
 
 			rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);

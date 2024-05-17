@@ -2511,6 +2511,9 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			netif_free_wds_by_ifname(a, wdsname);
 
 		list_for_each_entry(ap, &a->aplist, list) {
+			if (!ap->cfg)
+				continue;
+
 			vid = ap->cfg->vid;
 			if (!is_vid_valid(vid))
 				vid = ts->primary_vid;
@@ -3130,6 +3133,9 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 
 		dbg("%s %d checking clients on %s\n", __func__, __LINE__, ap->ifname);
 
+		if (!ap->cfg)
+			continue;
+
 		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
 		if (!rcfg)
 			continue;
@@ -3434,6 +3440,9 @@ bool agent_has_downstream(struct agent *a)
 	list_for_each_entry(ap, &a->aplist, list) {
 		struct sta *s;
 
+		if (!ap->cfg)
+			continue;
+
 		/* only bbss and combined type interfaces may have downstream APs */
 		if (ap->cfg->multi_ap != 1 && ap->cfg->multi_ap != 3)
 			continue;
@@ -3572,7 +3581,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		qos_apply_dscp_rules(agent);
 
 		ap = get_netif_by_name(a, ifname);
-		if (ap && ap->cfg->advertise_cce)
+		if (ap && ap->cfg && ap->cfg->advertise_cce)
 			dpp_advertise_cce(a, ifname, ap->cfg->advertise_cce);
 
 	}

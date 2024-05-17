@@ -4670,7 +4670,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 	/* If bssid is backhaul BSS and STA addr. is ff:ff:ff:ff:ff:ff
 	 * block/unblock associations for all macs.
 	 */
-	if (!ret && (ap->cfg->multi_ap & 0x01) && data->num_sta == 1 &&
+	if (!ret && (ap->cfg && ap->cfg->multi_ap & 0x01) && data->num_sta == 1 &&
 	    hwaddr_is_bcast(data->sta[0].macaddr)) {
 		bool disallow = false;
 

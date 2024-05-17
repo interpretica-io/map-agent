@@ -556,6 +556,9 @@ static void ts_configure(struct agent *a)
 		bool add = false;
 		int band = 0;
 
+		if (!ap->cfg)
+			continue;
+
 		dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
 				__LINE__, ap->ifname, ap->cfg->multi_ap);
 		vid = ap->cfg->vid;

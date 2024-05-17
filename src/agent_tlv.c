@@ -3160,7 +3160,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 			struct netif_ap *ap;
 
 			ap = wifi_get_netif_by_bssid(a, r->bsslist[j].bssid);
-			if (!ap)
+			if (!ap || !ap->cfg)
 				continue;
 
 			if (!(ap->cfg->multi_ap & 0x01))
@@ -4059,7 +4059,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 
 				/*report bits */
 				ap = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
-				if (!ap)
+				if (!ap || !ap->cfg)
 					continue;
 
 				/* Here the in use flag is 0 and not in use flag is 1*

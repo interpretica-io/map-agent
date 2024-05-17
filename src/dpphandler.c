@@ -87,7 +87,7 @@ void dpp_relay_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 		struct netif_ap *ap;
 
 		ap = get_netif_by_name(a, ifname);
-		if (!ap)
+		if (!ap || !ap->cfg)
 			return;
 
 		if ((ap->cfg->multi_ap == 0x01))
