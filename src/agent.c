@@ -6333,6 +6333,14 @@ static void agent_reload_cb(atimer_t *t)
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {
 		dbg("|%s:%d| apconf reload wireless\n", __func__, __LINE__);
+
+		/*
+		 * Allow to change order in config/wireless.
+		 * Some platforms require this before wifi
+		 * reload/restart.
+		 */
+		agent_exec_platform_scripts("config_reorder");
+
 		uci_reload_services("wireless");
 
 #ifdef WIRELESS_EXPLICIT_RELOAD

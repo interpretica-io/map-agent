@@ -324,6 +324,111 @@ set_ap_psk() {
 	fi
 }
 
+config_reorder() {
+	local idx=0
+
+	wifi_reorder_smp_affinity() {
+		local section=$1
+
+		uci reorder wireless.$section=$idx
+		idx=$((idx+1))
+	}
+
+	wifi_reorder_device() {
+		local section=$1
+
+		uci reorder wireless.$section=$idx
+		idx=$((idx+1))
+	}
+
+	wifi_reorder_sta() {
+		local section=$1
+
+		config_get mode $section mode
+		config_get mld $section mld
+		config_get ifname $section ifname
+
+		[ -n "$mld" ] && return
+		[ "$mode" == "sta" ] || return
+
+		uci reorder wireless.$section=$idx
+		idx=$((idx+1))
+	}
+
+	wifi_reorder_mlo() {
+		local section=$1
+
+		config_get mode $section mode
+		config_get mld $section mld
+		config_get ifname $section ifname
+
+		[ -n "$mld" ] && {
+			logger -t multiap "reorder found mld section $section mld_id $mld_id ifname $ifname idx $idx"
+			uci reorder wireless.$section=$idx
+			idx=$((idx+1))
+		}
+	}
+
+	wifi_reorder_mld() {
+		local section=$1
+
+		logger -t multiap "reorder mld section idx $idx"
+		uci reorder wireless.$section=$idx
+		idx=$((idx+1))
+	}
+
+	wifi_reorder_fh() {
+		local section=$1
+
+		config_get mode $section mode
+		config_get mld $section mld
+		config_get multi_ap $section multi_ap
+		config_get ifname $section ifname
+
+		[ -n "$mld" ] && return
+		[ "$mode" == "ap" ] || return
+
+		[ "$multi_ap" == 2 ] && {
+			logger -t multiap "reorder fh $ifname $idx"
+			uci reorder wireless.$section=$idx
+			idx=$((idx+1))
+		}
+	}
+
+	wifi_reorder_bh() {
+		local section=$1
+
+		config_get mode $section mode
+		config_get mld $section mld
+		config_get multi_ap $section multi_ap
+		config_get ifname $section ifname
+
+		[ -n "$mld" ] && return
+		[ "$mode" == "ap" ] || return
+
+		[ "$multi_ap" == 1 ] && {
+			logger -t multiap "reorder bh $ifname $idx"
+			uci reorder wireless.$section=$idx
+			idx=$((idx+1))
+		}
+	}
+
+	[ -d /sys/module/ath12k ] || return
+
+	# Today QCA require special order in config/wireless
+	# file in case of MLO/MLD configured. In other case
+	# wifi up could/will fail.
+	config_load wireless
+	config_foreach wifi_reorder_smp_affinity smp_affinity
+	config_foreach wifi_reorder_device wifi-device
+	config_foreach wifi_reorder_sta wifi-iface
+	config_foreach wifi_reorder_mlo wifi-iface
+	config_foreach wifi_reorder_mld wifi-mld
+	config_foreach wifi_reorder_fh wifi-iface
+	config_foreach wifi_reorder_bh wifi-iface
+	uci commit wireless
+}
+
 set_network_bssid() {
 	local ifname=$1
 	local bssid=$2
@@ -1277,6 +1382,7 @@ case "$func" in
 	cce) advertise_cce $@;;
 	set_ap_ssid) set_ap_ssid $@;;
 	set_ap_psk) set_ap_psk $@;;
+	config_reorder) config_reorder $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac
