@@ -3902,7 +3902,7 @@ int clean_all_dpp_uris(struct agent_config *cfg)
 #if (EASYMESH_VERSION >= 6)
 int clean_all_mlds(struct agent_config *cfg)
 {
-	struct mld_credential *p, *tmp;
+	struct mld_credential *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->mldlist, list) {
 		list_del(&p->list);
