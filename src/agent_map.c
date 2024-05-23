@@ -2921,6 +2921,12 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname)
 		}
 	}
 
+	if (total_bss <= 0) {
+		dbg("%s: total_bss(%d) indicates no BSS to query\n",
+		    __func__, total_bss);
+		goto error;
+	}
+
 	/* AP Metrics TLV */
 	ret = agent_gen_ap_metric_query(a, cmdu, total_bss, bsslist);
 	if (ret)

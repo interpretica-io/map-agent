@@ -256,6 +256,12 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct tlv_ap_metric_query *tmp =
 			(struct tlv_ap_metric_query *) tv[0][0]->data;
 
+		if (tmp->num_bss <= 0) {
+			dbg("%s: skip AP metrics response, num_bss = %d\n",
+			    __func__, tmp->num_bss);
+			goto out;
+		}
+
 		for (j = 0; j < tmp->num_bss; j++) {
 			int radio_index;
 			int bss_index;
