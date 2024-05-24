@@ -286,6 +286,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 
 			dialog_token = *(frame + 2);
 			paylen = buf_get_le16(ptr);
+			dbg("%s: handling frametype:%d (length:%u, dialog:%u, gas_comeback_delay:%u)\n",__func__, frametype, framelen, dialog_token, paylen);
 			if (paylen > 0) {
 				struct dpp_frame *init_resp;
 				uint8_t *conf_resp;
@@ -329,8 +330,10 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 
 				f = dpp_get_config_resp(a, dialog_token,
 						src);
-				if (f || framelen < 500)
+				if (f || framelen < 500) {
+					dbg("%s: config_resp (dialog:%u) already cached\n", __func__, dialog_token);
 					break;
+				}
 
 				ev = dpp_sm_create_event(a->dpp, bcast,
 								DPP_EVENT_RX_FRAME,

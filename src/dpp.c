@@ -84,7 +84,7 @@ uint32_t channel_to_freq(enum wifi_band band, uint32_t channel)
 	if (band == BAND_2)
 		freq = 2412 + (5 * (channel - 1));
 	else if (band == BAND_5)
-		freq = 5170 + (5 * (channel - 1));
+		freq = 5180 + (5 * (channel - 36));
 	//else if (band == BAND_6)
 		/* TODO */
 
@@ -260,7 +260,6 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 		frametype = dpp_get_frame_type(frame + 1, framelen - 1);
 		if (frametype == 255)
 			goto out;
-		dbg("|%s:%d| frametype:%d\n", __func__, __LINE__, frametype);
 		if (FRAME_IS_DPP_PUB_AF(frame + 1)) {
 #if 0 /* TODO: for active exchange we do not want to overwrite AP... */
 			if (!allmac_lookup(&a->peer_table) &&
@@ -268,6 +267,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				// insert only if does not exist
 #endif
 
+			dbg("|%s:%d| Wi-Fi Alliance frametype:%s\n", __func__, __LINE__, dpp_frame_type2str(frametype));
 			switch (frametype) {
 			case DPP_PA_AUTHENTICATION_REQ:
 			case DPP_PA_AUTHENTICATION_CONF:
@@ -291,6 +291,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				break;
 			}
 		} else if (FRAME_IS_DPP_GAS_FRAME(frame + 1)) {
+			dbg("|%s:%d| Wi-Fi GAS frametype:%d\n", __func__, __LINE__, frametype);
 			switch (frametype) {
 			case DPP_PUB_AF_GAS_COMEBACK_RESP:
 			case DPP_PUB_AF_GAS_INITIAL_RESP: {
@@ -308,6 +309,8 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 			default:
 				break;
 			}
+		} else {
+			dbg("|%s:%d| Unknown Public Action frame with frametype:%d\n", __func__, __LINE__, frametype);
 		}
 out:
 		free(frame);
