@@ -135,11 +135,6 @@ static void bsta_steer_cb(atimer_t *t)
 	}
 }
 
-static void agent_sighandler(int sig)
-{
-	uloop_end();
-}
-
 int agent_exec_platform_scripts(char *arg)
 {
 	char buf[16] = {0};
@@ -6235,8 +6230,18 @@ static void agent_boot_scan_cb(atimer_t *t)
 static void agent_periodic_run(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, agent_periodic_run);
+	sigset_t waiting_mask;
 
 	a->uptime += 1;
+
+	sigpending(&waiting_mask);
+
+	if (sigismember(&waiting_mask, SIGHUP)) {
+		dbg("|%s:%d| Received SIGHUP, reload config\n", __func__, __LINE__);
+		signal(SIGHUP, SIG_IGN);
+
+		agent_config_reload(a);
+	}
 
 	trace("|%s:%d| periodic time (elapsed:%"PRIu64")\n", __func__, __LINE__,
 	      a->uptime);
@@ -6779,8 +6784,12 @@ void run_agent(void)
 {
 	struct agent *w;
 	struct ubus_context *ctx;
+	sigset_t base_mask;
 
-	set_sighandler(SIGHUP, agent_sighandler);
+	sigemptyset(&base_mask);
+	sigaddset(&base_mask, SIGHUP);
+
+	sigprocmask(SIG_SETMASK, &base_mask, NULL);
 	set_sighandler(SIGPIPE, SIG_IGN);
 
 	w = calloc(1, sizeof(*w));
