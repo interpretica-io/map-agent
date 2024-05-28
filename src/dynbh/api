@@ -107,6 +107,65 @@ bridge_delif() {
 	bridge_modif del $ifname
 }
 
+persist_cntlr() {
+	local mode=$(uci -q get mapagent.@controller_select[0].id)
+
+	agent_disable_bsta() {
+		local section=$1
+
+		uci set mapagent.${section}.enabled="0"
+	}
+
+	wireless_disable_bsta() {
+		local section=$1
+
+		config_get mode ${section} mode
+		config_get ifname ${section} ifname
+
+		[ "$mode" != "sta" ] && return
+
+		uci set wireless.${section}.disabled="1"
+		wpa_cli -i $ifname disable 0
+	}
+
+	[ "$mode" == "auto" ] || return
+
+	config_load "mapagent"
+	config_foreach agent_disable_bsta bsta
+
+	config_load "wireless"
+	config_foreach wireless_disable_bsta wifi-iface
+	uci commit wireless
+
+	uci set mapagent.@controller_select[0].local="1"
+	uci set mapagent.@controller_select[0].id="controller"
+	uci commit mapagent
+	kill -SIGHUP `pidof mapagent`
+}
+
+
+disable_cntlr() {
+	local mode=$(uci -q get mapagent.@controller_select[0].id)
+
+	[ "$mode" == "auto" ] || return
+
+	uci set mapagent.@controller_select[0].local="0"
+	uci set mapagent.@controller_select[0].autostart="0"
+	uci set mapagent.@controller_select[0].id="disabled"
+	uci commit mapagent
+	kill -SIGHUP `pidof mapagent`
+}
+
+dhcp_discovery() {
+	local bridge=$(uci get mapagent.agent.al_bridge)
+
+	[ "$bridge" = "" ] && bridge="br-lan"
+
+	udhcpc -qn -t 1 -T1 -i $bridge > /dev/null 2>&1
+
+	echo "$?"
+}
+
 func=$1
 shift
 
@@ -115,5 +174,8 @@ case "$func" in
 	down) down $@;;
 	bridge_delif) bridge_delif $@;;
 	bridge_addif) bridge_addif $@;;
+	persist_cntlr) persist_cntlr $@;;
+	disable_cntlr) disable_cntlr $@;;
+	dhcp_discovery) dhcp_discovery $@;;
 	*) exit 1;;
 esac

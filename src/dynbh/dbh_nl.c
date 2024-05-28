@@ -154,7 +154,7 @@ static int if_get_bridge_interface_port(char *ifname, uint8_t *state)
 }
 #endif
 
-static int i1905_handle_nlevents_link(struct mapclient_private *priv,
+static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 				      struct nlmsghdr *hdr, bool add)
 {
 	struct ifinfomsg *ifi = nlmsg_data(hdr);
@@ -237,7 +237,7 @@ static int i1905_handle_nlevents_link(struct mapclient_private *priv,
 static int i1905_nlevents_cb(struct nl_msg *msg, void *arg)
 {
 	struct nlmsghdr *hdr = nlmsg_hdr(msg);
-	struct mapclient_private *priv = arg;
+	struct dynbh_ctx *priv = arg;
 	int ret = NL_SKIP;
 
 	switch (hdr->nlmsg_type) {
@@ -274,7 +274,7 @@ static void i1905_receive_nlevents(struct uloop_fd *u, unsigned int events)
 	}
 }
 
-int i1905_register_nlevents(struct mapclient_private *priv)
+int i1905_register_nlevents(struct dynbh_ctx *priv)
 {
 	struct nl_sock *sk;
 
@@ -325,7 +325,7 @@ out_err:
 	return -1;
 }
 
-void i1905_unregister_nlevents(struct mapclient_private *priv)
+void i1905_unregister_nlevents(struct dynbh_ctx *priv)
 {
 	UNUSED(priv);
 

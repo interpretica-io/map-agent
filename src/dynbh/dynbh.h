@@ -3,6 +3,15 @@
 
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
+#ifndef CONTROLLER_DISCOVERY_PERSISTENCY
+enum cntlr_discovery_mode {
+	DYNAMIC_CNTLR_MODE_AUTO,
+	DYNAMIC_CNTLR_MODE_DISABLED,
+	DYNAMIC_CNTLR_MODE_CONTROLLER,
+};
+#endif
+
+
 struct ethport {
 	bool connected;
 	bool loop;
@@ -13,13 +22,15 @@ struct ethport {
 	uint8_t num_mid;
 	uint16_t mid[32];
 	atimer_t bridge_add;
-	atimer_t send_query;
+	atimer_t send_apconf;
 	int retries;
+	atimer_t send_dhcp_discovery;
+	int dhcp_retries;
 	struct list_head list;
-	struct mapclient_private *ctx;
+	struct dynbh_ctx *ctx;
 };
 
-struct mapclient_private {
+struct dynbh_ctx {
 	char alidstr[16]; /* 6 octet macaddr without separators */
 	char al_bridge[16];
 	uint16_t cmdu_mask;
@@ -34,16 +45,20 @@ struct mapclient_private {
 	struct list_head ethportlist; /*  */
 	atimer_t heartbeat;
 	struct ubus_object obj;
+#ifndef CONTROLLER_DISCOVERY_PERSISTENCY
+	enum cntlr_discovery_mode discovery_mode;
+#endif
+
 };
 
 void delif(struct ethport *ap);
 void addif(struct ethport *ap);
 
 
-struct ethport *ethport_by_ifname(struct mapclient_private *p,
+struct ethport *ethport_by_ifname(struct dynbh_ctx *p,
 		const char *ifname);
-struct ethport *loop_by_ifname(struct mapclient_private *p, char *ifname);
-struct ethport *ethport_by_mid(struct mapclient_private *p, uint16_t mid);
+struct ethport *loop_by_ifname(struct dynbh_ctx *p, char *ifname);
+struct ethport *ethport_by_mid(struct dynbh_ctx *p, uint16_t mid);
 
 
 void free_ethport_search(struct ethport *ap);

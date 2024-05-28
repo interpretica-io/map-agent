@@ -645,10 +645,21 @@ void agent_config_load_post_action(struct agent *a)
 int agent_config_reload(struct agent *a)
 {
 	int ret;
+	char ev[128] = { 0 };
 
 	ret = agent_config_load(&a->cfg);
 	agent_config_load_post_action(a);
 
+	snprintf(ev, sizeof(ev), "{"\
+			"\"event\":\"configuration\","\
+			"\"data\": {"\
+				"\"action\":\"%s\","\
+				"\"status\":\"%s\","\
+			"}"\
+		"}", "reload", "success");
+
+
+	agent_notify_event(a, "map.agent", ev);
 	return ret;
 }
 
