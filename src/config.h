@@ -403,9 +403,8 @@ struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid);
 int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			 char *ssid, char *key, char *type,
-			 char *encryption, uint16_t vlanid);
+			 char *ssid, char *key, char *type, uint16_t vlanid);
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
-			 char *ssid, char *key, char *encryption);
+			 char *ssid, char *key);
 #endif
 #endif

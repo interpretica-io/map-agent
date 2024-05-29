@@ -2248,7 +2248,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			struct netif_apcfg *apcfg;
 			uint8_t ruid[6] = {0};
 			char mldname[16] = {0};
-			char *encryption = NULL;
 			char type[16] = {0};
 			char *key = NULL;
 
@@ -2277,7 +2276,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 			if (mld_complete == false) {
 				key = apcfg->key;
-				encryption = apcfg->encryption;
 				if (apcfg->multi_ap == 1)
 					strncpy(type, "backhaul", 15);
 				else if (apcfg->multi_ap == 3)
@@ -2285,12 +2283,15 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				else
 					strncpy(type, "fronthaul", 15);
 
-				uci_apply_agent_mld_config(&a->cfg, id, (char *)ssid,
-							key, type, encryption, 0);
-				uci_apply_wireless_mld_config(&a->cfg, id, (char *)ssid, key, encryption);
+				uci_apply_agent_mld_config(&a->cfg, id,
+							   (char *)ssid,
+							   key, type, 0);
+				uci_apply_wireless_mld_config(&a->cfg, id,
+							      (char *)ssid,
+							      key);
 			}
 
-			if (!mld_complete && strlen((char *)ssid) && key && strlen(type) && encryption)
+			if (!mld_complete && strlen((char *)ssid) && key && strlen(type))
 				mld_complete = true;
 
 			snprintf(idstr, sizeof(idstr), "%d", id);
@@ -2390,12 +2391,10 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 
 			uci_apply_agent_mld_config(&a->cfg, id,
 						   bkcfg->ssid, bkcfg->key,
-						   "station", bkcfg->encryption,
-						   0);
+						   "station", 0);
 
 			uci_apply_wireless_mld_config(&a->cfg, id,
-						      bkcfg->ssid, bkcfg->key,
-						      bkcfg->encryption);
+						      bkcfg->ssid, bkcfg->key);
 			added = true;
 		}
 

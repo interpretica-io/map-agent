@@ -1418,8 +1418,7 @@ struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 
 static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 					char *ssid, char *key, char *type,
-					char *encryption, uint16_t vlanid,
-					bool add)
+					uint16_t vlanid, bool add)
 {
 	struct mld_credential *mld = NULL;
 	struct uci_context *ctx = NULL;
@@ -1439,7 +1438,6 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 	warn("  - SSID            : %s\n", ssid);
 	warn("  - NETWORK_KEY     : %s\n", key);
 	warn("  - TYPE            : %s\n", type);
-	warn("  - AUTH_TYPE       : %s\n", encryption);
 	warn("  - VLANID          : %d\n", vlanid);
 
 
@@ -1481,12 +1479,6 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 		}
 	}
 
-	if (encryption && strlen(encryption)) {
-		dbg("%s: setting value encryption:%s\n", __func__, encryption);
-		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
-		strncpy(mld->encryption, encryption, sizeof(mld->encryption) - 1);
-		updated = true;
-	}
 	if (ssid && strlen(ssid)) {
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);
 		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
@@ -1533,24 +1525,19 @@ out:
 }
 
 int uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			  char *ssid, char *key, char *type, char *encryption,
-			  uint16_t vlanid)
+			  char *ssid, char *key, char *type, uint16_t vlanid)
 {
-	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, encryption,
-				      vlanid, false);
+	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, vlanid, false);
 }
 
 int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			 char *ssid, char *key, char *type,
-			 char *encryption, uint16_t vlanid)
+			 char *ssid, char *key, char *type,  uint16_t vlanid)
 {
-	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, encryption,
-				      vlanid, true);
+	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, vlanid, true);
 }
 
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
-			 	  	   char *ssid, char *key,
-					   char *encryption)
+				  char *ssid, char *key)
 {
 	char mldname[16] = {0};
 	struct uci_context *ctx = NULL;
@@ -1568,7 +1555,6 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	warn("  - ID              : %d\n", id);
 	warn("  - SSID            : %s\n", ssid);
 	warn("  - NETWORK_KEY     : %s\n", key);
-	warn("  - AUTH_TYPE       : %s\n", encryption);
 
 
 	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
@@ -1602,10 +1588,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	}
 
 	set_value(ctx, pkg, section, "sae_pwe", "2", UCI_TYPE_STRING);
-	if (encryption && strlen(encryption)) {
-		dbg("%s: setting value encryption:%s\n", __func__, encryption);
-		set_value(ctx, pkg, section, "encryption", encryption, UCI_TYPE_STRING);
-	}
+
 	if (ssid && strlen(ssid)) {
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);
 		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
