@@ -11,8 +11,7 @@ OBJS = \
 	utils/liblist.o \
 	utils/utils.o \
 	utils/1905_ubus.o \
-	utils/allmac.o \
-	utils/keygen.o
+	utils/allmac.o
 
 AGENT_OBJS = \
 	timer.o \

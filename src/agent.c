@@ -63,7 +63,6 @@
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 #include <dpp_api.h>
-#include "utils/keygen.h"
 #include "dpp.h"
 #include "dpphandler.h"
 #endif

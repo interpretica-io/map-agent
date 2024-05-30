@@ -55,7 +55,6 @@
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
 #include "utils/debug.h"
-#include "utils/keygen.h"
 #include "utils/liblist.h"
 #include "steer_rules.h"
 

@@ -48,7 +48,6 @@
 #ifdef USE_LIBDPP
 #include <dpp_api.h>
 #endif
-#include "utils/keygen.h"
 #include "dpp.h"
 #endif
 #include "config.h"
