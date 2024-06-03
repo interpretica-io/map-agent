@@ -9,6 +9,6 @@
 #define AGENT_UBUS_DBG_H
 
 int agent_publish_dbg_object(struct agent *a, const char *objname);
-void agent_remove_dbg_object(struct agent *a);
+void agent_remove_dbg_object(struct agent *a, const char *objname);
 
 #endif /* AGENT_UBUS_H */

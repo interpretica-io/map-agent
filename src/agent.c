@@ -473,7 +473,6 @@ int ubus_call_object(struct agent *a, wifi_object_t wobj,
 	return 0;
 }
 
-// static
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
 {
 	uint32_t id;
@@ -6947,8 +6946,8 @@ void run_agent(void)
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_wifi_assoc_frames(w);
 	agent_free_radios(w);
-	agent_remove_object(w);
-	agent_remove_dbg_object(w);
+	agent_remove_object(w, MAPAGENT_OBJECT);
+	agent_remove_dbg_object(w, MAPAGENT_DBG_OBJECT);
 	agent_config_clean(&w->cfg);
 	agent_free_cntlr_sync(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);

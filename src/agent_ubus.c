@@ -1460,12 +1460,19 @@ int agent_publish_object(struct agent *a, const char *objname)
 	return ret;
 }
 
-void agent_remove_object(struct agent *a)
+void agent_remove_object(struct agent *a, const char *objname)
 {
+	uint32_t obj_id = OBJECT_INVALID;
+
 	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID) {
-		ubus_remove_object(a->ubus_ctx, &a->obj);
-		free(a->obj.type);
-		free((void *) a->obj.methods);
+		obj_id = ubus_get_object(a->ubus_ctx, objname);
+		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != a->obj.id))
+			err("Unexpected object ID!\n");
+		else {
+			ubus_remove_object(a->ubus_ctx, &a->obj);
+			free(a->obj.type);
+			free((void *) a->obj.methods);
+		}
 	}
 }
 

@@ -908,12 +908,19 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 	return ret;
 }
 
-void agent_remove_dbg_object(struct agent *a)
+void agent_remove_dbg_object(struct agent *a, const char *objname)
 {
+	uint32_t obj_id = OBJECT_INVALID;
+
 	if (a->ubus_ctx && a->obj_dbg.id != OBJECT_INVALID) {
-		ubus_remove_object(a->ubus_ctx, &a->obj_dbg);
-		free(a->obj_dbg.type);
-		free((void *) a->obj_dbg.methods);
+		obj_id = ubus_get_object(a->ubus_ctx, objname);
+		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != a->obj_dbg.id))
+			err("Unexpected object ID!\n");
+		else {
+			ubus_remove_object(a->ubus_ctx, &a->obj_dbg);
+			free(a->obj_dbg.type);
+			free((void *) a->obj_dbg.methods);
+		}
 	}
 }
 #else
@@ -922,7 +929,7 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 	return 0;
 }
 
-void agent_remove_dbg_object(struct agent *a)
+void agent_remove_dbg_object(struct agent *a, const char *objname)
 {
 	return;
 }
