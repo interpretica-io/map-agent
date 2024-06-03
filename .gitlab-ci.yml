@@ -10,6 +10,7 @@ stages:
 variables:
   DEBUG: 'TRUE'
   SOURCE_FOLDER: "."
+  CPD_OPTIONS: " --minimum-tokens 500 --language c --exclude ./test/cmocka --files"
   RUN_CPPCHECK: "cppcheck --enable=all --error-exitcode=1 --check-config --force --suppress=missingIncludeSystem ."
   CPPCHECK_OPTIONS: " --enable=all --error-exitcode=1 --check-config --force --suppress=missingIncludeSystem --suppress=ConfigurationNotChecked"
 
