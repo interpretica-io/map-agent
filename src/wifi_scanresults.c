@@ -20,8 +20,8 @@
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
 
-struct wifi_scanresults_entry *wifi_scanresults_get_entry(
-		struct wifi_scanresults *results, uint8_t *bssid)
+struct wifi_scanresults_entry *wifi_scanresults_get_opclass_entry(
+		struct wifi_scanresults *results, uint8_t *bssid, uint32_t opclass)
 {
 	struct wifi_scanresults_entry *entry = NULL;
 	int i;
@@ -33,12 +33,21 @@ struct wifi_scanresults_entry *wifi_scanresults_get_entry(
 	for (i = 0; i < results->entry_num; i++) {
 		entry = &results->entry[i];
 
+		if (opclass != INVALID_OPCLASS && opclass != entry->opclass)
+			continue;
+
 		if (!memcmp(bssid, entry->bss.bssid, 6))
 			/* entry found */
 			return entry;
 	}
 
 	return NULL;
+}
+
+struct wifi_scanresults_entry *wifi_scanresults_get_entry(
+		struct wifi_scanresults *results, uint8_t *bssid)
+{
+	return wifi_scanresults_get_opclass_entry(results, bssid, INVALID_OPCLASS);
 }
 
 static int _wifi_scanresults_update(struct wifi_scanresults *results,
@@ -74,6 +83,26 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 	entry->opclass = wifi_opclass_find_id_from_channel(opclass,
 					     bss->channel,
 					     wifi_bw_to_bw(bss->curr_bw));
+
+	if (entry->opclass == OPCLASS_124) {
+		entry = wifi_scanresults_get_opclass_entry(results, bss->bssid, OPCLASS_125);
+		if (!entry) {
+			if (results->entry_num < SCANRESULTS_MAX_NUM) {
+				/* add new entry at the end */
+				entry = &results->entry[results->entry_num];
+				results->entry_num++;
+			} else {
+				dbg("%s: error getting entry for bssid " MACFMT "\n",
+					__func__, MAC2STR(bss->bssid));
+				return -1;
+			}
+		}
+		timestamp_update(&entry->tsp);
+		entry->expired = false;
+		/* copy */
+		memcpy(&entry->bss, bss, sizeof(struct wifi_bss));
+		entry->opclass = OPCLASS_125;
+	}
 
 	return 0;
 }

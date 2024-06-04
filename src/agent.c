@@ -5847,11 +5847,59 @@ static void parse_ap(struct ubus_request *req, int type,
 
 }
 
+static int agent_radio_update_scanresults_element(struct wifi_radio_element *re, struct wifi_bss *bsss,
+		uint32_t classid)
+{
+	struct wifi_scanres_channel_element *scanres_el;
+	int idx;
+
+	scanres_el = wifi_get_scanres_ch_element(re, classid, bsss->channel);
+	if (!scanres_el)
+		return -1;
+
+	// no neighbors, allocate first
+	if (!scanres_el->num_neighbors) {
+		scanres_el->nbrlist = calloc(1, sizeof(*(scanres_el->nbrlist)));
+		if (!scanres_el->nbrlist)
+			return -1;
+
+		scanres_el->num_neighbors = 1;
+	}
+	// at least one neighbor, allocate one more
+	else {
+		struct wifi_scanres_neighbor_element *nbr;
+		int size;
+
+		size = (scanres_el->num_neighbors + 1) * sizeof(*nbr);
+		nbr = (struct wifi_scanres_neighbor_element *)realloc(
+					scanres_el->nbrlist, size);
+
+		if (!nbr)
+			return -1;
+
+		scanres_el->num_neighbors++;
+		scanres_el->nbrlist = nbr;
+	}
+
+	idx = scanres_el->num_neighbors - 1; // fill index
+
+	/* Fill in the neighbour data */
+	memcpy(scanres_el->nbrlist[idx].bssid, bsss->bssid, 6);
+
+	strncpy(scanres_el->nbrlist[idx].ssid, (char *) bsss->ssid,
+			sizeof(scanres_el->nbrlist->ssid) - 1);
+
+	scanres_el->nbrlist[idx].rssi = bsss->rssi;
+	scanres_el->nbrlist[idx].bw = wifi_bw_to_bw(bsss->curr_bw);
+	scanres_el->nbrlist[idx].utilization = bsss->load.utilization;
+	scanres_el->nbrlist[idx].num_stations = bsss->load.sta_count;
+	return 0;
+}
+
 static int agent_radio_update_scanlist(struct agent *a,
 		struct wifi_radio_element *re, struct wifi_bss *bsss, int bss_num)
 {
-	int i, idx;
-	struct wifi_scanres_channel_element *scanres_el;
+	int i;
 
 	for (i = 0; i < bss_num; i++) {
 		uint8_t classid = wifi_opclass_find_id_from_channel(
@@ -5859,47 +5907,13 @@ static int agent_radio_update_scanlist(struct agent *a,
 					bsss[i].channel,
 					20); /* caps */
 
-		scanres_el = wifi_get_scanres_ch_element(re,
-							classid, bsss[i].channel);
-		if (!scanres_el)
+		if (agent_radio_update_scanresults_element(re, &bsss[i], classid))
 			continue;
 
-		// no neighbors, allocate first
-		if (!scanres_el->num_neighbors) {
-			scanres_el->nbrlist = calloc(1, sizeof(*(scanres_el->nbrlist)));
-			if (!scanres_el->nbrlist)
+		if (classid == OPCLASS_124) {
+			if (agent_radio_update_scanresults_element(re, &bsss[i], OPCLASS_125))
 				continue;
-
-			scanres_el->num_neighbors = 1;
 		}
-		// at least one neighbor, allocate one more
-		else {
-			struct wifi_scanres_neighbor_element *nbr;
-			int size;
-
-			size = (scanres_el->num_neighbors + 1) * sizeof(*nbr);
-			nbr = (struct wifi_scanres_neighbor_element *)realloc(
-						scanres_el->nbrlist, size);
-
-			if (!nbr)
-				continue;
-
-			scanres_el->num_neighbors++;
-			scanres_el->nbrlist = nbr;
-		}
-
-		idx = scanres_el->num_neighbors - 1; // fill index
-
-		/* Fill in the neighbour data */
-		memcpy(scanres_el->nbrlist[idx].bssid, bsss[i].bssid, 6);
-
-		strncpy(scanres_el->nbrlist[idx].ssid, (char *) bsss[i].ssid,
-				sizeof(scanres_el->nbrlist->ssid) - 1);
-
-		scanres_el->nbrlist[idx].rssi = bsss[i].rssi;
-		scanres_el->nbrlist[idx].bw = wifi_bw_to_bw(bsss[i].curr_bw);
-		scanres_el->nbrlist[idx].utilization = bsss[i].load.utilization;
-		scanres_el->nbrlist[idx].num_stations = bsss[i].load.sta_count;
 	}
 
 	return 0;
