@@ -1551,6 +1551,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	struct uci_section *section = NULL;
 	struct uci_element *e;
 	struct uci_ptr ptr = {0};
+	char ifname[6];
 
 	if (id == 0) {
 		warn("%s: invalid mld-id:%d\n", __func__, id);
@@ -1568,6 +1569,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(mldname, sizeof(mldname), "mld%d", id);
+	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
@@ -1594,6 +1596,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	}
 
 	set_value(ctx, pkg, section, "sae_pwe", "2", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
 
 	if (ssid && strlen(ssid)) {
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);

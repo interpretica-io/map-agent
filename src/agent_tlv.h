@@ -128,9 +128,10 @@ int agent_gen_searched_role(struct agent *a, struct cmdu_buff *frm,
 int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 		int radio_index);
 int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
-		int radio_index, int bss_index);
+			 struct wifi_radio_element *radio,
+			 struct wifi_bss_element *bss);
 int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
-		int radio_index, int bss_index);
+			     struct wifi_bss_element *bss);
 int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *mac, struct sta *s);
 int agent_gen_assoc_sta_link_metrics(struct agent *a,
@@ -237,6 +238,13 @@ int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
 #endif
 #if (EASYMESH_VERSION > 5)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_affiliated_ap_metrics(struct agent *a, struct cmdu_buff *frm,
+				    struct wifi_bss_element *bss);
+int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
+				     struct sta *s);
+int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
+					struct sta_mld *s);
 #endif
 
 #ifdef EASYMESH_VENDOR_EXT

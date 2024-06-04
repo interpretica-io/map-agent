@@ -642,6 +642,7 @@ static int dbg_wifi_ap_assoclist(struct ubus_context *ctx, struct ubus_object *o
 				 struct ubus_request_data *req, const char *method,
 				 struct blob_attr *msg)
 {
+#if 0
 	struct blob_buf bb = {};
 	struct blob_attr *tb[_DBG_WIFI_AP_ASSOCLIST_MAX];
 	uint8_t sta[128 * 6] = {};
@@ -676,7 +677,7 @@ static int dbg_wifi_ap_assoclist(struct ubus_context *ctx, struct ubus_object *o
 
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
-
+#endif
 	return UBUS_STATUS_OK;
 }
 
@@ -750,6 +751,7 @@ static int dbg_wifi_get_station(struct ubus_context *ctx, struct ubus_object *ob
 				struct ubus_request_data *req, const char *method,
 				struct blob_attr *msg)
 {
+#if 0
 	struct blob_buf bb = {};
 	struct blob_attr *tb[_DBG_WIFI_GET_STATION_MAX];
 	struct wifi_sta stas[64] = {};
@@ -795,7 +797,7 @@ static int dbg_wifi_get_station(struct ubus_context *ctx, struct ubus_object *ob
 
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
-
+#endif
 	return UBUS_STATUS_OK;
 }
 

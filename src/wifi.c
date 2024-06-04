@@ -7,9 +7,31 @@
 #include <libubus.h>
 #include <uci.h>
 
+
 #include <easy/easy.h>
-#include "wifi.h"
+#include <wifidefs.h>
+
+#include <map_module.h>
+#include <easymesh.h>
+
+#include <i1905_wsc.h>
+
+#include <linux/if_bridge.h>
+#include <netlink/socket.h>
+
+#include <netinet/in.h>
+#include <net/if.h>
+
+
+#include "timer.h"
+#include "nl.h"
+
+#include "utils/utils.h"
+#include "utils/debug.h"
+#include "config.h"
+#include "agent.h"
 #include "wifi_ubus.h"
+#include "wifi.h"
 
 int wifi_add_neighbor(const char *ifname, struct nbr *nbr)
 {
@@ -238,12 +260,13 @@ int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr)
 	return ret;
 }
 #endif
-int wifi_get_assoclist(const char *ifname, uint8_t *stas, int *num_stas)
+
+int wifi_get_assoclist(struct netif_ap *ap, uint8_t *stas, int *num_stas)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_assoclist(ctx, ifname, stas, num_stas);
+	ret = wifi_ubus_get_assoclist(ctx, ap, stas, num_stas);
 
 	ubus_free(ctx);
 	return ret;
@@ -329,27 +352,51 @@ int wifi_opclass_preferences(const char *radio,
 	return ret;
 }
 
-int wifi_get_stations(const char *ifname, struct wifi_sta *sta, int *num)
+int wifi_get_stations(struct netif_ap *ap, struct wifi_sta *sta, int *num)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_stations(ctx, ifname, sta, num);
+	ret = wifi_ubus_get_stations(ctx, ap, sta, num);
 
 	ubus_free(ctx);
 	return ret;
 }
 
-int wifi_get_station(const char *ifname, uint8_t *sta_addr, struct wifi_sta *sta)
+int wifi_get_station(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_sta *sta)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_station(ctx, ifname, sta_addr, sta);
+	ret = wifi_ubus_get_station(ctx, ap, sta_addr, sta);
 
 	ubus_free(ctx);
 	return ret;
 }
+
+#if (EASYMESH_VERSION >= 6)
+int wifi_get_stations_mlo(struct netif_ap *ap, struct wifi_mlsta *link, int *num)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_get_stations_mlo(ctx, ap, link, num);
+
+	ubus_free(ctx);
+	return ret;
+}
+
+int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_mlsta *link)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_get_station_mlo(ctx, ap, sta_addr, link);
+
+	ubus_free(ctx);
+	return ret;
+}
+#endif
 
 int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason)
 {

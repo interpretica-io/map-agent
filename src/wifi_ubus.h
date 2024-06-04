@@ -8,8 +8,6 @@
 #ifndef WIFI_UBUS_H
 #define WIFI_UBUS_H
 
-#include <wifidefs.h>
-
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 		   struct scan_param_ex *param,
 		   int num_opclass, uint8_t *opclass,
@@ -54,14 +52,20 @@ int wifi_ubus_monitor_get(struct ubus_context *ubus_ctx, const char *ifname,
 
 int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 			  struct chan_switch_param *param);
-int wifi_ubus_get_assoclist(struct ubus_context *ubus_ctx, const char *ifname,
-			    uint8_t *sta, int *num);
+int wifi_ubus_get_assoclist(struct ubus_context *ubus_ctx, struct netif_ap *ap,
+			   uint8_t *sta, int *num);
 int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 			   uint8_t *sta, struct wifi_request_neighbor_param *param);
-int wifi_ubus_get_stations(struct ubus_context *ubus_ctx, const char *ifname,
+int wifi_ubus_get_stations(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 			   struct wifi_sta *sta, int *num);
-int wifi_ubus_get_station(struct ubus_context *ubus_ctx, const char *ifname,
+int wifi_ubus_get_station(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 			  uint8_t *sta_addr, struct wifi_sta *sta);
+#if (EASYMESH_VERSION >= 6)
+int wifi_ubus_get_station_mlo(struct ubus_context *ubus_ctx, struct netif_ap *ap,
+			  uint8_t *sta_addr, struct wifi_mlsta *mlsta);
+int wifi_ubus_get_stations_mlo(struct ubus_context *ubus_ctx, struct netif_ap *ap,
+			       struct wifi_mlsta *mlsta, int *num);
+#endif
 int wifi_ubus_sta_disconnect_ap(struct ubus_context *ubus_ctx, const char *ifname,
 				uint32_t reason);
 int wifi_ubus_subscribe_frame(struct ubus_context *ubus_ctx, const char *ifname,

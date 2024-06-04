@@ -215,7 +215,6 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
-
 	if (!tv[0][0])
 		return NULL;
 
@@ -280,18 +279,26 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			bss = radio->bsslist + bss_index;
 
 			/* AP Metrics TLV */
-			ret = agent_gen_ap_metrics(a, frm,
-					radio_index, bss_index);
+			ret = agent_gen_ap_metrics(a, frm, radio, bss);
 			if (ret)
 				goto out;
 
 // #ifdef PROFILE2
 			/* AP Extended Metrics TLV */
-			ret = agent_gen_ap_ext_metrics(a, frm,
-					radio_index, bss_index);
+			ret = agent_gen_ap_ext_metrics(a, frm, bss);
 			if (ret)
 				goto out;
 // #endif
+
+			ap = wifi_get_netif_by_bssid(a, bss->bssid);
+			if (ap == NULL || !ap->cfg)
+				continue;
+
+#if (EASYMESH_VERSION >= 6)
+			ret = agent_gen_affiliated_ap_metrics(a, frm, bss);
+			if (ret)
+				goto out;
+#endif
 
 			ap = wifi_get_netif_by_bssid(a, bss->bssid);
 			if (ap == NULL || !ap->cfg)
@@ -304,17 +311,28 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			list_for_each_entry(s, &ap->stalist, list) {
 				if (rcfg->include_sta_stats) {
 					/* Associated STA Traffic Stats TLV */
+
 					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s->macaddr, s);
 					if (ret)
 						goto out;
+#if (EASYMESH_VERSION >= 6)
+
+					if (ap->affiliated_ap) {
+						ret = agent_gen_affiliated_sta_metrics(a, frm, s);
+						if (ret)
+							goto out;
+					}
+#endif
 				}
 
 				if (rcfg->include_sta_metric) {
+
 					/* Associated STA Link Metrics TLV */
 					ret = agent_gen_assoc_sta_link_metrics(a, frm, s, bss->bssid);
 					if (ret)
 						goto out;
 // #ifdef PROFILE2
+
 					/* Associated STA Extended Link Metrics TLV */
 					ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, bss->bssid);
 					if (ret)
@@ -1143,11 +1161,15 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	struct wifi_radio_element *radio;
 
 	mid = cmdu_get_mid(rec_cmdu);
-	resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
+	//resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
+	resp = cmdu_alloc_frame(2500);
 	if (!resp) {
 		fprintf(stderr, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
+
+	cmdu_set_type(resp, CMDU_AP_CAPABILITY_REPORT);
+	cmdu_set_mid(resp, mid);
 	memcpy(resp->origin, rec_cmdu->origin, 6);
 
 	/* AP Capability TLV */
@@ -1180,40 +1202,48 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		ret = agent_gen_ch_scan_cap(a, resp);
 		if (ret)
 			goto error;
-
+		err("|%s:%d|\n", __func__, __LINE__);
 		/* CAC Capabilities TLV */
 		ret = agent_gen_cac_cap(a, resp);
 		if (ret)
 			goto error;
-
+		err("|%s:%d|\n", __func__, __LINE__);
 		/* Profile-2 AP Capability TLV */
 		ret = agent_gen_profile2_ap_cap(a, resp);
 		if (ret)
 			goto error;
-
+		err("|%s:%d|\n", __func__, __LINE__);
 		/* Metric Collection Interval TLV */
 		ret = agent_gen_metric_collection_interval(a, resp);
 		if (ret)
 			goto error;
+		err("|%s:%d|\n", __func__, __LINE__);
+	}
 
 #if (EASYMESH_VERSION > 2)
-		if (a->cfg.map_profile > 2) {
-			/* AP Wi-Fi 6 Capabilities TLV */
-			for (i = 0; i < a->num_radios; i++)
-				ret = agent_gen_ap_wifi6_caps(a, resp, a->radios + i);
-
-			/* Device 1905 Layer Security Capability TLV */
-			ret = agent_gen_device_1905_layer_security_cap(a, resp);
-			if (ret)
-				goto error;
-
-			/*  Device Inventory TLV */
-			ret = agent_gen_device_inventory(a, resp);
-			if (ret)
-				goto error;
-		}
+	if (a->cfg.map_profile >= 3) {
+		/* AP Wi-Fi 6 Capabilities TLV */
+		for (i = 0; i < a->num_radios; i++) {
+			agent_gen_ap_wifi6_caps(a, resp, a->radios + i);
+#if (EASYMESH_VERSION >= 6)
+			agent_gen_eht_operations(a, resp);
 #endif
+		}
+		err("|%s:%d|\n", __func__, __LINE__);
+
+		/* Device 1905 Layer Security Capability TLV */
+		ret = agent_gen_device_1905_layer_security_cap(a, resp);
+		if (ret)
+			goto error;
+		err("|%s:%d|\n", __func__, __LINE__);
+
+		/*  Device Inventory TLV */
+		ret = agent_gen_device_inventory(a, resp);
+		if (ret)
+			goto error;
+		err("|%s:%d|\n", __func__, __LINE__);
 	}
+#endif
 
 	cmdu_put_eom(resp);
 
@@ -1405,12 +1435,31 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile > 2) {
+#if (EASYMESH_VERSION >= 6)
+		struct netif_mld *mld = NULL;
+#endif
 		/* BSS Configuration Report TLV*/
 		ret = agent_gen_bss_config_report_tlv(a, resp);
 		if (ret)
 			goto error;
+#if (EASYMESH_VERSION >= 6)
+		/* FIXME: that's not right, we should add this tlv only if there is EHT AP */
+		/* EHT Operations TLV */
+		ret = agent_gen_eht_operations(a, resp);
+		if (ret)
+			goto error;
+
+		list_for_each_entry(mld, &a->mldaplist, list) {
+			struct sta_mld *s = NULL;
+
+			list_for_each_entry(s, &mld->mldstalist, list)
+				agent_gen_associated_sta_mld_config(a, resp, s);
+		}
+#endif
 	}
 #endif
+
+
 	/* Multi-AP profile */
 	ret = agent_gen_map_profile(a, resp, a->cfg.map_profile);
 	if (ret)

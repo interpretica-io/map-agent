@@ -1743,14 +1743,13 @@ int agent_gen_radio_metrics(struct agent *a, struct cmdu_buff *frm,
 }
 
 int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
-		int radio_index, int bss_index)
+			 struct wifi_radio_element *radio,
+			 struct wifi_bss_element *bss)
 {
 	int ret;
 	int copy_index = 0;
 	struct tlv *t;
 	struct tlv_ap_metrics *data;
-	struct wifi_radio_element *radio = a->radios + radio_index;
-	struct wifi_bss_element *bss = radio->bsslist + bss_index;
 	struct netif_ap *ap;
 	struct sta *s = NULL;
 	uint16_t num_sta = 0;
@@ -1805,13 +1804,11 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 }
 
 int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
-		int radio_index, int bss_index)
+			     struct wifi_bss_element *bss)
 {
 	int ret;
 	struct tlv *t;
 	struct tlv_ap_ext_metrics *data;
-	struct wifi_radio_element *radio = a->radios + radio_index;
-	struct wifi_bss_element *bss = radio->bsslist + bss_index;
 
 	t = cmdu_reserve_tlv(frm, 64);
 	if (!t)
@@ -3744,32 +3741,34 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 
 			data->num_bss++;
 			/* bssid */
-			memcpy(&data[offset], a->radios[i].bsslist[j].bssid, 6);
+			memcpy(&t->data[offset], a->radios[i].bsslist[j].bssid, 6);
 			offset += 6;
 
 #if 1 /* TODO: replace with stalist when ready for use */
 			{
 				struct netif_ap *ap;
 				struct sta *s;
+				uint8_t *num_sta_ptr;
 				uint16_t num_sta = 0;
 
 				ap = wifi_get_netif_by_bssid(a, a->radios[i].bsslist[j].bssid);
 				if (!ap)
 					continue;
 
-				list_for_each_entry(s, &ap->stalist, list)
-					num_sta++;
-
-				/* num_client */
-				BUF_PUT_BE16(data[offset], num_sta);
+				num_sta_ptr = &t->data[offset];
 				offset += 2;
-
 
 				list_for_each_entry(s, &ap->stalist, list) {
 					uint16_t conntime = 0;
 
+#if (EASYMESH_VERSION >= 6)
+					if (s->is_affiliated_sta) {
+						err("%s: "MACFMT" is affiliated STA\n", __func__, MAC2STR(s->macaddr));
+						continue;
+					}
+#endif
 					/* macaddr */
-					memcpy(&data[offset], s->macaddr, 6);
+					memcpy(&t->data[offset], s->macaddr, 6);
 					offset += 6;
 
 					conntime = ((s->connected_ms / 1000) > 0xFFFF)
@@ -3777,10 +3776,11 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 						: (s->connected_ms / 1000) & 0xFFFF;
 
 					/* conntime */
-					BUF_PUT_BE16(data[offset], conntime);
-
+					BUF_PUT_BE16(t->data[offset], conntime);
+					num_sta++;
 					offset += 2;
 				}
+				BUF_PUT_BE16(*num_sta_ptr, num_sta);
 			}
 #endif
 #if 0
@@ -3805,6 +3805,40 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 #endif
 		}
 	}
+#if (EASYMESH_VERSION >= 6)
+		struct netif_mld *mld = NULL;
+
+		list_for_each_entry(mld, &a->mldaplist, list) {
+			uint8_t *num_sta_ptr;
+			uint16_t num_sta = 0;
+			struct sta_mld *smld = NULL;
+
+			data->num_bss++;
+			/* bssid */
+			memcpy(&t->data[offset], mld->macaddr, 6);
+			offset += 6;
+			num_sta_ptr = &t->data[offset];
+			offset += 2;
+			list_for_each_entry(smld, &mld->mldstalist, list) {
+				uint16_t conntime = 0;
+
+				/* macaddr */
+				memcpy(&t->data[offset], smld->macaddr, 6);
+				offset += 6;
+
+				//conntime = ((smld->connected_ms / 1000) > 0xFFFF)
+				//	? 0xFFFF
+				//	: (smld->connected_ms / 1000) & 0xFFFF;
+
+				/* conntime */
+				BUF_PUT_BE16(t->data[offset], conntime);
+				num_sta++;
+				offset += 2;
+			}
+			BUF_PUT_BE16(*num_sta_ptr, num_sta);
+
+		}
+#endif
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
@@ -4614,6 +4648,200 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 	if (cmdu_put_tlv(frm, t)) {
 		dbg("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	int offset = 0;
+	int i;
+	uint32_t precalc_len = 1;
+	int ret;
+
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+
+		precalc_len += (6 + 1 + 25);
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			if (a->radios[i].bsslist[j].enabled) {
+				precalc_len += (6 + 10 + 16);
+			}
+		}
+	}
+
+	t = cmdu_reserve_tlv(frm, precalc_len);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_EHT_OPERATIONS;
+	t->len = 0;
+
+	offset += 32;
+
+	t->data[offset] = a->num_radios;
+	offset += sizeof(uint8_t);
+
+	for (i = 0; i < a->num_radios; i++) {
+		int j;
+		uint8_t *num_bss;
+
+		memcpy(&t->data[offset], a->radios[i].macaddr, 6);
+		offset += 6;
+
+		num_bss = &t->data[offset];
+		*num_bss = 0;
+
+		offset += sizeof(uint8_t);
+
+		for (j = 0; j < a->radios[i].num_bss; j++) {
+			struct wifi_bss_element *bss = &a->radios[i].bsslist[j];
+
+			if (bss->enabled) {
+				(*num_bss)++;
+
+				/* BSSID */
+				memcpy(&t->data[offset], bss->bssid, 6);
+				offset += 6;
+
+				memcpy(&t->data[offset], bss->eht_oper_caps, sizeof(bss->eht_oper_caps));
+				offset += 10;
+
+				offset += 16; /* reserved */
+			}
+		}
+
+		offset += 25; /* reserved */
+	}
+
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_affiliated_ap_metrics(struct agent *a, struct cmdu_buff *frm,
+				    struct wifi_bss_element *bss)
+{
+	struct tlv_affiliated_ap_metrics *data;
+	struct tlv *t;
+	int ret;
+
+	if (!wifi_is_affiliated_ap(a, bss->bssid))
+		return 0;
+
+	t = cmdu_reserve_tlv(frm, sizeof(*data));
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AFFILIATED_AP_METRICS;
+	t->len = sizeof(*data);
+	data = (struct tlv_affiliated_ap_metrics *)t->data;
+
+	memcpy(data->bssid, bss->bssid, 6);
+
+	BUF_PUT_BE32(data->tx_packets, bss->tx_packets);
+	BUF_PUT_BE32(data->rx_packets, bss->rx_packets);
+	BUF_PUT_BE32(data->tx_bytes_ucast, bss->tx_ucast_bytes);
+	BUF_PUT_BE32(data->rx_bytes_ucast, bss->rx_ucast_bytes);
+	BUF_PUT_BE32(data->tx_bytes_mcast, bss->tx_mcast_bytes);
+	BUF_PUT_BE32(data->rx_bytes_mcast, bss->rx_mcast_bytes);
+	BUF_PUT_BE32(data->tx_bytes_bcast, bss->tx_bcast_bytes);
+	BUF_PUT_BE32(data->rx_bytes_bcast, bss->rx_bcast_bytes);
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+
+int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
+				     struct sta *s)
+{
+	struct tlv_affiliated_sta_metrics *data;
+	struct tlv *t;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, sizeof(*data));
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AFFILIATED_STA_METRICS;
+	t->len = sizeof(*data);
+	data = (struct tlv_affiliated_sta_metrics *)t->data;
+
+	memcpy(data->macaddr, s->macaddr, 6);
+
+	BUF_PUT_BE32(data->tx_bytes, s->tx_bytes);
+	BUF_PUT_BE32(data->rx_bytes, s->rx_bytes);
+	BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
+	BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
+	BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
+					struct sta_mld *mld)
+{
+	struct tlv_associated_sta_mld_config *data;
+	struct tlv *t;
+	int offset = 0;
+	int ret;
+	int i;
+
+	t = cmdu_reserve_tlv(frm, 256);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_STA_MLD_CONFIG;
+	data = (struct tlv_associated_sta_mld_config *)t->data;
+
+	memcpy(data->sta_mld_macaddr, mld->macaddr, 6);
+	err("%s: added STA MLD:"MACFMT"\n", __func__, MAC2STR(mld->macaddr));
+	offset += 6;
+	memcpy(data->ap_mld_macaddr, mld->bssid, 6);
+	offset += 6;
+	data->flag = STA_MLD_CONFIG_EMLSR; /* FIXME: read dynamically */
+	offset += 1;
+
+	offset += 18; /* reserved */
+
+	data->num_affiliated_sta = mld->num_affiliated_sta;
+	offset += 1;
+
+	for (i = 0; i < mld->num_affiliated_sta; i++) {
+		struct sta *s = mld->affiliated_sta[i];
+
+		memcpy(&t->data[offset], s->bssid, 6);
+		offset += 6;
+		memcpy(&t->data[offset], s->macaddr, 6);
+		offset += 6;
+		offset += 19;
+	}
+
+	t->len = offset;
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 

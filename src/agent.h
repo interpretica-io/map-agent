@@ -196,8 +196,25 @@ struct sta_bcn_req {
 	uint8_t element[128];
 };
 
+#if (EASYMESH_VERSION >= 6)
+struct sta_mld {
+#define MAX_AFFILIATED_STA_LINKS_NUM 14
+	uint8_t macaddr[6];
+	uint8_t bssid[6];
+	int num_affiliated_sta;
+	struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
+	struct list_head list;
+};
+#endif
+
 struct sta {
-	unsigned char macaddr[6];
+	uint8_t macaddr[6];
+#if (EASYMESH_VERSION >= 6)
+	uint8_t bssid[6];
+	bool is_affiliated_sta;
+	uint8_t mlo_link_id;
+	struct sta_mld *sta_mld;
+#endif
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
 	uint64_t connected_ms;          /** number of msecs connected */
@@ -278,12 +295,39 @@ typedef uint32_t wifi_object_t;
 
 #define WIFI_OBJECT_INVALID	((uint32_t)-1)
 
+#if (EASYMESH_VERSION >= 6)
+/* multi-link device */
+struct netif_mld {
+	uint8_t id;
+	char ifname[16];
+	int channel;
+	int bandwidth;
+	uint8_t macaddr[6];
+	char ssid[33];
+	char standard[32];
+	char radio_name[16];
+	bool enabled;
+	bool torndown;
+	struct mld_credential *cfg;
+
+
+	wifi_object_t wifi;
+	wifi_object_t radio;
+	struct agent *agent;
+	struct list_head mldstalist;
+	struct list_head list;
+	// struct list_head affiliated_aps; /* ? */
+	// int num_affiliated_aps; /* ? */
+	// struct netif_ap *affiliated_ap[MAX_AFFILIATED_AP]; /* ? */
+};
+#endif
+
 /* fronthaul wifi (ap) interface */
 struct netif_ap {
 	char ifname[16];
 	int channel;
 	int bandwidth;
-	unsigned char bssid[6];
+	uint8_t bssid[6];
 	char ssid[33];
 	char standard[32];
 	char radio_name[16];
@@ -292,6 +336,7 @@ struct netif_ap {
 	int bssload;
 	struct netif_apcfg *cfg;
 	int nbr_scan;
+	enum wifi_band band;
 	atimer_t nbr_timer; /** refresh neighbor list timer */
 	atimer_t bss_timer; /** refresh own bss timer */
 
@@ -323,6 +368,12 @@ struct netif_ap {
 	uint8_t prev_util;
 
 	uint8_t reconfig_reason;
+#if (EASYMESH_VERSION >= 6)
+	bool affiliated_ap;
+	char mld_ifname[16];
+	uint32_t linkid;
+	struct netif_mld *mld;
+#endif
 };
 
 enum bk_steer_trigger {
@@ -383,9 +434,13 @@ struct netif_wds {
 #define WIFI_DEVICE_MAX_NUM	4
 #define WIFI_IFACE_MAX_NUM	16
 
-enum {
+enum wifi_iface_mode {
 	WIFI_IFACE_AP,
 	WIFI_IFACE_BK,
+#if (EASYMESH_VERSION >= 6)
+	WIFI_IFACE_AFFILIATED_AP,
+	WIFI_IFACE_AFFILIATED_MLD,
+#endif
 };
 
 struct wifi_opclass_current_element {
@@ -426,6 +481,8 @@ struct wifi_bss_element {
 	char ssid[33];
 	bool enabled;
 	uint32_t uptime;
+	uint64_t tx_packets;
+	uint64_t rx_packets;
 	uint64_t tx_ucast_bytes;
 	uint64_t rx_ucast_bytes;
 	uint64_t tx_mcast_bytes;
@@ -440,6 +497,9 @@ struct wifi_bss_element {
 	uint8_t est_wmm_bk[3];
 	uint8_t est_wmm_vi[3];
 	uint8_t est_wmm_vo[3];
+#if (EASYMESH_VERSION >= 6)
+	uint8_t eht_oper_caps[10];
+#endif
 	uint32_t num_stations;
 	struct wifi_sta_element *stalist;
 };
@@ -692,9 +752,15 @@ struct wifi_radio_element {
 
 struct wifi_netdev {
 	char radio[16];
-	struct {
+	struct wifi_netif {
 		char name[16];
-		int mode;
+		enum wifi_iface_mode mode;
+#if (EASYMESH_VERSION >= 6)
+		bool affiliated_ap;
+		char mld[16];
+		uint8_t macaddr[6];
+		uint8_t linkid;
+#endif
 	} iface[WIFI_IFACE_MAX_NUM];
 
 	/* Scan request data recorded for this device */
@@ -879,6 +945,9 @@ struct agent {
 	/* QoS rules */
 	struct list_head qos_rules;
 #endif
+#if (EASYMESH_VERSION >= 6)
+	struct list_head mldaplist;
+#endif
 };
 
 
@@ -969,6 +1038,12 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
 struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac);
 int agent_switch_according_to_pref(struct agent *a);
+#if (EASYMESH_VERSION >= 6)
+bool wifi_is_affiliated_ap(struct agent *a, uint8_t *bssid);
+const char *wifi_ifname_to_mld(struct agent *a, char *ifname);
+struct netif_ap *wifi_mld_linkid_to_netif(struct agent *a, char *mld_ifname,
+					  uint8_t linkid);
+#endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);
 struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,

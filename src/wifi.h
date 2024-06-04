@@ -11,6 +11,8 @@
 
 #define WIFI_BEACON_PERIOD_MS 100
 
+struct netif_ap;
+
 /* Extra - try to remove it ... */
 struct supp_channel {
 	uint8_t channel;
@@ -139,9 +141,13 @@ int wifi_get_4addr(const char *ifname, bool *enabled);
 /* WiFi AP interface specific APIs */
 int wifi_ap_status(const char *name, struct wifi_ap_status *ap_status);
 int wifi_ap_stats(const char *ifname, struct wifi_ap_stats *stats);
-int wifi_get_assoclist(const char *ifname, uint8_t *stas, int *num_stas);
-int wifi_get_stations(const char *ifname, struct wifi_sta *sta, int *num);
-int wifi_get_station(const char *ifname, uint8_t *sta_addr, struct wifi_sta *sta);
+int wifi_get_assoclist(struct netif_ap *ap, uint8_t *stas, int *num_stas);
+int wifi_get_stations(struct netif_ap *ap, struct wifi_sta *sta, int *num);
+int wifi_get_station(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_sta *sta);
+#if (EASYMESH_VERSION >= 6)
+int wifi_get_stations_mlo(struct netif_ap *ap, struct wifi_mlsta *mlsta, int *num);
+int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_mlsta *mlsta);
+#endif
 int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason);
 int wifi_restrict_sta(const char *ifname, uint8_t *sta, int enable);
 int wifi_monitor_sta(const char *ifname, uint8_t *sta, struct wifi_monsta_config *cfg);
