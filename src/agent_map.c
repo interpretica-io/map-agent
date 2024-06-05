@@ -69,6 +69,7 @@
 #include "agent.h"
 
 #if (EASYMESH_VERSION > 2)
+#include "wifidefs.h"
 #ifdef USE_LIBDPP
 #include <wifidefs.h>
 #include <dpp_api.h>
@@ -776,8 +777,10 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 	uint8_t almac[6] = {0};
 	struct tlv_aladdr *aladdr;
 	struct tlv *t;
-	trace("%s: --->\n", __func__);
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
+	int ret = -1;
 
+	trace("%s: --->\n", __func__);
 	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
 	if (!t) {
 		dbg("|%s:%d| Malformed topology notification!\n", __func__,
@@ -803,14 +806,29 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 	}
 
-#if 0
 	ret = map_cmdu_parse_tlvs(cmdu, tv, 2, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
-#endif
+
+	if (tv[1][0]) {
+		struct tlv_client_assoc_event *p =
+		(struct tlv_client_assoc_event *)tv[1][0]->data;
+		struct netif_ap *ap = NULL;
+
+		dbg("%s: got event %d ifname %s for client_addr "MACFMT" bssid "MACFMT"\n",
+		     __func__, p->event, cmdu->dev_ifname, MAC2STR(p->macaddr), MAC2STR(p->bssid));
+
+		if (!memcmp(cmdu->origin, a->almac, 6))
+		    return 0;
+
+		list_for_each_entry(ap, &a->aplist, list) {
+			wifi_disconnect_sta(ap->name, p->macaddr,
+				WIFI_REASON_BSS_TRANSITION_DISASSOC);
+		}
+	}
 	return 0;
 }
 
