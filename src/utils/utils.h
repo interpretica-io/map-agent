@@ -175,5 +175,11 @@ int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen);
 #define TS_VID_INVALID 0x0FFF
 bool is_vid_valid(unsigned int vid);
 
+#define blobmsg_add_macaddr(b, f, v)	\
+do {					\
+	char _vstr[18] = {0};		\
+	hwaddr_ntoa(v, _vstr);		\
+	blobmsg_add_string(b, f, _vstr);\
+} while (0)
 
 #endif /* UTILS_H */
