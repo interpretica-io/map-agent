@@ -2928,7 +2928,7 @@ static bool may_enable_fhs(struct agent *a)
 	return agent_has_active_backhaul(a) ? true : false;
 }
 
-static void wifi_radio_handle_survey_evt(struct agent *a, char *radio,
+static void wifi_radio_handle_survey_evt(struct wifi_radio_element *r,
 		struct blob_attr *tb_data)
 {
 	dbg("%s --->\n", __func__);
@@ -2939,13 +2939,22 @@ static void wifi_radio_handle_survey_evt(struct agent *a, char *radio,
 		[1] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
 		[2] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32 },
 	};
-	struct wifi_radio_element *r;
 	uint32_t cur_ch;
 	int dBm;
 	int i;
 
 	if (!tb_data)
 		return;
+
+	if (!r) {
+		dbg("%s: missing radio_element !\n", __func__);
+		return;
+	}
+
+	if (!r->scanlist) {
+		dbg("%s: missing scanlist!\n", __func__);
+		return;
+	}
 
 	blobmsg_parse(supp_attrs, 3, data,
 		blobmsg_data(tb_data), blobmsg_data_len(tb_data));
@@ -2955,10 +2964,6 @@ static void wifi_radio_handle_survey_evt(struct agent *a, char *radio,
 		return;
 	}
 	cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
-
-	r = wifi_radio_to_radio_element(a, radio);
-	if (!r || !r->scanlist)
-		return;
 
 	for (i = 0; i < r->scanlist->num_opclass; i++) {
 		struct wifi_scanres_opclass_element *op;
@@ -3040,10 +3045,17 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 
 		handle_wifi_radio_scan_finished(a, ndev);
 	} else if (!strcmp(event, "survey")) {
+		struct wifi_netdev *ndev;
 		if (!tb[2])
 			return;
-		/* FIXME: use ifname instead of radio name */
-		wifi_radio_handle_survey_evt(a, ifname, tb[2]);
+
+		ndev = wifi_ifname_to_netdev(a, ifname);
+		if (WARN_ON(!ndev || !ndev->re)) {
+			dbg("%s: Current radio_element not found.\n", __func__);
+			return;
+		}
+
+		wifi_radio_handle_survey_evt(ndev->re, tb[2]);
 	} else
 		dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 
