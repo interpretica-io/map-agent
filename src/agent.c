@@ -3044,8 +3044,20 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		ndev->re->scan_state = SCAN_DONE;
 
 		handle_wifi_radio_scan_finished(a, ndev);
+	} else if (!strcmp(event, "scan_aborted")) {
+		struct wifi_netdev *ndev =
+			wifi_ifname_to_netdev(a, ifname);
+
+		if (WARN_ON(!ndev || !ndev->re)) {
+			dbg("%s: Current radio_element not found.\n", __func__);
+			return;
+		}
+		ndev->re->scan_state = SCAN_CANCELED;
+
+		handle_wifi_radio_scan_finished(a, ndev);
 	} else if (!strcmp(event, "survey")) {
 		struct wifi_netdev *ndev;
+
 		if (!tb[2])
 			return;
 
@@ -7725,14 +7737,10 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 	if (!cmdu_data)
 		return -1;
 
-	if (req && req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
-
+	/* Status will be SUCCESS once results available */
+	if (req && req->status == CH_SCAN_STATUS_SCAN_NOT_COMPLETED) {
 		/* Replace old request data with the new one */
 		ndev->scan_req = *req;
-
-		/* Will mark as success when results available */
-		ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-
 		/* Reset the timer of available time (5min) */
 		timer_set(&ndev->available_scan_timer, 300000);
 	}

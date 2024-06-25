@@ -6094,9 +6094,9 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 		/* Ongoing scan in progress */
 		else if (ndev->re->scan_state == SCAN_SCANNING) {
-			dbg("[Status code] ONGOING SCAN ABORTED\n\n");
+			dbg("[Status code] ONGOING SCAN NOT COMPLETED\n\n");
 
-			scan_req->status = CH_SCAN_STATUS_SCAN_ABORTED;
+			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 		} else
 			scan = true;
 
@@ -6378,8 +6378,9 @@ int handle_wifi_radio_scan_finished(struct agent *a,
 	if (WARN_ON(!ndev || !ndev->re))
 		return -1;
 
-	/* Post scan actions: get scan results, update scanlist, etc */
-	handle_wifi_radio_scan_post_actions(a, ndev->re);
+	if (ndev->re->scan_state != SCAN_CANCELED)
+		/* Get scan results & update scanlist */
+		handle_wifi_radio_scan_post_actions(a, ndev->re);
 
 	/* Request induced scan */
 	if (ndev->scan_req.mid) {
@@ -6387,7 +6388,11 @@ int handle_wifi_radio_scan_finished(struct agent *a,
 		timer_del(&ndev->available_scan_timer);
 		trace("%s ---> scan_finished for radio %s\n",
 			  __func__, ndev->re->name);
-		ndev->scan_req.status = CH_SCAN_STATUS_SUCCESS;
+
+		if (ndev->re->scan_state == SCAN_CANCELED)
+			ndev->scan_req.status = CH_SCAN_STATUS_SCAN_ABORTED;
+		else
+			ndev->scan_req.status = CH_SCAN_STATUS_SUCCESS;
 
 		/* Send the response */
 		ret = agent_send_ch_scan_response(a, ndev, &ndev->scan_req);
