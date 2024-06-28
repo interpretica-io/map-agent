@@ -373,6 +373,13 @@
                     "required": "no",
                     "default": null,
                     "description": "An option used by map-agent to maintain which backhaul STAs should be enabled upon dynamic backhaul link upgrade"
+                },
+                {
+                    "name": "mld_id",
+                    "type": "integer",
+                    "required": "no",
+                    "default": null,
+                    "description": "Indiciates whether the interface is a part of an MLD. The value maps towards the ID of the mld section, if present."
                 }
             ]
         },
@@ -450,6 +457,13 @@
                     "required": "no",
                     "default": "",
                     "description": "Disallow backhaul station connections of a certain profile."
+                },
+                {
+                    "name": "mld_id",
+                    "type": "integer",
+                    "required": "no",
+                    "default": null,
+                    "description": "Indiciates whether the interface is a part of an MLD. The value maps towards the ID of the mld section, if present."
                 }
             ]
         },
@@ -597,6 +611,48 @@
                     "required": "no",
                     "default": "10",
                     "description": "The interval at which to send DPP chirp messages."
+                }
+            ]
+        },
+        {
+            "section": "mld",
+            "required": "no",
+            "description": "Section storing MLD credentials.",
+            "multi": true,
+            "options": [{
+                    "name": "id",
+                    "type": "integer",
+                    "required": "yes",
+                    "default": "0",
+                    "description": "Unique ID assigned to this MLD."
+                },
+                {
+                    "name": "ssid",
+                    "type": "string",
+                    "required": "no",
+                    "default": "",
+                    "description": "SSID used by all the links that are a part of this MLD."
+                },
+                {
+                    "name": "key",
+                    "type": "string",
+                    "required": "no",
+                    "default": "",
+                    "description": "Password used by all links that are a part of this MLD."
+                },
+                {
+                    "name": "type",
+                    "type": "string",
+                    "required": "no",
+                    "default": "unknown",
+                    "description": "Human readable type of the interfaces belonging to the MLD (fronthaul/backhaul/combined)."
+                },
+                {
+                    "name": "enabled",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": "true",
+                    "description": "Whether the MLD is enabled or not."
                 }
             ]
         }

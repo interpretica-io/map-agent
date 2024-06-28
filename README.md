@@ -408,6 +408,115 @@ config bsta
 	option enabled '1' 			# managed by mapagent for dynamic backhaul
 ```
 
+### Multi-Link Operation
+
+Map-agent supports Multi-Link Operation (MLO) as configured by map-controller
+via Agent AP MLD Configuration TLVs and Backhaul STA MLD Configuration TLVs.
+
+### Prerequisite
+If the device supports MLO, as can be observed via wifimngr output:
+
+```
+root@iopsys:~# ubus call wifi.radio.radio0_band0 status
+{
+        "radio": "radio0_band0",
+        "phyname": "phy0",
+        "macaddr": "ac:91:9b:b7:03:ec",
+	...
+        "mlo_capable": true,
+        "ap_caps": {
+                "emlsr_supported": true,
+                "emlmr_supported": false,
+                "max_links": 4,
+                "ttlm": 2
+        },
+        "sta_caps": {
+                "emlsr_supported": false,
+                "emlmr_supported": false,
+                "max_links": 0,
+                "ttlm": 0
+        },
+```
+
+If MLO support is indicated by the driver as can be observed by
+`"mlo_capable": true` the `ap_caps` and `sta_caps` array indicate the supported
+MLO operational modes.
+
+Additionally then, MLO must be configured in the repsective device's wireless
+configuration:
+
+```
+config wifi-device 'radio0_band1'
+	...
+	option mlo '1'
+	option mlo_capable '1'
+```
+
+#### Interfaces
+
+#### Map-agent
+If supported and the respective TLVs are provided by the map-controller,
+map-agent will create an `mld` configuration section in its UCI configuration.
+
+```
+config mld
+	option id '1'
+	option ssid 'IOWRT-MLO-SSID'
+	option key '1234567890'
+	option type 'fronthaul'
+```
+
+Each interface provided via AP-Autoconfiguration WSC message that has the
+same SSID as provided via the Agent AP MLD Configuration TLV will be added to
+the MLD by adding the option `mld_id` with the corresponding id.
+
+```
+config ap
+	option ifname 'wlan01-1'
+	option band '5'
+	option device 'radio0_band1'
+	option ssid 'IOWRT-MLO-SSID'
+	option key '1234567890'
+	option encryption 'sae-mixed'
+	option type 'fronthaul'
+	option disallow_bsta '0'
+	option vid '1'
+	option enabled '1'
+	option mld_id '1'
+```
+
+#### Wireless
+
+Similarily in the wireless UCI configuration, map-agent will generate the
+`wifi-mld` section with the respective configuration.
+
+```
+config wifi-mld 'mld'1
+	option ifname 'wlan0'
+	option sae_pwe '2'
+	option ssid 'IOWRT-MLO-SSID'
+	option key '1234567890'
+```
+
+By adding the option `mld` to the interface configuration, the interface is
+added to the MLD.
+
+```
+config wifi-iface 'default_wl0'
+	option device 'wl0'
+	option network 'lan'
+	option ifname 'wl0.1'
+	option mode 'ap'
+	option ssid 'iopsysWrt-EC6C9A52ACB7'
+	option encryption 'psk2'
+	option key 'wifiEC6C9A52ACB7'
+	option wps '1'
+	option wps_pushbutton '1'
+	option ieee80211k '1'
+	option bss_transition '1'
+	option multi_ap '2'
+	option mld 'mld1'
+```
 
 ## Onboarding
 
