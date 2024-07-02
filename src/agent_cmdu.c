@@ -1087,12 +1087,6 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 
 	trace("|%s:%d| Added Timestamp TLV\n", __func__, __LINE__);
 
-	if (req->status == CH_SCAN_STATUS_SCAN_ABORTED) {
-		dbg("|%s:%d| scan aborted: skip channel scan result tlv!\n",
-		    __func__, __LINE__);
-		goto put_tlv; /* OK */
-	}
-
 	/* Opclass not provided or fresh_scan == 0 */
 	if (req->num_opclass == 0) {
 		//	|| !(req->mode & SCAN_REQUEST_FRESH_SCAN) // redundant
