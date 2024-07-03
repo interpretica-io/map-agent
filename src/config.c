@@ -829,6 +829,12 @@ bool uci_reload_services(char *services)
 {
 	struct blob_buf bb;
 	int rv = 0;
+
+	if (!strcmp(services, "wireless")) {
+		agent_exec_platform_scripts("wireless_reload");
+		return false;
+	}
+
 	memset(&bb, 0, sizeof(struct blob_buf));
 	blob_buf_init(&bb, 0);
 

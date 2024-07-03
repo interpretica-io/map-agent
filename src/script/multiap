@@ -189,6 +189,13 @@ sync_credentials() {
 wireless_reload() {
 	# will be invoked by mapagent when WIRELESS_EXPLICIT_RELOAD set
 	logger -t multiap "wireless reload"
+
+	[ -d /sys/module/ath12k ] && {
+		wifi down
+		wifi up
+		return
+	}
+
 	wifi reload
 }
 
