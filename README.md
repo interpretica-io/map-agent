@@ -1346,7 +1346,7 @@ config dpp_chirp
 	option type 'qrcode'
 	option chirp_interval '10'
 
-config dpp_uri
+config dpp_chirp
 	option device 'wl0'
 	option band '5'
 	option ifname 'wl0'
