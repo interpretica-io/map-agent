@@ -1341,8 +1341,8 @@ config dpp_chirp
 	option device 'wl1'
 	option band '2'
 	option ifname 'wl1'
-	list chan '1'
-	list chan '11'
+	list channel '1'
+	list channel '11'
 	option type 'qrcode'
 	option chirp_interval '10'
 
@@ -1350,7 +1350,7 @@ config dpp_chirp
 	option device 'wl0'
 	option band '5'
 	option ifname 'wl0'
-	list chan '36'
+	list channel '36'
 	option type 'qrcode'
 	option chirp_interval '10'
 ```
