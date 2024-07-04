@@ -2974,10 +2974,13 @@ static void wifi_radio_handle_survey_evt(struct wifi_radio_element *r,
 			struct wifi_scanres_channel_element *ch;
 
 			if (op->channel_scanlist[j].channel == cur_ch) {
+				uint32_t utilization;
+
 				ch = op->channel_scanlist + j;
 				dBm = (int8_t)blobmsg_get_u32(data[1]);
 				ch->anpi = wifi_noise_to_anpi(dBm);
-				ch->utilization = (uint8_t)blobmsg_get_u32(data[2]);
+				utilization = blobmsg_get_u32(data[2]);
+				ch->utilization = (uint8_t)((utilization * 255) / 100);
 				return;
 			}
 		}
