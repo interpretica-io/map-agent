@@ -1084,8 +1084,8 @@ of the 15 seconds the best connected backhaul STA will be used and all others
 disabled till next periodicity.
 
 The upgrade logic gets triggered after a connection is made, at timeouts of
-30 seconds, 5 minutes and 30 minutes, after which it will remain at 30 minutes
-till a better connection is made.
+30 seconds, 4 minutes, 6 minutes and 30 minutes, after which it will remain at
+30 minutes till a better connection is made.
 
 The timers can be observed via the map-agent UBUS API, which has a
 dynamic_backhaul object with time till next upgrade window, and how long ago
