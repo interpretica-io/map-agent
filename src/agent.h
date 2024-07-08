@@ -209,8 +209,8 @@ struct sta_mld {
 
 struct sta {
 	uint8_t macaddr[6];
-#if (EASYMESH_VERSION >= 6)
 	uint8_t bssid[6];
+#if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_sta;
 	uint8_t mlo_link_id;
 	struct sta_mld *sta_mld;
@@ -1053,6 +1053,8 @@ bool wifi_is_affiliated_ap(struct agent *a, uint8_t *bssid);
 const char *wifi_ifname_to_mld(struct agent *a, char *ifname);
 struct netif_ap *wifi_mld_linkid_to_netif(struct agent *a, char *mld_ifname,
 					  uint8_t linkid);
+bool agent_radio_support_ap_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
+bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
 #endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);

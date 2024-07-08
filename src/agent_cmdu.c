@@ -1451,24 +1451,43 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	if (a->cfg.map_profile > 2) {
 #if (EASYMESH_VERSION >= 6)
 		struct netif_mld *mld = NULL;
+		int i;
 #endif
 		/* BSS Configuration Report TLV*/
 		ret = agent_gen_bss_config_report_tlv(a, resp);
 		if (ret)
 			goto error;
-#if (EASYMESH_VERSION >= 6)
-		/* FIXME: that's not right, we should add this tlv only if there is EHT AP */
-		/* EHT Operations TLV */
-		ret = agent_gen_eht_operations(a, resp);
-		if (ret)
-			goto error;
 
+#if (EASYMESH_VERSION >= 6)
+		/* Backhaul STA Radio Capabilities TLV */
+		for (i = 0; i < a->num_radios; i++) {
+			struct wifi_radio_element *re = a->radios + i;
+
+			if (!agent_radio_support_bsta_wifi7(&re->wifi7_caps))
+				continue;
+
+			ret = agent_gen_bk_sta_radio_cap_tlv(a, i, resp);
+			if (ret)
+				goto error;
+		}
+
+		/* Agent AP MLD Configuration TLV */
+		if (a->num_ap_mld > 0)
+			if (agent_gen_ap_mld_config(a, resp))
+				goto error;
+
+		/* Backhaul STA MLD Configuration TLV */
+		agent_gen_bsta_mld_config(a, resp);
+
+		/* Associated STA MLD Configuration Report TLV */
 		list_for_each_entry(mld, &a->mldaplist, list) {
 			struct sta_mld *s = NULL;
 
 			list_for_each_entry(s, &mld->mldstalist, list)
 				agent_gen_associated_sta_mld_config(a, resp, s);
 		}
+
+		/* TODO: TID-to-Link Mapping Policy TLV */
 #endif
 	}
 #endif
@@ -2011,8 +2030,8 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 		if (agent_gen_ap_mld_config(a, result_cmdu))
 			goto error;
 
-	/* TODO: Backhaul STA MLD Configuration TLV */
-	// agent_gen_bsta_mld_config(a, result_cmdu, re);
+	/* Backhaul STA MLD Configuration TLV */
+	agent_gen_bsta_mld_config(a, result_cmdu);
 #endif
 
 	return result_cmdu;

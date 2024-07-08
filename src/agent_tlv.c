@@ -4743,8 +4743,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
-int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm,
-			struct wifi_radio_element *re)
+int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 {
 	trace("%s: --->\n", __func__);
 
@@ -4775,15 +4774,11 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm,
 	offset += 6;
 
 	/* STR/NSTR/EMLSR/EMLMR */
-	/* TODO: basing on caps of radio, revisit */
-	if (re->wifi7_caps.bsta_str_support)
-		caps_flag |= BSTA_MLD_CONFIG_STR;
-	if (re->wifi7_caps.bsta_nstr_support)
-		caps_flag |= BSTA_MLD_CONFIG_NSTR;
-	if (re->wifi7_caps.bsta_emlsr_support)
-		caps_flag |= BSTA_MLD_CONFIG_EMLSR;
-	if (re->wifi7_caps.bsta_emlmr_support)
-		caps_flag |= BSTA_MLD_CONFIG_EMLMR;
+	/* TODO: get proper values */
+	caps_flag |= BSTA_MLD_CONFIG_STR;
+	caps_flag |= BSTA_MLD_CONFIG_NSTR;
+	caps_flag |= BSTA_MLD_CONFIG_EMLSR;
+	caps_flag |= BSTA_MLD_CONFIG_EMLMR;
 
 	data->flag2 = caps_flag;
 	offset++;

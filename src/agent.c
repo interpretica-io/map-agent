@@ -293,6 +293,24 @@ struct netif_ap *wifi_mld_linkid_to_netif(struct agent *a, char *mld_ifname,
 
 	return NULL;
 }
+
+bool agent_radio_support_ap_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
+{
+	if (wifi7_caps->ap_str_support || wifi7_caps->ap_nstr_support ||
+		wifi7_caps->ap_emlsr_support || wifi7_caps->ap_emlmr_support)
+		return true;
+
+	return false;
+}
+
+bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
+{
+	if (wifi7_caps->bsta_str_support || wifi7_caps->bsta_nstr_support ||
+		wifi7_caps->bsta_emlsr_support || wifi7_caps->bsta_emlmr_support)
+		return true;
+
+	return false;
+}
 #endif
 
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
@@ -6629,7 +6647,6 @@ int agent_init_interfaces(struct agent *a)
 			uint8_t stype;
 		} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
 		int num_subfr = ARRAY_SIZE(subfr);
-		uint32_t objid;
 		int k;
 #if (EASYMESH_VERSION >= 6)
 		struct wifi_netif *netif;
@@ -6739,6 +6756,8 @@ int agent_init_interfaces(struct agent *a)
 
 #if 1
 	{
+		uint32_t objid;
+
 		snprintf(objname, 31, "wifi.ap.%s", f->name);
 		objid = ubus_get_object(a->ubus_ctx, objname);
 		if (objid == WIFI_OBJECT_INVALID) {
@@ -6767,7 +6786,7 @@ int agent_init_interfaces(struct agent *a)
 			wifi_subscribe_frame(f->name, subfr[k].type, subfr[k].stype);
 
 		ubus_call_object(a, fn->wifi, "stats", parse_ap_stats, bss);
-		ubus_call_object(a, objid, "dump_beacon", parse_beacon_params, bss);
+		ubus_call_object(a, fn->wifi, "dump_beacon", parse_beacon_params, bss);
 #endif
 	}
 
