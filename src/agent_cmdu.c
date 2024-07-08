@@ -1245,6 +1245,20 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	}
 #endif
 
+#if (EASYMESH_VERSION >= 6)
+	/* AKM Suite Capabilities TLV */
+	if (agent_gen_akm_suite_cap(a, resp)) {
+		err("%s: agent_gen_akm_suite_cap failed.\n", __func__);
+		goto error;
+	}
+
+	/* Wi-Fi 7 Agent Capabilites TLV */
+	if (agent_gen_wifi7_agent_caps(a, resp)) {
+		err("%s: agent_gen_wifi7_agent_caps failed.\n", __func__);
+		goto error;
+	}
+#endif
+
 	cmdu_put_eom(resp);
 
 	return resp;
