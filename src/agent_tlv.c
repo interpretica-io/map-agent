@@ -4654,6 +4654,93 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
+int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
+{
+	struct tlv *t;
+	struct tlv_ap_mld_config *data;
+	struct netif_mld *mld = NULL;
+	int offset = 0;
+
+	t = cmdu_reserve_tlv(frm, 512);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_AP_MLD_CONFIG;
+	t->len = 0;
+
+	data = (struct tlv_ap_mld_config *) t->data;
+
+	data->num_mlds = a->num_ap_mld;
+	offset++;
+
+	list_for_each_entry(mld, &a->mldaplist, list) {
+		int ssid_len = strlen(mld->ssid);
+		struct netif_ap *ap = NULL;
+
+		/* AP MLD MAC Addr Valid */
+		// TODO: mld->mld_macaddr_valid
+		t->data[offset++] = AP_MLD_CONF_AP_MLD_ADDR_VALID;
+
+		/* ssidLength */
+		t->data[offset++] = ssid_len;
+
+		/* SSID */
+		memcpy(t->data + offset, mld->ssid, ssid_len);
+		offset += ssid_len;
+
+		/* AP MLD MAC Addr */
+		memcpy(&t->data[offset], mld->macaddr, 6);
+		offset += 6;
+
+		/* STR */
+		if (mld->ap_str_enabled)
+			t->data[offset] |= AP_MLD_CONFIG_STR;
+		/* NSTR */
+		if (mld->ap_nstr_enabled)
+			t->data[offset] |= AP_MLD_CONFIG_NSTR;
+		/* EMLSR */
+		if (mld->ap_emlsr_enabled)
+			t->data[offset] |= AP_MLD_CONFIG_EMLSR;
+		/* EMLMR */
+		if (mld->ap_emlmr_enabled)
+			t->data[offset] |= AP_MLD_CONFIG_EMLMR;
+		offset++;
+
+		offset += 20; /* reserved */
+
+		/* numAffiliatedAPs */
+		t->data[offset++] = mld->num_aff_ap;
+
+		list_for_each_entry(ap, &mld->affaplist, alist) {
+			struct wifi_radio_element *re = NULL;
+
+			if (!ap->affiliated_ap)
+				continue;
+
+			/* Affiliated AP MAC Addr Valid */
+			// TODO: ap->affap_macaddr_valid
+			t->data[offset++] = AP_MLD_CONF_AFF_AP_ADDR_VALID;
+
+			/* RUID */
+			re = wifi_ifname_to_radio_element(a, ap->ifname);
+			if (re)
+				memcpy(&t->data[offset], re->macaddr, 6);
+			offset += 6;
+
+			/* Affiliated AP MAC Addr */
+			memcpy(&t->data[offset], ap->bssid, 6);
+			offset += 6;
+
+			/* LinkID */
+			t->data[offset++] = ap->linkid;
+
+			offset += 18; /* reserved */
+		}
+	}
+
+	return 0;
+}
+
 int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *t;

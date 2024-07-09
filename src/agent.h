@@ -302,6 +302,7 @@ struct netif_mld {
 	char ifname[16];
 	int channel;
 	int bandwidth;
+	// bool mld_macaddr_valid;
 	uint8_t macaddr[6];
 	char ssid[33];
 	char standard[32];
@@ -310,15 +311,21 @@ struct netif_mld {
 	bool torndown;
 	struct mld_credential *cfg;
 
+	bool ap_str_enabled;
+	bool ap_nstr_enabled;
+	bool ap_emlsr_enabled;
+	bool ap_emlmr_enabled;
 
 	wifi_object_t wifi;
 	wifi_object_t radio;
 	struct agent *agent;
 	struct list_head mldstalist;
-	struct list_head list;
-	// struct list_head affiliated_aps; /* ? */
-	// int num_affiliated_aps; /* ? */
+
+	struct list_head affaplist;
+	int num_aff_ap;
 	// struct netif_ap *affiliated_ap[MAX_AFFILIATED_AP]; /* ? */
+
+	struct list_head list;
 };
 #endif
 
@@ -370,9 +377,11 @@ struct netif_ap {
 	uint8_t reconfig_reason;
 #if (EASYMESH_VERSION >= 6)
 	bool affiliated_ap;
+	//bool affap_macaddr_valid;
 	char mld_ifname[16];
 	uint32_t linkid;
 	struct netif_mld *mld;
+	struct list_head alist;
 #endif
 };
 
@@ -946,6 +955,7 @@ struct agent {
 	struct list_head qos_rules;
 #endif
 #if (EASYMESH_VERSION >= 6)
+	int num_ap_mld;
 	struct list_head mldaplist;
 #endif
 };

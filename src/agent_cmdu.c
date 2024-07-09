@@ -2002,12 +2002,20 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 	/* One BSS Configuration Report TLV */
 	if (agent_gen_bss_config_report_tlv(a, result_cmdu)) {
 		dbg("%s: agent_gen_bss_config_report_tlv failed.\n", __func__);
-
-		cmdu_free(result_cmdu);
-		return NULL;
+		goto error;
 	}
 
+#if (EASYMESH_VERSION >= 6)
+	/* Agent AP MLD Configuration TLV */
+	if (a->num_ap_mld > 0)
+		if (agent_gen_ap_mld_config(a, result_cmdu))
+			goto error;
+#endif
+
 	return result_cmdu;
+error:
+	cmdu_free(result_cmdu);
+	return NULL;
 }
 
 struct cmdu_buff *agent_gen_dpp_bootstrapping_uri_notification(

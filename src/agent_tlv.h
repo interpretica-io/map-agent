@@ -238,6 +238,7 @@ int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
 #endif
 #if (EASYMESH_VERSION > 5)
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_affiliated_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 				    struct wifi_bss_element *bss);

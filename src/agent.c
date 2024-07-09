@@ -609,9 +609,11 @@ struct netif_mld *agent_alloc_netif_mld(struct agent *a, const char *ssid)
 		return NULL;
 
 	INIT_LIST_HEAD(&mld->mldstalist);
+	INIT_LIST_HEAD(&mld->affaplist);
 
 	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
 	list_add_tail(&mld->list, &a->mldaplist);
+	a->num_ap_mld++;
 	return mld;
 }
 
@@ -6256,6 +6258,9 @@ static void parse_mld(struct ubus_request *req, int type,
 		int rem_links;
 
 		blobmsg_for_each_attr(link, tb[4], rem_links) {
+			struct wifi_radio_element *re = NULL;
+			struct wifi7_radio_capabilities *caps;
+
 			if (blobmsg_type(link) != BLOBMSG_TYPE_TABLE)
 				continue;
 
@@ -6264,13 +6269,29 @@ static void parse_mld(struct ubus_request *req, int type,
 			ap->affiliated_ap = true;
 			strncpy(ap->ssid, ssid, sizeof(ap->ssid));
 			ap->enabled = true;
+			list_add_tail(&ap->alist, &mld->affaplist);
+			mld->num_aff_ap++;
+			re = wifi_ifname_to_radio_element(a, ap->ifname);
+			if (re) {
+				caps = &re->wifi7_caps;
+				if (caps) {
+					/* TODO: revisit: */
+					/* Enable based on capabilities */
+					if (caps->ap_str_support)
+						mld->ap_str_enabled = true;
+					if (caps->ap_nstr_support)
+						mld->ap_nstr_enabled = true;
+					if (caps->ap_emlsr_support)
+						mld->ap_emlsr_enabled = true;
+					if (caps->ap_emlmr_support)
+						mld->ap_emlmr_enabled = true;
+				}
+			}
 			ap->mld = mld;
 			//if (hwaddr_is_zero(mld->macaddr))
 			//	memcpy(mld->macaddr, ap->bssid, 6); // fixme, should be read from ubus output
-
 		}
 	}
-
 }
 #endif
 
