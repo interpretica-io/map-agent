@@ -4656,6 +4656,8 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 {
+	trace("%s: --->\n", __func__);
+
 	struct tlv *t;
 	struct tlv_ap_mld_config *data;
 	struct netif_mld *mld = NULL;
@@ -4740,6 +4742,75 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	return 0;
 }
+
+int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm,
+			struct wifi_radio_element *re)
+{
+	trace("%s: --->\n", __func__);
+
+	struct tlv *t;
+	struct tlv_bsta_mld_config *data;
+	//struct mld_credential *mld = NULL;
+	int offset = 0;
+	uint8_t caps_flag = 0;
+	uint8_t *num_aff_bstas;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, 1024);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BACKHAUL_STA_MLD_CONFIG;
+	t->len = 0;
+
+	data = (struct tlv_bsta_mld_config *)t->data;
+
+	/* bSTA_MLD_MAC_ADDR_VALID & AP_MLD_MAC_Addr_Valid */
+	data->flag = 0;
+	offset++;
+
+	/* bSTA_MLD_MAC_Addr */
+	offset += 6;
+	 /* AP_MLD_MAC_Addr */
+	offset += 6;
+
+	/* STR/NSTR/EMLSR/EMLMR */
+	/* TODO: basing on caps of radio, revisit */
+	if (re->wifi7_caps.bsta_str_support)
+		caps_flag |= BSTA_MLD_CONFIG_STR;
+	if (re->wifi7_caps.bsta_nstr_support)
+		caps_flag |= BSTA_MLD_CONFIG_NSTR;
+	if (re->wifi7_caps.bsta_emlsr_support)
+		caps_flag |= BSTA_MLD_CONFIG_EMLSR;
+	if (re->wifi7_caps.bsta_emlmr_support)
+		caps_flag |= BSTA_MLD_CONFIG_EMLMR;
+
+	data->flag2 = caps_flag;
+	offset++;
+
+	offset += 17; /* reserved */
+
+	num_aff_bstas = &t->data[offset++];
+	*num_aff_bstas = 0;
+
+	/* TODO: bSTA MLD is not ready yet from wifimngr layer */
+	//list_for_each_entry(mld, &a->cfg->mldlist, list) {
+	//	struct iface_credential *ap = NULL;
+	//
+	//	if (mld->type != MLD_TYPE_BACKHAUL_STA)
+	//		continue;
+	//}
+
+	t->len = offset;
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 
 int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 {

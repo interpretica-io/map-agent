@@ -2010,6 +2010,9 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 	if (a->num_ap_mld > 0)
 		if (agent_gen_ap_mld_config(a, result_cmdu))
 			goto error;
+
+	/* TODO: Backhaul STA MLD Configuration TLV */
+	// agent_gen_bsta_mld_config(a, result_cmdu, re);
 #endif
 
 	return result_cmdu;
