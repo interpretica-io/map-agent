@@ -2030,7 +2030,7 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 		list_del(&af->list);
 	}
 
-	ifptr->nbr_sta++;
+	ifptr->num_sta++;
 
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
 	list_add(&new->list, &ifptr->stalist);
@@ -2142,6 +2142,8 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 
 			dbg("Delete STA " MACFMT "record\n",
 						MAC2STR(macaddr));
+			if (ifptr->num_sta > 0)
+				 ifptr->num_sta--;
 			timer_del(&s->sta_finalize_timer);
 			timer_del(&s->sta_steer_timer);
 			timer_del(&s->sta_bcn_req_timer);
@@ -2162,7 +2164,6 @@ static int wifi_del_sta(struct agent *a, const char *vif,
 			return 0;
 		}
 	}
-	ifptr->nbr_sta--;
 	return -2;
 }
 
@@ -6631,7 +6632,7 @@ static void parse_affiliated_ap(struct ubus_request *req, int type,
 		strncpy(ap->standard, blobmsg_data(tb[9]), sizeof(ap->standard) - 1);
 
 	if (tb[10])
-		ap->nbr_sta = blobmsg_get_u32(tb[10]);
+		ap->num_sta = blobmsg_get_u32(tb[10]);
 
 	if (tb[16]) { /* capabilities */
 		struct blob_attr *data[4];
@@ -6999,7 +7000,7 @@ static void parse_ap(struct ubus_request *req, int type,
 		ap->enabled = blobmsg_get_bool(tb[9]);
 
 	if (tb[8])
-		ap->nbr_sta = blobmsg_get_u32(tb[8]);
+		ap->num_sta = blobmsg_get_u32(tb[8]);
 
 
 	if (!ap->enabled && may_enable_fhs(ap->agent))
@@ -8858,6 +8859,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_add_string(&bb, "ssid", p->ssid);
 		blobmsg_add_u32(&bb, "channel", p->channel);
 		blobmsg_add_u32(&bb, "load", p->bssload);
+		blobmsg_add_u32(&bb, "num_sta", p->num_sta);
 
 		b = blobmsg_open_array(&bb, "neighbor");
 		list_for_each_entry(n, &p->nbrlist, list) {

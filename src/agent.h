@@ -291,7 +291,7 @@ struct netif_ap {
 	struct list_head nbrlist;
 	int nbr_nr;
 	struct list_head list;
-	uint16_t nbr_sta;
+	uint16_t num_sta;
 	struct list_head stalist;
 	wifi_object_t wifi;
 	wifi_object_t radio;
