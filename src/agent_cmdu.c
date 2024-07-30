@@ -317,7 +317,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 						goto out;
 #if (EASYMESH_VERSION >= 6)
 
-					if (ap->affiliated_ap) {
+					if (ap->is_affiliated_ap && s->is_affiliated_sta) {
 						ret = agent_gen_affiliated_sta_metrics(a, frm, s);
 						if (ret)
 							goto out;
@@ -326,7 +326,6 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				}
 
 				if (rcfg->include_sta_metric) {
-
 					/* Associated STA Link Metrics TLV */
 					ret = agent_gen_assoc_sta_link_metrics(a, frm, s, bss->bssid);
 					if (ret)
@@ -1202,22 +1201,21 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		ret = agent_gen_ch_scan_cap(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
+
 		/* CAC Capabilities TLV */
 		ret = agent_gen_cac_cap(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
+
 		/* Profile-2 AP Capability TLV */
 		ret = agent_gen_profile2_ap_cap(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
+
 		/* Metric Collection Interval TLV */
 		ret = agent_gen_metric_collection_interval(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
 	}
 
 #if (EASYMESH_VERSION > 2)
@@ -1229,19 +1227,16 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 			agent_gen_eht_operations(a, resp);
 #endif
 		}
-		err("|%s:%d|\n", __func__, __LINE__);
 
 		/* Device 1905 Layer Security Capability TLV */
 		ret = agent_gen_device_1905_layer_security_cap(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
 
 		/*  Device Inventory TLV */
 		ret = agent_gen_device_inventory(a, resp);
 		if (ret)
 			goto error;
-		err("|%s:%d|\n", __func__, __LINE__);
 	}
 #endif
 
@@ -1477,7 +1472,8 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				goto error;
 
 		/* Backhaul STA MLD Configuration TLV */
-		agent_gen_bsta_mld_config(a, resp);
+		if (a->num_bsta_mld)
+			agent_gen_bsta_mld_config(a, resp);
 
 		/* Associated STA MLD Configuration Report TLV */
 		list_for_each_entry(mld, &a->mldaplist, list) {
@@ -2031,7 +2027,9 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 			goto error;
 
 	/* Backhaul STA MLD Configuration TLV */
-	agent_gen_bsta_mld_config(a, result_cmdu);
+	if (a->num_bsta_mld > 0)
+		if (agent_gen_bsta_mld_config(a, result_cmdu))
+			goto error;
 #endif
 
 	return result_cmdu;

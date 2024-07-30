@@ -65,6 +65,11 @@ bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tv[
 bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tv_size, uint8_t profile);
 #endif /* EASYMESH_VERSION > 2 */
 
+#if (EASYMESH_VERSION >= 6)
+bool validate_ap_mld_config_request(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile);
+bool validate_bsta_mld_config_request(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile);
+#endif
+
 #ifdef EASYMESH_VENDOR_EXT
 bool validate_vendor_specific(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile);
 #endif

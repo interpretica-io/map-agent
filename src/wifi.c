@@ -386,12 +386,12 @@ int wifi_get_stations_mlo(struct netif_ap *ap, struct wifi_mlsta *link, int *num
 	return ret;
 }
 
-int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_mlsta *link)
+int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *link)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_station_mlo(ctx, ap, sta_addr, link);
+	ret = wifi_ubus_get_station_mlo(ctx, ap, mld_addr, link_addr, link);
 
 	ubus_free(ctx);
 	return ret;

@@ -1689,7 +1689,7 @@ int wifi_ubus_get_assoclist(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 #if (EASYMESH_VERSION >= 6)
-	if (ap->affiliated_ap)
+	if (ap->is_affiliated_ap)
 		snprintf(name, sizeof(name), "wifi.mld.%s", ap->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
@@ -1923,8 +1923,9 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 	blobmsg_parse(stats_policy, ARRAY_SIZE(stats_policy), tb,
 		      blobmsg_data(msg), blobmsg_data_len(msg));
 
+
 	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4]
-			   || !tb[5] || !tb[6] || !tb[7] || !tb[8])
+			   || !tb[5] || !tb[6])
 		return -1;
 
 	stats->tx_pkts = blobmsg_get_u64(tb[0]);
@@ -1936,8 +1937,10 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 	stats->rx_bytes = blobmsg_get_u64(tb[5]);
 	stats->rx_fail_pkts = blobmsg_get_u64(tb[6]);
 
-	wifi_ubus_get_sta_rate(tb[7], &sta->tx_rate);
-	wifi_ubus_get_sta_rate(tb[8], &sta->rx_rate);
+	if (tb[7])
+		wifi_ubus_get_sta_rate(tb[7], &sta->tx_rate);
+	if (tb[8])
+		wifi_ubus_get_sta_rate(tb[8], &sta->rx_rate);
 
 	return 0;
 }
@@ -2054,7 +2057,7 @@ static int wifi_ubus_get_stas(struct ubus_context *ubus_ctx, struct netif_ap *ap
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 #if (EASYMESH_VERSION >= 6)
-	if (ap->affiliated_ap)
+	if (ap->is_affiliated_ap)
 		snprintf(name, sizeof(name), "wifi.mld.%s", ap->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
@@ -2103,7 +2106,8 @@ struct get_links_ctx {
 	struct netif_ap *ap;
 	const char *ifname;
 	uint8_t *sta_addr;
-	uint8_t mld_macaddr[6];
+	uint8_t *mld_macaddr;
+	uint8_t *link_macaddr;
 	struct wifi_mlsta *mlsta;
 	int num;
 	int max;
@@ -2126,8 +2130,8 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 			[1] = { .name = "link_macaddr", .type = BLOBMSG_TYPE_STRING },
 			[2] = { .name = "link_bssid", .type = BLOBMSG_TYPE_STRING },
 			[3] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
-			[4] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
-			[5] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
+			[4] = { .name = "rssi_avg", .type = BLOBMSG_TYPE_INT32 },
+			//[5] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
 			[6] = { .name = "in_network", .type = BLOBMSG_TYPE_INT64 },
 			[7] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT32 },
 			[8] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT32 },
@@ -2138,6 +2142,8 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 			[13] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
 			[14] = { .name = "est_rx_thput", .type = BLOBMSG_TYPE_INT32 },
 			[15] = { .name = "est_tx_thput", .type = BLOBMSG_TYPE_INT32 },
+			[16] = { .name = "tx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
+			[17] = { .name = "rx_rate_latest", .type = BLOBMSG_TYPE_TABLE },
 		};
 		struct blob_attr *sta_tb[ARRAY_SIZE(link_policy)];
 		char sta_addr_str[18] = {};
@@ -2150,9 +2156,9 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 			continue;
 
 
-		if (ctx->sta_addr)
-			hwaddr_ntoa(ctx->sta_addr, sta_addr_str);
-		if (ctx->sta_addr && strcmp(blobmsg_get_string(sta_tb[1]), sta_addr_str))
+		if (ctx->link_macaddr)
+			hwaddr_ntoa(ctx->link_macaddr, sta_addr_str);
+		if (ctx->link_macaddr && strcmp(blobmsg_get_string(sta_tb[1]), sta_addr_str))
 			continue;
 
 		if (WARN_ON(num >= ctx->max))
@@ -2164,16 +2170,6 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 		sta->mlo_link_id = blobmsg_get_u32(sta_tb[0]);
 		hwaddr_aton(blobmsg_get_string(sta_tb[1]), sta->macaddr);
 		hwaddr_aton(blobmsg_get_string(sta_tb[2]), sta->bssid);
-//fixme remove
-//fixme remove
-//fixme remove
-//fixme remove
-//fixme remove
-		ctx->num++;
-		continue;
-//fixme remove
-//fixme remove
-//fixme remove
 
 		sta->rssi_avg = blobmsg_get_u32(sta_tb[4]);
 		sta->conn_time = blobmsg_get_u64(sta_tb[6]);
@@ -2184,15 +2180,18 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 
 		wifi_ubus_get_sta_rssi(sta_tb[13], sta->rssi, sizeof(sta->rssi));
 		wifi_ubus_get_sta_caps(sta_tb[11], &sta->caps);
-		wifi_ubus_get_sta_stats(sta_tb[5], sta, &sta->stats);
+		if (sta_tb[16])
+			wifi_ubus_get_sta_rate(sta_tb[16], &sta->tx_rate);
+		if (sta_tb[17])
+			wifi_ubus_get_sta_rate(sta_tb[17], &sta->rx_rate);
+		//wifi_ubus_get_sta_stats(sta_tb[5], sta, &sta->stats);
 
 		ctx->num++;
 	}
 }
 
-static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req,
-				  int type,
-				  struct blob_attr *msg)
+static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req, int type,
+				       struct blob_attr *msg)
 {
 	struct get_links_ctx *ctx = req->priv;
         static const struct blobmsg_policy get_stations_policy[] = {
@@ -2213,7 +2212,6 @@ static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req,
 
 	blobmsg_parse(get_stations_policy, ARRAY_SIZE(get_stations_policy),
 		      tb, blob_data(msg), blob_len(msg));
-
 	if (!tb[0]) {
 		ctx->status = -1;
 		return;
@@ -2223,89 +2221,36 @@ static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req,
 		static const struct blobmsg_policy sta_policy[] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
-			[2] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
-			[3] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
-			[4] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
-			[5] = { .name = "in_network", .type = BLOBMSG_TYPE_INT64 },
-			[6] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT32 },
-			[7] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT32 },
-			[8] = { .name = "nss", .type = BLOBMSG_TYPE_INT32 },
-			[9] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
-			[10] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
-			[11] = { .name = "maxrate", .type = BLOBMSG_TYPE_INT32 },
-			[12] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
-			[13] = { .name = "est_rx_thput", .type = BLOBMSG_TYPE_INT32 },
-			[14] = { .name = "est_tx_thput", .type = BLOBMSG_TYPE_INT32 },
-			[15] = { .name = "mlo_links", .type = BLOBMSG_TYPE_ARRAY },
+			[2] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
+			[3] = { .name = "mlo_capable", .type = BLOBMSG_TYPE_BOOL },
+			[4] = { .name = "mlo_links", .type = BLOBMSG_TYPE_ARRAY },
+
 		};
 		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
 
 		blobmsg_parse(sta_policy, ARRAY_SIZE(sta_policy), sta_tb,
 			      blobmsg_data(cur), blobmsg_data_len(cur));
 
-		if (!sta_tb[0] || !sta_tb[1])
+		if (!sta_tb[0] || !sta_tb[1] | !sta_tb[4])
 			continue;
 
 		if (WARN_ON(num >= ctx->max))
 			break;
 
 		mlsta = &ctx->mlsta[num];
-		sta = &(mlsta->sta[mlsta->num_link++]);
+		sta = &(mlsta->sta[0]);
 
-		if (sta_tb[15]) {
-			hwaddr_aton(blobmsg_get_string(sta_tb[0]), mlsta->macaddr);
-			hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->mld_macaddr);
-			hwaddr_aton(blobmsg_get_string(sta_tb[1]), sta->mld_bssid);
-			wifi_sta_parse_mlo_links(req, type, sta_tb[15]);
-			num = ctx->num;
-			continue;
-		}
+		hwaddr_aton(blobmsg_get_string(sta_tb[0]), mlsta->macaddr);
+		hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->mld_macaddr);
+		hwaddr_aton(blobmsg_get_string(sta_tb[1]), sta->mld_bssid);
+		hwaddr_aton(blobmsg_get_string(sta_tb[1]), mlsta->bssid);
 
-		if (ctx->sta_addr)
-			hwaddr_ntoa(ctx->sta_addr, sta_addr_str);
-		if (ctx->sta_addr && strcmp(blobmsg_get_string(sta_tb[0]), sta_addr_str))
-			continue;
+		mlsta->mlo_capable = blobmsg_get_bool(sta_tb[3]);
+		wifi_sta_parse_mlo_links(req, type, sta_tb[4]);
+		num = ctx->num;
 
-		hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->macaddr);
-		hwaddr_aton(blobmsg_get_string(sta_tb[1]), sta->bssid);
-		//err("|%s:%d| sta:%s bssid:%s\n", __func__, __LINE__, blobmsg_get_string(sta_tb[0]), blobmsg_get_string(sta_tb[1]));
-// fixme remove
-// fixme remove
-// fixme remove
-// fixme remove
-// fixme remove
-
-		// fixme remove
-		num++;
-
-		/* Single station requested */
-		if (ctx->sta_addr)
-			break;
-
-		continue;
-// fixme remove
-// fixme remove
-// fixme remove
-// fixme remove
-
-		sta->rssi_avg = blobmsg_get_u32(sta_tb[3]);
-
-		sta->conn_time = blobmsg_get_u64(sta_tb[5]);
-		sta->tx_airtime = blobmsg_get_u32(sta_tb[6]);
-		sta->rx_airtime = blobmsg_get_u32(sta_tb[7]);
-
-		sta->est_rx_thput = blobmsg_get_u32(sta_tb[13]);
-		sta->est_tx_thput = blobmsg_get_u32(sta_tb[14]);
-
-		wifi_ubus_get_sta_rssi(sta_tb[12], sta->rssi, sizeof(sta->rssi));
-		wifi_ubus_get_sta_caps(sta_tb[10], &sta->caps);
-		wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
-
-		num++;
-
-		/* Single station requested */
-		if (ctx->sta_addr)
-			break;
+		//wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
+		wifi_ubus_get_sta_stats(sta_tb[2], &mlsta->sta[0], &mlsta->sta[0].stats); // TODO: Today assigning per-link is not supported
 	}
 
 	ctx->num = num;
@@ -2313,19 +2258,20 @@ static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req,
 }
 
 static int wifi_ubus_get_mlo_links(struct ubus_context *ubus_ctx, struct netif_ap *ap,
-			      uint8_t *sta_addr, struct wifi_mlsta *mlsta, int *num)
+			      uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *mlsta, int *num)
 {
 	const char *ifname = ap->ifname;
 	struct get_links_ctx ctx = {
 		.ap = ap,
 		.ifname = ifname,
 		.mlsta = mlsta,
+		.link_macaddr = link_addr,
 		.max = *num,
 		.num = 0,
 		.status = -1,
 	};
 	struct blob_buf bb = {};
-	char sta_addr_str[18] = {};
+	char mld_addr_str[18] = {};
 	char name[256] = {};
 	uint32_t id;
 	int ret;
@@ -2341,10 +2287,10 @@ static int wifi_ubus_get_mlo_links(struct ubus_context *ubus_ctx, struct netif_a
 
 	blob_buf_init(&bb, 0);
 
-	if (sta_addr) {
-		hwaddr_ntoa(sta_addr, sta_addr_str);
-		blobmsg_add_string(&bb, "sta", sta_addr_str);
-		ctx.sta_addr = sta_addr;
+	if (mld_addr) {
+		hwaddr_ntoa(mld_addr, mld_addr_str);
+		blobmsg_add_string(&bb, "sta", mld_addr_str);
+		ctx.mld_macaddr = mld_addr;
 	}
 
 	ret = ubus_invoke(ubus_ctx, id, "stations", bb.head,
@@ -2364,17 +2310,17 @@ out:
 
 
 int wifi_ubus_get_station_mlo(struct ubus_context *ubus_ctx, struct netif_ap *ap,
-			  uint8_t *sta_addr, struct wifi_mlsta *mlsta)
+			  uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *mlsta)
 {
 	int num = 1;
 
-	return wifi_ubus_get_mlo_links(ubus_ctx, ap, sta_addr, mlsta, &num);
+	return wifi_ubus_get_mlo_links(ubus_ctx, ap, mld_addr, link_addr, mlsta, &num);
 }
 
 int wifi_ubus_get_stations_mlo(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 			       struct wifi_mlsta *mlsta, int *num)
 {
-	return wifi_ubus_get_mlo_links(ubus_ctx, ap, NULL, mlsta, num);
+	return wifi_ubus_get_mlo_links(ubus_ctx, ap, NULL, NULL, mlsta, num);
 }
 #endif
 

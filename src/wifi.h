@@ -146,7 +146,7 @@ int wifi_get_stations(struct netif_ap *ap, struct wifi_sta *sta, int *num);
 int wifi_get_station(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_sta *sta);
 #if (EASYMESH_VERSION >= 6)
 int wifi_get_stations_mlo(struct netif_ap *ap, struct wifi_mlsta *mlsta, int *num);
-int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_mlsta *mlsta);
+int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *link);
 #endif
 int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason);
 int wifi_restrict_sta(const char *ifname, uint8_t *sta, int enable);

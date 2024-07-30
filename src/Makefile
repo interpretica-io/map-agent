@@ -97,7 +97,7 @@ coverage: test mapagent
 	$(foreach testprog, $(CODECOVERAGE_SRC), $(GCOV) $(testprog);)
 
 clean:
-	rm -f *.o *.so utils/*.o utils/*.so ipc/*.o $(EXECS)
+	rm -f *.o *.so utils/*.o utils/*.so ipc/*.o dynbh/*.o $(EXECS)
 	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i clean || exit 1; done
 
 FORCE:

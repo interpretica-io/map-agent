@@ -1679,24 +1679,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
-int wifi_get_radio_index_by_mac(struct agent *a,
-		uint8_t *hwaddr)
-{
-	struct wifi_radio_element *radio;
-	int i;
-
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-
-		if (memcmp(radio->macaddr, hwaddr, 6))
-			continue;
-
-		return i;
-	}
-
-	return -1;
-}
-
 int wifi_teardown_iface(const char *ifname)
 {
 	char fmt[128] = {0};
@@ -7070,7 +7052,172 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 
 	return 0;
 }
-#endif //EASYMESH_VERSION > 2
+
+int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s:--->\n", __func__);
+
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
+
+	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("cmdu validation: [AGENT LIST] failed\n");
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		struct tlv_agent_list *tlv;
+		uint16_t i;
+
+		tlv = (struct tlv_agent_list *)tv[0][0]->data;
+		if (!tlv)
+			return -1;
+
+		for (i = 0; i < tlv->num_agent; i++) {
+			/* agent aladdr */
+			dbg("\t\tagent_id: " MACFMT "\n", MAC2STR(tlv->agent[i].aladdr));
+			/* profile */
+			dbg("\t\tprofile: %d\n", tlv->agent[i].profile);
+			/* security */
+			dbg("\t\tsecurity: %d\n", tlv->agent[i].security);
+		}
+	}
+	return 0;
+}
+#endif
+
+#if (EASYMESH_VERSION >= 3)
+int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
+                                          struct node *n)
+{
+	int ret;
+	struct tlv_dscp_pcp *dscp_pcp;
+	struct tlv_spr *spr;
+	struct tlv *tv[3][TLV_MAXNUM] = {0};
+
+	trace("%s:--->\n", __func__);
+
+	dbg("%s: handle service prioritization request\n", __func__);
+
+	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, n->map_profile);
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	if (tv[0][0]) {
+		spr = (struct tlv_spr *)tv[0][0]->data;
+	} else {
+		err("%s: no SPR TLV in SPR CMDU\n", __func__);
+		map_error = MAP_STATUS_ERR_TLV_NUM_LESS;
+		return -1;
+	}
+
+	spr->rule_id = BUF_GET_BE32(spr->rule_id);
+	if (spr->add_remove == 1) {
+		if (tv[1][0]) {
+			dscp_pcp = (struct tlv_dscp_pcp *)tv[1][0]->data;
+		} else {
+			dbg("%s: no DSCP TLV in SPR CMDU\n", __func__);
+			/* It might be correct if there is a different, but unsupported TLV */
+			return 0;
+		}
+
+		if (qos_add_dscp_rule(agent, spr, dscp_pcp) != 0) {
+			struct cmdu_buff *err_cmdu;
+
+			err("%s: failed to add rule\n", __func__);
+			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
+				cmdu->origin,
+				TLV_PROFILE2_ERR_CODE_REASON_TOO_MANY_SPR,
+				NULL,
+				spr->rule_id,
+				0);
+			if (err_cmdu != NULL) {
+				agent_send_cmdu(agent, err_cmdu);
+				cmdu_free(err_cmdu);
+			}
+			return -1;
+		}
+	} else {
+		if (qos_del_dscp_rule(agent, spr) != 0) {
+			struct cmdu_buff *err_cmdu;
+
+			err("%s: failed to delete rule\n", __func__);
+			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
+				cmdu->origin,
+				TLV_PROFILE2_ERR_CODE_REASON_SPR_NOT_FOUND,
+				NULL,
+				spr->rule_id,
+				0);
+			if (err_cmdu != NULL) {
+				agent_send_cmdu(agent, err_cmdu);
+				cmdu_free(err_cmdu);
+			}
+			return -1;
+		}
+	}
+
+	qos_apply_dscp_rules(agent);
+
+	return 0;
+}
+#endif
+
+#if (EASYMESH_VERSION >= 4)
+int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s:--->\n", __func__);
+
+	dbg("%s: handle QoS management request\n", __func__);
+	/* FIXME */
+	return 0;
+}
+#endif
+
+#if (EASYMESH_VERSION >= 6)
+int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s:--->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
+
+	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		dbg("|%s:%d| response not from an active controller!\n",
+				__func__, __LINE__);
+		return -1;
+	}
+
+	if (!validate_ap_mld_config_request(cmdu, tv, 1, n->map_profile)) {
+		dbg("cmdu validation: [AP_MLD_CONFIG_REQUEST] failed\n");
+		return -1;
+	}
+
+	mlo_process_ap_mld_config(a, tv[0][0]->data);
+	return 0;
+}
+
+int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	trace("%s:--->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[1][TLV_MAXNUM] = {0};
+
+	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		dbg("|%s:%d| response not from an active controller!\n",
+				__func__, __LINE__);
+		return -1;
+	}
+
+	if (!validate_bsta_mld_config_request(cmdu, tv, 1, n->map_profile)) {
+		dbg("cmdu validation: [AP_MLD_CONFIG_REQUEST] failed\n");
+		return -1;
+	}
+
+	mlo_process_bsta_mld_config(a, tv[0][0]->data);
+	return 0;
+}
+#endif
 
 /* Cmdu handlers commented out in the following two tables should be
  * handled in the controller.
@@ -7169,6 +7316,10 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 #endif
 #if (EASYMESH_VERSION >= 4)
 	[0x37] = handle_qos_management_notification,
+#endif
+#if (EASYMESH_VERSION >= 6)
+	[0x44] = handle_ap_mld_config_request,
+	[0x46] = handle_bsta_mld_config_request,
 #endif
 #endif
 };
@@ -7502,128 +7653,6 @@ error:
 	cmdu_free((struct cmdu_buff *) cookie);
 	return 0xffff;
 }
-#if (EASYMESH_VERSION > 2)
-int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
-{
-	trace("%s:--->\n", __func__);
-
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
-
-	if (!validate_agent_list(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("cmdu validation: [AGENT LIST] failed\n");
-		return -1;
-	}
-
-	if (tv[0][0]) {
-		struct tlv_agent_list *tlv;
-		uint16_t i;
-
-		tlv = (struct tlv_agent_list *)tv[0][0]->data;
-		if (!tlv)
-			return -1;
-
-		for (i = 0; i < tlv->num_agent; i++) {
-			/* agent aladdr */
-			dbg("\t\tagent_id: " MACFMT "\n", MAC2STR(tlv->agent[i].aladdr));
-			/* profile */
-			dbg("\t\tprofile: %d\n", tlv->agent[i].profile);
-			/* security */
-			dbg("\t\tsecurity: %d\n", tlv->agent[i].security);
-		}
-	}
-	return 0;
-}
-#endif
-
-#if (EASYMESH_VERSION >= 3)
-int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
-                                          struct node *n)
-{
-	int ret;
-	struct tlv_dscp_pcp *dscp_pcp;
-	struct tlv_spr *spr;
-	struct tlv *tv[3][TLV_MAXNUM] = {0};
-
-	trace("%s:--->\n", __func__);
-
-	dbg("%s: handle service prioritization request\n", __func__);
-
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		return -1;
-	}
-
-	if (tv[0][0]) {
-		spr = (struct tlv_spr *)tv[0][0]->data;
-	} else {
-		err("%s: no SPR TLV in SPR CMDU\n", __func__);
-		map_error = MAP_STATUS_ERR_TLV_NUM_LESS;
-		return -1;
-	}
-
-	spr->rule_id = BUF_GET_BE32(spr->rule_id);
-	if (spr->add_remove == 1) {
-		if (tv[1][0]) {
-			dscp_pcp = (struct tlv_dscp_pcp *)tv[1][0]->data;
-		} else {
-			dbg("%s: no DSCP TLV in SPR CMDU\n", __func__);
-			/* It might be correct if there is a different, but unsupported TLV */
-			return 0;
-		}
-
-		if (qos_add_dscp_rule(agent, spr, dscp_pcp) != 0) {
-			struct cmdu_buff *err_cmdu;
-
-			err("%s: failed to add rule\n", __func__);
-			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
-				cmdu->origin,
-				TLV_PROFILE2_ERR_CODE_REASON_TOO_MANY_SPR,
-				NULL,
-				spr->rule_id,
-				0);
-			if (err_cmdu != NULL) {
-				agent_send_cmdu(agent, err_cmdu);
-				cmdu_free(err_cmdu);
-			}
-			return -1;
-		}
-	} else {
-		if (qos_del_dscp_rule(agent, spr) != 0) {
-			struct cmdu_buff *err_cmdu;
-
-			err("%s: failed to delete rule\n", __func__);
-			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
-				cmdu->origin,
-				TLV_PROFILE2_ERR_CODE_REASON_SPR_NOT_FOUND,
-				NULL,
-				spr->rule_id,
-				0);
-			if (err_cmdu != NULL) {
-				agent_send_cmdu(agent, err_cmdu);
-				cmdu_free(err_cmdu);
-			}
-			return -1;
-		}
-	}
-
-	qos_apply_dscp_rules(agent);
-
-	return 0;
-}
-#endif
-
-#if (EASYMESH_VERSION >= 4)
-int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n)
-{
-	trace("%s:--->\n", __func__);
-
-	dbg("%s: handle QoS management request\n", __func__);
-	/* FIXME */
-	return 0;
-}
-#endif
 
 int agent_set_link_profile(struct agent *a, struct node *n,
 			   struct cmdu_buff *cmdu)

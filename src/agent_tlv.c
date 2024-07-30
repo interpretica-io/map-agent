@@ -3763,7 +3763,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 
 #if (EASYMESH_VERSION >= 6)
 					if (s->is_affiliated_sta) {
-						err("%s: "MACFMT" is affiliated STA\n", __func__, MAC2STR(s->macaddr));
+						//err("%s: "MACFMT" is affiliated STA\n", __func__, MAC2STR(s->macaddr));
 						continue;
 					}
 #endif
@@ -4658,10 +4658,11 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 {
 	trace("%s: --->\n", __func__);
 
-	struct tlv *t;
 	struct tlv_ap_mld_config *data;
 	struct netif_mld *mld = NULL;
 	int offset = 0;
+	struct tlv *t;
+	int ret = 0;
 
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
@@ -4678,6 +4679,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 	list_for_each_entry(mld, &a->mldaplist, list) {
 		int ssid_len = strlen(mld->ssid);
 		struct netif_ap *ap = NULL;
+		int i;
 
 		/* AP MLD MAC Addr Valid */
 		// TODO: mld->mld_macaddr_valid
@@ -4687,7 +4689,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		t->data[offset++] = ssid_len;
 
 		/* SSID */
-		memcpy(t->data + offset, mld->ssid, ssid_len);
+		memcpy(&t->data[offset], mld->ssid, ssid_len);
 		offset += ssid_len;
 
 		/* AP MLD MAC Addr */
@@ -4695,6 +4697,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		offset += 6;
 
 		/* STR */
+		t->data[offset] = 0;
 		if (mld->ap_str_enabled)
 			t->data[offset] |= AP_MLD_CONFIG_STR;
 		/* NSTR */
@@ -4711,17 +4714,20 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		offset += 20; /* reserved */
 
 		/* numAffiliatedAPs */
-		t->data[offset++] = mld->num_aff_ap;
-
-		list_for_each_entry(ap, &mld->affaplist, alist) {
+		t->data[offset++] = mld->num_affiliated_ap;
+		for (i = 0; i < mld->num_affiliated_ap; i++) {
 			struct wifi_radio_element *re = NULL;
+			ap = mld->affiliated_ap[i];
 
-			if (!ap->affiliated_ap)
+			if (!ap || !ap->is_affiliated_ap)
 				continue;
 
 			/* Affiliated AP MAC Addr Valid */
 			// TODO: ap->affap_macaddr_valid
-			t->data[offset++] = AP_MLD_CONF_AFF_AP_ADDR_VALID;
+			t->data[offset] = AP_MLD_CONF_AFF_AP_ADDR_VALID;
+			// TODO: ap->link_id_valid
+			//t->data[offset] |= AP_MLD_CONF_LINK_ID_VALID;
+			offset++;
 
 			/* RUID */
 			re = wifi_ifname_to_radio_element(a, ap->ifname);
@@ -4740,7 +4746,16 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		}
 	}
 
-	return 0;
+	t->len = offset;
+
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		err("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return ret;
 }
 
 int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
@@ -4751,8 +4766,9 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	struct tlv_bsta_mld_config *data;
 	//struct mld_credential *mld = NULL;
 	int offset = 0;
-	uint8_t caps_flag = 0;
 	uint8_t *num_aff_bstas;
+	struct sta_mld *bsta;
+	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
 	t = cmdu_reserve_tlv(frm, 1024);
@@ -4768,35 +4784,79 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	data->flag = 0;
 	offset++;
 
-	/* bSTA_MLD_MAC_Addr */
-	offset += 6;
-	 /* AP_MLD_MAC_Addr */
-	offset += 6;
+	list_for_each_entry(bsta, &a->mldbstalist, list) {
+		uint8_t caps_flag = 0;
 
-	/* STR/NSTR/EMLSR/EMLMR */
-	/* TODO: get proper values */
-	caps_flag |= BSTA_MLD_CONFIG_STR;
-	caps_flag |= BSTA_MLD_CONFIG_NSTR;
-	caps_flag |= BSTA_MLD_CONFIG_EMLSR;
-	caps_flag |= BSTA_MLD_CONFIG_EMLMR;
 
-	data->flag2 = caps_flag;
-	offset++;
+		data->flag = 0;
 
-	offset += 17; /* reserved */
+		/* bSTA_MLD_MAC_Addr */
+		if (!hwaddr_is_zero(bsta->macaddr)) {
+			memcpy(&t->data[offset], bsta->macaddr, 6);
+			data->flag |= BSTA_MLD_CONF_BSTA_MLD_ADDR_VALID;
+		}
+		offset += 6;
 
-	num_aff_bstas = &t->data[offset++];
-	*num_aff_bstas = 0;
+		/* AP_MLD_MAC_Addr */
+		/* "addr of the AP MLD to which the bSTA MLD is associated" */
+		if (!hwaddr_is_zero(bsta->bssid)) {
+			memcpy(&t->data[offset], bsta->bssid, 6);
+			data->flag |= BSTA_MLD_CONF_AP_MLD_ADDR_VALID;
+		}
+		offset += 6;
 
-	/* TODO: bSTA MLD is not ready yet from wifimngr layer */
-	//list_for_each_entry(mld, &a->cfg->mldlist, list) {
-	//	struct iface_credential *ap = NULL;
-	//
-	//	if (mld->type != MLD_TYPE_BACKHAUL_STA)
-	//		continue;
-	//}
+		/* STR/NSTR/EMLSR/EMLMR */
+		if (bsta->bsta_str_enabled)
+			caps_flag |= BSTA_MLD_CONFIG_STR;
+		if (bsta->bsta_nstr_enabled)
+			caps_flag |= BSTA_MLD_CONFIG_NSTR;
+		if (bsta->bsta_emlsr_enabled)
+			caps_flag |= BSTA_MLD_CONFIG_EMLSR;
+		if (bsta->bsta_emlmr_enabled)
+			caps_flag |= BSTA_MLD_CONFIG_EMLMR;
 
-	t->len = offset;
+		data->flag2 = caps_flag;
+		offset++;
+
+		/* reserved */
+		offset += 17;
+
+		/* numAffiliatedbSTAs */
+		num_aff_bstas = &t->data[offset];
+		*num_aff_bstas = bsta->num_affiliated_sta;
+		offset++;
+
+		if (*num_aff_bstas) {
+			int i;
+
+			for (i = 0; i < *num_aff_bstas; i++) {
+				struct sta *affsta = bsta->affiliated_sta[i];
+
+				if (!hwaddr_is_zero(affsta->ruid)) {
+
+					/* Affiliated_bSTA_MAC_Addr_Valid */
+					t->data[offset] = valid_flag;
+					offset++;
+
+					/* RUID */
+					memcpy(&t->data[offset], affsta->ruid, 6);
+					offset += 6;
+
+					/* Affilated_bSTA_MAC_Addr */
+					memcpy(&t->data[offset], affsta->macaddr, 6);
+					offset += 6;
+
+					/* reserved */
+					offset += 19;
+				}
+			}
+		}
+
+		t->len = offset;
+
+		break; /* FIXME: current spec = always _one_ mBSTA on the list */
+	}
+
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
 		err("%s: error: cmdu_put_tlv()\n", __func__);
@@ -4805,7 +4865,6 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	return 0;
 }
-
 
 int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 {
@@ -4968,7 +5027,6 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 	data = (struct tlv_associated_sta_mld_config *)t->data;
 
 	memcpy(data->sta_mld_macaddr, mld->macaddr, 6);
-	err("%s: added STA MLD:"MACFMT"\n", __func__, MAC2STR(mld->macaddr));
 	offset += 6;
 	memcpy(data->ap_mld_macaddr, mld->bssid, 6);
 	offset += 6;

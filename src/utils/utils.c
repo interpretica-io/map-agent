@@ -445,6 +445,20 @@ uint8_t wifi_band_to_ieee1905band(uint8_t band)
 	return ieee1905band;
 }
 
+uint8_t wifi_bandstr_to_band(char *bandstr)
+{
+	enum wifi_band band = BAND_UNKNOWN;
+
+	if (!strncmp(bandstr, "2.4GHz", strlen("2.4GHz")))
+		band = BAND_2;
+	else if (!strncmp(bandstr, "5GHz", strlen("5GHz")))
+		band = BAND_5;
+	else if (!strncmp(bandstr, "6GHz", strlen("6GHz")))
+		band = BAND_6;
+
+	return band;
+}
+
 uint8_t get_device_num_from_name(char *device)
 {
 	char *p = device;

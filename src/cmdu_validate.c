@@ -1059,9 +1059,9 @@ bool validate_ap_caps_report(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM
 
 bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM])
 {
-	const int easymesh_rev = 4;
+	const int easymesh_profile = 3;
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_profile)) {
 		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return false;
@@ -1085,9 +1085,9 @@ bool validate_proxied_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_M
 
 bool validate_direct_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM])
 {
-	const int easymesh_rev = 4;
+	const int easymesh_profile = 3;
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES, easymesh_profile)) {
 		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return false;
@@ -1104,9 +1104,9 @@ bool validate_direct_encap_dpp(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MA
 bool validate_dpp_bootstraping_uri_notification(struct cmdu_buff *cmdu,
 				       struct tlv *tlvs[][TLV_MAXNUM])
 {
-	const int easymesh_rev = 4;
+	const int easymesh_profile = 3;
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES, easymesh_profile)) {
 		dbg("%s: map_cmdu_parse_tlvs failed,  err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return false;
@@ -1117,11 +1117,11 @@ bool validate_dpp_bootstraping_uri_notification(struct cmdu_buff *cmdu,
 
 bool validate_bss_configuration_response(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM], uint8_t profile)
 {
-	const int easymesh_rev = profile;
+	const int easymesh_profile = profile;
 	int i;
 	struct tlv *tlv;
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES, easymesh_rev)) {
+	if (map_cmdu_parse_tlvs(cmdu, tlvs, BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES, easymesh_profile)) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return false;
@@ -1181,6 +1181,37 @@ bool validate_agent_list(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM],
 	return true;
 }
 #endif /* EASYMESH_VERSION > 2 */
+
+#if (EASYMESH_VERSION >= 6)
+bool validate_ap_mld_config_request(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile)
+{
+
+	int ret = map_cmdu_parse_tlvs(cmdu, tv, tlvs_size, profile);
+
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return false;
+	}
+
+	return true;
+}
+
+bool validate_bsta_mld_config_request(struct cmdu_buff *cmdu, struct tlv *tv[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile)
+{
+
+	int ret = map_cmdu_parse_tlvs(cmdu, tv, tlvs_size, profile);
+
+	if (ret) {
+		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return false;
+	}
+
+	return true;
+}
+
+#endif
 
 #ifdef EASYMESH_VENDOR_EXT
 bool validate_vendor_specific(struct cmdu_buff *cmdu, struct tlv *tlvs[][TLV_MAXNUM], size_t tlvs_size, uint8_t profile)

@@ -87,7 +87,6 @@ struct mld_credential {
 	uint16_t vlanid;
 	enum mld_type type;
 	bool enabled;
-	uint8_t num_affiliated_aps;
 	struct list_head list;
 };
 #endif

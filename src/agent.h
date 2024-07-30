@@ -197,12 +197,20 @@ struct sta_bcn_req {
 };
 
 #if (EASYMESH_VERSION >= 6)
+// struct used for client MLO STAs and own MLO bSTAs
 struct sta_mld {
 #define MAX_AFFILIATED_STA_LINKS_NUM 14
 	uint8_t macaddr[6];
 	uint8_t bssid[6];
+
+	bool bsta_str_enabled;	/* for bSTA only */
+	bool bsta_nstr_enabled;	/* for bSTA only */
+	bool bsta_emlsr_enabled;	/* for bSTA only */
+	bool bsta_emlmr_enabled;	/* for bSTA only */
+
 	int num_affiliated_sta;
 	struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
+
 	struct list_head list;
 };
 #endif
@@ -214,6 +222,7 @@ struct sta {
 	bool is_affiliated_sta;
 	uint8_t mlo_link_id;
 	struct sta_mld *sta_mld;
+	uint8_t ruid[6];
 #endif
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
@@ -309,6 +318,7 @@ struct netif_mld {
 	char radio_name[16];
 	bool enabled;
 	bool torndown;
+	//enum wifi_iface_mode mode;
 	struct mld_credential *cfg;
 
 	bool ap_str_enabled;
@@ -321,9 +331,9 @@ struct netif_mld {
 	struct agent *agent;
 	struct list_head mldstalist;
 
-	struct list_head affaplist;
-	int num_aff_ap;
-	// struct netif_ap *affiliated_ap[MAX_AFFILIATED_AP]; /* ? */
+	int num_affiliated_ap;
+#define MAX_AFFILIATED_AP_LINKS_NUM 14
+	struct netif_ap *affiliated_ap[MAX_AFFILIATED_AP_LINKS_NUM];
 
 	struct list_head list;
 };
@@ -376,7 +386,7 @@ struct netif_ap {
 
 	uint8_t reconfig_reason;
 #if (EASYMESH_VERSION >= 6)
-	bool affiliated_ap;
+	bool is_affiliated_ap;
 	//bool affap_macaddr_valid;
 	char mld_ifname[16];
 	uint32_t linkid;
@@ -448,7 +458,10 @@ enum wifi_iface_mode {
 	WIFI_IFACE_BK,
 #if (EASYMESH_VERSION >= 6)
 	WIFI_IFACE_AFFILIATED_AP,
-	WIFI_IFACE_AFFILIATED_MLD,
+	WIFI_IFACE_AFFILIATED_BK,
+	WIFI_IFACE_AFFILIATED_STA,
+	WIFI_IFACE_AP_MLO,
+	WIFI_IFACE_AP_BSTA
 #endif
 };
 
@@ -765,12 +778,15 @@ struct wifi_netdev {
 		char name[16];
 		enum wifi_iface_mode mode;
 #if (EASYMESH_VERSION >= 6)
-		bool affiliated_ap;
-		char mld[16];
+		bool is_affiliated_ap;	/*< only for ap */
+		bool is_affiliated_sta;	/*< only for bsta */
+		char mld_ifname[16];
 		uint8_t macaddr[6];
+		uint8_t bssid[6];	/*< only for bsta */
 		uint8_t linkid;
 #endif
 	} iface[WIFI_IFACE_MAX_NUM];
+	int num_iface;
 
 	/* Scan request data recorded for this device */
 	struct wifi_scan_request_radio scan_req;
@@ -957,6 +973,9 @@ struct agent {
 #if (EASYMESH_VERSION >= 6)
 	int num_ap_mld;
 	struct list_head mldaplist;
+	/* FIXME: only one m.bSTA ??? */
+	int num_bsta_mld;
+	struct list_head mldbstalist;
 #endif
 };
 
