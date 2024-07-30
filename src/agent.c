@@ -1560,6 +1560,46 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 	return 0;
 }
 
+#if (EASYMESH_VERSION >= 6)
+static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
+			struct wifi_mlsta *mlsta, struct sta *s)
+{
+	struct sta_mld *mld;
+	int num_sta = 0;
+
+	if (!vif || !mlsta)
+		return;
+
+	//err("|%s:%d| mldmac:"MACFMT" linkmac:"MACFMT"\n",
+	//    __func__, __LINE__,
+	//    MAC2STR(vif->mld->macaddr), MAC2STR(mlsta->macaddr));
+
+	mld = agent_get_sta_mld_macaddr(a, vif->mld, mlsta->macaddr);
+	if (!mld) {
+		mld = agent_alloc_sta_mld(a, vif->mld, mlsta->macaddr);
+		if (!mld)
+			return;
+	}
+
+	memcpy(mld->bssid, mlsta->sta[0].bssid, 6);
+	num_sta = mld->num_affiliated_sta;
+
+	s->sta_mld = mld;
+	s->is_affiliated_sta = true;
+	s->mlo_link_id = mlsta->sta[0].mlo_link_id;
+
+	if (!agent_is_sta_in_sta_mld(a, mld, mlsta->sta[0].macaddr) &&
+		    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
+		mld->affiliated_sta[num_sta] = s;
+		mld->num_affiliated_sta++;
+	}
+
+	//err("|%s:%d| num affiliated_sta:%d\n",
+	//    __func__, __LINE__,
+	//    mld->num_affiliated_sta);
+}
+#endif
+
 #define STA_STALE_STATS_CNT_MAX 60
 static void wifi_sta_periodic_run(atimer_t *t)
 {
@@ -1591,53 +1631,36 @@ static void wifi_sta_periodic_run(atimer_t *t)
 	if (s->legacy_steered && s->ref == 2)
 		goto rearm_periodic;
 
+	//err("|%s:%d| vif:%s mac:"MACFMT"\n",
+	//    __func__, __LINE__,
+	//    vif->ifname,MAC2STR(s->macaddr));
+
 #if (EASYMESH_VERSION >= 6)
-	//err("|%s:%d| vif:%s mac:"MACFMT"\n", __func__, __LINE__, vif->ifname,MAC2STR(s->macaddr));
-	if (vif->affiliated_ap) {
+	if (!vif->affiliated_ap) {
+#endif
+		ret = wifi_get_station(vif, s->macaddr, &sta);
+		if (ret)
+			goto rearm_periodic;
+		update_sta_entry(a, vif, &sta);
+#if (EASYMESH_VERSION >= 6)
+	} else {
 		err("|%s:%d\n", __func__, __LINE__);
 		ret = wifi_get_station_mlo(vif, s->macaddr, &mlsta);
+		if (ret)
+			goto rearm_periodic;
+
+		//err("%s: mac:"MACFMT" linkbssid:"MACFMT" mlo_link_id:%d\n",
+		//    __func__, MAC2STR(s->macaddr),
+		//    _MAC2STR(mlsta.sta[0].bssid),
+		//    mlsta.sta[0].mlo_link_id);
+
+		if (mlsta.sta[0].mlo_link_id > 0
+				&& !hwaddr_is_zero(mlsta.sta[0].bssid)
+				&& vif->mld)
+			mlsta_update_sta_mld(a, vif, &mlsta, s);
+		update_sta_entry(a, vif, &(mlsta.sta[0]));
 	}
-	else
-		ret = wifi_get_station(vif, s->macaddr, &sta);
-	if (ret)
-		goto rearm_periodic;
-
-	//err("%s: mac:"MACFMT" linkbssid:"MACFMT" mlo_link_id:%d\n", __func__, MAC2STR(s->macaddr),MAC2STR(mlsta.sta[0].bssid), mlsta.sta[0].mlo_link_id);
-
-	if (mlsta.sta[0].mlo_link_id > 0 && !hwaddr_is_zero(mlsta.sta[0].bssid) && vif->mld) {
-		struct sta_mld *mld;
-		int num_sta = 0;
-
-		//err("|%s:%d| mldmac:"MACFMT" linkmac:"MACFMT"\n", __func__, __LINE__, MAC2STR(vif->mld->macaddr), MAC2STR(mlsta.macaddr));
-		mld = agent_get_sta_mld_macaddr(a, vif->mld, mlsta.macaddr);
-		if (!mld) {
-			mld = agent_alloc_sta_mld(a, vif->mld, mlsta.macaddr);
-			if (!mld)
-				return;
-		}
-		memcpy(mld->bssid, mlsta.sta[0].bssid, 6);
-		num_sta = mld->num_affiliated_sta;
-		s->sta_mld = mld;
-		s->is_affiliated_sta = true;
-		s->mlo_link_id = mlsta.sta[0].mlo_link_id;
-		if (!agent_is_sta_in_sta_mld(a, mld, mlsta.sta[0].macaddr) &&
-		    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-			mld->affiliated_sta[num_sta] = s;
-			mld->num_affiliated_sta++;
-		}
-		//err("|%s:%d| num affiliated_sta:%d\n", __func__, __LINE__, mld->num_affiliated_sta);
-
-	}
-
-	update_sta_entry(a, vif, &(mlsta.sta[0]));
-#else
-	ret = wifi_get_station(vif, s->macaddr, &sta);
-	if (ret)
-		goto rearm_periodic;
-
-	update_sta_entry(a, vif, &sta);
 #endif
-
 
 	cond_refresh_sta_neighbor_list(a, s);
 
