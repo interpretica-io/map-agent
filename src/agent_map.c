@@ -3762,18 +3762,15 @@ int agent_config_channel_preference(struct agent *a,
 	return ret;
 }
 
-
-static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
-
+static int agent_radio_has_active_bsta(struct agent *a, uint8_t *radio_id)
 {
-	struct netif_ap *p = NULL;
+	struct netif_bk *p = NULL;
 	const char *radio_name = NULL;
 	int found = 0;
-	int ret = 0;
 
 	trace("%s: --->\n", __func__);
 
-	list_for_each_entry(p, &a->aplist, list) {
+	list_for_each_entry(p, &a->bklist, list) {
 		struct wifi_radio_element *radio = NULL;
 
 		radio_name = wifi_ifname_to_radio(a, p->ifname);
@@ -3785,22 +3782,15 @@ static int agent_is_radio_backhaul(struct agent *a, uint8_t *radio_id)
 			     __func__, __LINE__, p->ifname);
 			return -1;
 		}
-		ret = memcmp(radio_id, radio->macaddr, 6);
-		if (ret == 0) {
-			if (p->cfg->multi_ap != 2)
-				continue;
-			else {
+		if (memcmp(radio_id, &radio->macaddr, 6) == 0) {
+			if (p->connected) {
 				found = 1;
 				break;
 			}
 		}
 	}
-	if (found ==  1)
-		ret = 0;
-	else
-		ret = -1;
 
-	return ret;
+	return found;
 }
 
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
@@ -3836,9 +3826,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		radio = a->radios + i;
 		match = memcmp(radio->macaddr, radio_id, 6);
 		if (match == 0) {
-			ret = agent_is_radio_backhaul(a, radio_id);
+			ret = agent_radio_has_active_bsta(a, radio_id);
 			if (ret != 0) {
-				err("radio is a backhaul radio\n");
+				err("radio has active bsta connection\n");
 				memcpy(channel_resp[*channel_resp_nr].radio_id,
 					radio->macaddr, 6);
 				channel_resp[*channel_resp_nr].response = 0x03;
