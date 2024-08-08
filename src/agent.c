@@ -6600,11 +6600,11 @@ void clear_nbrlist(struct netif_ap *p)
 
 void clear_restrict_stalist(struct netif_ap *p)
 {
-	struct neighbor *n, *tmp;
+	struct restrict_sta_entry *rs, *tmp;
 
-	list_for_each_entry_safe(n, tmp, &p->restrict_stalist, list) {
-		list_del(&n->list);
-		free(n);
+	list_for_each_entry_safe(rs, tmp, &p->restrict_stalist, list) {
+		list_del(&rs->list);
+		free(rs);
 	}
 }
 
