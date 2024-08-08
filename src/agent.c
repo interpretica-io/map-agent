@@ -6575,6 +6575,7 @@ void clear_stalist(struct netif_ap *p)
 		timer_del(&s->sta_steer_timer);
 		timer_del(&s->sta_bcn_req_timer);
 		timer_del(&s->sta_timer);
+		timer_del(&s->sta_steer_deauth_timer);
 		list_del(&s->list);
 		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 		list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
