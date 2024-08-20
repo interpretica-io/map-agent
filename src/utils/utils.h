@@ -42,20 +42,39 @@ const char *json_get_string(struct json_object *object, const char *key);
 
 
 /* list utility functions and macros */
+#define BUF_SIZE 256
 
-#define dbg_list_print(label, h, type, l, member)		\
-do {								\
-	type *e;						\
-	char _bl[256] = {0};					\
-								\
-	snprintf(_bl + strlen(_bl), 256, "%s = [", label);	\
-	list_for_each_entry(e, h, l) {				\
-		char _mstr[18] = {0};                           \
-		hwaddr_ntoa(e->member, _mstr);                  \
-		strncat(_bl, _mstr, 18);			\
-	}							\
-	snprintf(_bl + strlen(_bl), 256, "%s\n", "]");		\
-	fprintf(stderr, "%s", _bl);				\
+#define dbg_list_print(label, h, type, l, member)					\
+do {											\
+	type *e;									\
+	char _bl[BUF_SIZE] = {0};							\
+	size_t _bl_used = 0;								\
+	bool _bl_trunc = false;								\
+        int ret;									\
+								                        \
+	ret = snprintf(_bl, BUF_SIZE, "%s = [", label);					\
+	if (ret < 0 || ret >= BUF_SIZE) {						\
+		_bl_trunc = true;							\
+		break;									\
+	}										\
+	_bl_used += ret;								\
+	list_for_each_entry(e, h, l) {							\
+		char _mstr[18] = {0};							\
+											\
+		if (BUF_SIZE - _bl_used < (18 + 4)) {					\
+			_bl_trunc = true;						\
+			break;								\
+		}									\
+		hwaddr_ntoa(e->member, _mstr);						\
+		ret = snprintf(_bl + _bl_used, BUF_SIZE - _bl_used, "%s ", _mstr);	\
+		if (ret < 0 || ret >= BUF_SIZE - _bl_used) {				\
+			_bl_trunc = true;						\
+			break;								\
+		}									\
+		_bl_used += ret;							\
+	}										\
+	snprintf(_bl + _bl_used, BUF_SIZE - _bl_used, "%s\n", (_bl_trunc) ? "T" : "]");	\
+	fprintf(stderr, "%s", _bl);							\
 } while (0)
 
 
