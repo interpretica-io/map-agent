@@ -5546,7 +5546,7 @@ error:
 
 static void agent_available_scan_timeout(atimer_t *t)
 {
-	dbg("[Status code] SCAN NOT COMPLETED\n\n");
+	dbg("[Status code] SCAN NOT COMPLETED (timeout)\n\n");
 
 	struct wifi_netdev *ndev;
 	int ret;
@@ -5564,6 +5564,7 @@ static void agent_available_scan_timeout(atimer_t *t)
 
 	// TODO: revisit - maybe redundant
 	ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+	ndev->re->scan_state = SCAN_ERROR;
 
 	ret = agent_send_ch_scan_response(ndev->agent, ndev, &ndev->scan_req);
 	if (ret)
