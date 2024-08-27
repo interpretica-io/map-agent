@@ -459,6 +459,28 @@ uint8_t wifi_bandstr_to_band(char *bandstr)
 	return band;
 }
 
+const char *wifi_band_to_str(uint32_t band)
+{
+	if (band == BAND_2)
+		return "2";
+	else if (band == BAND_5)
+		return "5";
+	else if (band == BAND_6)
+		return "6";
+	return NULL;
+}
+
+uint32_t wifi_int_to_band(uint32_t band)
+{
+	if (band == 2)
+		return BAND_2;
+	else if (band == 5)
+		return BAND_5;
+	else if (band == 6)
+		return BAND_6;
+	return BAND_UNKNOWN;
+}
+
 uint8_t get_device_num_from_name(char *device)
 {
 	char *p = device;

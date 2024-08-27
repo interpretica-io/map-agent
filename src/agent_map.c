@@ -1690,6 +1690,46 @@ int wifi_teardown_iface(const char *ifname)
 	return 0;
 }
 
+#if (EASYMESH_VERSION >= 6)
+int wifi_teardown_map_bsta_mld(struct agent *a, enum wifi_band band)
+{
+	struct netif_bk *bk, *tmp;
+	char fmt[128] = {0};
+	const char *bandstr;
+
+	bandstr = wifi_band_to_str(band);
+	snprintf(fmt, sizeof(fmt), "teardown_bsta_mld %s", bandstr);
+	agent_exec_platform_scripts(fmt);
+
+	list_for_each_entry_safe(bk, tmp, &a->bklist, list) {
+		if (!bk->cfg->is_mld_netdev) {
+			if (bk->is_affiliated_sta && bk->cfg->band == band) {
+				// TODO: compare mld_id
+				wifi_sta_mld_del_bsta(a, bk);
+			}
+			continue;
+		}
+
+		if (!(bk->cfg->band & band))
+			continue;
+
+		bk->cfg->band &= ~band;
+
+		if (bk->cfg->band) {
+			break;
+		}
+
+		if (bk->mld)
+			agent_free_bsta_mld(bk->mld);
+		clean_bk(bk->cfg);
+		clear_bk(bk);
+	}
+
+	agent_config_reload(a);
+	return 0;
+}
+#endif
+
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
 	struct netif_apcfg *ap;
@@ -2291,7 +2331,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 				uci_apply_agent_mld_config(&a->cfg, id,
 							   (char *)ssid,
-							   key, type, 0);
+							   key, type, 0, 0);
 				uci_apply_wireless_mld_config(&a->cfg, id,
 							      (char *)ssid,
 							      key);
@@ -2322,7 +2362,6 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	bool bsta_mac_present = false;
 	bool ap_mac_present = false;
 	uint8_t num_affiliated_bstas;
-	bool added = false;
 	int offset = 0;
 	uint8_t caps;
 	int i;
@@ -2338,7 +2377,13 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	offset += 6; /* skip AP_MLD_MAC_Addr */
 
 	caps = tlv_data[offset++];
-	UNUSED(caps); /* TODO: compare against our local caps */
+
+	/* TODO: compare against our local caps */
+	if ((caps & BSTA_MLD_CONFIG_STR) == 0 &&
+	    (caps & BSTA_MLD_CONFIG_NSTR) == 0 &&
+	    (caps & BSTA_MLD_CONFIG_EMLSR) == 0 &&
+	    (caps & BSTA_MLD_CONFIG_EMLMR) == 0)
+		return -1;
 
 	offset += 17; /* step past reserved bytes */
 
@@ -2389,20 +2434,13 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			id = a->cfg.num_mld + 1;
 		}
 
-		if (!added) {
-			/* only add once per TLV
-			 * all bstas that are a part of the MLD must
-			 * have the same credentials
-			 */
-
-			uci_apply_agent_mld_config(&a->cfg, id,
-						   bkcfg->ssid, bkcfg->key,
-						   "station", 0);
-
-			uci_apply_wireless_mld_config(&a->cfg, id,
-						      bkcfg->ssid, bkcfg->key);
-			added = true;
-		}
+		uci_apply_agent_mld_config(&a->cfg, id,
+						bkcfg->ssid, bkcfg->key,
+						"station", 0, re->band);
+		uci_apply_agent_bsta_config(&a->cfg, id, bkcfg->ssid,
+						bkcfg->key, re->band);
+		uci_apply_wireless_mld_config(&a->cfg, id,
+						bkcfg->ssid, bkcfg->key);
 
 		snprintf(idstr, sizeof(idstr), "%d", id);
 		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
@@ -2672,8 +2710,16 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (tv[4][0])
 		mlo_process_ap_mld_config(a, tv[4][0]->data);
 
-	if (tv[5][0])
-		mlo_process_bsta_mld_config(a, tv[5][0]->data);
+	if (tv[5][0]) {
+		int ret = 0;
+
+		ret = mlo_process_bsta_mld_config(a, tv[5][0]->data);
+		if (ret) {
+			wifi_teardown_map_bsta_mld(a, radio->band);
+		}
+	} else {
+		wifi_teardown_map_bsta_mld(a, radio->band);
+	}
 #endif
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",

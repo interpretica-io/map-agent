@@ -80,6 +80,7 @@ enum mld_type {
 };
 
 struct mld_credential {
+	char ifname[16];
 	uint8_t id;
 	uint8_t key[65];
 	uint8_t ssid[33];
@@ -87,6 +88,7 @@ struct mld_credential {
 	uint16_t vlanid;
 	enum mld_type type;
 	bool enabled;
+	enum wifi_band band; /* bitmap */
 	struct list_head list;
 };
 #endif
@@ -152,6 +154,10 @@ struct netif_bkcfg {
 	uint8_t priority;
 	uint8_t bssid[6];
 
+#if (EASYMESH_VERSION >= 6)
+	bool is_mld_netdev;
+	int mld_id;
+#endif
 	struct list_head list;  /* link to next netif_bkcfg */
 };
 
@@ -399,11 +405,18 @@ struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid);
+struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
+						      const char *ifname);
 struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid);
-int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			 char *ssid, char *key, char *type, uint16_t vlanid);
+int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid,
+			        char *key, enum wifi_band band);
+int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
+			       char *key, char *type, uint16_t vlanid,
+			       enum wifi_band band);
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 			 char *ssid, char *key);
+void clean_mld(struct mld_credential *mld);
+int clean_all_mlds(struct agent_config *cfg);
 #endif
 #endif

@@ -12,6 +12,7 @@
 #define WIFI_BEACON_PERIOD_MS 100
 
 struct netif_ap;
+struct netif_bk;
 
 /* Extra - try to remove it ... */
 struct supp_channel {
@@ -135,7 +136,7 @@ int wifi_opclass_preferences(const char *radio,
 int wifi_subscribe_frame(const char *ifname, uint8_t type, uint8_t stype);
 int wifi_unsubscribe_frame(const char *ifname, uint8_t type, uint8_t stype);
 int wifi_set_4addr(const char *ifname, bool enable);
-int wifi_get_4addr(const char *ifname, bool *enabled);
+int wifi_get_4addr(struct netif_bk *bk, bool *enabled);
 
 
 /* WiFi AP interface specific APIs */

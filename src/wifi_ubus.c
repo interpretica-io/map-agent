@@ -1067,7 +1067,7 @@ static void wifi_ubus_get_4addr_cb(struct ubus_request *req,
 	ctx->status = 0;
 }
 
-int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool *enable)
+int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, struct netif_bk *bk, bool *enable)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
@@ -1075,10 +1075,16 @@ int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	struct sta_4addr_ctx ctx = {};
 	int ret;
 
-	trace("[%s] %s\n", ifname, __func__);
+	trace("[%s] %s\n", bk->ifname, __func__);
 
+	snprintf(name, sizeof(name), "wifi.backhaul.%s", bk->ifname);
+#if (EASYMESH_VERSION >= 6)
+	if (bk->cfg->is_mld_netdev)
+		snprintf(name, sizeof(name), "wifi.mld.%s", bk->ifname);
+	else if (bk->is_affiliated_sta)
+		snprintf(name, sizeof(name), "wifi.mld.%s", bk->mld_ifname);
+#endif
 	/* Get id from backhaul name */
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -1094,7 +1100,7 @@ int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	*enable = ctx.enable;
 
 out:
-	trace("[%s] %s ret %d enable %d\n", ifname, __func__, ret, *enable);
+	trace("[%s] %s ret %d enable %d\n", bk->ifname, __func__, ret, *enable);
 	return ret;
 }
 

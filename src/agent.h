@@ -196,84 +196,6 @@ struct sta_bcn_req {
 	uint8_t element[128];
 };
 
-#if (EASYMESH_VERSION >= 6)
-// struct used for client MLO STAs and own MLO bSTAs
-struct sta_mld {
-#define MAX_AFFILIATED_STA_LINKS_NUM 14
-	uint8_t macaddr[6];
-	uint8_t bssid[6];
-
-	bool bsta_str_enabled;	/* for bSTA only */
-	bool bsta_nstr_enabled;	/* for bSTA only */
-	bool bsta_emlsr_enabled;	/* for bSTA only */
-	bool bsta_emlmr_enabled;	/* for bSTA only */
-
-	int num_affiliated_sta;
-	struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
-
-	struct list_head list;
-};
-#endif
-
-struct sta {
-	uint8_t macaddr[6];
-	uint8_t bssid[6];
-#if (EASYMESH_VERSION >= 6)
-	bool is_affiliated_sta;
-	uint8_t mlo_link_id;
-	struct sta_mld *sta_mld;
-	uint8_t ruid[6];
-#endif
-	uint32_t caps;                  /** capability bitmap */
-	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
-	uint64_t connected_ms;          /** number of msecs connected */
-	struct timespec last_update;
-	uint32_t tx_rate;
-	uint32_t rx_rate;
-	uint64_t tx_bytes;
-	uint64_t rx_bytes;
-	uint64_t tx_pkts;
-	uint64_t rx_pkts;
-	uint32_t tx_fail_pkts;
-	uint32_t rx_fail_pkts;
-	uint32_t rtx_pkts;         /** total retransmitted packets */
-	int tx_thput;              /** estimate based on tx-bytes per sec */
-	int rx_thput;              /** rx-bytes per sec */
-	int est_rx_thput;
-	int est_tx_thput;
-	int tx_airtime;
-	int rx_airtime;
-	int stale_stats_cnt;       /** number of times same stats obtained */
-	struct sta_config *cfg;
-#define STEER_BTM	0x10
-#define STEER_LEGACY	0x20
-	int steer_ready;                    /** steer when reached this state */
-	uint32_t steer_policy;              /** steer policies, STA_STEER_* */
-	int steer_btm_cnt;                  /** num times tried to BTM-steer STA */
-	int steer_secs;                     /** num secs STA adjudged as steering candidate */
-	struct list_head rulelist;          /** steering rule list */
-	uint32_t steer_opportunity_tmo;     /** steer op timeout in msec */
-	struct timespec steer_opportunity;  /** steer opportunity time window */
-	atimer_t sta_steer_timer;           /** steer opportunity timer */
-	atimer_t sta_steer_deauth_timer;    /** time to deauth sta left after successful ster */
-	atimer_t sta_finalize_timer;        /** for sta cleanup */
-	int ref;                            /** ref counting purpose */
-	bool legacy_steered;                /** legacy steered */
-	int inform_leaving;                 /** flag indicating leaving BSS */
-	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
-	bool supports_bcnreport;            /** supports 11K beacon reporting */
-	atimer_t sta_timer;                 /** periodic run */
-	atimer_t sta_bcn_req_timer;         /** enqueue bcn requests */
-	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */
-	struct list_head pref_nbrlist;      /** neighbors arranged by preference */
-	cntlr_preflist_t *cntlr_preflist;   /** neighbors preferred by controller */
-	int sta_nbr_nr;                     /** number of neighbor BSSs */
-	int sta_bcn_req_nr;                 /** num of bcn requests in queue */
-	struct sta_bcn_req bcn_req_queue[16]; /** beacon request queue */
-	struct list_head list;              /** next STA in the list */
-	struct netif_ap *vif;
-	struct wifi_assoc_frame *assoc_frame;
-};
 
 /* enum netif_type { IFTYPE_WIRED, IFTYPE_WIFI, IFTYPE_UNKNOWN }; */
 
@@ -387,7 +309,6 @@ struct netif_ap {
 	uint8_t reconfig_reason;
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_ap;
-	//bool affap_macaddr_valid;
 	char mld_ifname[16];
 	uint32_t linkid;
 	struct netif_mld *mld;
@@ -417,6 +338,14 @@ struct netif_bk {
 	struct dpp_chirp *dpp_cfg;
 	atimer_t dpp_do_chirp;
 #endif
+#if (EASYMESH_VERSION >= 6)
+	bool is_affiliated_sta;
+	char mld_ifname[16];
+	uint32_t linkid;
+	struct sta_mld *mld;
+	struct list_head alist;
+	bool is_mld_netdev;
+#endif
 	/* enum netif_type iftype; */
 	struct list_head list;
 	wifi_object_t wifi;
@@ -443,6 +372,99 @@ struct netif_bk {
 	int num_blacklist_bssids;
 	uint8_t blacklist_bssid[16][6];
 };
+
+#if (EASYMESH_VERSION >= 6)
+
+// struct used for client MLO STAs and own MLO bSTAs
+struct sta_mld {
+#define MAX_AFFILIATED_STA_LINKS_NUM 14
+	uint8_t macaddr[6];
+	uint8_t bssid[6];
+	char ifname[16]; /* for bSTA only */
+
+	bool is_bsta; /* for bSTA only */
+
+	bool str_enabled;
+	bool nstr_enabled;
+	bool emlsr_enabled;
+	bool emlmr_enabled;
+
+	union {
+		struct {
+			int num_affiliated_sta;
+			struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
+		} sta;
+		struct {
+			int num_affiliated_bsta;
+			struct netif_bk *affiliated_bsta[MAX_AFFILIATED_STA_LINKS_NUM];
+		} bsta;
+	} s;
+
+	struct list_head list;
+	struct mld_credential *cred;
+};
+#endif
+
+struct sta {
+	uint8_t macaddr[6];
+	uint8_t bssid[6];
+#if (EASYMESH_VERSION >= 6)
+	bool is_affiliated_sta;
+	uint8_t mlo_link_id;
+	struct sta_mld *sta_mld;
+	uint8_t ruid[6];
+#endif
+	uint32_t caps;                  /** capability bitmap */
+	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
+	uint64_t connected_ms;          /** number of msecs connected */
+	struct timespec last_update;
+	uint32_t tx_rate;
+	uint32_t rx_rate;
+	uint64_t tx_bytes;
+	uint64_t rx_bytes;
+	uint64_t tx_pkts;
+	uint64_t rx_pkts;
+	uint32_t tx_fail_pkts;
+	uint32_t rx_fail_pkts;
+	uint32_t rtx_pkts;         /** total retransmitted packets */
+	int tx_thput;              /** estimate based on tx-bytes per sec */
+	int rx_thput;              /** rx-bytes per sec */
+	int est_rx_thput;
+	int est_tx_thput;
+	int tx_airtime;
+	int rx_airtime;
+	int stale_stats_cnt;       /** number of times same stats obtained */
+	struct sta_config *cfg;
+#define STEER_BTM	0x10
+#define STEER_LEGACY	0x20
+	int steer_ready;                    /** steer when reached this state */
+	uint32_t steer_policy;              /** steer policies, STA_STEER_* */
+	int steer_btm_cnt;                  /** num times tried to BTM-steer STA */
+	int steer_secs;                     /** num secs STA adjudged as steering candidate */
+	struct list_head rulelist;          /** steering rule list */
+	uint32_t steer_opportunity_tmo;     /** steer op timeout in msec */
+	struct timespec steer_opportunity;  /** steer opportunity time window */
+	atimer_t sta_steer_timer;           /** steer opportunity timer */
+	atimer_t sta_steer_deauth_timer;    /** time to deauth sta left after successful ster */
+	atimer_t sta_finalize_timer;        /** for sta cleanup */
+	int ref;                            /** ref counting purpose */
+	bool legacy_steered;                /** legacy steered */
+	int inform_leaving;                 /** flag indicating leaving BSS */
+	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
+	bool supports_bcnreport;            /** supports 11K beacon reporting */
+	atimer_t sta_timer;                 /** periodic run */
+	atimer_t sta_bcn_req_timer;         /** enqueue bcn requests */
+	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */
+	struct list_head pref_nbrlist;      /** neighbors arranged by preference */
+	cntlr_preflist_t *cntlr_preflist;   /** neighbors preferred by controller */
+	int sta_nbr_nr;                     /** number of neighbor BSSs */
+	int sta_bcn_req_nr;                 /** num of bcn requests in queue */
+	struct sta_bcn_req bcn_req_queue[16]; /** beacon request queue */
+	struct list_head list;              /** next STA in the list */
+	struct netif_ap *vif;
+	struct wifi_assoc_frame *assoc_frame;
+};
+
 
 /* wds wifi (ap vlan) interface */
 struct netif_wds {
@@ -778,6 +800,7 @@ struct wifi_netdev {
 		char name[16];
 		enum wifi_iface_mode mode;
 #if (EASYMESH_VERSION >= 6)
+		bool is_mld_netdev;	/*< only for mld netdev */
 		bool is_affiliated_ap;	/*< only for ap */
 		bool is_affiliated_sta;	/*< only for bsta */
 		char mld_ifname[16];
@@ -1057,6 +1080,7 @@ void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_aplist(struct agent *a);
+void clear_bk(struct netif_bk *bk);
 void clear_bklist(struct agent *a);
 void clear_wdslist(struct agent *a);
 
@@ -1074,6 +1098,10 @@ struct netif_ap *wifi_mld_linkid_to_netif(struct agent *a, char *mld_ifname,
 					  uint8_t linkid);
 bool agent_radio_support_ap_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
 bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
+int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
+void parse_sta_mld(struct ubus_request *req, int type,
+		struct blob_attr *msg);
+void agent_free_bsta_mld(struct sta_mld *mld);
 #endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);

@@ -186,6 +186,10 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
+#if (EASYMESH_VERSION >= 6)
+		else if ((bk->cfg->priority <= best->cfg->priority) && bk->cfg->is_mld_netdev)
+			best = bk;
+#endif
 	}
 
 	return best;
@@ -489,12 +493,20 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 	struct netif_bk *bk, *best = NULL;
 
 	list_for_each_entry(bk, &a->bklist, list) {
+		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
+		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
+		    bk->connected, bk->cfg->priority);
 		if (!bk->cfg->enabled || !bk->connected)
 			continue;
 
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
+#if (EASYMESH_VERSION >= 6)
+		else if ((bk->cfg->priority <= best->cfg->priority) && bk->cfg->is_mld_netdev)
+			best = bk;
+#endif
 	}
+
 
 	if (best) {
 		dynbh_bsta_use_link(a, best->ifname);
@@ -507,17 +519,28 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 
 void agent_check_bsta_connections(struct agent *a)
 {
-	struct netif_bk *bk;
+	struct netif_bk *bk = NULL;
 	bool connected = false;
 
-	list_for_each_entry(bk, &a->bklist, list)
-		ubus_call_object(a, bk->wifi, "status", parse_bk, bk);
+	list_for_each_entry(bk, &a->bklist, list) {
+		void (*cb)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
+
+#if (EASYMESH_VERSION >= 6)
+		if (bk->is_affiliated_sta)
+			cb = parse_sta_mld;
+
+		if (bk->cfg->is_mld_netdev)
+			continue;
+#endif
+		ubus_call_object(a, bk->wifi, "status", cb, bk);
+	}
 
 	/* reloading is costly - only do it once after all parsing is done */
 	agent_config_reload(a);
 
 	list_for_each_entry(bk, &a->bklist, list) {
 		agent_manage_bsta(a, bk);
+
 		if (bk->connected)
 			connected = true;
 	}
@@ -536,15 +559,14 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 		return;
 	}
 
-	wifi_get_4addr(ifname, &enabled);
+	wifi_get_4addr(bk, &enabled);
 	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
 			ifname, (enabled ? "enabled" : "disabled"));
-
 	if (enabled && bk->connected && bk->cfg->enabled) {
 		struct netif_bk *best;
 
 		best = dynbh_get_best_connected_bsta(a);
-		if (!best) /* should not be possible */
+		if (!best) /* may be hit in case of affiliated bsta */
 			return;
 
 		if (!if_isbridge_interface(ifname) &&

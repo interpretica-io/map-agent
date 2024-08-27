@@ -873,7 +873,8 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 
 		uci_set_wireless_interface_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 						  "ifname", ap->name,
-						  "multi_ap_primary_vlan_id", "");
+						  "multi_ap_primary_vlan_id",
+						  "");
 	}
 
 	if (cfg && cfg->pcfg)
@@ -1349,6 +1350,47 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 }
 /* end of functions taken from ieee1905d */
 
+static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
+		const char *name)
+{
+	struct netif_bkcfg *p;
+
+	list_for_each_entry(p, &c->bklist, list) {
+		if (!strcmp(name, p->name))
+			return p;
+	}
+
+	return NULL;
+}
+
+/* create ap config and initialize with default values */
+struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
+							const char *ifname)
+{
+	struct netif_bkcfg *new;
+
+	if (!cfg)
+		return NULL;
+
+	new = calloc(1, sizeof(struct netif_bkcfg));
+	if (!new) {
+		warn("OOM! config\n");
+		return NULL;
+	}
+
+	snprintf(new->name, 16, "%s", ifname);
+	new->enabled = true;
+	new->onboarded = false;
+	new->band = BAND_UNKNOWN;
+
+	/* f->cfg = new; */
+	dbg("%s: %s netif_ap->cfg = %p\n", __func__, new->name, new);
+
+	list_add(&new->list, &cfg->bklist);
+
+	return new;
+}
+
 #if (EASYMESH_VERSION >= 6)
 struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid)
@@ -1372,6 +1414,20 @@ struct mld_credential *agent_get_mld_credential_by_id(struct agent_config *cfg,
 
 	list_for_each_entry(mld, &cfg->mldlist, list) {
 		if (mld->id == id)
+			return mld;
+	}
+
+
+	return NULL;
+}
+
+struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
+						      const char *ifname)
+{
+	struct mld_credential *mld = NULL;
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		if (!strncmp(ifname, mld->ifname, sizeof(mld->ifname)))
 			return mld;
 	}
 
@@ -1422,14 +1478,107 @@ struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 	return NULL;
 }
 
-static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
-					char *ssid, char *key, char *type,
-					uint16_t vlanid, bool add)
+int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid,
+			       char *key, enum wifi_band band)
+{
+	struct netif_bkcfg *bk = NULL;
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *section;
+	char ifname[16] = {0};
+	bool updated = false;
+	char idstr[4] = {0};
+	int rc = -1;
+
+	if (id == 0) {
+		warn("%s: invalid mld-id:%d\n", __func__, id);
+		return -1;
+	}
+
+	dbg("Applying map-agent BSTA configuration:\n");
+	dbg("  - ID              : %d\n", id);
+	dbg("  - SSID            : %s\n", ssid);
+	dbg("  - NETWORK_KEY     : %s\n", key);
+
+	pkg = uci_load_pkg(&ctx, "mapagent");
+	if (!pkg)
+		return -1;
+
+	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+	snprintf(idstr, sizeof(idstr), "%d", id);
+	section = config_get_section(ctx, pkg, "bsta", "ifname", ifname);
+	if (!section) {
+		section = config_add_section(ctx, pkg, UCI_AGENT, "bsta", NULL, "ifname", ifname);
+		if (!section) {
+			warn("%s: failed to add bsta section for ifname:%s\n", __func__, ifname);
+			goto out;
+		}
+	}
+
+	bk = get_netif_bkcfg_by_name(cfg, ifname);
+	if (!bk) {
+		bk = create_backhaul_iface_config(cfg, ifname);
+		if (!bk) {
+			warn("%s: OOM!\n", __func__);
+			return -1;
+		}
+	}
+
+	set_value(ctx, pkg, section, "onboarded", "1", UCI_TYPE_STRING);
+	bk->onboarded = 1;
+	set_value(ctx, pkg, section, "priority", "0", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "device", "all", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "enabled", "1", UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "mld_id", idstr, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "is_mld", "1", UCI_TYPE_STRING);
+
+	if (band && !(band & bk->band)) {
+		const char *bandstr = wifi_band_to_str(band);
+
+		if (bandstr) {
+			bk->band &= (~BAND_UNKNOWN);
+
+			dbg("%s: setting value band:%d\n", __func__, band);
+			set_value(ctx, pkg, section, "band", bandstr, UCI_TYPE_LIST);
+			bk->band |= band;
+			updated = true;
+		}
+	}
+
+	if (ssid && strlen(ssid)) {
+		dbg("%s: setting value ssid:%s\n", __func__, ssid);
+		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
+		strncpy((char *) bk->ssid, ssid, 32);
+		updated = true;
+	}
+
+	if (key && strlen(key)) {
+		dbg("%s: setting value key:%s\n", __func__, key);
+		set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
+		strncpy((char *) bk->key, key, 64);
+		updated = true;
+	}
+
+	if (updated) {
+		uci_commit(ctx, &pkg, false);
+	}
+
+	rc = 0;
+out:
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+	return rc;
+}
+
+int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
+			       char *key, char *type, uint16_t vlanid,
+			       enum wifi_band band)
 {
 	struct mld_credential *mld = NULL;
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_section *section;
+	char ifname[16] = {0};
 	bool updated = false;
 	char idstr[4] = {0};
 	int rc = -1;
@@ -1452,36 +1601,36 @@ static int _uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(idstr, sizeof(idstr), "%d", id);
-	if (add) {
-		section = config_get_section(ctx, pkg, "mld", "id", idstr);
+	section = config_get_section(ctx, pkg, "mld", "id", idstr);
+	if (!section) {
+		section = config_add_section(ctx, pkg, UCI_AGENT, "mld", NULL, "id", idstr);
 		if (!section) {
-			section = config_add_section(ctx, pkg, UCI_AGENT, "mld", NULL, "id", idstr);
-			if (!section) {
-				warn("%s: failed to add mld section for id:%s\n", __func__, idstr);
-				goto out;
-			}
-		}
-
-		mld = agent_get_mld_credential_by_id(cfg, id);
-		if (!mld) {
-			mld = agent_create_mld(cfg, id);
-			if (!mld) {
-				warn("%s: OOM!\n", __func__);
-				goto out;
-			}
-		}
-	} else {
-		section = config_get_section(ctx, pkg, "mld", "id", idstr);
-		if (!section) {
-			warn("%s: failed to get mld section for id:%s\n", __func__,
-			     idstr);
+			warn("%s: failed to add mld section for id:%s\n", __func__, idstr);
 			goto out;
 		}
+	}
 
-		mld = agent_get_mld_credential_by_id(cfg, id);
+	mld = agent_get_mld_credential_by_id(cfg, id);
+	if (!mld) {
+		mld = agent_create_mld(cfg, id);
 		if (!mld) {
 			warn("%s: OOM!\n", __func__);
 			goto out;
+		}
+	}
+
+	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
+	strncpy(mld->ifname, ifname, sizeof(mld->ifname) - 1);
+
+	if (band && !(band & mld->band)) {
+		const char *bandstr = wifi_band_to_str(band);
+
+		if (bandstr) {
+			dbg("%s: setting value band:%d\n", __func__, band);
+			set_value(ctx, pkg, section, "band", bandstr, UCI_TYPE_LIST);
+			mld->band |= band;
+			updated = true;
 		}
 	}
 
@@ -1530,17 +1679,7 @@ out:
 	return rc;
 }
 
-int uci_update_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			  char *ssid, char *key, char *type, uint16_t vlanid)
-{
-	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, vlanid, false);
-}
 
-int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id,
-			 char *ssid, char *key, char *type,  uint16_t vlanid)
-{
-	return _uci_update_agent_mld_config(cfg, id, ssid, key, type, vlanid, true);
-}
 
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 				  char *ssid, char *key)
@@ -1551,7 +1690,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	struct uci_section *section = NULL;
 	struct uci_element *e;
 	struct uci_ptr ptr = {0};
-	char ifname[6];
+	char ifname[16] = {0};
 
 	if (id == 0) {
 		warn("%s: invalid mld-id:%d\n", __func__, id);
@@ -1616,19 +1755,6 @@ out:
 }
 #endif
 
-static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
-		const char *name)
-{
-	struct netif_bkcfg *p;
-
-	list_for_each_entry(p, &c->bklist, list) {
-		if (!strcmp(name, p->name))
-			return p;
-	}
-
-	return NULL;
-}
-
 #if (EASYMESH_VERSION > 2)
 struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 				      const char *ifname)
@@ -1682,6 +1808,10 @@ struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 	list_for_each_entry(p, &c->radiolist, list) {
 		if (!strcmp(device, p->name))
 			return p;
+#if (EASYMESH_VERSION >= 6)
+		if (!strcmp(device, "all"))
+			return p;
+#endif
 	}
 
 	return NULL;
@@ -1856,33 +1986,6 @@ err_oom:
 	return NULL;
 }
 
-/* create ap config and initialize with default values */
-struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
-							const char *ifname)
-{
-	struct netif_bkcfg *new;
-
-	if (!cfg)
-		return NULL;
-
-	new = calloc(1, sizeof(struct netif_bkcfg));
-	if (!new) {
-		warn("OOM! config\n");
-		return NULL;
-	}
-
-	snprintf(new->name, 16, "%s", ifname);
-	new->enabled = true;
-	new->onboarded = false;
-	new->band = BAND_UNKNOWN;
-
-	/* f->cfg = new; */
-	dbg("%s: %s netif_ap->cfg = %p\n", __func__, new->name, new);
-
-	list_add(&new->list, &cfg->bklist);
-
-	return new;
-}
 
 #if (EASYMESH_VERSION > 2)
 /* create ap config and initialize with default values */
@@ -2620,8 +2723,10 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		BK_ENCRYPTION,
 		BK_BSSID,
 		BK_PRIORITY,
-#if (EASYMESH_VERSION > 2)
-		BK_DPP_ONBOARDED,
+#if (EASYMESH_VERSION >= 6)
+		BK_IS_MLD,
+		BK_MLD_ID,
+		BK_BAND_LIST,
 #endif
 		NUM_POLICIES
 	};
@@ -2636,6 +2741,11 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		{ .name = "encryption", .type = UCI_TYPE_STRING },
 		{ .name = "bssid", .type = UCI_TYPE_STRING },
 		{ .name = "priority", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION >= 6)
+		{ .name = "is_mld", .type = UCI_TYPE_STRING },
+		{ .name = "mld_id", .type = UCI_TYPE_STRING },
+		{ .name = "band", .type = UCI_TYPE_LIST },
+#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	struct netif_bkcfg *bk;
@@ -2684,7 +2794,33 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		else if (band == 6)
 			bk->band = BAND_6;
 	}
+#if (EASYMESH_VERSION >= 6)
+	else if (tb[BK_BAND_LIST]) {
+		struct uci_element *xi;
 
+		dbg("band: param: ");
+		uci_foreach_element(&tb[BK_BAND_LIST]->v.list, xi) {
+			int band = atoi(xi->name);
+			dbg("%s ", xi->name);
+
+			bk->band &= ~BAND_UNKNOWN;
+
+			if (band == 2)
+				bk->band |= BAND_2;
+			else if (band == 5)
+				bk->band |= BAND_5;
+			else if (band == 6)
+				bk->band |= BAND_6;
+		}
+		dbg("\n");
+	}
+
+	if (tb[BK_IS_MLD])
+		bk->is_mld_netdev = !!atoi(tb[BK_IS_MLD]->v.string);
+
+	if (tb[BK_MLD_ID])
+		bk->mld_id = atoi(tb[BK_MLD_ID]->v.string);
+#endif
 	if (tb[BK_SSID]) {
 		const char *ssid;
 
@@ -2743,8 +2879,6 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 			req->blist[idx].chan_list = chan_list;
 			req->num_bsta++;
 		}
-
-
 	}
 #endif
 #endif
@@ -3227,6 +3361,8 @@ static int agent_config_get_mld(struct agent_config *a,
 		MLD_SEC,
 		MLD_VLAN,
 		MLD_TYPE,
+		MLD_BAND,
+		MLD_IFNAME,
 		NUM_MLD_ATTRS
 	};
 	const struct uci_parse_option opts[] = {
@@ -3237,6 +3373,8 @@ static int agent_config_get_mld(struct agent_config *a,
 		[MLD_SEC] = { .name = "encryption", .type = UCI_TYPE_STRING },
 		[MLD_VLAN] = { .name = "vid", .type = UCI_TYPE_STRING },
 		[MLD_TYPE] = { .name = "type", .type = UCI_TYPE_STRING },
+		[MLD_BAND] = { .name = "band", .type = UCI_TYPE_LIST },
+		[MLD_IFNAME] = { .name = "ifname", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_MLD_ATTRS];
 	struct mld_credential *mld;
@@ -3261,6 +3399,9 @@ static int agent_config_get_mld(struct agent_config *a,
 		warn("%s: MLD section missing ID!\n", __func__);
 		return -1;
 	}
+
+	if (tb[MLD_IFNAME])
+		strncpy(mld->ifname, tb[MLD_IFNAME]->v.string, sizeof(mld->ifname) - 1);
 
 	if (tb[MLD_ENABLED]) {
 		const char *val = tb[MLD_ENABLED]->v.string;
@@ -3311,6 +3452,17 @@ static int agent_config_get_mld(struct agent_config *a,
 			list_del(&mld->list);
 			free(mld);
 			return -1;
+		}
+	}
+
+	if (tb[MLD_BAND]) {
+		struct uci_element *xi;
+
+		uci_foreach_element(&tb[MLD_BAND]->v.list, xi) {
+			uint32_t band = BAND_UNKNOWN;
+
+			band = (uint32_t)atoi(xi->name);
+			mld->band |= wifi_int_to_band(band);
 		}
 	}
 
@@ -3988,13 +4140,18 @@ int clean_all_dpp_uris(struct agent_config *cfg)
 }
 #endif
 #if (EASYMESH_VERSION >= 6)
+void clean_mld(struct mld_credential *mld)
+{
+	list_del(&mld->list);
+	free(mld);
+}
+
 int clean_all_mlds(struct agent_config *cfg)
 {
 	struct mld_credential *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->mldlist, list) {
-		list_del(&p->list);
-		free(p);
+		clean_mld(p);
 	}
 
 	return 0;

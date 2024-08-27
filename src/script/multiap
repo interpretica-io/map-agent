@@ -588,6 +588,74 @@ write_bsta_config() {
 
 }
 
+teardown_bsta_mld() {
+	config_load mapagent
+	local band=$1
+
+	mapagent_teardown_wireless() {
+		write_wireless() {
+			local section=$1
+			local map_ifname=$2
+
+			config_get ifname $section ifname
+
+			[ "$ifname" != "$map_ifname" ] && return
+
+			uci -q delete wireless.${section}.mld
+			uci -q delete wireless.${section}.bssid #TODO FIXME dont write at all
+		}
+
+		config_load wireless
+
+		config_foreach write_wireless wifi-iface $1
+	}
+
+	mapagent_teardown_mld() {
+		local section=$1
+		local mld_id=$2
+
+		config_get id $section id
+
+		[ "$mld_id" != "$id" ] && return
+
+		uci -q delete mapagent.${section}
+	}
+
+	mapagent_teardown_bsta() {
+		local section=$1
+		local rband=$2
+
+		config_get ifname $section ifname
+		config_get band $section band
+		config_get is_mld $section is_mld
+		config_get mld_id $section mld_id
+
+		[ "$band" != "$rband" -a "$(echo "$band" | sed -n "/\b$rband\b/p")" == "" ] && continue
+
+		[ "$mld_id" == "" -a "$is_mld" != "1" ] && return
+
+		if [ "$is_mld" == "1" ]; then
+			uci -q del_list mapagent.${section}.band="$rband"
+			[ "$(uci -q get mapagent.${section}.band)" == "" ] && {
+				uci del mapagent.${section}
+				config_foreach mapagent_teardown_mld mld $mld_id
+				uci -q delete wireless.mld${mld_id}
+			}
+		else
+			uci -q delete mapagent.${section}.mld_id
+			uci -q delete mapagent.${section}.bssid # TODO FIXME dont write at all
+		fi
+
+		(mapagent_teardown_wireless $ifname)
+	}
+
+	config_foreach mapagent_teardown_bsta bsta $band
+
+	uci commit wireless
+	uci commit mapagent
+}
+
+
 teardown_iface() {
 	config_load mapagent
 
@@ -1366,6 +1434,7 @@ case "$func" in
 	bsta_steer_with_disassoc) bsta_steer_with_disassoc $@;;
 	set_network_bssid) set_network_bssid $@;;
 	write_bsta_config) write_bsta_config $@;;
+	teardown_bsta_mld) teardown_bsta_mld $@;;
 	teardown_iface) teardown_iface $@;;
 	bsta_to_wireless) bsta_to_wireless $@;;
 	sync_mapcontroller_from_wireless) sync_mapcontroller_from_wireless $@;;

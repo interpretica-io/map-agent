@@ -4770,7 +4770,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
-	t = cmdu_reserve_tlv(frm, 1024);
+	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;
 
@@ -4805,13 +4805,13 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 		offset += 6;
 
 		/* STR/NSTR/EMLSR/EMLMR */
-		if (bsta->bsta_str_enabled)
+		if (bsta->str_enabled)
 			caps_flag |= BSTA_MLD_CONFIG_STR;
-		if (bsta->bsta_nstr_enabled)
+		if (bsta->nstr_enabled)
 			caps_flag |= BSTA_MLD_CONFIG_NSTR;
-		if (bsta->bsta_emlsr_enabled)
+		if (bsta->emlsr_enabled)
 			caps_flag |= BSTA_MLD_CONFIG_EMLSR;
-		if (bsta->bsta_emlmr_enabled)
+		if (bsta->emlmr_enabled)
 			caps_flag |= BSTA_MLD_CONFIG_EMLMR;
 
 		data->flag2 = caps_flag;
@@ -4822,32 +4822,34 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 		/* numAffiliatedbSTAs */
 		num_aff_bstas = &t->data[offset];
-		*num_aff_bstas = bsta->num_affiliated_sta;
+		*num_aff_bstas = bsta->s.bsta.num_affiliated_bsta;
 		offset++;
 
 		if (*num_aff_bstas) {
 			int i;
 
 			for (i = 0; i < *num_aff_bstas; i++) {
-				struct sta *affsta = bsta->affiliated_sta[i];
+				struct netif_bk *affsta = bsta->s.bsta.affiliated_bsta[i];
+				struct wifi_radio_element *re;
 
-				if (!hwaddr_is_zero(affsta->ruid)) {
+				re = wifi_ifname_to_radio_element(a, affsta->ifname);
+				if (!re)
+					continue;
 
-					/* Affiliated_bSTA_MAC_Addr_Valid */
-					t->data[offset] = valid_flag;
-					offset++;
+				/* Affiliated_bSTA_MAC_Addr_Valid */
+				t->data[offset] = valid_flag;
+				offset++;
 
-					/* RUID */
-					memcpy(&t->data[offset], affsta->ruid, 6);
-					offset += 6;
+				/* RUID */
+				memcpy(&t->data[offset], re->macaddr, 6);
+				offset += 6;
 
-					/* Affilated_bSTA_MAC_Addr */
-					memcpy(&t->data[offset], affsta->macaddr, 6);
-					offset += 6;
+				/* Affilated_bSTA_MAC_Addr */
+				memcpy(&t->data[offset], affsta->macaddr, 6);
+				offset += 6;
 
-					/* reserved */
-					offset += 19;
-				}
+				/* reserved */
+				offset += 19;
 			}
 		}
 
@@ -5034,11 +5036,11 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 
 	offset += 18; /* reserved */
 
-	data->num_affiliated_sta = mld->num_affiliated_sta;
+	data->num_affiliated_sta = mld->s.sta.num_affiliated_sta;
 	offset += 1;
 
-	for (i = 0; i < mld->num_affiliated_sta; i++) {
-		struct sta *s = mld->affiliated_sta[i];
+	for (i = 0; i < mld->s.sta.num_affiliated_sta; i++) {
+		struct sta *s = mld->s.sta.affiliated_sta[i];
 
 		memcpy(&t->data[offset], s->bssid, 6);
 		offset += 6;

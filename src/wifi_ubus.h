@@ -36,7 +36,7 @@ int wifi_ubus_add_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, i
 			    char *oui, char *data);
 int wifi_ubus_del_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, int mgmt,
 			    char *oui, char *data);
-int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool *enable);
+int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, struct netif_bk *bk, bool *enable);
 int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool enable);
 
 int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname, struct wifi_ap_status *ap_status);

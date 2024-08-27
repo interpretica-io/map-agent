@@ -1414,7 +1414,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		return NULL;
 	}
 
-	ext = cmdu_realloc(resp, 2000);
+	ext = cmdu_realloc(resp, 10000);
 	if (!ext)
 		goto error;
 
@@ -1472,7 +1472,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				goto error;
 
 		/* Backhaul STA MLD Configuration TLV */
-		if (a->num_bsta_mld)
+		if (a->num_bsta_mld > 0)
 			agent_gen_bsta_mld_config(a, resp);
 
 		/* Associated STA MLD Configuration Report TLV */

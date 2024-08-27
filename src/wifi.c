@@ -126,12 +126,12 @@ int wifi_set_4addr(const char *ifname, bool enable)
 	return ret;
 }
 
-int wifi_get_4addr(const char *ifname, bool *enabled)
+int wifi_get_4addr(struct netif_bk *bk, bool *enabled)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_4addr(ctx, ifname, enabled);
+	ret = wifi_ubus_get_4addr(ctx, bk, enabled);
 
 	ubus_free(ctx);
 	return ret;
