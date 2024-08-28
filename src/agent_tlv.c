@@ -4568,8 +4568,7 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 		memcpy(&t->data[offset], r->macaddr, 6);
 		offset += 6;
-		t->data[offset++] = WIFI7_AP_STA_NON_MLO_SUPPORTED;
-		offset += 23; /* reserved */
+		offset += 24; /* reserved */
 
 		if (caps->ap_str_support)
 			t->data[offset] |= WIFI7_AP_MLO_STR_SUPPORTED;
