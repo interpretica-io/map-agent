@@ -54,6 +54,7 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 		struct wifi_radio_opclass *opclass, struct wifi_bss *bss)
 {
 	struct wifi_scanresults_entry *entry;
+	uint8_t classid_bw20;
 
 	if (!results)
 		return -1;
@@ -84,7 +85,9 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 					     bss->channel,
 					     wifi_bw_to_bw(bss->curr_bw));
 
-	if (entry->opclass == OPCLASS_124) {
+	classid_bw20 = wifi_opclass_find_id_from_channel(opclass, bss->channel, 20);
+
+	if (classid_bw20 == OPCLASS_124) {
 		entry = wifi_scanresults_get_opclass_entry(results, bss->bssid, OPCLASS_125);
 		if (!entry) {
 			if (results->entry_num < SCANRESULTS_MAX_NUM) {

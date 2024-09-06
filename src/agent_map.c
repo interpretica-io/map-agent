@@ -6401,6 +6401,8 @@ static bool independent_channel_scan_supported(struct agent *a)
 int handle_wifi_radio_scan_finished(struct agent *a,
 		struct wifi_netdev *ndev)
 {
+	trace("%s: --->\n", __func__);
+
 	/* If the scan was not completed in available time (0x04) */
 	int ret = 0;
 
