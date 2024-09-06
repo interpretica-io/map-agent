@@ -3420,8 +3420,8 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	uint32_t scan_duration = 0;
 	uint32_t num_nbr = 0;
 
-	trace("\t INFO: radio " MACFMT ", channel %d\n",
-		  MAC2STR(radio_mac), ch->channel);
+	trace("\t INFO: radio " MACFMT ", opclass %d, channel %d\n",
+		  MAC2STR(radio_mac), opclass_id, ch->channel);
 
 	get_timestamp(NULL, tsp);
 	memcpy(ch->tsp, tsp, strlen(tsp));

@@ -805,7 +805,11 @@ int agent_scancache_to_scanlist(const struct agent *a,
 			continue;
 		}
 
-		classid_bw20 = wifi_opclass_find_id_from_channel(
+		/* Use BW20 classids, but duplicate entries for 124(BW20) & 125(BW20) */
+		if (entry->opclass == 124 || entry->opclass == 125)
+			classid_bw20 = entry->opclass;
+		else
+			classid_bw20 = wifi_opclass_find_id_from_channel(
 							&ndev->re->opclass,
 							bss->channel,
 							20); /* caps */

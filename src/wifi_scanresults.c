@@ -88,10 +88,13 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 	classid_bw20 = wifi_opclass_find_id_from_channel(opclass, bss->channel, 20);
 
 	if (classid_bw20 == OPCLASS_124) {
+		dbg("%s: duplicating entry for class id = %d\n", __func__, OPCLASS_124);
 		entry = wifi_scanresults_get_opclass_entry(results, bss->bssid, OPCLASS_125);
 		if (!entry) {
 			if (results->entry_num < SCANRESULTS_MAX_NUM) {
 				/* add new entry at the end */
+				dbg("%s: adding opclass entry for bssid " MACFMT "\n",
+					__func__, MAC2STR(bss->bssid));
 				entry = &results->entry[results->entry_num];
 				results->entry_num++;
 			} else {

@@ -6982,6 +6982,8 @@ static int agent_radio_update_scanresults_element(struct wifi_radio_element *re,
 	struct wifi_scanres_channel_element *scanres_el;
 	int idx;
 
+	dbg("%s: classid = %d\n", __func__, classid);
+
 	scanres_el = wifi_get_scanres_ch_element(re, classid, bsss->channel);
 	if (!scanres_el)
 		return -1;
@@ -7030,6 +7032,8 @@ static int agent_radio_update_scanlist(struct agent *a,
 {
 	int i;
 
+	trace("%s: update results for [%s]\n", __func__, re->name);
+
 	for (i = 0; i < bss_num; i++) {
 		uint8_t classid = wifi_opclass_find_id_from_channel(
 					&re->opclass,
@@ -7040,6 +7044,8 @@ static int agent_radio_update_scanlist(struct agent *a,
 			continue;
 
 		if (classid == OPCLASS_124) {
+			dbg("%s: duplicate entries from classid %d to %d\n",
+			    __func__, OPCLASS_124, OPCLASS_125);
 			if (agent_radio_update_scanresults_element(re, &bsss[i], OPCLASS_125))
 				continue;
 		}
