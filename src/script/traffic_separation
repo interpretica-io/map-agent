@@ -124,6 +124,8 @@ EOF
 	}
 
 	ts_create() {
+		local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+
 		_dhcp_setup() {
 			local name=$1
 
@@ -349,10 +351,12 @@ EOF
 			_firewall_setup guest${vid} $vid
 		}
 
-                # Disable pktfwd here and flush FlowCache rules
-                echo 0 > /proc/pktfwd_dhd/enable
-                echo 0 > /proc/pktfwd_wl/enable
-                fcctl flush
+		[ "$brcm_setup" == "1" ] && {
+			# Disable pktfwd here and flush FlowCache rules
+			echo 0 > /proc/pktfwd_dhd/enable
+			echo 0 > /proc/pktfwd_wl/enable
+			fcctl flush
+		}
 	}
 
 	ts_reload() {
@@ -438,6 +442,8 @@ EOF
 	}
 
 	ts_cleanup() {
+		local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+
 		guest_teardown() {
 			local section=$1
 			local config=$2
@@ -457,14 +463,16 @@ EOF
 
 		_guest_cleanup $vid
 
-		# enable pktfwd again and flush FlowCache rules
-		echo 1 > /proc/pktfwd_dhd/enable
-		echo 1 > /proc/pktfwd_wl/enable
-		echo 0 > /proc/pktfwd_dhd/enable
-		echo 0 > /proc/pktfwd_wl/enable
-		echo 1 > /proc/pktfwd_dhd/enable
-		echo 1 > /proc/pktfwd_wl/enable
-		fcctl flush
+		[ "$brcm_setup" == "1" ] && {
+			# enable pktfwd again and flush FlowCache rules
+			echo 1 > /proc/pktfwd_dhd/enable
+			echo 1 > /proc/pktfwd_wl/enable
+			echo 0 > /proc/pktfwd_dhd/enable
+			echo 0 > /proc/pktfwd_wl/enable
+			echo 1 > /proc/pktfwd_dhd/enable
+			echo 1 > /proc/pktfwd_wl/enable
+			fcctl flush
+		}
 	}
 
 	ts_isolate_wds() {
