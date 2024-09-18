@@ -4754,6 +4754,42 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	}
 }
 
+#if (EASYMESH_VERSION >= 6)
+static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
+{
+	char ifname[16] = {0}, event[16] = {0};
+	struct agent *a = (struct agent *) agent;
+	struct blob_attr *tb[3];
+	static const struct blobmsg_policy ev_attr[3] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
+	};
+	bool add, del;
+
+	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0] || !tb[1])
+		return;
+
+	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
+	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
+
+	add = !strcmp(event, "mlo-link-added");
+	del = !strcmp(event, "mlo-link-removed");
+
+	if (add) {
+		/* more actions */
+		timer_set(&a->init_ifaces_scheduler,
+			  IFACE_TIMEOUT * 1000);
+	} else if (del) {
+		/* more actions */
+		timer_set(&a->init_ifaces_scheduler,
+			  IFACE_TIMEOUT * 1000);
+	}
+}
+
+#endif
 
 #define ONBOARDING_TIMER 15
 static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
@@ -4868,6 +4904,9 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.radio", wifi_cac_event_handler},
 #if (EASYMESH_VERSION > 2)
 		{ "wifi.sta", dpp_sta_event_handler },
+#endif
+#if (EASYMESH_VERSION >= 6)
+		{ "wifi.mld", wifi_mld_event_handler },
 #endif
 	};
 
