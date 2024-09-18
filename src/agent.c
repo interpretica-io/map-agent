@@ -4405,13 +4405,14 @@ void wifi_bsta_check_cac_done(struct agent *a)
 static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			      uint8_t *bssid, uint32_t freq)
 {
-	int i;
-	char fmt[64] = {0};
-	int bssid_expired = 0;
-	struct wifi_bsta_status status = {};
+	struct wifi_radio_status radio_status = {};
 	struct wifi_radio_element *re = NULL;
-	uint32_t channel = 0;
+	struct wifi_bsta_status status = {};
 	uint32_t bandwidth = 0;
+	int bssid_expired = 0;
+	uint32_t channel = 0;
+	char fmt[64] = {0};
+	int i;
 
 	/* no operation if no bsta on same band is onboarded! */
 	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
@@ -4448,11 +4449,20 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	memcpy(bk->bssid, bssid, 6);
 
-	/* Assign bssid to configs
-	 * If a bsta is solely onboarded using DPP, do not write anything
-	 * as rest of DPP creds cannot persist
-	 */
-	if (bk->cfg->onboarded) {
+	re = wifi_ifname_to_radio_element(a, bk->ifname);
+	if (!re)
+		return;
+
+	/* Assign bssid to configs */
+	if (bk->cfg->onboarded
+#if (EASYMESH_VERSION >= 6)
+	    /* do not assign bssids to MLD netdev or affiliated STAs
+	     * TODO: assign MLD bssid once supported by wireless config
+	     */
+	    && (!bk->is_affiliated_sta && !bk->cfg->is_mld_netdev
+	       && re->state == AUTOCFG_HEARTBEAT)
+#endif
+	    ) {
 		wifi_set_iface_bssid(bk, bssid);
 		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->ifname);
 		agent_exec_platform_scripts(fmt);
@@ -4476,31 +4486,26 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	}
 
 	/* Update radio channel/bw/opclass */
-	re = wifi_ifname_to_radio_element(a, bk->ifname);
-	if (re) {
-		struct wifi_radio_status radio_status = {};
+	re->current_channel = channel;
+	re->current_bandwidth = bandwidth;
+	re->current_opclass = wifi_opclass_find_id_from_channel(&re->opclass,
+				re->current_channel, re->current_bandwidth);
 
-		re->current_channel = channel;
-		re->current_bandwidth = bandwidth;
-		re->current_opclass = wifi_opclass_find_id_from_channel(&re->opclass,
-					re->current_channel, re->current_bandwidth);
+	/* Fall back to radio status */
+	if (!re->current_channel) {
+		if (!wifi_radio_status(re->name, &radio_status)) {
+			channel = radio_status.channel;
+			bandwidth = radio_status.bandwidth;
 
-		/* Fall back to radio status */
-		if (!re->current_channel) {
-			if (!wifi_radio_status(re->name, &radio_status)) {
-				channel = radio_status.channel;
-				bandwidth = radio_status.bandwidth;
-
-				re->current_channel = radio_status.channel;
-				re->current_bandwidth = radio_status.bandwidth;
-				re->current_opclass = radio_status.opclass;
-			}
+			re->current_channel = radio_status.channel;
+			re->current_bandwidth = radio_status.bandwidth;
+			re->current_opclass = radio_status.opclass;
 		}
-
-		/* Check CAC AP/BSTA action required */
-		if (wifi_bsta_handle_cac_required(a, re, bk))
-			return;
 	}
+
+	/* Check CAC AP/BSTA action required */
+	if (wifi_bsta_handle_cac_required(a, re, bk))
+		return;
 
 	if (!channel && freq)
 		channel = f2c(freq);
