@@ -751,7 +751,6 @@ struct sta_mld *agent_alloc_sta_mld(struct agent *a, struct netif_mld *mld,
 }
 
 struct sta_mld *agent_alloc_bsta_mld(struct agent *a, char *ifname,
-				     uint8_t *macaddr, uint8_t *bssid,
 				     struct wifi7_radio_capabilities *caps)
 {
 	struct sta_mld *bsta;
@@ -760,8 +759,6 @@ struct sta_mld *agent_alloc_bsta_mld(struct agent *a, char *ifname,
 	if (!bsta)
 		return NULL;
 
-	memcpy(bsta->macaddr, macaddr, 6);
-	memcpy(bsta->bssid, bssid, 6);
 	strncpy(bsta->ifname, ifname, sizeof(bsta->ifname));
 	dbg("|%s:%d| allocated bsta mld:%s\n", __func__, __LINE__, bsta->ifname);
 
@@ -6772,7 +6769,7 @@ void parse_sta_mld(struct ubus_request *req, int type,
 			return;
 		}
 
-		mld = agent_alloc_bsta_mld(a, (char *)ifname, macaddr, bssid, &re->wifi7_caps);
+		mld = agent_alloc_bsta_mld(a, (char *)ifname, &re->wifi7_caps);
 		if (!mld) {
 			err("|%s:%d| failed to alloc bSTA MLD ifname:%s\n", __func__, __LINE__, ifname);
 			return;
@@ -6781,6 +6778,9 @@ void parse_sta_mld(struct ubus_request *req, int type,
 		if (creds)
 			mld->cred = creds;
 	}
+
+	memcpy(mld->macaddr, macaddr, 6);
+	memcpy(mld->bssid, bssid, 6);
 
 	if (bk->cfg->is_mld_netdev && !hwaddr_is_zero(bssid)) {
 		bk->mld = mld; // TODO: may be more than one bsta mld
@@ -7311,10 +7311,8 @@ int agent_init_interfaces(struct agent *a)
 				bn->cfg = b;
 				bn->agent = a;
 #if (EASYMESH_VERSION >= 6)
-				if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA) {
-					//fn->is_affiliated_ap = true;
+				if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
 					strncpy(bn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
-				}
 #endif
 
 			}
@@ -7323,6 +7321,8 @@ int agent_init_interfaces(struct agent *a)
 			bn->agent = a;
 #if (EASYMESH_VERSION >= 6)
 			bn->is_affiliated_sta = false;
+			if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
+				strncpy(bn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
 #endif
 			memset(bn->macaddr, 0, 6);
 		}
@@ -8773,7 +8773,6 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_add_string(&bb, "ifname", smld->ifname);
 		blobmsg_add_macaddr(&bb, "macaddr", smld->macaddr);
 		blobmsg_add_macaddr(&bb, "bssid", smld->bssid);
-		blobmsg_add_string(&bb, "ssid", bk->ssid);
 		blobmsg_add_u32(&bb, "num_affiliated_bsta", smld->s.bsta.num_affiliated_bsta);
 
 		aa = blobmsg_open_array(&bb, "affiliated_sta");
