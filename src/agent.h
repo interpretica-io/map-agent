@@ -411,7 +411,7 @@ struct sta {
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_sta;
 	uint8_t mlo_link_id;
-	struct sta_mld *sta_mld;
+	struct sta_mld *mld;
 	uint8_t ruid[6];
 #endif
 	uint32_t caps;                  /** capability bitmap */
@@ -1101,7 +1101,9 @@ bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
 void parse_sta_mld(struct ubus_request *req, int type,
 		struct blob_attr *msg);
+void agent_clean_affiliated_bsta_mld(struct sta_mld *mld);
 void agent_free_bsta_mld(struct sta_mld *mld);
+void clear_mldaplist(struct agent *a);
 #endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);

@@ -1705,7 +1705,7 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 	memcpy(mld->bssid, mlsta->sta[0].bssid, 6);
 	num_sta = mld->s.sta.num_affiliated_sta;
 
-	s->sta_mld = mld;
+	s->mld = mld;
 	s->is_affiliated_sta = true;
 	s->mlo_link_id = mlsta->sta[0].mlo_link_id;
 
@@ -1765,10 +1765,10 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		update_sta_entry(a, vif, &sta);
 #if (EASYMESH_VERSION >= 6)
 	} else {
-		if (!s->sta_mld)
+		if (!s->mld)
 			goto rearm_periodic;
 
-		ret = wifi_get_station_mlo(vif, s->sta_mld->macaddr, s->macaddr, &mlsta);
+		ret = wifi_get_station_mlo(vif, s->mld->macaddr, s->macaddr, &mlsta);
 		if (ret)
 			goto rearm_periodic;
 
@@ -1952,15 +1952,16 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 }
 
 #if (EASYMESH_VERSION >= 6)
+/* remove passed affiliated STA from mld */
 static int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 {
 	struct sta_mld *mld;
 	int i;
 
-	if (!s->sta_mld)
+	if (!s->mld)
 		return -1;
 
-	mld = s->sta_mld;
+	mld = s->mld;
 	for (i = 0; i < mld->s.sta.num_affiliated_sta; i++) {
 		int j;
 
@@ -1976,6 +1977,7 @@ static int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 	return 0;
 }
 
+/* remove passed affiliated backhaul STA from mld */
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 {
 	struct sta_mld *mld;
@@ -2003,6 +2005,7 @@ int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 	return 0;
 }
 
+/* remove passed affiliated AP from mld */
 static int wifi_mld_del_ap(struct agent *a, struct netif_ap *ap)
 {
 	struct netif_mld *mld;
@@ -2839,7 +2842,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					/* TODO: code is copy pasted from mlsta_update_sta_mld() */
 					num_sta = mld->s.sta.num_affiliated_sta;
 
-					s->sta_mld = mld;
+					s->mld = mld;
 					s->is_affiliated_sta = true;
 					s->mlo_link_id = linkid;
 
@@ -4778,14 +4781,16 @@ static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
 
 	add = !strcmp(event, "mlo-link-added");
-	del = !strcmp(event, "mlo-link-removed");
+	del = !strcmp(event, "mlo-link-remove");
 
 	if (add) {
 		/* more actions */
+		/* TODO: directly add/del link from affected mld */
 		timer_set(&a->init_ifaces_scheduler,
 			  IFACE_TIMEOUT * 1000);
 	} else if (del) {
 		/* more actions */
+		/* TODO: directly add/del link from affected mld */
 		timer_set(&a->init_ifaces_scheduler,
 			  IFACE_TIMEOUT * 1000);
 	}
@@ -5683,6 +5688,9 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		/* clears radio apcfg states */
 		agent_free_radios(a);
 		clear_aplist(a);
+#if (EASYMESH_VERSION >= 6)
+		clear_mldaplist(a);
+#endif
 		a->num_radios = len;
 	}
 
@@ -7174,13 +7182,11 @@ int agent_init_interfaces(struct agent *a)
 
 			list_add(&fn->list, &a->aplist);
 #if (EASYMESH_VERSION >= 6)
-			if (netif->mode == WIFI_IFACE_AFFILIATED_AP) {
-				//fn->is_affiliated_ap = true;
+			if (netif->mode == WIFI_IFACE_AFFILIATED_AP)
 				strncpy(fn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
-			}
 #endif
-
-		}
+		} else
+			continue;
 
 		bsslist = (struct wifi_bss_element *)realloc(re->bsslist,
 				(re->num_bss + 1) * sizeof(struct wifi_bss_element));
@@ -7323,6 +7329,9 @@ int agent_init_interfaces(struct agent *a)
 			bn->is_affiliated_sta = false;
 			if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
 				strncpy(bn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
+			if (b->is_mld_netdev && bn->mld) {
+				agent_clean_affiliated_bsta_mld(bn->mld);
+			}
 #endif
 			memset(bn->macaddr, 0, 6);
 		}
@@ -7905,7 +7914,51 @@ void clear_wdslist(struct agent *a)
 }
 
 #if (EASYMESH_VERSION >= 6)
-void agent_free_bsta_mld(struct sta_mld *mld)
+
+void agent_clean_affiliated_sta_mld(struct sta_mld *mld)
+{
+	int i;
+
+	for (i = (mld->s.sta.num_affiliated_sta - 1); i >= 0; i--) {
+		struct sta *s = mld->s.sta.affiliated_sta[i];
+
+		if (!s)
+			continue;
+
+		s->mld = NULL;
+		s->is_affiliated_sta = false;
+		mld->s.sta.affiliated_sta[i] = NULL;
+	}
+
+	mld->s.bsta.num_affiliated_bsta = 0;
+}
+
+
+void agent_free_sta_mld(struct sta_mld *mld)
+{
+	agent_clean_affiliated_sta_mld(mld);
+
+	if (mld->cred)
+		clean_mld(mld->cred);
+	list_del(&mld->list);
+	free(mld);
+}
+
+/*
+void clear_mldstalist(struct agent *a)
+{
+	struct netif_mld *mld = NULL;
+
+	list_for_each_entry_safe(mld, tmp,  &a->mldaplist, list) {
+		struct sta_mld *smld = NULL, *tmp;
+
+		list_for_each_entry_safe(smld, tmp,  &mld->mldstalist, list)
+			agent_free_sta_mld(mld);
+	}
+}
+*/
+
+void agent_clean_affiliated_bsta_mld(struct sta_mld *mld)
 {
 	int i;
 
@@ -7917,9 +7970,17 @@ void agent_free_bsta_mld(struct sta_mld *mld)
 
 		bk->mld = NULL;
 		bk->is_affiliated_sta = false;
+		mld->s.bsta.affiliated_bsta[i] = NULL;
 	}
 
 	mld->s.bsta.num_affiliated_bsta = 0;
+}
+
+
+void agent_free_bsta_mld(struct sta_mld *mld)
+{
+	agent_clean_affiliated_bsta_mld(mld);
+
 	if (mld->cred)
 		clean_mld(mld->cred);
 	list_del(&mld->list);
@@ -7936,12 +7997,48 @@ void clear_mldbstalist(struct agent *a)
 	}
 }
 
-/*
-void clear_ap_mld(struct agent *a)
+void agent_clean_affiliated_ap_mld(struct netif_mld *mld)
 {
-	TODO
+	int i;
+
+	for (i = (mld->num_affiliated_ap - 1); i >= 0; i--) {
+		struct netif_ap *ap = mld->affiliated_ap[i];
+
+		if (!ap)
+			continue;
+
+		ap->mld = NULL;
+		ap->is_affiliated_ap = false;
+		mld->affiliated_ap[i] = NULL;
+	}
+
+	mld->num_affiliated_ap = 0;
 }
-*/
+
+
+void agent_free_ap_mld(struct netif_mld *mld)
+{
+	agent_clean_affiliated_ap_mld(mld);
+
+	if (mld->cfg)
+		clean_mld(mld->cfg);
+	list_del(&mld->list);
+	free(mld);
+}
+
+void clear_mldaplist(struct agent *a)
+{
+	struct netif_mld *mld, *tmp;
+
+	list_for_each_entry_safe(mld, tmp,  &a->mldaplist, list) {
+		struct sta_mld *smld = NULL, *tmp;
+
+		list_for_each_entry_safe(smld, tmp,  &mld->mldstalist, list)
+			agent_free_sta_mld(smld);
+
+		agent_free_ap_mld(mld);
+	}
+}
 #endif
 
 int agent_map_sub_cb(void *bus, void *priv, void *data)
@@ -8322,6 +8419,10 @@ void run_agent(void)
 #endif
 	qos_rule_free_all(&w->qos_rules);
 #endif
+#if (EASYMESH_VERSION >= 6)
+	clear_mldbstalist(w);
+	clear_mldaplist(w);
+#endif
 	ubus_unregister_event_handler(ctx, &w->evh);
 #ifdef VENDOR_EXTENSION
 	agent_unload_extensions(w);
@@ -8659,9 +8760,9 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			blobmsg_add_string(&bb, "addr", stastr);
 #if (EASYMESH_VERSION >= 6)
 			blobmsg_add_u8(&bb, "is_affiliated_sta", s->is_affiliated_sta);
-			if (s->is_affiliated_sta && s->sta_mld) {
-				blobmsg_add_macaddr(&bb, "mld_macaddr", s->sta_mld->macaddr);
-				blobmsg_add_macaddr(&bb, "mld_bssid", s->sta_mld->bssid);
+			if (s->is_affiliated_sta && s->mld) {
+				blobmsg_add_macaddr(&bb, "mld_macaddr", s->mld->macaddr);
+				blobmsg_add_macaddr(&bb, "mld_bssid", s->mld->bssid);
 				blobmsg_add_u32(&bb, "mlo_linkid", s->mlo_link_id);
 			}
 #endif
