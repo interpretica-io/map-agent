@@ -109,6 +109,20 @@ bridge_delif() {
 
 persist_cntlr() {
 	local mode=$(uci -q get mapagent.@controller_select[0].id)
+	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+
+	agent_update_acs() {
+		local section=$1
+
+		config_get device ${section} device
+		config_get type ${section} type
+		config_get ifname ${section} ifname
+
+		[ "$type" != "fronthaul" ] && return
+
+		acs_cli2 -i $ifname mode 2 > /dev/null 2>&1
+		nvram set ${device}_acs_startup_mode=2 > /dev/null 2>&1
+	}
 
 	agent_disable_bsta() {
 		local section=$1
@@ -132,6 +146,7 @@ persist_cntlr() {
 
 	config_load "mapagent"
 	config_foreach agent_disable_bsta bsta
+	[ "$brcm_setup" = "1" ] && config_foreach agent_update_acs ap
 
 	config_load "wireless"
 	config_foreach wireless_disable_bsta wifi-iface

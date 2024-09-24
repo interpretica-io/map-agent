@@ -1297,8 +1297,9 @@ update_isolate_ebtables() {
 }
 
 update_acs() {
-	local band=$1
 	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+	local id="$(uci -q get mapagent.@controller_select[0].id)"
+	local band=$1
 	local bk_type
 
 
@@ -1326,6 +1327,7 @@ update_acs() {
 		[ "$type" != "fronthaul" ] && return
 
 		acs_cli2 -i $ifname mode $mode > /dev/null 2>&1
+		nvram set ${device}_acs_startup_mode=$mode > /dev/null 2>&1
 	}
 
 	bk_type=$(
@@ -1337,9 +1339,9 @@ update_acs() {
 	) 200>/var/lock/map.backhaul.lock
 
 	config_load mapagent
-	if [ "$bk_type" = "eth" ]; then
+	if [ "$bk_type" = "eth" -o "$id" = "controller" ]; then
 		config_foreach set_acs ap "2" $band
-	elif [ "$bk_type" = "wifi" ]; then
+	else
 		config_foreach set_acs ap "0" $band
 	fi
 }
@@ -1388,6 +1390,7 @@ unset_uplink() {
 	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
 		ubus call map.agent toggle_fh '{"enable":false, "prevent_island":true, "ifname":"all"}'
 	fi
+	update_acs
 	#update_isolate_ebtables
 }
 
