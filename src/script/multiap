@@ -1195,6 +1195,60 @@ bsta_get_radio() {
 	echo "$radio"
 }
 
+update_acs() {
+	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+	local mode="$(uci -q get mapagent.@controller_select[0].local)"
+	local band=$1
+	local bk_type
+
+
+	[ "$brcm_setup" != "1" ] && return; # today only supported for brcm
+
+	set_acs() {
+		local section=$1
+		local mode=$2
+		local tband=$3
+		local channel
+
+		config_get type $section type
+		config_get band $section band
+		config_get ifname $section ifname
+		config_get device $section device
+
+		[ "$device" = "" ] && return
+
+		channel="$(uci -q get wireless.${device}.channel)"
+
+		[ "$channel" != "auto" ] && return
+
+		[ "$tband" = "" -o  "$band" = "$tband" ] || return
+
+		[ "$type" != "fronthaul" ] && return
+
+		acs_cli2 -i $ifname mode $mode > /dev/null 2>&1
+		if [ "$mode" = "2" ]; then
+			nvram unset ${ifname}_mode > /dev/null 2>&1
+		else
+			nvram set ${ifname}_mode=dwds > /dev/null 2>&1
+		fi
+	}
+
+	bk_type=$(
+		flock -x 200
+		json_load "$(cat $MAPFILE)"
+		json_get_var bk_type type
+		json_cleanup
+		echo $bk_type
+	) 200>/var/lock/map.backhaul.lock
+
+	config_load mapagent
+	if [ "$bk_type" = "eth" -o "$mode" = "1" ]; then
+		config_foreach set_acs ap "2" $band
+	else
+		config_foreach set_acs ap "0" $band
+	fi
+}
+
 bsta_set_channel() {
 	local ifname=$1
 	local channel=$2
@@ -1246,6 +1300,8 @@ bsta_set_channel() {
 			uci commit wireless
 		fi
 	fi
+
+	update_acs
 }
 
 set_uplink_backhaul_info() {
@@ -1294,56 +1350,6 @@ update_isolate_ebtables() {
 
 	config_foreach parse_fh ap
 
-}
-
-update_acs() {
-	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
-	local id="$(uci -q get mapagent.@controller_select[0].id)"
-	local band=$1
-	local bk_type
-
-
-	[ "$brcm_setup" != "1" ] && return; # today only supported for brcm
-
-	set_acs() {
-		local section=$1
-		local mode=$2
-		local tband=$3
-		local channel
-
-		config_get type $section type
-		config_get band $section band
-		config_get ifname $section ifname
-		config_get device $section device
-
-		[ "$device" = "" ] && return
-
-		channel="$(uci -q get wireless.${device}.channel)"
-
-		[ "$channel" != "auto" ] && return
-
-		[ "$tband" = "" -o  "$band" = "$tband" ] || return
-
-		[ "$type" != "fronthaul" ] && return
-
-		acs_cli2 -i $ifname mode $mode > /dev/null 2>&1
-		nvram set ${device}_acs_startup_mode=$mode > /dev/null 2>&1
-	}
-
-	bk_type=$(
-		flock -x 200
-		json_load "$(cat $MAPFILE)"
-		json_get_var bk_type type
-		json_cleanup
-		echo $bk_type
-	) 200>/var/lock/map.backhaul.lock
-
-	config_load mapagent
-	if [ "$bk_type" = "eth" -o "$id" = "controller" ]; then
-		config_foreach set_acs ap "2" $band
-	else
-		config_foreach set_acs ap "0" $band
-	fi
 }
 
 set_uplink() {
@@ -1451,8 +1457,8 @@ case "$func" in
 	bsta_scan_on_enabled) bsta_scan_on_enabled $@;;
 	bsta_use_link) bsta_use_link $@;;
 	bsta_swap_to_link) bsta_swap_to_link $@;;
-	bsta_set_channel) bsta_set_channel $@;;
 	update_acs) update_acs $@;;
+	bsta_set_channel) bsta_set_channel $@;;
 	set_uplink) set_uplink $@;;
 	set_uplink_backhaul_info) set_uplink_backhaul_info $@;;
 	unset_uplink) unset_uplink $@;;

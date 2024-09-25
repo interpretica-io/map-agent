@@ -121,7 +121,8 @@ persist_cntlr() {
 		[ "$type" != "fronthaul" ] && return
 
 		acs_cli2 -i $ifname mode 2 > /dev/null 2>&1
-		nvram set ${device}_acs_startup_mode=2 > /dev/null 2>&1
+		nvram unset ${ifname}_mode > /dev/null 2>&1
+
 	}
 
 	agent_disable_bsta() {
