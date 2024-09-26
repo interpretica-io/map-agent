@@ -216,6 +216,9 @@ struct agent_config_radio {
 #if (EASYMESH_VERSION > 2)
 	bool include_wifi6_sta_status;
 #endif
+#if (EASYMESH_VERSION >= 6)
+	bool mlo_capable;
+#endif
 	struct list_head list;
 };
 

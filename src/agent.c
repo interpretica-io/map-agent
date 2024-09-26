@@ -5252,14 +5252,21 @@ static void parse_radio_mlo_ap_caps(struct ubus_request *req, int type,
 
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
+	struct agent_config_radio *rcfg;
 
 	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
 
-	if (tb[0])
-		re->wifi7_caps.ap_emlsr_support = !!blobmsg_get_u8(tb[0]);
+	rcfg = get_agent_config_radio(&re->agent->cfg, re->name);
+	if (!rcfg)
+		return;
 
-	if (tb[1])
-		re->wifi7_caps.ap_emlmr_support = !!blobmsg_get_u8(tb[1]);
+	if (rcfg->mlo_capable) {
+		if (tb[0])
+			re->wifi7_caps.ap_emlsr_support = !!blobmsg_get_u8(tb[0]);
+
+		if (tb[1])
+			re->wifi7_caps.ap_emlmr_support = !!blobmsg_get_u8(tb[1]);
+	}
 
 	if (tb[2])
 		re->wifi7_caps.max_ap_links = blobmsg_get_u32(tb[2]);
@@ -5280,15 +5287,21 @@ static void parse_radio_mlo_bsta_caps(struct ubus_request *req, int type,
 
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
+	struct agent_config_radio *rcfg;
 
 	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
 
-	if (tb[0])
-		re->wifi7_caps.bsta_emlsr_support = !!blobmsg_get_u8(tb[0]);
+	rcfg = get_agent_config_radio(&re->agent->cfg, re->name);
+	if (!rcfg)
+		return;
 
-	if (tb[1])
-		re->wifi7_caps.bsta_emlmr_support = !!blobmsg_get_u8(tb[1]);
+	if (rcfg->mlo_capable) {
+		if (tb[0])
+			re->wifi7_caps.bsta_emlsr_support = !!blobmsg_get_u8(tb[0]);
 
+		if (tb[1])
+			re->wifi7_caps.bsta_emlmr_support = !!blobmsg_get_u8(tb[1]);
+	}
 	if (tb[2])
 		re->wifi7_caps.max_bsta_links = blobmsg_get_u32(tb[2]);
 

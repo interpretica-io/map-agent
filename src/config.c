@@ -3470,6 +3470,45 @@ static int agent_config_get_mld(struct agent_config *a,
 	return 0;
 
 }
+
+static int agent_config_get_wifi_device(struct agent_config *a,
+		struct uci_section *s)
+{
+	enum {
+		MLO,
+		MLO_CAPABLE,
+		NUM_DEVICE_ATTRS
+	};
+	const struct uci_parse_option opts[] = {
+		[MLO] = { .name = "mlo", .type = UCI_TYPE_STRING },
+		[MLO_CAPABLE] = { .name = "mlo_capable", .type = UCI_TYPE_STRING },
+	};
+	struct uci_option *tb[NUM_DEVICE_ATTRS];
+	const char *device;
+	struct agent_config_radio *rcfg;
+
+	uci_parse_section(s, opts, NUM_DEVICE_ATTRS, tb);
+
+	device = s->e.name;
+	rcfg = get_agent_config_radio(a, device);
+	if (!rcfg)
+		return -1;
+
+	rcfg->mlo_capable = 0;
+	if (tb[MLO]) {
+		const char *val = tb[MLO]->v.string;
+
+		rcfg->mlo_capable = atoi(val);
+	}
+
+	if (tb[MLO_CAPABLE]) {
+		const char *val = tb[MLO_CAPABLE]->v.string;
+
+		rcfg->mlo_capable &= atoi(val);
+	}
+	return 0;
+
+}
 #endif
 
 int agent_config_load(struct agent_config *cfg)
@@ -3539,6 +3578,23 @@ int agent_config_load(struct agent_config *cfg)
 			agent_config_get_mld(cfg, s);
 #endif
 	}
+
+	uci_unload(ctx, pkg);
+
+#if (EASYMESH_VERSION >= 6)
+	if (uci_load(ctx, "wireless", &pkg)) {
+		uci_free_context(ctx);
+		return -1;
+	}
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (!strcmp(s->type, "wifi-device"))
+			agent_config_get_wifi_device(cfg, s);
+	}
+
+#endif
 
 	uci_free_context(ctx);
 	return 0;
