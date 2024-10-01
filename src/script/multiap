@@ -1204,6 +1204,7 @@ update_acs() {
 
 	[ "$brcm_setup" != "1" ] && return; # today only supported for brcm
 
+	# arg2 = mode (0 = disabled, 1 = monitor, 2 = select)
 	set_acs() {
 		local section=$1
 		local mode=$2
@@ -1225,7 +1226,6 @@ update_acs() {
 
 		[ "$type" != "fronthaul" ] && return
 
-		acs_cli2 -i $ifname mode $mode > /dev/null 2>&1
 		if [ "$mode" = "2" ]; then
 			nvram unset ${ifname}_mode > /dev/null 2>&1
 		else
