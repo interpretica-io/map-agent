@@ -1101,6 +1101,7 @@ bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
 void parse_sta_mld(struct ubus_request *req, int type,
 		struct blob_attr *msg);
+int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
 void agent_clean_affiliated_bsta_mld(struct sta_mld *mld);
 void agent_free_bsta_mld(struct sta_mld *mld);
 void clear_mldaplist(struct agent *a);

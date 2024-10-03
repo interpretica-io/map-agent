@@ -1392,6 +1392,10 @@ static void wifi_sta_finalize(atimer_t *t)
 					free(s->assoc_frame->frame);
 					free(s->assoc_frame);
 				}
+#if (EASYMESH_VERSION >= 6)
+				if (s->is_affiliated_sta)
+					wifi_sta_mld_del_sta(vif->agent, s);
+#endif
 				free(s);
 			}
 		}
@@ -1953,7 +1957,7 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 
 #if (EASYMESH_VERSION >= 6)
 /* remove passed affiliated STA from mld */
-static int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
+int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 {
 	struct sta_mld *mld;
 	int i;
@@ -7844,6 +7848,10 @@ void clear_stalist(struct netif_ap *p)
 			free(s->assoc_frame->frame);
 			free(s->assoc_frame);
 		}
+#if (EASYMESH_VERSION >= 6)
+		if (s->is_affiliated_sta)
+			wifi_sta_mld_del_sta(p->agent, s);
+#endif
 		free(s);
 	}
 }
