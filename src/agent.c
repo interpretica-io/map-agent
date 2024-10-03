@@ -8093,6 +8093,8 @@ void clear_mldaplist(struct agent *a)
 
 		agent_free_ap_mld(mld);
 	}
+
+	a->num_ap_mld = 0;
 }
 #endif
 
