@@ -645,6 +645,19 @@ struct netif_mld *agent_get_netif_ap_mld_ssid(struct agent *a, const char *ssid)
 	return NULL;
 }
 
+struct netif_mld *agent_get_netif_ap_mld_ifname(struct agent *a, const char *ifname)
+{
+	struct netif_mld *mld;
+
+	list_for_each_entry(mld, &a->mldaplist, list) {
+		if (!strncmp(ifname, mld->ifname, sizeof(mld->ifname)))
+			return mld;
+	}
+
+	return NULL;
+}
+
+
 struct netif_mld *agent_get_netif_bsta_mld_ssid(struct agent *a, const char *ssid)
 {
 	struct netif_mld *mld;
@@ -679,6 +692,30 @@ struct netif_mld *agent_alloc_netif_mld_ssid(struct agent *a, const char *ssid)
 	a->num_ap_mld++;
 	return mld;
 }
+
+struct netif_mld *agent_alloc_netif_mld_ifname(struct agent *a, const char *ifname)
+{
+	struct netif_mld *mld;
+
+	if (strlen(ifname) == 0) {
+		err("|%s:%d| MLD can not have empty ifname\n", __func__, __LINE__);
+		return NULL;
+	}
+
+	mld = calloc(1, sizeof(*mld));
+	if (!mld)
+		return NULL;
+
+	dbg("|%s:%d| allocated mld ifname:%s\n", __func__, __LINE__, ifname);
+
+	INIT_LIST_HEAD(&mld->mldstalist);
+
+	strncpy(mld->ifname, ifname, sizeof(mld->ifname));
+	list_add_tail(&mld->list, &a->mldaplist);
+	a->num_ap_mld++;
+	return mld;
+}
+
 
 bool agent_is_ap_in_mld(struct agent *a, struct netif_mld *mld,
 			     uint8_t *macaddr)
@@ -6597,16 +6634,13 @@ static void parse_mld(struct ubus_request *req, int type,
 		return;
 	}
 
-
-	ssid = blobmsg_get_string(tb[2]);
-	if (strlen(ssid) == 0) { /* empty SSID is not a valid MLD */
-		err("|%s:%d| empty ssid\n", __func__, __LINE__);
+	ifname = blobmsg_get_string(tb[0]);
+	if (strlen(ifname) == 0)
 		return;
-	}
 
-	mld = agent_get_netif_ap_mld_ssid(a, ssid);
+	mld = agent_get_netif_ap_mld_ifname(a, ifname);
 	if (!mld) {
-		mld = agent_alloc_netif_mld_ssid(a, ssid);
+		mld = agent_alloc_netif_mld_ifname(a, ifname);
 		if (!mld) {
 			err("|%s:%d| failed to alloc MLD\n", __func__, __LINE__);
 			return;
@@ -6618,8 +6652,8 @@ static void parse_mld(struct ubus_request *req, int type,
 		return;
 	}
 
-	ifname = blobmsg_get_string(tb[0]);
-	strncpy(mld->ifname, ifname, sizeof(mld->ifname));
+	ssid = blobmsg_get_string(tb[2]);
+	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
 
 	if (tb[4]) {
 		struct blob_attr *link = NULL;
