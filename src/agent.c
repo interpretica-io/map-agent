@@ -7943,7 +7943,7 @@ void agent_clean_affiliated_sta_mld(struct sta_mld *mld)
 		mld->s.sta.affiliated_sta[i] = NULL;
 	}
 
-	mld->s.bsta.num_affiliated_bsta = 0;
+	mld->s.sta.num_affiliated_sta = 0;
 }
 
 
