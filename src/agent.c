@@ -7716,10 +7716,6 @@ static void agent_reload_cb(atimer_t *t)
 		agent_exec_platform_scripts("config_reorder");
 
 		uci_reload_services("wireless");
-
-#ifdef WIRELESS_EXPLICIT_RELOAD
-		agent_exec_platform_scripts("wireless_reload");
-#endif
 	}
 
 	a->reconfig_reason = 0;
