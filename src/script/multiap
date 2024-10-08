@@ -196,7 +196,7 @@ wireless_reload() {
 		return
 	}
 
-	wifi reload
+	wifi
 }
 
 write_credentials() {
