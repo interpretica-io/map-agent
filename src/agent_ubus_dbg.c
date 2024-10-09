@@ -787,6 +787,7 @@ static int dbg_wifi_get_station(struct ubus_context *ctx, struct ubus_object *ob
 		hwaddr_ntoa(stas[i].macaddr, mac_str);
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "macaddr", mac_str);
+		blobmsg_add_u32(&bb, "rssi", stas[i].rssi_avg);
 		aa = blobmsg_open_array(&bb, "rssi_per_antenna");
 		for (j = 0; j < ARRAY_SIZE(stas[i].rssi); j++)
 			blobmsg_add_u32(&bb, "", stas[i].rssi[j]);

@@ -416,6 +416,7 @@ struct sta {
 #endif
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
+	int8_t rssi_avg;                /** average rssi */
 	uint64_t connected_ms;          /** number of msecs connected */
 	struct timespec last_update;
 	uint32_t tx_rate;
@@ -504,7 +505,7 @@ struct wifi_sta_element {
 	unsigned long dl_utilization; /* time in msecs for transmit to sta */
 	uint32_t dl_est_thput;        /* in Mbps */
 	uint32_t ul_est_thput;        /* in Mbps */
-	int8_t rssi;                 /* in dBm */
+	int8_t rssi;                  /* average; in dBm */
 	uint32_t conn_time;           /* in secs since last associated */
 	uint64_t tx_bytes;            /* transmit bytes count: ap -> sta */
 	uint64_t rx_bytes;            /* receive bytes count: sta -> ap */

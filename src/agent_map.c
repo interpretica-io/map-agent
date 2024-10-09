@@ -4390,8 +4390,9 @@ static int agent_sent_request_monitor_get(struct agent *a,
 	trace("agent: %s: --->\n", __func__);
 
 	ret = wifi_get_monitor_sta(ap->ifname, sta_addr, &monsta);
-	if (!ret)
-		*rssi = monsta.rssi[0];
+	if (!ret) {
+		*rssi = monsta.rssi_avg;
+	}
 
 	return ret;
 }

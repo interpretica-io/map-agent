@@ -1563,7 +1563,7 @@ int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
 			s->channel = sta_elem->meas.channel;
 			BUF_PUT_BE32(s->time_delta, timestamp_diff_ms(now,
 					sta_elem->meas.timestamp));
-			s->ul_rcpi = sta_elem->meas.rcpi;
+			s->ul_rcpi = sta_elem->meas.rcpi; // reporting average RCPI
 
 			offset += sizeof(*s);
 			data->num_sta++;
@@ -1919,7 +1919,7 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		else
 			BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
 
-		b->ul_rcpi = rssi_to_rcpi(s->rssi[0]);
+		b->ul_rcpi = rssi_to_rcpi(s->rssi_avg); // reporting average RCPI
 		offset += sizeof(*b);
 	}
 
