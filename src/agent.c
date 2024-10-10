@@ -4872,6 +4872,8 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	if (!bk)
 		return;
 
+	bk->wps_active = false;
+
 	/* don't wait for other bands if creds are synced via AP-Autoconfig */
 	if (!a->cfg.eth_onboards_wifi_bhs) {
 		list_for_each_entry(p, &a->bklist, list) {
@@ -4887,7 +4889,6 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 	}
 
 	wifi_apply_iface_cfg(bk->ifname, encryption, ssid, key);
-	bk->wps_active = false;
 	bk->cfg->onboarded = true;
 
 	//uci_reload_services("wireless"); /* move to platform script? */
