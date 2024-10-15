@@ -1630,8 +1630,11 @@ int agent_gen_steer_btm_report(struct agent *a, struct cmdu_buff *frm,
 	memcpy(data->bssid, src_bssid, 6);
 	memcpy(data->sta_macaddr, sta, 6);
 	data->status = status_code;
-	if (status_code == 0x00)
+
+	if (status_code == 0x00) {
 		memcpy(data->target_bssid, target_bssid, 6);
+		t->len += 6;
+	}
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
