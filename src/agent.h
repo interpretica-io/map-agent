@@ -416,7 +416,9 @@ struct sta {
 #endif
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
-	int8_t rssi_avg;                /** average rssi */
+#define MAX_RSSI_MEAS 2
+	int8_t rssi_avg[MAX_RSSI_MEAS]; /** average rssi history FIFO buffer */
+	uint8_t num_rssi;               /** number of RSSI samples */
 	uint64_t connected_ms;          /** number of msecs connected */
 	struct timespec last_update;
 	uint32_t tx_rate;

@@ -547,7 +547,7 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			",\"tx_pkts\":%" PRIu64
 			",\"rx_pkts\":%" PRIu64
 			",\"tx_fpkts\":%u,\"rx_fpkts\":%u,\"rtx_pkts\":%u}",
-			MAC2STR(s->macaddr), s->rssi_avg, rssis,
+			MAC2STR(s->macaddr), s->rssi_avg[0], rssis,
 			s->tx_rate, s->rx_rate,
 			s->tx_thput, s->rx_thput,
 			s->tx_pkts,
@@ -1269,6 +1269,22 @@ static void recalc_desired_neighbors(struct sta *s)
 	list_sort(NULL, &s->pref_nbrlist, cmp_nbr_rssi);
 }
 
+static void agent_sta_add_rssi(struct sta *s, int8_t new_rssi)
+{
+	int i;
+
+	/* Shift all elements to the right */
+	for (i = MAX_RSSI_MEAS - 1; i > 0; i--)
+		s->rssi_avg[i] = s->rssi_avg[i - 1];
+
+	/* Insert new RSSI at index 0 */
+	s->rssi_avg[0] = new_rssi;
+
+	/* Update the number of RSSI samples */
+	if (s->num_rssi < MAX_RSSI_MEAS)
+		s->num_rssi++;
+}
+
 static int update_sta_entry(struct agent *a, struct netif_ap *vif, struct wifi_sta *e)
 {
 	struct sta *s;
@@ -1294,10 +1310,9 @@ static int update_sta_entry(struct agent *a, struct netif_ap *vif, struct wifi_s
 				s->rssi[3] = e->rssi[3];
 			}
 
-			if (s->rssi_avg != e->rssi_avg) {
-				s->rssi_avg = e->rssi_avg;
+			if (s->rssi_avg[0] != e->rssi_avg)
 				no_traffic = false;
-			}
+			agent_sta_add_rssi(s, (int8_t)e->rssi_avg);
 
 			s->connected_ms = e->conn_time * 1000;
 			s->tx_rate = e->tx_rate.rate;
@@ -1689,7 +1704,8 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 #define STA_NBR_REFRESH_BAD_RSSI	-78
 	char ev[256] = {0};
 
-	if (s->rssi_avg > STA_NBR_REFRESH_BAD_RSSI) {
+	// TODO: use hysteresis
+	if (s->rssi_avg[0] > STA_NBR_REFRESH_BAD_RSSI) {
 		s->inform_leaving = 0;
 		return 0;
 	}
@@ -1713,7 +1729,7 @@ static int cond_refresh_sta_neighbor_list(struct agent *a, struct sta *s)
 			",\"vif\":\"%s\""
 			",\"action\":\"monitor\""
 			",\"lowrssi\":%d}",
-			MAC2STR(s->macaddr), vif->ifname, s->rssi_avg);
+			MAC2STR(s->macaddr), vif->ifname, s->rssi_avg[0]);
 
 		agent_notify_event(a, "map.agent", ev);
 		/* s->inform_leaving = (s->inform_leaving + 1) % 3; */
@@ -3776,7 +3792,8 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 
 			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
 
-			rcpi = rssi_to_rcpi(s->rssi_avg);
+			// TODO: hysteresis
+			rcpi = rssi_to_rcpi(s->rssi_avg[0]);
 			if (rcpi < rcfg->report_rcpi_threshold) { // average RCPI
 				struct cmdu_buff *cmdu;
 				char ev_data[512] = {0};
@@ -8834,7 +8851,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			}
 #endif
 			/* blobmsg_add_u32(&bb, "conn_time", s->connected_ms / 1000); */
-			blobmsg_add_u32(&bb, "rssi", s->rssi_avg);
+			blobmsg_add_u32(&bb, "rssi", s->rssi_avg[0]);
 			blobmsg_add_u32(&bb, "bcnreport_capable",
 					s->supports_bcnreport);
 			blobmsg_add_u32(&bb, "btmreq_steers",

@@ -1922,7 +1922,7 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 		else
 			BUF_PUT_BE32(b->ul_thput, mb_tx_thput);
 
-		b->ul_rcpi = rssi_to_rcpi(s->rssi_avg); // reporting average RCPI
+		b->ul_rcpi = rssi_to_rcpi(s->rssi_avg[0]); // report last average RCPI
 		offset += sizeof(*b);
 	}
 
