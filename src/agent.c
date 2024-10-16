@@ -1867,6 +1867,18 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		return;
 	}
 
+	if (s->rssi_avg[0] && s->rssi_avg[1]) {
+		struct agent_config_radio *rcfg =
+			get_agent_config_radio(&a->cfg, vif->cfg->device);
+		uint8_t curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+		uint8_t prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
+		uint8_t trigger = rcfg->report_rcpi_threshold;
+
+		if ((prev_rcpi <= trigger && curr_rcpi > trigger) ||
+		    (prev_rcpi >= trigger && curr_rcpi < trigger))
+			timer_set(&a->rcpi_threshold_timer, 0);
+	}
+
 	if (sta_steer_allowed(s->steer_policy)
 			&& !list_empty(&s->pref_nbrlist)
 			&& maybe_steer_sta(s, &reason, &pref_nbr)) {
@@ -3788,24 +3800,33 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 			continue;
 
 		list_for_each_entry(s, &ap->stalist, list) {
-			uint8_t rcpi;
+			uint8_t curr_rcpi, prev_rcpi;
+			uint8_t report_rcpi = rcfg->report_rcpi_threshold;
 
 			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
 
-			// TODO: hysteresis
-			rcpi = rssi_to_rcpi(s->rssi_avg[0]);
-			if (rcpi < rcfg->report_rcpi_threshold) { // average RCPI
+			/* Note: Using average RSSI for all triggers */
+			curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+			prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
+
+			if ((curr_rcpi < report_rcpi) ||
+			    (curr_rcpi > report_rcpi && prev_rcpi <= report_rcpi)) {
 				struct cmdu_buff *cmdu;
 				char ev_data[512] = {0};
 
 				snprintf(ev_data, sizeof(ev_data),
 					"{\"macaddr\":\""MACFMT"\""
-					",\"low_rcpi_threshold\":%d"
+					",\"report_rcpi_threshold\":%d"
 					",\"rcpi\":%d}",
 					MAC2STR(s->macaddr),
-					rcfg->report_rcpi_threshold, rcpi);
+					rcfg->report_rcpi_threshold, curr_rcpi);
 
-				agent_notify_iface_event(a, ap->ifname, "sta_low_rcpi", ev_data);
+				if (curr_rcpi < report_rcpi)
+					agent_notify_iface_event(a, ap->ifname,
+							"sta_low_rcpi", ev_data);
+				else
+					agent_notify_iface_event(a, ap->ifname,
+							"sta_high_rcpi", ev_data);
 
 				cmdu = agent_gen_assoc_sta_metric_responsex(a,
 					a->cntlr_almac, s, ap);
