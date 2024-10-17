@@ -1922,6 +1922,15 @@ static int wifi_send_sta_report(struct agent *a, const char *vif,
 	return ret;
 }
 
+static void agent_sta_clean_rssi(struct sta *s)
+{
+	int i;
+
+	for (i = 0; i < MAX_RSSI_MEAS; i++)
+		s->rssi_avg[i] = 0;
+	s->num_rssi = 0;
+}
+
 static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 				unsigned char *macaddr)
 {
@@ -1985,6 +1994,9 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 			 */
 			if (timer_pending(&sptr->sta_steer_deauth_timer))
 				timer_del(&sptr->sta_steer_deauth_timer);
+
+			agent_sta_clean_rssi(sptr);
+
 			return 0;
 		}
 	}
