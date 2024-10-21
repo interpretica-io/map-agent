@@ -1540,14 +1540,10 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *ap,
 }
 #endif
 
-static int report_assoc_sta_metrics(struct agent *a, struct sta *s, bool notify_evt)
+static int send_sta_metrics_response(struct agent *a,
+		struct sta *s, struct netif_ap *ap)
 {
-	struct netif_ap *ap = NULL;
 	struct cmdu_buff *cmdu;
-
-	ap = agent_get_ap(a, s->bssid);
-	if (!ap || !ap->cfg)
-		return -1;
 
 	cmdu = agent_gen_assoc_sta_metric_responsex(a, a->cntlr_almac, s, ap);
 	if (!cmdu)
@@ -1556,28 +1552,61 @@ static int report_assoc_sta_metrics(struct agent *a, struct sta *s, bool notify_
 	agent_send_cmdu(a, cmdu);
 	cmdu_free(cmdu);
 
-	if (notify_evt) {
-		struct agent_config_radio *rcfg;
-		uint8_t curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
-		char ev_data[512] = {0};
+	return 0;
+}
 
-		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
-		if (!rcfg)
-			return -1;
+static int report_assoc_sta_metrics(struct agent *a, struct sta *s, bool notify_evt)
+{
+	struct netif_ap *ap = NULL;
+	struct agent_config_radio *rcfg;
+	uint8_t curr_rcpi;
+	enum rcpi_state dst_state = RCPI_STATE_UNKNOWN;
+
+	ap = agent_get_ap(a, s->bssid);
+	if (!ap || !ap->cfg)
+		return -1;
+
+	rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
+	if (!rcfg)
+		return -1;
+
+	curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+	if (curr_rcpi == rcfg->report_rcpi_threshold) {
+		/* on threshold point: unexpected */
+		return -1;
+	}
+
+	if (curr_rcpi < rcfg->report_rcpi_threshold)
+		dst_state = RCPI_STATE_LOW;
+	else
+		dst_state = RCPI_STATE_HIGH;
+
+	if (dst_state == s->rep_rcpi_state) {
+		agnt_info(LOG_STA, "%s RCPI already reported to cntrl\n",
+			  ((dst_state == RCPI_STATE_LOW) ? "Low" : "High"));
+		return 0;
+	}
+
+	send_sta_metrics_response(a, s, ap);
+	s->rep_rcpi_state = dst_state;
+
+	if (notify_evt) {
+		char ev_data[512] = {0};
 
 		snprintf(ev_data, sizeof(ev_data),
 			"{\"macaddr\":\""MACFMT"\""
 			",\"report_rcpi_threshold\":%d"
+			",\"rcpi_hysteresis_margin\":%d"
 			",\"rcpi\":%d}",
 			MAC2STR(s->macaddr),
-			rcfg->report_rcpi_threshold, curr_rcpi);
+			rcfg->report_rcpi_threshold,
+			rcfg->rcpi_hysteresis_margin,
+			curr_rcpi);
 
-		if (curr_rcpi < rcfg->report_rcpi_threshold)
-			agent_notify_iface_event(a, ap->ifname,
-					"sta_low_rcpi", ev_data);
+		if (s->rep_rcpi_state == RCPI_STATE_LOW)
+			agent_notify_iface_event(a, ap->ifname, "sta_low_rcpi", ev_data);
 		else
-			agent_notify_iface_event(a, ap->ifname,
-					"sta_high_rcpi", ev_data);
+			agent_notify_iface_event(a, ap->ifname, "sta_high_rcpi", ev_data);
 	}
 
 	return 0;
@@ -1675,18 +1704,6 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		return;
 	}
 
-	if (s->rssi_avg[0] && s->rssi_avg[1]) {
-		struct agent_config_radio *rcfg =
-			get_agent_config_radio(&a->cfg, ap->cfg->device);
-		uint8_t curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
-		uint8_t prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
-		uint8_t trigger = rcfg->report_rcpi_threshold;
-
-		if ((prev_rcpi <= trigger && curr_rcpi > trigger) ||
-		    (prev_rcpi >= trigger && curr_rcpi < trigger))
-			report_assoc_sta_metrics(a, s, true);
-	}
-
 	if (sta_steer_allowed(s->steer_policy)
 			&& !list_empty(&s->pref_nbrlist)
 			&& maybe_steer_sta(s, &reason, &pref_nbr)) {
@@ -1696,6 +1713,32 @@ static void wifi_sta_periodic_run(atimer_t *t)
 
 	if (!list_empty(&ap->nbrlist) && list_empty(&s->pref_nbrlist))
 		recalc_desired_neighbors(s);
+
+	if (s->rssi_avg[0] && s->rssi_avg[1]) {
+		struct agent_config_radio *rcfg;
+		uint8_t low_rcpi, high_rcpi, rcpi;
+
+		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
+		if (!rcfg)
+			goto rearm_periodic;
+
+		if (!rcfg->report_rcpi_threshold)
+			goto rearm_periodic;
+
+		low_rcpi = rcfg->report_rcpi_threshold - rcfg->rcpi_hysteresis_margin;
+		high_rcpi = rcfg->report_rcpi_threshold + rcfg->rcpi_hysteresis_margin;
+
+		rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+
+		if ((rcpi < low_rcpi && s->rep_rcpi_state != RCPI_STATE_LOW) ||
+			(rcpi > high_rcpi && s->rep_rcpi_state != RCPI_STATE_HIGH))
+			s->num_rssi_rep++;
+		else
+			s->num_rssi_rep = 0;
+
+		if (s->num_rssi_rep == NUM_RSSI_REP_TRIG)
+			report_assoc_sta_metrics(a, s, true);
+	}
 
 rearm_periodic:
 	timer_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
@@ -1708,6 +1751,7 @@ static void agent_sta_clean_rssi(struct sta *s)
 	for (i = 0; i < MAX_RSSI_MEAS; i++)
 		s->rssi_avg[i] = 0;
 	s->num_rssi = 0;
+	s->num_rssi_rep = 0;
 }
 
 static int agent_modify_assoc_status(struct netif_ap *ap, bool allowed)
@@ -1797,12 +1841,14 @@ struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 			clear_sta(sptr);
 		}
 	}
+
 	/* add new sta */
 	new = malloc(sizeof(struct sta));
 	if (!new) {
 		warn("OOM: new sta malloc failed!\n");
 		return NULL;
 	}
+
 	memset(new, 0, sizeof(struct sta));
 	memcpy(new->macaddr, macaddr, 6);
 	memcpy(new->bssid, ap->bssid, 6);
@@ -1825,6 +1871,7 @@ struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 		new->assoc_frame = af;
 		list_del(&af->list);
 	}
+	new->rep_rcpi_state = RCPI_STATE_UNKNOWN;
 
 	ap->num_sta++;
 

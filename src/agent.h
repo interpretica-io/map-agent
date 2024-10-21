@@ -448,6 +448,12 @@ struct bsta_mld {
 };
 #endif
 
+enum rcpi_state {
+	RCPI_STATE_UNKNOWN,
+	RCPI_STATE_LOW,
+	RCPI_STATE_HIGH,
+};
+
 struct sta {
 	uint8_t macaddr[6];
 	uint8_t bssid[6];
@@ -459,9 +465,12 @@ struct sta {
 #endif
 	uint32_t caps;                  /** capability bitmap */
 	int rssi[WIFI_NUM_ANTENNA];     /** rssi of last received pkt */
-#define MAX_RSSI_MEAS 2
-	int8_t rssi_avg[MAX_RSSI_MEAS]; /** average rssi history FIFO buffer */
-	uint8_t num_rssi;               /** number of RSSI samples */
+#define MAX_RSSI_MEAS 2             /** must be >= 2: current and previous measurement alway required */
+	int8_t rssi_avg[MAX_RSSI_MEAS]; /** average RSSI history FIFO buffer */
+	uint8_t num_rssi;               /** number of avg RSSI samples stored in FIFO buffer */
+#define NUM_RSSI_REP_TRIG 3         /** number of consecutive avg RSSI measurements below/above trigger needed for report */
+	uint8_t num_rssi_rep;           /** number of consecutive avg RSSI measurements below/above trigger observed */
+	enum rcpi_state rep_rcpi_state; /** toggled when STA Metrics Report sent due to crossing RCPI Threshold (low/high) */
 	uint64_t connected_ms;          /** number of msecs connected */
 	struct timespec last_update;
 	uint32_t tx_rate;		/** tx-rate in kbps */

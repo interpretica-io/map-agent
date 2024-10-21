@@ -2573,7 +2573,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 	}
 
 	if (ifname && band) {
-		uint8_t rcpi_threshold = 0, report_rcpi_threshold = 0;
+		uint8_t rcpi_threshold = 0;
+		uint8_t report_rcpi_threshold = 0;
 
 		n = get_agent_config_radio(a, ifname);
 		if (!n) {
@@ -2662,6 +2663,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		if (tb[WIFI_RADIO_RCPI_HYSTERESIS_MARGIN])
 			n->rcpi_hysteresis_margin =
 				atoi(tb[WIFI_RADIO_RCPI_HYSTERESIS_MARGIN]->v.string);
+		else
+			n->rcpi_hysteresis_margin = 0;
 
 		if (tb[WIFI_RADIO_REPORT_UTIL_THRESHOLD])
 			n->report_util_threshold =
