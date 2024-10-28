@@ -39,6 +39,10 @@ enum steer_action {
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 #define UCI_DEVICE     "wifi-device"
 
+#ifndef IFNAMSIZ
+#define IFNAMSIZ 16
+#endif
+
 /* defined in main.c */
 extern int verbose;
 
@@ -219,6 +223,7 @@ struct agent_config_radio {
 #if (EASYMESH_VERSION >= 6)
 	bool mlo_capable;
 #endif
+	char ifprefix[IFNAMSIZ];
 	struct list_head list;
 };
 
@@ -232,10 +237,6 @@ struct dpp_chirp {
 	int chirp_int;
 	struct list_head list;
 };
-#endif
-
-#ifndef IFNAMSIZ
-#define IFNAMSIZ 16
 #endif
 
 #ifdef VENDOR_EXTENSION
@@ -384,7 +385,7 @@ struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		struct wps_credential *out, bool onboarded, struct wsc_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
-int config_calc_ifname(struct agent_config *cfg, uint8_t dev_num,
+int config_calc_ifname(struct agent_config *cfg, char *device,
 		uint8_t index, char *ifname);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
 int uci_add_dhcp(char *interface);

@@ -2546,6 +2546,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 #endif
 		WIFI_RADIO_RCPI_HYSTERESIS_MARGIN,
 		WIFI_RADIO_REPORT_UTIL_THRESHOLD,
+		WIFI_RADIO_IFPREFIX,
 		NUM_WIFI_RADIO_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2565,6 +2566,7 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 #endif
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
+		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
 	const char *ifname = NULL;
@@ -2703,6 +2705,12 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->include_wifi6_sta_status =
 				atoi(tb[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS]->v.string);
 #endif
+		if (tb[WIFI_RADIO_IFPREFIX]) {
+			const char *ifprefix;
+
+			ifprefix = tb[WIFI_RADIO_IFPREFIX]->v.string;
+			strncpy(n->ifprefix, ifprefix, sizeof(n->ifprefix) - 1);
+		}
 	}
 
 	return 0;
@@ -4238,28 +4246,55 @@ int agent_config_clean(struct agent_config *cfg)
 	return 0;
 }
 
-/* config_calc_name - depending on the netdev option in UCI
+/* config_calc_name - depending on the netdev/ifprefix option in UCI
  * wl : wl0, wl0.1, wl0.2
  * wl%. : wl0, wl0.1, wl0.2
  * wlan%_ : wlan0, wlan0_1, wlan0_2
  * wlan%_% : wlan0_0, wlan0_1, wlan0_2
+ *
+ * ifprefix could be specified per radio, for example:
+ * ra% : ra0, ra1, ra2 (2.4g)
+ * rai% : rai0, rai1, rai2 (5g)
+ * rax% : rax0, rax1, rax2 (6g)
  */
 int config_calc_ifname(struct agent_config *cfg,
-		uint8_t dev_num, uint8_t index, char *ifname)
+		char *device, uint8_t index, char *ifname)
 {
 	char fmt[IFNAMSIZ] = { 0 };
 	char *posX, *posS, *posY;
+	uint8_t dev_num;
+	struct agent_config_radio *rcfg;
+	char *ifprefix;
+	bool per_radio;
 
+	dev_num = get_device_num_from_name(device);
 
-	posX = strstr(cfg->netdev, "%");
+	rcfg = get_agent_config_radio(cfg, device);
+	if (!rcfg) {
+		dbg("|%s:%d| radio config not found for %s\n", __func__,
+		    __LINE__, device);
+		return -1;
+	}
+
+	per_radio = (rcfg->ifprefix[0] != '\0');
+	if (per_radio)
+		ifprefix = rcfg->ifprefix;
+	else
+		ifprefix = cfg->netdev;
+
+	posX = strstr(ifprefix, "%");
 
 	if (posX) {
-		strncpy(fmt, cfg->netdev, labs(cfg->netdev - posX));
+		strncpy(fmt, ifprefix, labs(ifprefix - posX));
 		strncat(fmt, "%hhu", sizeof(fmt) - strlen(fmt) - 1);
+		if (per_radio) {
+			snprintf(ifname, sizeof(fmt), fmt, index); /* Flawfinder: ignore */
+			return 0;
+		}
 	} else {
 		/* legacy: option netdev 'wl' (or 'wlan') */
-		strncpy(fmt, cfg->netdev, IFNAMSIZ - 1);
-		snprintf(ifname, IFNAMSIZ, "%s", cfg->netdev);
+		strncpy(fmt, ifprefix, IFNAMSIZ - 1);
+		snprintf(ifname, IFNAMSIZ, "%s", ifprefix);
 		snprintf(ifname + strlen(ifname), IFNAMSIZ, "%hhu", dev_num);
 		if (index > 0) {
 			snprintf(ifname + strlen(ifname), IFNAMSIZ, "%s",
@@ -4269,7 +4304,7 @@ int config_calc_ifname(struct agent_config *cfg,
 		return 0;
 	}
 
-	posS = get_separator(cfg->netdev);
+	posS = get_separator(ifprefix);
 
 	posY = strchr((posX + 1), '%');
 	if (posY || index != 0) {

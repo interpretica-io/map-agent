@@ -1835,11 +1835,11 @@ int check_wireless_ifname(struct agent *a, const char *device,
 char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 {
 	int i;
-	uint8_t devnum = get_device_num_from_name(device);
 
 	for (i = 0; i <= WIFI_IFACE_MAX_NUM; i++) {
 
-		config_calc_ifname(&a->cfg, devnum, i, ifname);
+		if (config_calc_ifname(&a->cfg, device, i, ifname))
+			return NULL;
 
 		if (!check_wireless_ifname(a, device, ifname))
 			return ifname;
