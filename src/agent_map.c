@@ -4036,6 +4036,72 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 	return 0;
 }
 
+#if (EASYMESH_VERSION >= 6)
+int agent_process_eht_operations_tlv(struct agent *a,
+				     struct tlv_eht_operations *p)
+{
+	uint8_t *ptr = (uint8_t *) p;
+	int i;
+
+	ptr += 32; /* rsvd */
+	ptr++; /* num_radio */
+
+	for (i = 0; i < p->num_radio; i++) {
+		struct wifi_radio_element *re;
+		uint8_t ruid[6] = {0};
+		int num_bss = 0;
+		int j;
+
+		memcpy(ruid, ptr, 6);
+		ptr += 6;
+
+		re = wifi_get_radio_by_mac(a, ruid);
+		if (!re)
+			return -1;
+
+		num_bss = *ptr;
+		ptr++; /* num_bss */
+
+		for (j = 0; j < num_bss; j++) {
+			uint8_t bssid[6] = {0};
+			struct netif_ap *ap;
+			uint8_t flag = 0;
+
+			memcpy(bssid, ptr, 6);
+			ap = wifi_get_netif_by_bssid(a, bssid);
+			if (!ap)
+				return -1;
+
+			ptr += 6; /* bssid */
+			flag = *ptr;
+			ptr++; /* flag1 */
+			ptr += 4 + 1 + 1 + 1; /* mcs_nss + control + ccfs0 + ccfs1 */
+
+			if (flag & DISABLED_SUBCHANNEL_VALID) {
+				uint8_t punct_bitmap[2] = {0};
+				char bitmapstr[4] = {0};
+
+				memcpy(punct_bitmap, ptr, 2);
+				if (memcmp(punct_bitmap, "\x00\x00", 2))
+					btostr(punct_bitmap, 2, bitmapstr);
+
+				uci_set_wireless_interface_option("mapagent", "radio", "device",
+						re->name, "punct_bitmap", bitmapstr);
+				set_value_by_string("wireless", re->name,
+						    "ru_punct_bitmap",
+						    bitmapstr, UCI_TYPE_STRING);
+			}
+
+			ptr += 2; /* disabled_subchannel */
+			ptr += 16; /* rsvd */
+		}
+
+		ptr += 25; /* rsvd */
+	}
+	return 0;
+}
+#endif
+
 static void send_operating_channel_report_if_required(struct agent *agent)
 {
 	struct wifi_radio_element *radio;
@@ -4072,23 +4138,27 @@ static void send_operating_channel_report_if_required(struct agent *agent)
 	}
 }
 
+
+#if (EASYMESH_VERSION >= 6)
+#define CHANNEL_SELECTION_REQUEST_NUM_TLV 4
+#else
+#define CHANNEL_SELECTION_REQUEST_NUM_TLV 3
+#endif
 int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 			       struct node *n)
 {
 	trace("agent: %s: --->\n", __func__);
 
-	struct agent *a = (struct agent *) agent;
-	int ret = 0;
+	struct tlv *tv[CHANNEL_SELECTION_REQUEST_NUM_TLV][TLV_MAXNUM] = {0};
 	struct channel_response channel_resp[MAX_RADIO];
-	uint32_t channel_resp_nr = 0;
-	int idx;
-	//struct wifi_radio_element *radio;
+	struct agent *a = (struct agent *) agent;
 	uint32_t pref_tlv_present = 0;
-	struct tlv *tv[3][TLV_MAXNUM] = {0};
+	uint32_t channel_resp_nr = 0;
+	int ret = 0;
+	int idx;
 
-	UNUSED(a);
-
-	ret = map_cmdu_parse_tlvs(cmdu, tv, 3, n->map_profile);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, CHANNEL_SELECTION_REQUEST_NUM_TLV,
+				  n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -4113,8 +4183,17 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_txpower_limit *p =
 			(struct tlv_txpower_limit *)tv[1][idx++]->data;
 
-		agent_process_transmit_power_tlv(agent, p);
+		agent_process_transmit_power_tlv(a, p);
 	}
+
+#if (EASYMESH_VERSION >= 6)
+	if (tv[3][0]) {
+		struct tlv_eht_operations *p =
+			(struct tlv_eht_operations *)tv[3][0]->data;
+
+		agent_process_eht_operations_tlv(a, p);
+	}
+#endif
 
 	if (pref_tlv_present == 0) {
 		/* Here the condition is that the
@@ -7229,7 +7308,7 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 {
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
+	struct tlv *tv[2][TLV_MAXNUM] = {0};
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
 		dbg("|%s:%d| response not from an active controller!\n",
@@ -7237,12 +7316,19 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 		return -1;
 	}
 
-	if (!validate_ap_mld_config_request(cmdu, tv, 1, n->map_profile)) {
+	if (!validate_ap_mld_config_request(cmdu, tv, 2, n->map_profile)) {
 		dbg("cmdu validation: [AP_MLD_CONFIG_REQUEST] failed\n");
 		return -1;
 	}
 
 	mlo_process_ap_mld_config(a, tv[0][0]->data);
+
+	if (tv[1][0]) {
+		struct tlv_eht_operations *p =
+			(struct tlv_eht_operations *)tv[1][0]->data;
+
+		agent_process_eht_operations_tlv(a, p);
+	}
 	return 0;
 }
 
