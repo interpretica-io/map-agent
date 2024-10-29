@@ -77,8 +77,8 @@
 
 #include "dpp.h"
 #include "dppfrag.h"
-#include "wifi_ubus.h"
 #endif
+#include "wifi_ubus.h"
 
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
