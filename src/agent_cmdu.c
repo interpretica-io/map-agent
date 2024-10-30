@@ -2278,7 +2278,7 @@ out:
 
 #endif // EASYMESH_VERSION > 2
 
-#if (EASYMESH_VERSION > 5)
+#if (EASYMESH_VERSION >= 6)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
 						uint16_t mid)
 {
@@ -2355,7 +2355,34 @@ out:
 	return NULL;
 }
 
-#endif // EASYMESH_VERSION > 5
+struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
+						uint8_t *origin, uint16_t mid)
+{
+	struct cmdu_buff *resp;
+
+	resp = cmdu_alloc_simple(CMDU_AP_MLD_CONFIG_RESPONSE, &mid);
+	if (!resp) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_set_mid(resp, mid);
+
+	if (agent_gen_ap_mld_config(a, resp))
+		goto out;
+
+	if (agent_gen_eht_operations(a, resp))
+		goto out;
+
+	cmdu_put_eom(resp);
+	return resp;
+out:
+	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	cmdu_free(resp);
+	return NULL;
+}
+#endif // EASYMESH_VERSION >= 6
 
 #ifdef EASYMESH_VENDOR_EXT
 

@@ -70,6 +70,7 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #define AGENT_RECONFIG_REASON_AP_CRED		0x08
 #if (EASYMESH_VERSION >= 6)
 #define AGENT_RECONFIG_REASON_PUNCT_BITMAP	0x10
+#define AGENT_RECONFIG_REASON_MLD_ID		0x20
 #endif
 
 #define AGENT_AP_RECONFIG_SSID			0x01
@@ -1000,6 +1001,7 @@ struct agent {
 #if (EASYMESH_VERSION >= 6)
 	int num_ap_mld;
 	struct list_head mldaplist;
+	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
 	/* FIXME: only one m.bSTA ??? */
 	int num_bsta_mld;
 	struct list_head mldbstalist;

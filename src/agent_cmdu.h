@@ -123,9 +123,11 @@ struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
 					      uint8_t *hash,
 					      uint16_t hashlen);
 #endif
-#if (EASYMESH_VERSION > 5)
+#if (EASYMESH_VERSION >= 6)
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
 						uint16_t mid);
+struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
+						uint8_t *origin, uint16_t mid);
 #endif
 
 #endif /* MAPAGENT_CMDU_H */

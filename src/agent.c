@@ -7797,7 +7797,8 @@ static void agent_reload_cb(atimer_t *t)
 
 #if (EASYMESH_VERSION >= 6)
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF) ||
-	    !!(a->reconfig_reason & AGENT_RECONFIG_REASON_PUNCT_BITMAP)) {
+	    !!(a->reconfig_reason & AGENT_RECONFIG_REASON_PUNCT_BITMAP) ||
+	    !!(a->reconfig_reason & AGENT_RECONFIG_REASON_MLD_ID)) {
 		dbg("|%s:%d| reload wireless\n", __func__, __LINE__);
 #else
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {

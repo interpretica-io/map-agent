@@ -2248,17 +2248,55 @@ error_cleanup:
 	return ret;
 }
 
+#define RELOAD_TIMEOUT 5
 #if (EASYMESH_VERSION >= 6)
+static void mlo_update_id_in_configs(char *ifname, uint8_t mld_id)
+{
+	char mldname[16] = {0};
+	char idstr[4] = {0};
+
+	snprintf(idstr, sizeof(idstr), "%d", mld_id);
+	uci_set_wireless_interface_option("mapagent", "ap",
+				  "ifname", ifname,
+				  "mld_id", idstr);
+
+	snprintf(mldname, sizeof(mldname), "mld%d", mld_id);
+	uci_set_wireless_interface_option("wireless",
+				  "wifi-iface",
+				  "ifname", ifname,
+				  "mld", mldname);
+
+	uci_set_wireless_interface_option("mapagent", "ap",
+		"ifname", ifname,
+		"enabled", mld_id ? "1" : "0");
+
+	uci_set_wireless_interface_option("wireless",
+		"wifi-iface",
+		"ifname", ifname,
+		"disabled", mld_id ? "0" : "1");
+}
+
 static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 {
 	struct tlv_ap_mld_config *tlv = (struct tlv_ap_mld_config *) tlv_data;
 	uint8_t num_mlds;
 	int offset = 0;
+	struct netif_apcfg *apcfg = NULL;
 	int i;
 
 	num_mlds = tlv->num_mlds;
 	offset++;
 
+	/* 1: mark affiliated APs as non-MLD in both configs */
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+		/* toggle non-guest interfaces */
+		if (apcfg->mld_id) {
+			mlo_update_id_in_configs(apcfg->name, 0);
+			apcfg->mld_id = 0;
+		}
+	}
+
+	/* 2: re-affiliate APs to appropriate MLDs based on rcvd config */
 	for (i = 0; i < num_mlds; i++) {
 		uint8_t num_affiliated_aps;
 		bool mld_complete = false;
@@ -2267,7 +2305,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		uint8_t ssid[33] = {0};
 		uint8_t caps;
 		uint8_t id;
-		char idstr[4] = {0};
 		int j;
 
 		UNUSED(mac_present);
@@ -2289,11 +2326,10 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		offset += 20; /* step past reserved bytes */
 
 		num_affiliated_aps = tlv_data[offset++];
+
 		for (j = 0; j < num_affiliated_aps; j++) {
 			struct wifi_radio_element *re;
-			struct netif_apcfg *apcfg;
 			uint8_t ruid[6] = {0};
-			char mldname[16] = {0};
 			char type[16] = {0};
 			char *key = NULL;
 
@@ -2320,6 +2356,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				continue;
 			}
 
+			/* Add or update mld/wifi-mld sections in both config files */
 			if (mld_complete == false) {
 				key = apcfg->key;
 				if (apcfg->multi_ap == 1)
@@ -2340,16 +2377,9 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			if (!mld_complete && strlen((char *)ssid) && key && strlen(type))
 				mld_complete = true;
 
-			snprintf(idstr, sizeof(idstr), "%d", id);
-			uci_set_wireless_interface_option("mapagent", "ap",
-							  "ifname", apcfg->name,
-							  "mld_id", idstr);
-
-			snprintf(mldname, sizeof(mldname), "mld%d", id);
-			uci_set_wireless_interface_option("wireless",
-							  "wifi-iface",
-							  "ifname", apcfg->name,
-							  "mld", mldname);
+			/* Set mld_id/mld in ap/wifi-iface sections of cfg files */
+			mlo_update_id_in_configs(apcfg->name, id);
+			apcfg->mld_id = id;
 		}
 	}
 
@@ -2455,8 +2485,38 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 }
 #endif
 
-#define RELOAD_TIMEOUT 5
 #if (EASYMESH_VERSION >= 6)
+static bool has_ap_mld_cfg_changed(struct agent *a,
+					  struct tlv *tv,
+					  uint8_t *sha256_out)
+{
+	bool ret = false;
+	uint8_t new_sha256[SHA256_LENGTH] = {0};
+	EVP_MD_CTX *ctx;
+
+	ctx = EVP_MD_CTX_new();
+	if (!ctx)
+		return true;
+
+	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL))
+		goto error_cleanup;
+
+	if (!EVP_DigestUpdate(ctx, tv->data, tlv_length(tv)))
+		goto error_cleanup;
+
+	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
+		goto error_cleanup;
+
+	memcpy(sha256_out, new_sha256, SHA256_LENGTH);
+
+	if (memcmp(sha256_out, a->ap_mld_cfg_sha256, SHA256_LENGTH))
+		ret = true;
+
+error_cleanup:
+	EVP_MD_CTX_free(ctx);
+	return ret;
+}
+
 #define AP_AUTOCONFIG_TLVS_SIZE 6 /* TODO: it is actully 7 with wsc m8 */
 #else
 #define AP_AUTOCONFIG_TLVS_SIZE 4
@@ -2707,8 +2767,21 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	radio->state = AUTOCFG_HEARTBEAT;
 
 #if (EASYMESH_VERSION >= 6)
-	if (tv[4][0])
+	if (tv[4][0]) {
+		uint8_t new_apmld_sha256[SHA256_LENGTH] = {0};
+
 		mlo_process_ap_mld_config(a, tv[4][0]->data);
+
+		if (has_ap_mld_cfg_changed(a, tv[4][0], new_apmld_sha256)) {
+			dbg("%s: MLD configuration changed, schedule reconfig\n",
+			    __func__);
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+
+			/* Save successfully processed mld ap config SHA256 */
+			memcpy(a->ap_mld_cfg_sha256, new_apmld_sha256, SHA256_LENGTH);
+		}
+	}
 
 	if (tv[5][0]) {
 		int ret = 0;
@@ -7323,6 +7396,9 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[2][TLV_MAXNUM] = {0};
+	uint8_t new_apmld_sha256[SHA256_LENGTH] = {0};
+	struct cmdu_buff *resp;
+	int ret;
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
 		dbg("|%s:%d| response not from an active controller!\n",
@@ -7335,7 +7411,21 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 		return -1;
 	}
 
+	/* Send the 1905 ack message to Controller */
+	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
+
+	/* Proces ReConfiguration */
 	mlo_process_ap_mld_config(a, tv[0][0]->data);
+
+	if (has_ap_mld_cfg_changed(a, tv[0][0], new_apmld_sha256)) {
+		dbg("%s: MLD configuration changed, schedule reconfig\n",
+		    __func__);
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+
+		/* Save successfully processed mld ap config SHA256 */
+		memcpy(a->ap_mld_cfg_sha256, new_apmld_sha256, SHA256_LENGTH);
+	}
 
 	if (tv[1][0]) {
 		struct tlv_eht_operations *p =
@@ -7343,7 +7433,26 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 
 		agent_process_eht_operations_tlv(a, p);
 	}
-	return 0;
+
+	/* Generate AP MLD Configuration Response */
+	resp = agent_gen_ap_mld_configuration_response(a,
+			cmdu->origin, cmdu_get_mid(cmdu));
+	if (!resp)
+		return -1;
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
+
+	return ret;
 }
 
 int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
