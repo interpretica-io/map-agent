@@ -7292,16 +7292,11 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 #define CMDU_TYPE_MAP_START	0x8000
 #if (EASYMESH_VERSION >= 6)
-#define CMDU_TYPE_MAP_END	0x8043
+#define CMDU_TYPE_MAP_END	0x8049
 #elif (EASYMESH_VERSION >= 3)
 #define CMDU_TYPE_MAP_END	0x8037
 #else
 #define CMDU_TYPE_MAP_END	0x8033
-#endif
-
-#if (EASYMESH_VERSION > 2)
-	#undef CMDU_TYPE_MAP_END
-	#define CMDU_TYPE_MAP_END	0x8035
 #endif
 
 
