@@ -2720,8 +2720,14 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 #if (EASYMESH_VERSION >= 6)
 		if (tb[WIFI_RADIO_PUNCT_BITMAP]) {
 			const char *val = tb[WIFI_RADIO_PUNCT_BITMAP]->v.string;
+			int len = strlen(val);
 
-			strtob((char *)val, 2, (unsigned char *)&n->punct_bitmap);
+			if (len <= 4) {
+				char buf[5] = "0000";
+
+				strncpy(buf + (4 - strlen(val)), val, strlen(val));
+				strtob(buf, 2, (unsigned char *)&n->punct_bitmap);
+			}
 		}
 #endif
 	}
