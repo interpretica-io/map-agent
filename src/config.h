@@ -222,6 +222,7 @@ struct agent_config_radio {
 #endif
 #if (EASYMESH_VERSION >= 6)
 	bool mlo_capable;
+	uint8_t punct_bitmap[2];
 #endif
 	char ifprefix[IFNAMSIZ];
 	struct list_head list;

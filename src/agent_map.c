@@ -4080,16 +4080,30 @@ int agent_process_eht_operations_tlv(struct agent *a,
 			if (flag & DISABLED_SUBCHANNEL_VALID) {
 				uint8_t punct_bitmap[2] = {0};
 				char bitmapstr[4] = {0};
+				struct agent_config_radio *rcfg;
+
+				rcfg = get_agent_config_radio(&a->cfg, re->name);
+				if (!rcfg)
+					return -1;
 
 				memcpy(punct_bitmap, ptr, 2);
 				if (memcmp(punct_bitmap, "\x00\x00", 2))
 					btostr(punct_bitmap, 2, bitmapstr);
 
-				uci_set_wireless_interface_option("mapagent", "radio", "device",
-						re->name, "punct_bitmap", bitmapstr);
-				set_value_by_string("wireless", re->name,
+				if (memcmp(punct_bitmap, rcfg->punct_bitmap, 2)) {
+					dbg("%s: radio:"MACFMT" puncture "\
+					    "bitmap changed, reload wifi\n",
+					    __func__, MAC2STR(re->macaddr));
+					a->reconfig_reason |= AGENT_RECONFIG_REASON_PUNCT_BITMAP;
+					timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+
+					uci_set_wireless_interface_option("mapagent",
+						"radio", "device", re->name,
+						"punct_bitmap", bitmapstr);
+					set_value_by_string("wireless", re->name,
 						    "ru_punct_bitmap",
 						    bitmapstr, UCI_TYPE_STRING);
+				}
 			}
 
 			ptr += 2; /* disabled_subchannel */

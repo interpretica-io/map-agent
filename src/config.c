@@ -2547,6 +2547,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_RCPI_HYSTERESIS_MARGIN,
 		WIFI_RADIO_REPORT_UTIL_THRESHOLD,
 		WIFI_RADIO_IFPREFIX,
+#if (EASYMESH_VERSION >= 6)
+		WIFI_RADIO_PUNCT_BITMAP,
+#endif
 		NUM_WIFI_RADIO_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
@@ -2567,6 +2570,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
 		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
 		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION >= 6)
+		{ .name = "punct_bitmap", .type = UCI_TYPE_STRING },
+#endif
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
 	const char *ifname = NULL;
@@ -2711,6 +2717,13 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			ifprefix = tb[WIFI_RADIO_IFPREFIX]->v.string;
 			strncpy(n->ifprefix, ifprefix, sizeof(n->ifprefix) - 1);
 		}
+#if (EASYMESH_VERSION >= 6)
+		if (tb[WIFI_RADIO_PUNCT_BITMAP]) {
+			const char *val = tb[WIFI_RADIO_PUNCT_BITMAP]->v.string;
+
+			strtob((char *)val, 2, (unsigned char *)&n->punct_bitmap);
+		}
+#endif
 	}
 
 	return 0;
