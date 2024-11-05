@@ -128,6 +128,8 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 						uint16_t mid);
 struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
 						uint8_t *origin, uint16_t mid);
+struct cmdu_buff *agent_gen_bsta_mld_configuration_response(struct agent *a,
+						uint8_t *origin, uint16_t mid);
 #endif
 
 #endif /* MAPAGENT_CMDU_H */

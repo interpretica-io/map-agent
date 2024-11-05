@@ -7460,6 +7460,8 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
+	struct cmdu_buff *resp;
+	int ret;
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
 		dbg("|%s:%d| response not from an active controller!\n",
@@ -7472,8 +7474,30 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 		return -1;
 	}
 
+	/* Send the 1905 ack message to Controller */
+	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
+
 	mlo_process_bsta_mld_config(a, tv[0][0]->data);
-	return 0;
+
+	/* Generate AP MLD Configuration Response */
+	resp = agent_gen_bsta_mld_configuration_response(a,
+			cmdu->origin, cmdu_get_mid(cmdu));
+	if (!resp)
+		return -1;
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		     __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
+
+	return ret;
 }
 #endif
 

@@ -2369,6 +2369,30 @@ struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
 	memcpy(resp->origin, origin, 6);
 	cmdu_set_mid(resp, mid);
 
+	if (agent_gen_bsta_mld_config(a, resp)) {
+		trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+		cmdu_free(resp);
+		return NULL;
+	}
+
+	cmdu_put_eom(resp);
+	return resp;
+}
+
+struct cmdu_buff *agent_gen_bsta_mld_configuration_response(struct agent *a,
+						uint8_t *origin, uint16_t mid)
+{
+	struct cmdu_buff *resp;
+
+	resp = cmdu_alloc_simple(CMDU_BSTA_MLD_CONFIG_RESPONSE, &mid);
+	if (!resp) {
+		dbg("%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_set_mid(resp, mid);
+
 	if (agent_gen_ap_mld_config(a, resp))
 		goto out;
 
