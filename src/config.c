@@ -1394,6 +1394,18 @@ struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 }
 
 #if (EASYMESH_VERSION >= 6)
+struct mld_credential *agent_get_bsta_mld_credential(struct agent_config *cfg)
+{
+	struct mld_credential *mld = NULL;
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		if (mld->type == MLD_TYPE_BACKHAUL_STA)
+			return mld;
+	}
+
+	return NULL;
+}
+
 struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid)
 {

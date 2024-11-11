@@ -1719,8 +1719,6 @@ int wifi_teardown_map_bsta_mld(struct agent *a, enum wifi_band band)
 			break;
 		}
 
-		if (bk->mld)
-			agent_free_bsta_mld(bk->mld);
 		clean_bk(bk->cfg);
 		clear_bk(bk);
 	}
@@ -2425,7 +2423,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		struct netif_bkcfg *bkcfg;
 		uint8_t ruid[6] = {0};
 		char mldname[16] = {0};
-		char idstr[4] = {0};
+		char *ssid = NULL, *key = NULL;
 		uint8_t id = 0;
 
 		UNUSED(affiliated_mac_present);
@@ -2445,6 +2443,8 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			continue;
 		}
 
+		/* Assume at most 1 bSTA MLD */
+
 		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
 		if (!bkcfg) {
 			warn("%s: no bsta with band:%d\n",
@@ -2452,30 +2452,28 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			continue;
 		}
 
-		if (bkcfg->onboarded == false) {
-			warn("%s: bsta:%s is not yet onboarded, skip\n", __func__, bkcfg->name);
-			continue;
-		}
-
-		mld = agent_get_bsta_mld_credential_by_ssid(&a->cfg, bkcfg->ssid);
+		mld = agent_get_bsta_mld_credential(&a->cfg);
 		if (mld) {
 			id = mld->id;
 		} else {
 			id = a->cfg.num_mld + 1;
 		}
 
-		uci_apply_agent_mld_config(&a->cfg, id,
-						bkcfg->ssid, bkcfg->key,
-						"station", 0, re->band);
-		uci_apply_agent_bsta_config(&a->cfg, id, bkcfg->ssid,
-						bkcfg->key, re->band);
-		uci_apply_wireless_mld_config(&a->cfg, id,
-						bkcfg->ssid, bkcfg->key);
+		if (mld) {
+			ssid = (char *)mld->ssid;
+			key = (char *)mld->key;
+		} else if (bkcfg->onboarded) {
+			ssid = bkcfg->ssid;
+			key = bkcfg->key;
+		} else {
+			warn("%s: bsta:%s is not onboarded and mld was not found, skipping\n", __func__, bkcfg->name);
+			continue;
+		}
 
-		snprintf(idstr, sizeof(idstr), "%d", id);
-		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
-						  bkcfg->name, "mld_id", idstr);
-
+		uci_apply_agent_mld_config(&a->cfg, id, ssid, key, "station",
+					   0, re->band);
+		uci_apply_agent_bsta_config(&a->cfg, id, ssid, key, re->band);
+		uci_apply_wireless_mld_config(&a->cfg, id, ssid, key);
 		snprintf(mldname, sizeof(mldname), "mld%d", id);
 		uci_set_wireless_interface_option("wireless", "wifi-iface",
 						  "ifname", bkcfg->name,

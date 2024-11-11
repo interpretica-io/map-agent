@@ -1002,9 +1002,8 @@ struct agent {
 	int num_ap_mld;
 	struct list_head mldaplist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
-	/* FIXME: only one m.bSTA ??? */
-	int num_bsta_mld;
-	struct list_head mldbstalist;
+	bool has_mldbsta;
+	struct sta_mld mldbsta;
 #endif
 };
 
@@ -1112,7 +1111,7 @@ struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld
 					  uint8_t *macaddr);
 int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
 void agent_clean_affiliated_bsta_mld(struct sta_mld *mld);
-void agent_free_bsta_mld(struct sta_mld *mld);
+void agent_free_bsta_mld(struct agent *a);
 void clear_mldaplist(struct agent *a);
 #endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,

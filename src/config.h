@@ -412,6 +412,7 @@ struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    char *ssid);
 struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
 						      const char *ifname);
+struct mld_credential *agent_get_bsta_mld_credential(struct agent_config *cfg);
 struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid);
 int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid,

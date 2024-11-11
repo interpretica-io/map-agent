@@ -1541,7 +1541,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				goto error;
 
 		/* Backhaul STA MLD Configuration TLV */
-		if (a->num_bsta_mld > 0)
+		if (a->has_mldbsta)
 			agent_gen_bsta_mld_config(a, resp);
 
 		/* Associated STA MLD Configuration Report TLV */
@@ -2096,9 +2096,10 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 			goto error;
 
 	/* Backhaul STA MLD Configuration TLV */
-	if (a->num_bsta_mld > 0)
+	if (a->has_mldbsta) {
 		if (agent_gen_bsta_mld_config(a, result_cmdu))
 			goto error;
+	}
 #endif
 
 	return result_cmdu;

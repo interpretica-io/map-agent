@@ -4812,7 +4812,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	//struct mld_credential *mld = NULL;
 	int offset = 0;
 	uint8_t *num_aff_bstas;
-	struct sta_mld *bsta;
+	struct sta_mld *bsta = &a->mldbsta;
 	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
@@ -4829,80 +4829,78 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	data->flag = 0;
 	offset++;
 
-	list_for_each_entry(bsta, &a->mldbstalist, list) {
-		uint8_t caps_flag = 0;
+	//list_for_each_entry(bsta, &a->mldbstalist, list) {
+	uint8_t caps_flag = 0;
 
 
-		data->flag = 0;
+	data->flag = 0;
 
-		/* bSTA_MLD_MAC_Addr */
-		if (!hwaddr_is_zero(bsta->macaddr)) {
-			memcpy(&t->data[offset], bsta->macaddr, 6);
-			data->flag |= BSTA_MLD_CONF_BSTA_MLD_ADDR_VALID;
-		}
-		offset += 6;
-
-		/* AP_MLD_MAC_Addr */
-		/* "addr of the AP MLD to which the bSTA MLD is associated" */
-		if (!hwaddr_is_zero(bsta->bssid)) {
-			memcpy(&t->data[offset], bsta->bssid, 6);
-			data->flag |= BSTA_MLD_CONF_AP_MLD_ADDR_VALID;
-		}
-		offset += 6;
-
-		/* STR/NSTR/EMLSR/EMLMR */
-		if (bsta->str_enabled)
-			caps_flag |= BSTA_MLD_CONFIG_STR;
-		if (bsta->nstr_enabled)
-			caps_flag |= BSTA_MLD_CONFIG_NSTR;
-		if (bsta->emlsr_enabled)
-			caps_flag |= BSTA_MLD_CONFIG_EMLSR;
-		if (bsta->emlmr_enabled)
-			caps_flag |= BSTA_MLD_CONFIG_EMLMR;
-
-		data->flag2 = caps_flag;
-		offset++;
-
-		/* reserved */
-		offset += 17;
-
-		/* numAffiliatedbSTAs */
-		num_aff_bstas = &t->data[offset];
-		*num_aff_bstas = bsta->s.bsta.num_affiliated_bsta;
-		offset++;
-
-		if (*num_aff_bstas) {
-			int i;
-
-			for (i = 0; i < *num_aff_bstas; i++) {
-				struct netif_bk *affsta = bsta->s.bsta.affiliated_bsta[i];
-				struct wifi_radio_element *re;
-
-				re = wifi_ifname_to_radio_element(a, affsta->ifname);
-				if (!re)
-					continue;
-
-				/* Affiliated_bSTA_MAC_Addr_Valid */
-				t->data[offset] = valid_flag;
-				offset++;
-
-				/* RUID */
-				memcpy(&t->data[offset], re->macaddr, 6);
-				offset += 6;
-
-				/* Affilated_bSTA_MAC_Addr */
-				memcpy(&t->data[offset], affsta->macaddr, 6);
-				offset += 6;
-
-				/* reserved */
-				offset += 19;
-			}
-		}
-
-		t->len = offset;
-
-		break; /* FIXME: current spec = always _one_ mBSTA on the list */
+	/* bSTA_MLD_MAC_Addr */
+	if (!hwaddr_is_zero(bsta->macaddr)) {
+		memcpy(&t->data[offset], bsta->macaddr, 6);
+		data->flag |= BSTA_MLD_CONF_BSTA_MLD_ADDR_VALID;
 	}
+	offset += 6;
+
+	/* AP_MLD_MAC_Addr */
+	/* "addr of the AP MLD to which the bSTA MLD is associated" */
+	if (!hwaddr_is_zero(bsta->bssid)) {
+		memcpy(&t->data[offset], bsta->bssid, 6);
+		data->flag |= BSTA_MLD_CONF_AP_MLD_ADDR_VALID;
+	}
+	offset += 6;
+
+	/* STR/NSTR/EMLSR/EMLMR */
+	if (bsta->str_enabled)
+		caps_flag |= BSTA_MLD_CONFIG_STR;
+	if (bsta->nstr_enabled)
+		caps_flag |= BSTA_MLD_CONFIG_NSTR;
+	if (bsta->emlsr_enabled)
+		caps_flag |= BSTA_MLD_CONFIG_EMLSR;
+	if (bsta->emlmr_enabled)
+		caps_flag |= BSTA_MLD_CONFIG_EMLMR;
+
+	data->flag2 = caps_flag;
+	offset++;
+
+	/* reserved */
+	offset += 17;
+
+	/* numAffiliatedbSTAs */
+	num_aff_bstas = &t->data[offset];
+	*num_aff_bstas = bsta->s.bsta.num_affiliated_bsta;
+	offset++;
+
+	if (*num_aff_bstas) {
+		int i;
+
+		for (i = 0; i < *num_aff_bstas; i++) {
+			struct netif_bk *affsta = bsta->s.bsta.affiliated_bsta[i];
+			struct wifi_radio_element *re;
+
+			re = wifi_ifname_to_radio_element(a, affsta->ifname);
+			if (!re)
+				continue;
+
+			/* Affiliated_bSTA_MAC_Addr_Valid */
+			t->data[offset] = valid_flag;
+			offset++;
+
+			/* RUID */
+			memcpy(&t->data[offset], re->macaddr, 6);
+			offset += 6;
+
+			/* Affilated_bSTA_MAC_Addr */
+			memcpy(&t->data[offset], affsta->macaddr, 6);
+			offset += 6;
+
+			/* reserved */
+			offset += 19;
+		}
+	}
+
+	t->len = offset;
+
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
