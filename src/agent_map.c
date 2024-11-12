@@ -1691,7 +1691,7 @@ int wifi_teardown_iface(const char *ifname)
 }
 
 #if (EASYMESH_VERSION >= 6)
-int wifi_teardown_map_bsta_mld(struct agent *a, enum wifi_band band)
+int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 {
 	struct netif_bk *bk, *tmp;
 	char fmt[128] = {0};
@@ -1703,8 +1703,8 @@ int wifi_teardown_map_bsta_mld(struct agent *a, enum wifi_band band)
 
 	list_for_each_entry_safe(bk, tmp, &a->bklist, list) {
 		if (!bk->cfg->is_mld_netdev) {
-			if (bk->is_affiliated_sta && bk->cfg->band == band) {
-				// TODO: compare mld_id
+			if (bk->is_affiliated_sta && bk->cfg->band & band) {
+				// TODO: check bsta mld_id match
 				wifi_sta_mld_del_bsta(a, bk);
 			}
 			continue;
@@ -2276,6 +2276,8 @@ static void mlo_update_id_in_configs(char *ifname, uint8_t mld_id)
 
 static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 {
+	trace("%s: --->\n", __func__);
+
 	struct tlv_ap_mld_config *tlv = (struct tlv_ap_mld_config *) tlv_data;
 	uint8_t num_mlds;
 	int offset = 0;
@@ -2386,10 +2388,13 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 {
+	trace("%s: --->\n", __func__);
+
 	//struct tlv_bsta_mld_config *tlv = (struct tlv_bsta_mld_config *) tlv_data;
 	bool bsta_mac_present = false;
 	bool ap_mac_present = false;
 	uint8_t num_affiliated_bstas;
+	struct netif_bk *bk, *tmp;
 	int offset = 0;
 	uint8_t caps;
 	int i;
@@ -2410,10 +2415,21 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	if ((caps & BSTA_MLD_CONFIG_STR) == 0 &&
 	    (caps & BSTA_MLD_CONFIG_NSTR) == 0 &&
 	    (caps & BSTA_MLD_CONFIG_EMLSR) == 0 &&
-	    (caps & BSTA_MLD_CONFIG_EMLMR) == 0)
+	    (caps & BSTA_MLD_CONFIG_EMLMR) == 0) {
+		dbg("%s: BSTA MLD config with emtpy caps, teardown\n",
+		    __func__);
 		return -1;
+	}
 
 	offset += 17; /* step past reserved bytes */
+
+	/* configs: reset mld_id on all base bstas & remove all bands from netdev bsta */
+	agent_config_mld_rem_bsta_all(&a->cfg);
+	/* structs: remove all affiliated bstas from bsta mld */
+	list_for_each_entry_safe(bk, tmp, &a->bklist, list) {
+		if (!bk->cfg->is_mld_netdev && bk->is_affiliated_sta)
+			wifi_sta_mld_del_bsta(a, bk);
+	}
 
 	num_affiliated_bstas = tlv_data[offset++];
 	for (i = 0; i < num_affiliated_bstas; i++) {
@@ -2423,6 +2439,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		struct netif_bkcfg *bkcfg;
 		uint8_t ruid[6] = {0};
 		char mldname[16] = {0};
+		char idstr[4] = {0};
 		char *ssid = NULL, *key = NULL;
 		uint8_t id = 0;
 
@@ -2444,19 +2461,19 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		}
 
 		/* Assume at most 1 bSTA MLD */
-
-		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
-		if (!bkcfg) {
-			warn("%s: no bsta with band:%d\n",
-				__func__, re->band);
-			continue;
-		}
-
 		mld = agent_get_bsta_mld_credential(&a->cfg);
 		if (mld) {
 			id = mld->id;
 		} else {
 			id = a->cfg.num_mld + 1;
+		}
+
+		/* Base bsta section available only if band supported by default */
+		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
+		if (!bkcfg) {
+			warn("%s: no bsta with band:%d\n",
+				__func__, re->band);
+			continue;
 		}
 
 		if (mld) {
@@ -2466,25 +2483,32 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			ssid = bkcfg->ssid;
 			key = bkcfg->key;
 		} else {
-			warn("%s: bsta:%s is not onboarded and mld was not found, skipping\n", __func__, bkcfg->name);
+			warn("%s: bsta:%s is not onboarded and mld was not found, skipping\n",
+			     __func__, bkcfg->name);
 			continue;
 		}
 
+		/* Update mapagent config: mld & bsta sections */
 		uci_apply_agent_mld_config(&a->cfg, id, ssid, key, "station",
 					   0, re->band);
 		uci_apply_agent_bsta_config(&a->cfg, id, ssid, key, re->band);
+		snprintf(idstr, sizeof(idstr), "%d", id);
+		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
+						  bkcfg->name, "mld_id", idstr);
+
+		/* Update wireless config: wifi-mld & wifi-iface sections */
 		uci_apply_wireless_mld_config(&a->cfg, id, ssid, key);
 		snprintf(mldname, sizeof(mldname), "mld%d", id);
 		uci_set_wireless_interface_option("wireless", "wifi-iface",
-						  "ifname", bkcfg->name,
-						  "mld", mldname);
+				"ifname", bkcfg->name, "mld", mldname);
+
 	}
 	return 0;
 }
 #endif
 
 #if (EASYMESH_VERSION >= 6)
-static bool has_ap_mld_cfg_changed(struct agent *a,
+static bool update_tlv_hash(struct agent *a,
 					  struct tlv *tv,
 					  uint8_t *sha256_out)
 {
@@ -2505,10 +2529,10 @@ static bool has_ap_mld_cfg_changed(struct agent *a,
 	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
 		goto error_cleanup;
 
-	memcpy(sha256_out, new_sha256, SHA256_LENGTH);
-
-	if (memcmp(sha256_out, a->ap_mld_cfg_sha256, SHA256_LENGTH))
+	if (memcmp(sha256_out, new_sha256, SHA256_LENGTH)) {
+		memcpy(sha256_out, new_sha256, SHA256_LENGTH);
 		ret = true;
+	}
 
 error_cleanup:
 	EVP_MD_CTX_free(ctx);
@@ -2766,29 +2790,41 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 #if (EASYMESH_VERSION >= 6)
 	if (tv[4][0]) {
-		uint8_t new_apmld_sha256[SHA256_LENGTH] = {0};
 
-		mlo_process_ap_mld_config(a, tv[4][0]->data);
-
-		if (has_ap_mld_cfg_changed(a, tv[4][0], new_apmld_sha256)) {
+		if (update_tlv_hash(a, tv[4][0], a->ap_mld_cfg_sha256)) {
+			mlo_process_ap_mld_config(a, tv[4][0]->data);
 			dbg("%s: MLD configuration changed, schedule reconfig\n",
 			    __func__);
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
-
-			/* Save successfully processed mld ap config SHA256 */
-			memcpy(a->ap_mld_cfg_sha256, new_apmld_sha256, SHA256_LENGTH);
+		} else {
+			dbg("%s: Skip AP MLD configuration TLV, no change\n",
+			    __func__);
 		}
 	}
 
 	if (tv[5][0]) {
-		int ret = 0;
 
-		ret = mlo_process_bsta_mld_config(a, tv[5][0]->data);
-		if (ret) {
-			wifi_teardown_map_bsta_mld(a, radio->band);
+		if (update_tlv_hash(a, tv[5][0], a->bsta_mld_cfg_sha256)) {
+			int ret = 0;
+
+			ret = mlo_process_bsta_mld_config(a, tv[5][0]->data);
+			if (ret)
+				wifi_teardown_map_bsta_mld(a, radio->band);
+			else {
+				dbg("%s: MLD configuration changed, schedule reconfig\n",
+				    __func__);
+				a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+				timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+			}
+		} else {
+			dbg("%s: Skip BSTA MLD configuration TLV, no change\n",
+			    __func__);
 		}
+
 	} else {
+		dbg("%s: Missing BSTA MLD config TLV, teardown\n",
+		    __func__);
 		wifi_teardown_map_bsta_mld(a, radio->band);
 	}
 #endif
@@ -7394,7 +7430,6 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[2][TLV_MAXNUM] = {0};
-	uint8_t new_apmld_sha256[SHA256_LENGTH] = {0};
 	struct cmdu_buff *resp;
 	int ret;
 
@@ -7412,17 +7447,17 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	/* Send the 1905 ack message to Controller */
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
-	/* Proces ReConfiguration */
-	mlo_process_ap_mld_config(a, tv[0][0]->data);
+	if (update_tlv_hash(a, tv[0][0], a->ap_mld_cfg_sha256)) {
+		/* Proces ReConfiguration */
+		mlo_process_ap_mld_config(a, tv[0][0]->data);
 
-	if (has_ap_mld_cfg_changed(a, tv[0][0], new_apmld_sha256)) {
 		dbg("%s: MLD configuration changed, schedule reconfig\n",
 		    __func__);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
-
-		/* Save successfully processed mld ap config SHA256 */
-		memcpy(a->ap_mld_cfg_sha256, new_apmld_sha256, SHA256_LENGTH);
+	} else {
+		dbg("%s: Skip AP MLD configuration TLV, no change\n",
+			    __func__);
 	}
 
 	if (tv[1][0]) {
@@ -7475,7 +7510,27 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	/* Send the 1905 ack message to Controller */
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
-	mlo_process_bsta_mld_config(a, tv[0][0]->data);
+	/* Process TLV only if changed */
+	if (update_tlv_hash(a, tv[0][0], a->bsta_mld_cfg_sha256)) {
+		int ret = 0;
+
+		ret = mlo_process_bsta_mld_config(a, tv[0][0]->data);
+
+		if (ret) {
+			uint32_t band_all = BAND_2 | BAND_5 | BAND_6;
+
+			wifi_teardown_map_bsta_mld(a, band_all);
+		} else {
+			/* re-do all MLD configuration in case TLV has changed */
+			dbg("%s: MLD configuration changed, schedule reconfig\n",
+			    __func__);
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		}
+	} else {
+		dbg("%s: Skip BSTA MLD configuration TLV, no change\n",
+			    __func__);
+	}
 
 	/* Generate AP MLD Configuration Response */
 	resp = agent_gen_bsta_mld_configuration_response(a,

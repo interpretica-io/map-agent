@@ -407,6 +407,7 @@ bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 #if (EASYMESH_VERSION >= 6)
 struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
 					      enum wifi_band band);
+int agent_config_mld_rem_bsta_all(struct agent_config *cfg);
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid);

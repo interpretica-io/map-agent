@@ -891,7 +891,6 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	        struct uci_option *option;
 
 		section = uci_to_section(e);
-
 		if (!strcmp(section->type, "policy")) {
 			option = uci_lookup_option(ctx, section, "pvid");
 			if (option) {
@@ -1465,17 +1464,75 @@ struct mld_credential *agent_create_mld(struct agent_config *cfg, uint8_t id)
 	return mld;
 }
 
+/* get base bsta section for given band */
 struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
 					      enum wifi_band band)
 {
 	struct netif_bkcfg *bk = NULL;
 
 	list_for_each_entry(bk, &cfg->bklist, list) {
-		if (band == bk->band)
+		/* return base bsta section for band - not netdev section */
+		if (band == bk->band && !bk->is_mld_netdev)
 			return bk;
 	}
 
 	return NULL;
+}
+
+int agent_config_mld_rem_bsta_all(struct agent_config *cfg)
+{
+	struct netif_bkcfg *bk = NULL;
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg_map, *pkg_wifi;
+
+	pkg_map = uci_load_pkg(&ctx, UCI_AGENT);
+	pkg_wifi = uci_load_pkg(&ctx, UCI_WIRELESS);
+
+	if (!pkg_map || !pkg_wifi)
+		return -1;
+
+	list_for_each_entry(bk, &cfg->bklist, list) {
+		struct uci_section *sct_map, *sct_wifi;
+
+		/* remove from mapagent */
+		sct_map = config_get_section(ctx, pkg_map, "bsta", "ifname", bk->name);
+		if (sct_map) {
+
+			if (bk->is_mld_netdev) {
+				/* BSTA netdev section */
+				bk->band = BAND_UNKNOWN;
+				del_value_list(ctx, pkg_map, sct_map, "band", UCI_TYPE_LIST);
+			} else {
+				/* BSTA base section */
+				bk->mld_id = 0;
+				set_value(ctx, pkg_map, sct_map, "mld_id", "0", UCI_TYPE_STRING);
+			}
+		}
+
+		/* remove from wireless */
+		sct_wifi = config_get_section(ctx, pkg_wifi, "wifi-iface", "ifname", bk->name);
+		if (sct_wifi) {
+			struct uci_option *option;
+			struct uci_ptr ptr = {0};
+
+			option = uci_lookup_option(ctx, sct_wifi, "mld");
+			if (option) {
+				ptr.p = pkg_wifi;
+				ptr.s = sct_wifi;
+				ptr.o = option;
+				uci_delete(ctx, &ptr);
+				uci_save(ctx, pkg_wifi);
+			}
+		}
+	}
+
+	uci_commit(ctx, &pkg_map, false);
+	uci_commit(ctx, &pkg_wifi, false);
+	uci_unload(ctx, pkg_map);
+	uci_unload(ctx, pkg_wifi);
+	uci_free_context(ctx);
+
+	return 0;
 }
 
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,

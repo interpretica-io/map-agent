@@ -1002,6 +1002,7 @@ struct agent {
 	int num_ap_mld;
 	struct list_head mldaplist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
+	uint8_t bsta_mld_cfg_sha256[SHA256_LENGTH];
 	bool has_mldbsta;
 	struct sta_mld mldbsta;
 #endif
