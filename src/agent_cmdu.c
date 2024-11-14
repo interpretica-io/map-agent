@@ -358,11 +358,10 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				struct sta_mld *smld = NULL;
 
 				list_for_each_entry(smld, &mld->mldstalist, list) {
-					if (smld->is_bsta)
-						continue;
 
 					for (i = 0; i < smld->s.sta.num_affiliated_sta; i++) {
 						s = smld->s.sta.affiliated_sta[i];
+
 						if (memcmp(s->bssid, bssid, 6))
 							continue;
 

@@ -375,23 +375,23 @@ int wifi_get_station(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_sta *st
 }
 
 #if (EASYMESH_VERSION >= 6)
-int wifi_get_stations_mlo(struct netif_ap *ap, struct wifi_mlsta *link, int *num)
+int wifi_get_mld_stations(struct netif_ap *ap, struct wifi_mlsta *link, int *num)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_stations_mlo(ctx, ap, link, num);
+	ret = wifi_ubus_get_mld_stations(ctx, ap, link, num);
 
 	ubus_free(ctx);
 	return ret;
 }
 
-int wifi_get_station_mlo(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *link)
+int wifi_get_mld_station(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *link)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_get_station_mlo(ctx, ap, mld_addr, link_addr, link);
+	ret = wifi_ubus_get_mld_station(ctx, ap, mld_addr, link_addr, link);
 
 	ubus_free(ctx);
 	return ret;

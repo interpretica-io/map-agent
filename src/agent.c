@@ -1766,7 +1766,7 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 			return;
 	}
 
-	memcpy(mld->bssid, mlsta->sta[0].bssid, 6);
+	memcpy(mld->bssid, mlsta->bssid, 6);
 	num_sta = mld->s.sta.num_affiliated_sta;
 
 	s->mld = mld;
@@ -1832,9 +1832,9 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		uint8_t *mld_macaddr = NULL;
 
 		if (s->mld)
-			mld_macaddr = s->mld->macaddr
+			mld_macaddr = s->mld->macaddr;
 
-		ret = wifi_get_station_mlo(vif, mld_macaddr, s->macaddr, &mlsta);
+		ret = wifi_get_mld_station(vif, mld_macaddr, s->macaddr, &mlsta);
 		if (ret)
 			goto rearm_periodic;
 
@@ -1843,10 +1843,11 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		//    MAC2STR(mlsta.sta[0].bssid),
 		//    mlsta.sta[0].mlo_link_id);
 
-		if (mlsta.sta[0].mlo_capable == true
-				&& !hwaddr_is_zero(mlsta.sta[0].bssid)
-				&& vif->mld)
+		if (mlsta.mlo_capable == true
+		    && !hwaddr_is_zero(mlsta.sta[0].bssid)
+		    && vif->mld) {
 			mlsta_update_sta_mld(a, vif, &mlsta, s);
+		}
 		update_sta_entry(a, vif, &(mlsta.sta[0]));
 	}
 #endif
@@ -1983,14 +1984,16 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 //	}
 }
 #endif
-	list_for_each_entry(sptr, &ifptr->stalist, list) {
-		if (!memcmp(sptr->macaddr, macaddr, 6)) {
+	sptr = find_sta_by_mac(a, macaddr);
+	if (sptr) {
+		if (sptr->vif == ifptr) {
 			dbg("STA " MACFMT "already in list.\n",
 					MAC2STR(macaddr));
 			if (sptr->legacy_steered) {
 				timer_set(&sptr->sta_finalize_timer,
 						ifptr->cfg->steer_legacy_retry_secs * 1000);
 			}
+
 			/* In case station is already on stalist, cancel steered station
 			 * deauthentication timer if it is stil runnning.
 			 */
@@ -1998,11 +2001,13 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 				timer_del(&sptr->sta_steer_deauth_timer);
 
 			agent_sta_clean_rssi(sptr);
-
 			return 0;
+		} else {
+			/* TODO: send topolog notification? */
+			clear_sta(sptr);
 		}
-	}
 
+	}
 	/* add new sta */
 	new = malloc(sizeof(struct sta));
 	if (!new) {
@@ -2063,11 +2068,8 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 
 		mld->s.sta.num_affiliated_sta--;
 	}
-err("|%s:%d| affsta:%d\n", __func__, __LINE__, mld->s.sta.num_affiliated_sta);
-	if (mld->s.sta.num_affiliated_sta == 0) {
-		err("|%s:%d| mld:"MACFMT"\n", __func__, __LINE__, MAC2STR(mld->macaddr));
-		err("|%s:%d| smld:%p\n", __func__, __LINE__, mld);
 
+	if (mld->s.sta.num_affiliated_sta == 0) {
 		if (mld->cred)
 			clean_mld(mld->cred);
 		list_del(&mld->list);
@@ -2863,11 +2865,10 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 #endif
 		};
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
-		uint8_t mac[6] = {0};
+		uint8_t macaddr[6] = {0};
 #if (EASYMESH_VERSION >= 6)
 		struct netif_ap *ap = NULL;
-		uint8_t affiliated_ap_mac[6] = {0};
-		uint8_t linkid = 0;
+		uint8_t bssid[6] = {0};
 #endif
 
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
@@ -2876,70 +2877,58 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!data[0])
 			return;
 
-		if (!hwaddr_aton(blobmsg_data(data[0]), mac))
+		if (!hwaddr_aton(blobmsg_data(data[0]), macaddr))
 			return;
 
-		if (add)
-			wifi_add_sta(a, ifname, mac);
-		else
-			wifi_del_sta(a, ifname, mac);
 #if (EASYMESH_VERSION >= 6)
-		if (data[2]) {
-			if (!hwaddr_aton(blobmsg_data(data[2]), affiliated_ap_mac))
+		if (data[1]) {
+			if (!hwaddr_aton(blobmsg_data(data[1]), bssid))
 				return;
 
-			ap = wifi_get_netif_by_bssid(a, affiliated_ap_mac);
+			ap = wifi_get_netif_by_bssid(a, bssid);
 			if (!ap) {
 				/* could also do link-id check here? */
 				return;
 			}
 			strncpy(ifname,	ap->ifname, sizeof(ifname) - 1);
 		}
-
-		if (data[3]) {
-			if (!hwaddr_aton(blobmsg_data(data[3]), mac))
-				return;
-		}
 #endif
-
 
 #ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
 		if (add)
-			wifi_topology_notification(a, mac, ifname, 0x01 /* joined */,
-						   0x00 /* success */);
+			wifi_add_sta(a, ifname, macaddr);
 		else
-			wifi_topology_notification(a, mac, ifname, 0x00 /* left */,
-						   0x01 /* unspecified reason */);
+			wifi_del_sta(a, ifname, macaddr);
 #endif
 
 #if (EASYMESH_VERSION >= 6)
-		if (!data[1] || !data[2] || !data[3] || !data[4])
-			return;
-
-		linkid = (uint8_t) blobmsg_get_u32(data[4]);
-
 		/* Affiliated STA MAC in-case of MLO client*/
-		if (data[3] && add) {
+		if (add && data[2] && data[3] && data[4]) {
+			uint8_t linkid = 0;
 			struct sta *s;
 
+			linkid = (uint8_t) blobmsg_get_u32(data[4]);
+
 			if (ap && ap->mld) {
+				uint8_t mlo_macaddr[6] = {0};
+				uint8_t mlo_bssid[6] = {0};
 				struct sta_mld *mld;
-				uint8_t mld_mac[6] = {0};
 
-				if (!hwaddr_aton(blobmsg_data(data[3]), mld_mac))
+				if (!hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr))
 					return;
-
-				mld = agent_get_sta_mld_macaddr(a, ap->mld, mld_mac);
+				if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
+					return;
+				mld = agent_get_sta_mld_macaddr(a, ap->mld, mlo_macaddr);
 				if (!mld) {
-					mld = agent_alloc_sta_mld(a, ap->mld, mld_mac);
+					mld = agent_alloc_sta_mld(a, ap->mld, mlo_macaddr);
 					if (!mld) {
-						err("%s: Failed to allocate MLD:"MACFMT"\n", __func__, MAC2STR(mld_mac));
+						err("%s: Failed to allocate MLD:"MACFMT"\n", __func__, MAC2STR(mlo_macaddr));
 						return;
 					}
 				}
-				memcpy(mld->bssid, affiliated_ap_mac, 6);
+				memcpy(mld->bssid, mlo_bssid, 6);
 
-				s = find_sta_by_mac(a, mac);
+				s = find_sta_by_mac(a, macaddr);
 				if (s) {
 					int num_sta = 0;
 
@@ -2950,7 +2939,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					s->is_affiliated_sta = true;
 					s->mlo_link_id = linkid;
 
-					if (!agent_is_sta_in_sta_mld(a, mld, mac) &&
+					if (!agent_is_sta_in_sta_mld(a, mld, macaddr) &&
 					    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
 						mld->s.sta.affiliated_sta[num_sta] = s;
 						mld->s.sta.num_affiliated_sta++;
@@ -2966,6 +2955,23 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			/* overwrite mac_str with that of affiliated STA */
 			//strncpy(mac_str, blobmsg_data(data[3]), sizeof(mac_str) - 1);
 		}
+#if (EASYMESH_VERSION >= 6)
+		if (data[3]) {
+			if (!hwaddr_aton(blobmsg_data(data[3]), macaddr))
+				return;
+		}
+#endif
+
+#ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
+		if (add)
+			wifi_topology_notification(a, macaddr, ifname, 0x01 /* joined */,
+						   0x00 /* success */);
+		else
+			wifi_topology_notification(a, macaddr, ifname, 0x00 /* left */,
+						   0x01 /* unspecified reason */);
+#endif
+
+
 #endif
 	} else if (!strcmp(event, "deauth")) {
 		static const struct blobmsg_policy data_attr[] = {
@@ -5233,7 +5239,7 @@ static void refresh_bssinfo(atimer_t *t)
 				vif->ifname, MAC2STR(vif->bssid),
 				vif->channel, vif->bssload);
 #if (EASYMESH_VERSION >= 6)
-		if (!wifi_get_stations_mlo(vif, mlsta, &num_mlsta)) {
+		if (!wifi_get_mld_stations(vif, mlsta, &num_mlsta)) {
 			for (i = 0; i < num_mlsta; i++) {
 				if (!memcmp(mlsta[i].sta->bssid, vif->bssid, 6))
 					wifi_add_sta(a, vif->ifname, mlsta[i].sta->macaddr);
@@ -6784,6 +6790,7 @@ static void parse_mld(struct ubus_request *req, int type,
 
 			//if (hwaddr_is_zero(mld->macaddr))
 			//	memcpy(mld->macaddr, ap->bssid, 6); // fixme, should be read from ubus output
+			break;
 		}
 
 		if (mld->num_affiliated_ap == 0) {
@@ -7181,7 +7188,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 		struct wifi_mlsta mlsta[128] = {0};
 		int num_mlsta = 128;
 
-		if (wifi_get_stations_mlo(p, mlsta, &num_mlsta))
+		if (wifi_get_mld_stations(p, mlsta, &num_mlsta))
 			continue;
 
 		for (i = 0; i < num_mlsta; i++) {
@@ -7952,29 +7959,34 @@ refresh_interval:
 			cfg->pcfg->report_interval * 1000);
 }
 
+void clear_sta(struct sta *s)
+{
+	dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
+	timer_del(&s->sta_finalize_timer);
+	timer_del(&s->sta_steer_timer);
+	timer_del(&s->sta_bcn_req_timer);
+	timer_del(&s->sta_timer);
+	timer_del(&s->sta_steer_deauth_timer);
+	list_del(&s->list);
+	list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
+	list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
+	if (s->assoc_frame) {
+		free(s->assoc_frame->frame);
+		free(s->assoc_frame);
+	}
+#if (EASYMESH_VERSION >= 6)
+	if (s->is_affiliated_sta)
+		wifi_sta_mld_del_sta(s->vif->agent, s);
+#endif
+	free(s);
+}
+
 void clear_stalist(struct netif_ap *p)
 {
 	struct sta *s, *tmp;
 
 	list_for_each_entry_safe(s, tmp, &p->stalist, list) {
-		dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
-		timer_del(&s->sta_finalize_timer);
-		timer_del(&s->sta_steer_timer);
-		timer_del(&s->sta_bcn_req_timer);
-		timer_del(&s->sta_timer);
-		timer_del(&s->sta_steer_deauth_timer);
-		list_del(&s->list);
-		list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
-		list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
-		if (s->assoc_frame) {
-			free(s->assoc_frame->frame);
-			free(s->assoc_frame);
-		}
-#if (EASYMESH_VERSION >= 6)
-		if (s->is_affiliated_sta)
-			wifi_sta_mld_del_sta(p->agent, s);
-#endif
-		free(s);
+		clear_sta(s);
 	}
 }
 
@@ -9009,8 +9021,6 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		aaa = blobmsg_open_array(&bb, "mld_stations");
 		list_for_each_entry(smld, &mld->mldstalist, list) {
 			void *ttt, *tttt;
-
-			err("|%s:%d| smld:%p\n", __func__, __LINE__, smld);
 
 			ttt = blobmsg_open_table(&bb, "");
 			blobmsg_add_macaddr(&bb, "mld_macaddr", smld->macaddr);

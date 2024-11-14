@@ -1083,6 +1083,7 @@ void agent_schedule_fh_disable(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
+void clear_sta(struct sta *s);
 void clear_aplist(struct agent *a);
 void clear_bk(struct netif_bk *bk);
 void clear_bklist(struct agent *a);
