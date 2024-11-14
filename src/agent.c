@@ -6555,7 +6555,7 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 }
 
 #if (EASYMESH_VERSION >= 6)
-static void parse_affiliated_ap(struct ubus_request *req, int type,
+static int parse_affiliated_ap(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct {
@@ -6587,7 +6587,7 @@ static void parse_affiliated_ap(struct ubus_request *req, int type,
 	int linkid;
 
 	if (!priv)
-		return;
+		return -1;
 
 	a = priv->a;
 	ap = priv->ap;
@@ -6597,14 +6597,14 @@ static void parse_affiliated_ap(struct ubus_request *req, int type,
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blobmsg_data(msg), blobmsg_data_len(msg));
 
 	if (!tb[0] || !tb[6]) {
-		return;
+		return -1;
 	}
 
 	linkid = blobmsg_get_u32(tb[0]);
 
 
 	if (linkid != ap->linkid)
-		return;
+		return -1;
 
 	hwaddr_aton(blobmsg_data(tb[6]), ap->bssid);
 
@@ -6655,6 +6655,8 @@ static void parse_affiliated_ap(struct ubus_request *req, int type,
 		if (data[3])
 			parse_dot11ax(ap, data[3]);
 	}
+
+	return 0;
 }
 
 static void parse_mld(struct ubus_request *req, int type,
@@ -6722,13 +6724,17 @@ static void parse_mld(struct ubus_request *req, int type,
 			struct wifi_radio_element *re = NULL;
 			struct wifi7_radio_capabilities *caps;
 			int num_ap = 0;
+			int ret;
 
 			if (blobmsg_type(link) != BLOBMSG_TYPE_TABLE) {
 				err("|%s:%d| link was not a table\n", __func__, __LINE__);
 				continue;
 			}
 
-			parse_affiliated_ap(req, type, link);
+			ret = parse_affiliated_ap(req, type, link);
+			if (ret)
+				continue;
+
 			strncpy(ap->mld_ifname, ifname, sizeof(ap->mld_ifname) - 1);
 			ap->is_affiliated_ap = true;
 			strncpy(ap->ssid, ssid, sizeof(ap->ssid));
@@ -7347,8 +7353,8 @@ int agent_init_interfaces(struct agent *a)
 
 			blob_buf_init(&bb, 0);
 			//blobmsg_add_macaddr(&bb, "macaddr", netif->macaddr);
-			ret = ubus_invoke(a->ubus_ctx, fn->wifi, "status", bb.head,
-						parse_mld, &priv, 2 * 1000);
+			ret = ubus_invoke(a->ubus_ctx, fn->wifi, "status",
+					  bb.head, parse_mld, &priv, 2 * 1000);
 			if (ret) {
 				err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
 				timer_set(&a->init_ifaces_scheduler,
