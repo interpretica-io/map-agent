@@ -254,24 +254,28 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct wifi_bss_element *bss;
 		struct tlv_ap_metric_query *tmp =
 			(struct tlv_ap_metric_query *) tv[0][0]->data;
+		uint8_t *p = (uint8_t *) tv[0][0]->data;
+		int offset = 0;
 
 		if (tmp->num_bss <= 0) {
 			dbg("%s: skip AP metrics response, num_bss = %d\n",
 			    __func__, tmp->num_bss);
 			goto out;
 		}
-
+		offset += 1; /* num_bss */
 		for (j = 0; j < tmp->num_bss; j++) {
+			struct agent_config_radio *rcfg;
+			uint8_t bssid[6] = {0};
+			struct netif_ap *ap;
 			int radio_index;
 			int bss_index;
 			struct sta *s;
-			struct netif_ap *ap;
-			struct agent_config_radio *rcfg;
 
-			bss_index = get_radio_and_bss_index(a,
-					tmp->bss[j].bssid,
-					&radio_index);
+			memcpy(bssid, &p[offset], 6);
+			offset += 6;
 
+			bss_index = get_radio_and_bss_index(a, bssid,
+							    &radio_index);
 			if (bss_index == -1)
 				continue;
 
@@ -309,20 +313,17 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				return NULL;
 
 			list_for_each_entry(s, &ap->stalist, list) {
+#if (EASYMESH_VERSION >= 6)
+				/* handle affiliated STAs from mldstalist */
+				if (s->is_affiliated_sta)
+					continue;
+#endif
+
 				if (rcfg->include_sta_stats) {
 					/* Associated STA Traffic Stats TLV */
-
 					ret = agent_gen_assoc_sta_traffic_stats(a, frm, s->macaddr, s);
 					if (ret)
 						goto out;
-#if (EASYMESH_VERSION >= 6)
-
-					if (ap->is_affiliated_ap && s->is_affiliated_sta) {
-						ret = agent_gen_affiliated_sta_metrics(a, frm, s);
-						if (ret)
-							goto out;
-					}
-#endif
 				}
 
 				if (rcfg->include_sta_metric) {
@@ -348,13 +349,64 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 						goto out;
 				}
 #endif
+			}
+
+#if (EASYMESH_VERSION >= 6)
+			struct netif_mld *mld;
+
+			list_for_each_entry(mld, &a->mldaplist, list) {
+				struct sta_mld *smld = NULL;
+
+				list_for_each_entry(smld, &mld->mldstalist, list) {
+					if (smld->is_bsta)
+						continue;
+
+					for (i = 0; i < smld->s.sta.num_affiliated_sta; i++) {
+						s = smld->s.sta.affiliated_sta[i];
+						if (memcmp(s->bssid, bssid, 6))
+							continue;
+
+						if (rcfg->include_sta_stats) {
+							ret = agent_gen_affiliated_sta_metrics(a, frm, s);
+							if (ret)
+								goto out;
+						}
+
+						if (rcfg->include_sta_metric) {
+							/* Associated STA Link Metrics TLV */
+							ret = agent_gen_assoc_sta_link_metrics(a, frm, s, bss->bssid);
+							if (ret)
+								goto out;
+
+							/* Associated STA Extended Link Metrics TLV */
+							ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, bss->bssid);
+							if (ret)
+								goto out;
+						}
+
+						/* TODO: traffic stats are per-mld, today use first client statistics */
+						ret = agent_gen_assoc_sta_traffic_stats(a, frm, smld->macaddr, smld->s.sta.affiliated_sta[0]);
+						if (ret)
+							goto out;
+
+						if (rcfg->include_wifi6_sta_status &&
+						    a->cfg.map_profile > 2) {
+							/* TLV is sent only for SLO and MLD clients */
+							ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, smld->s.sta.affiliated_sta[0]);
+							if (ret)
+								goto out;
+						}
+					}
+
+				}
+
 
 			}
+#endif
 		}
 	}
 
 	cmdu_put_eom(frm);
-
 	return frm;
 out:
 	cmdu_free(frm);
@@ -1367,6 +1419,20 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 
 	/* Authorized STA Traffic Stats TLV */
 	s = find_sta_by_mac(a, mac); /* NOTE: can be NULL */
+#if (EASYMESH_VERSION >= 6)
+	if (!s) {
+		struct netif_ap *ap;
+
+		ap = wifi_get_netif_by_bssid(a, bssid);
+		if (ap && ap->mld) {
+			struct sta_mld *smld;
+
+			smld = agent_get_sta_mld_macaddr(a, ap->mld, mac);
+			if (smld && (smld->s.sta.num_affiliated_sta > 0))
+				s = smld->s.sta.affiliated_sta[0];
+		}
+	}
+#endif
 	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, mac, s);
 	if (ret)
 		goto error;

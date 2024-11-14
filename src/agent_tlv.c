@@ -3809,17 +3809,41 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 		}
 	}
 #if (EASYMESH_VERSION >= 6)
-		struct netif_mld *mld = NULL;
+	struct netif_mld *mld = NULL;
 
-		list_for_each_entry(mld, &a->mldaplist, list) {
-			uint8_t *num_sta_ptr;
-			uint16_t num_sta = 0;
-			struct sta_mld *smld = NULL;
+	list_for_each_entry(mld, &a->mldaplist, list) {
+		uint8_t *num_sta_ptr;
+		uint16_t num_sta = 0;
+		struct sta_mld *smld = NULL;
+		int bssid_offset = 0 ;
+		bool found_bssid = false;
 
+		bssid_offset += 1; /* num bss */
+
+		/**
+		 * Don't add duplicate BSSIDs, in-case MLD macaddr and
+		 * AP macaddr are same.
+		 */
+		for (i = 0; i < data->num_bss; i++) {
+			if (memcmp(&t->data[bssid_offset], mld->macaddr, 6)) {
+				bssid_offset += 6;
+				num_sta = BUF_GET_BE16(t->data[bssid_offset]);
+				bssid_offset += 2;
+				bssid_offset += (num_sta * 8);
+				continue;
+			}
+			err("|%s:%d| found bssid "MACFMT"!!\n", __func__, __LINE__, MAC2STR(mld->macaddr));
+			found_bssid = true;
+			break;
+		}
+
+		err("|%s:%d| bssid_offset:%d for "MACFMT"\n", __func__, __LINE__, bssid_offset, MAC2STR(mld->macaddr));
+		if (!found_bssid) {
 			data->num_bss++;
 			/* bssid */
 			memcpy(&t->data[offset], mld->macaddr, 6);
 			offset += 6;
+			num_sta = 0;
 			num_sta_ptr = &t->data[offset];
 			offset += 2;
 			list_for_each_entry(smld, &mld->mldstalist, list) {
@@ -3839,9 +3863,38 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 				offset += 2;
 			}
 			BUF_PUT_BE16(*num_sta_ptr, num_sta);
+		} else {
+			bssid_offset += 6; /* step past written bssid */
+			num_sta_ptr = &t->data[bssid_offset];
+			num_sta = BUF_GET_BE16(t->data[bssid_offset]);
 
+			bssid_offset += 2; /* step past written num clients */
+			list_for_each_entry(smld, &mld->mldstalist, list) {
+				uint16_t conntime = 0;
+
+				memmove(&t->data[bssid_offset + 8], &t->data[bssid_offset], offset - bssid_offset);
+
+				/* macaddr */
+				memcpy(&t->data[bssid_offset], smld->macaddr, 6);
+				offset += 6;
+				bssid_offset += 6;
+
+				//conntime = ((smld->connected_ms / 1000) > 0xFFFF)
+				//	? 0xFFFF
+				//	: (smld->connected_ms / 1000) & 0xFFFF;
+
+				/* conntime */
+				BUF_PUT_BE16(t->data[offset], conntime);
+				num_sta++;
+				offset += 2;
+				bssid_offset += 2;
+			}
+			BUF_PUT_BE16(*num_sta_ptr, num_sta);
 		}
+
+	}
 #endif
+
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
@@ -4377,6 +4430,10 @@ int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 	t->type = MAP_TLV_ASSOCIATED_WIFI6_STA_STATUS;
 	data = (struct tlv_assoc_wifi6_sta_status_report *)t->data;
 	memcpy(data->macaddr, s->macaddr, 6);
+#if (EASYMESH_VERSION >= 6)
+	if (s->is_affiliated_sta && s->mld)
+		memcpy(data->macaddr, s->mld->macaddr, 6);
+#endif
 	offset += sizeof(*data);
 	/* TODO:
 	 * fill the queue size & tid data
