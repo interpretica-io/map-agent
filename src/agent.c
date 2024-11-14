@@ -1829,10 +1829,12 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		update_sta_entry(a, vif, &sta);
 #if (EASYMESH_VERSION >= 6)
 	} else {
-		if (!s->mld)
-			goto rearm_periodic;
+		uint8_t *mld_macaddr = NULL;
 
-		ret = wifi_get_station_mlo(vif, s->mld->macaddr, s->macaddr, &mlsta);
+		if (s->mld)
+			mld_macaddr = s->mld->macaddr
+
+		ret = wifi_get_station_mlo(vif, mld_macaddr, s->macaddr, &mlsta);
 		if (ret)
 			goto rearm_periodic;
 

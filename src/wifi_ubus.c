@@ -1951,6 +1951,59 @@ static int wifi_ubus_get_sta_stats(struct blob_attr *msg,
 	return 0;
 }
 
+static int wifi_ubus_parse_sta(struct blob_attr *cur,
+				  struct wifi_sta *sta,
+				  char *sta_addr_str)
+{
+	static const struct blobmsg_policy sta_policy[] = {
+			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+			[2] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
+			[3] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
+			[4] = { .name = "in_network", .type = BLOBMSG_TYPE_INT64 },
+			[5] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT32 },
+			[6] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT32 },
+			[7] = { .name = "nss", .type = BLOBMSG_TYPE_INT32 },
+			[8] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+			[9] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
+			[10] = { .name = "maxrate", .type = BLOBMSG_TYPE_INT32 },
+			[11] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
+			[12] = { .name = "est_rx_thput", .type = BLOBMSG_TYPE_INT32 },
+			[13] = { .name = "est_tx_thput", .type = BLOBMSG_TYPE_INT32 },
+			[14] = { .name = "rssi_avg", .type = BLOBMSG_TYPE_INT32 },
+		};
+		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
+
+		blobmsg_parse(sta_policy, ARRAY_SIZE(sta_policy), sta_tb,
+			      blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!sta_tb[0] || !sta_tb[1] || (!sta_tb[2] && !sta_tb[14]))
+			return -1;
+
+		if (sta_addr_str && strcmp(blobmsg_get_string(sta_tb[0]), sta_addr_str))
+			return -1;
+
+		hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->macaddr);
+
+		if (sta_tb[2])
+			sta->rssi_avg = blobmsg_get_u32(sta_tb[2]);
+		else
+			sta->rssi_avg = blobmsg_get_u32(sta_tb[14]);
+
+		sta->conn_time = blobmsg_get_u64(sta_tb[4]);
+		sta->tx_airtime = blobmsg_get_u32(sta_tb[5]);
+		sta->rx_airtime = blobmsg_get_u32(sta_tb[6]);
+
+		sta->est_rx_thput = blobmsg_get_u32(sta_tb[12]);
+		sta->est_tx_thput = blobmsg_get_u32(sta_tb[13]);
+
+		wifi_ubus_get_sta_rssi(sta_tb[11], sta->rssi, sizeof(sta->rssi));
+		wifi_ubus_get_sta_caps(sta_tb[9], &sta->caps);
+		wifi_ubus_get_sta_stats(sta_tb[3], sta, &sta->stats);
+		return 0;
+}
+
+
 static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 				  int type,
 				  struct blob_attr *msg)
@@ -1980,52 +2033,15 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 	}
 
 	blobmsg_for_each_attr(cur, tb[0], rem) {
-		static const struct blobmsg_policy sta_policy[] = {
-			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-			[1] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
-			[2] = { .name = "rssi", .type = BLOBMSG_TYPE_INT32 },
-			[3] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
-			[4] = { .name = "in_network", .type = BLOBMSG_TYPE_INT64 },
-			[5] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT32 },
-			[6] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT32 },
-			[7] = { .name = "nss", .type = BLOBMSG_TYPE_INT32 },
-			[8] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
-			[9] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
-			[10] = { .name = "maxrate", .type = BLOBMSG_TYPE_INT32 },
-			[11] = { .name = "rssi_per_antenna", .type = BLOBMSG_TYPE_ARRAY },
-			[12] = { .name = "est_rx_thput", .type = BLOBMSG_TYPE_INT32 },
-			[13] = { .name = "est_tx_thput", .type = BLOBMSG_TYPE_INT32 },
-		};
-		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
-
-		blobmsg_parse(sta_policy, ARRAY_SIZE(sta_policy), sta_tb,
-			      blobmsg_data(cur), blobmsg_data_len(cur));
-
-		if (!sta_tb[0] || !sta_tb[1] || !sta_tb[2])
-			continue;
+		int ret;
 
 		if (WARN_ON(num >= ctx->max))
 			break;
 
 		sta = &ctx->sta[num];
-
-		if (ctx->sta_addr && strcmp(blobmsg_get_string(sta_tb[0]), sta_addr_str))
+		ret = wifi_ubus_parse_sta(cur, sta, (ctx->sta_addr ? sta_addr_str : NULL));
+		if (ret)
 			continue;
-
-		hwaddr_aton(blobmsg_get_string(sta_tb[0]), sta->macaddr);
-
-		sta->rssi_avg = blobmsg_get_u32(sta_tb[2]); // average RSSI
-
-		sta->conn_time = blobmsg_get_u64(sta_tb[4]);
-		sta->tx_airtime = blobmsg_get_u32(sta_tb[5]);
-		sta->rx_airtime = blobmsg_get_u32(sta_tb[6]);
-
-		sta->est_rx_thput = blobmsg_get_u32(sta_tb[12]);
-		sta->est_tx_thput = blobmsg_get_u32(sta_tb[13]);
-
-		wifi_ubus_get_sta_rssi(sta_tb[11], sta->rssi, sizeof(sta->rssi));
-		wifi_ubus_get_sta_caps(sta_tb[9], &sta->caps);
-		wifi_ubus_get_sta_stats(sta_tb[3], sta, &sta->stats);
 
 		num++;
 
@@ -2232,11 +2248,10 @@ static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req, int type,
 
 		};
 		struct blob_attr *sta_tb[ARRAY_SIZE(sta_policy)];
-
 		blobmsg_parse(sta_policy, ARRAY_SIZE(sta_policy), sta_tb,
 			      blobmsg_data(cur), blobmsg_data_len(cur));
 
-		if (!sta_tb[0] || !sta_tb[1] | !sta_tb[4])
+		if (!sta_tb[0] || !sta_tb[1] || !sta_tb[3])
 			continue;
 
 		if (WARN_ON(num >= ctx->max))
@@ -2251,7 +2266,17 @@ static void wifi_ubus_get_mlo_links_cb(struct ubus_request *req, int type,
 		hwaddr_aton(blobmsg_get_string(sta_tb[1]), mlsta->bssid);
 
 		mlsta->mlo_capable = blobmsg_get_bool(sta_tb[3]);
-		wifi_sta_parse_mlo_links(req, type, sta_tb[4]);
+		if (sta_tb[4] && mlsta->mlo_capable) {
+			wifi_sta_parse_mlo_links(req, type, sta_tb[4]);
+		} else {
+			int ret;
+
+			ret = wifi_ubus_parse_sta(cur, sta, (ctx->sta_addr ? sta_addr_str : NULL));
+			if (!ret) {
+				ctx->num++;
+			}
+
+		}
 		num = ctx->num;
 
 		//wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
