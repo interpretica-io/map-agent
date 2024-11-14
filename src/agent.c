@@ -8161,9 +8161,9 @@ void clear_mldaplist(struct agent *a)
 	struct netif_mld *mld, *tmp;
 
 	list_for_each_entry_safe(mld, tmp,  &a->mldaplist, list) {
-		struct sta_mld *smld = NULL, *tmp;
+		struct sta_mld *smld = NULL, *stmp;
 
-		list_for_each_entry_safe(smld, tmp,  &mld->mldstalist, list)
+		list_for_each_entry_safe(smld, stmp,  &mld->mldstalist, list)
 			agent_free_sta_mld(smld);
 
 		agent_free_ap_mld(mld);
