@@ -10,6 +10,47 @@
 #define DPP_FRAG_SIZE 1000
 #define DPP_MAX_CH_OPCLASS 16
 
+#if (EASYMESH_VERSION > 2)
+/**
+ * @enum enum direct_encap_dpp_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum proxied_encap_dpp_order {
+	PROXIED_ENCAP_1905_ENCAP_DPP_IDX, // 0
+	PROXIED_ENCAP_CHIRP_VALUE_IDX,
+
+	PROXIED_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES
+};
+
+enum direct_encap_dpp_order {
+	DIRECT_ENCAP_DPP_MESSAGE_IDX, // 0
+
+	DIRECT_ENCAP_DPP_MAX_NUMBER_OF_TLV_TYPES
+};
+
+/**
+ * @enum enum bss_configuration_response_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum bss_configuration_response_tlvs_order {
+	BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX, // 0
+	BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX,
+	BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX,
+
+	BSS_CFG_RESP_MAX_NUMBER_OF_TLV_TYPES
+};
+
+/**
+ * @enum enum dpp_bootstraping_uri_notification_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum dpp_bootstraping_uri_notification_order {
+	DPP_BOOTSTRAP_URI_NOTIF_IDX, // 0
+
+	DPP_BOOTSTRAP_URI_NOTIF_MAX_NUMBER_OF_TLV_TYPES
+};
+#endif /* EASYMESH_VERSION > 2 */
+
 struct netif_bk;
 struct netif_ap;
 struct agent;
