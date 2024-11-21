@@ -640,7 +640,7 @@ bool uci_check_wifi_iface(const char *package_name, const char *ifname,
 	return ret;
 }
 
-bool uci_set_wireless_interface_option(const char *package_name,
+int uci_set_wireless_interface_option(const char *package_name,
 		const char *section_type, const char *search_key, const char *search_val,
 		const char *option, const char *value)
 {
@@ -649,15 +649,15 @@ bool uci_set_wireless_interface_option(const char *package_name,
 	struct uci_element *e;
 
 	if (!package_name || !search_val || !option || !value)
-		return false;
+		return -1;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
-		return false;
+		return -1;
 
 	if (uci_load(ctx, package_name, &pkg)) {
 		uci_free_context(ctx);
-		return false;
+		return -1;
 	}
 
 	uci_foreach_element(&pkg->sections, e) {
@@ -689,7 +689,8 @@ bool uci_set_wireless_interface_option(const char *package_name,
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
-	return false;
+
+	return 0;
 }
 
 bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,

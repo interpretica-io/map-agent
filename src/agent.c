@@ -8088,7 +8088,7 @@ void agent_clean_affiliated_bsta_mld(struct sta_mld *mld)
 }
 
 
-void agent_free_bsta_mld(struct agent *a)
+void agent_clear_bsta_mld(struct agent *a)
 {
 	struct sta_mld *mld = &a->mldbsta;
 
@@ -8524,7 +8524,7 @@ void run_agent(void)
 	qos_rule_free_all(&w->qos_rules);
 #endif
 #if (EASYMESH_VERSION >= 6)
-	agent_free_bsta_mld(w);
+	agent_clear_bsta_mld(w);
 	clear_mldaplist(w);
 #endif
 	ubus_unregister_event_handler(ctx, &w->evh);

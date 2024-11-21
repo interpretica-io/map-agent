@@ -362,7 +362,7 @@ struct uci_section *config_add_section(struct uci_context *ctx,
 
 bool uci_check_wifi_iface(const char *package_name, const char *ifname,
 		const char *section);
-bool uci_set_wireless_interface_option(const char *package_name,
+int uci_set_wireless_interface_option(const char *package_name,
 		const char *section_type, const char *search_key, const char *search_val,
 		const char *option, const char *value);
 bool uci_add_wireless_iface_sec(const char *package_name, const char *interface_name,
