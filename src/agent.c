@@ -1318,6 +1318,9 @@ static int update_sta_entry(struct agent *a, struct netif_ap *vif, struct wifi_s
 			s->tx_rate = e->tx_rate.rate;
 			s->rx_rate = e->rx_rate.rate;
 
+			s->rx_airtime = e->tx_airtime / 1000;
+			s->tx_airtime = e->rx_airtime / 1000;
+
 			s->tx_thput = 0;
 			s->rx_thput = 0;
 			if (e->stats.tx_bytes != s->tx_bytes ||

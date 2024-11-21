@@ -435,8 +435,8 @@ struct sta {
 	int rx_thput;              /** rx-bytes per sec */
 	int est_rx_thput;
 	int est_tx_thput;
-	int tx_airtime;
-	int rx_airtime;
+	int tx_airtime;		   /** tx airtime in ms */
+	int rx_airtime;            /** rx airtime in ms */
 	int stale_stats_cnt;       /** number of times same stats obtained */
 	struct sta_config *cfg;
 #define STEER_BTM	0x10
