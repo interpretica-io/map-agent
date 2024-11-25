@@ -2250,12 +2250,16 @@ static void mlo_update_id_in_configs(char *ifname, uint8_t mld_id)
 	char mldname[16] = {0};
 	char idstr[4] = {0};
 
-	snprintf(idstr, sizeof(idstr), "%d", mld_id);
+	/* write empty string if mld id is not set */
+	if (mld_id) {
+		snprintf(idstr, sizeof(idstr), "%d", mld_id);
+		snprintf(mldname, sizeof(mldname), "mld%d", mld_id);
+	}
+
 	uci_set_wireless_interface_option("mapagent", "ap",
 				  "ifname", ifname,
 				  "mld_id", idstr);
 
-	snprintf(mldname, sizeof(mldname), "mld%d", mld_id);
 	uci_set_wireless_interface_option("wireless",
 				  "wifi-iface",
 				  "ifname", ifname,
