@@ -314,7 +314,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 
 			list_for_each_entry(s, &ap->stalist, list) {
 #if (EASYMESH_VERSION >= 6)
-				/* handle affiliated STAs from mldstalist */
+				/* handle affiliated STAs from stamldlist */
 				if (s->is_affiliated_sta)
 					continue;
 #endif
@@ -354,13 +354,13 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 #if (EASYMESH_VERSION >= 6)
 			struct netif_mld *mld;
 
-			list_for_each_entry(mld, &a->mldaplist, list) {
+			list_for_each_entry(mld, &a->apmldlist, list) {
 				struct sta_mld *smld = NULL;
 
-				list_for_each_entry(smld, &mld->mldstalist, list) {
+				list_for_each_entry(smld, &mld->stamldlist, list) {
 
-					for (i = 0; i < smld->s.sta.num_affiliated_sta; i++) {
-						s = smld->s.sta.affiliated_sta[i];
+					for (i = 0; i < smld->num_affiliated_sta; i++) {
+						s = smld->affiliated_sta[i];
 
 						if (memcmp(s->bssid, bssid, 6))
 							continue;
@@ -384,14 +384,14 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 						}
 
 						/* TODO: traffic stats are per-mld, today use first client statistics */
-						ret = agent_gen_assoc_sta_traffic_stats(a, frm, smld->macaddr, smld->s.sta.affiliated_sta[0]);
+						ret = agent_gen_assoc_sta_traffic_stats(a, frm, smld->macaddr, smld->affiliated_sta[0]);
 						if (ret)
 							goto out;
 
 						if (rcfg->include_wifi6_sta_status &&
 						    a->cfg.map_profile > 2) {
 							/* TLV is sent only for SLO and MLD clients */
-							ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, smld->s.sta.affiliated_sta[0]);
+							ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, smld->affiliated_sta[0]);
 							if (ret)
 								goto out;
 						}
@@ -1427,8 +1427,8 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 			struct sta_mld *smld;
 
 			smld = agent_get_sta_mld_macaddr(a, ap->mld, mac);
-			if (smld && (smld->s.sta.num_affiliated_sta > 0))
-				s = smld->s.sta.affiliated_sta[0];
+			if (smld && (smld->num_affiliated_sta > 0))
+				s = smld->affiliated_sta[0];
 		}
 	}
 #endif
@@ -1541,14 +1541,14 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				goto error;
 
 		/* Backhaul STA MLD Configuration TLV */
-		if (a->has_mldbsta)
+		if (a->has_bstamld)
 			agent_gen_bsta_mld_config(a, resp);
 
 		/* Associated STA MLD Configuration Report TLV */
-		list_for_each_entry(mld, &a->mldaplist, list) {
+		list_for_each_entry(mld, &a->apmldlist, list) {
 			struct sta_mld *s = NULL;
 
-			list_for_each_entry(s, &mld->mldstalist, list)
+			list_for_each_entry(s, &mld->stamldlist, list)
 				agent_gen_associated_sta_mld_config(a, resp, s);
 		}
 
@@ -2096,7 +2096,7 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 			goto error;
 
 	/* Backhaul STA MLD Configuration TLV */
-	if (a->has_mldbsta) {
+	if (a->has_bstamld) {
 		if (agent_gen_bsta_mld_config(a, result_cmdu))
 			goto error;
 	}

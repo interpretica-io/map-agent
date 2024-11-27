@@ -255,7 +255,7 @@ struct netif_mld {
 	wifi_object_t wifi;
 	wifi_object_t radio;
 	struct agent *agent;
-	struct list_head mldstalist;
+	struct list_head stamldlist;
 
 	int num_affiliated_ap;
 #define MAX_AFFILIATED_AP_LINKS_NUM 14
@@ -345,7 +345,7 @@ struct netif_bk {
 	bool is_affiliated_sta;
 	char mld_ifname[16];
 	uint32_t linkid;
-	struct sta_mld *mld;
+	struct bsta_mld *mld;
 	bool is_mld_netdev;
 #endif
 	/* enum netif_type iftype; */
@@ -382,6 +382,22 @@ struct sta_mld {
 #define MAX_AFFILIATED_STA_LINKS_NUM 14
 	uint8_t macaddr[6];
 	uint8_t bssid[6];
+
+	bool str_enabled;
+	bool nstr_enabled;
+	bool emlsr_enabled;
+	bool emlmr_enabled;
+
+	int num_affiliated_sta;
+	struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
+
+	struct list_head list;
+};
+
+struct bsta_mld {
+#define MAX_AFFILIATED_BSTA_LINKS_NUM 14
+	uint8_t macaddr[6];
+	uint8_t bssid[6];
 	char ifname[16]; /* for bSTA only */
 
 	bool is_bsta; /* for bSTA only */
@@ -391,16 +407,8 @@ struct sta_mld {
 	bool emlsr_enabled;
 	bool emlmr_enabled;
 
-	union {
-		struct {
-			int num_affiliated_sta;
-			struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
-		} sta;
-		struct {
-			int num_affiliated_bsta;
-			struct netif_bk *affiliated_bsta[MAX_AFFILIATED_STA_LINKS_NUM];
-		} bsta;
-	} s;
+	int num_affiliated_bsta;
+	struct netif_bk *affiliated_bsta[MAX_AFFILIATED_BSTA_LINKS_NUM];
 
 	struct list_head list;
 	struct mld_credential *cred;
@@ -1000,11 +1008,11 @@ struct agent {
 #endif
 #if (EASYMESH_VERSION >= 6)
 	int num_ap_mld;
-	struct list_head mldaplist;
+	struct list_head apmldlist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
 	uint8_t bsta_mld_cfg_sha256[SHA256_LENGTH];
-	bool has_mldbsta;
-	struct sta_mld mldbsta;
+	bool has_bstamld;
+	struct bsta_mld bstamld;
 #endif
 };
 
@@ -1111,9 +1119,9 @@ void parse_sta_mld(struct ubus_request *req, int type,
 struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld,
 					  uint8_t *macaddr);
 int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
-void agent_clean_affiliated_bsta_mld(struct sta_mld *mld);
+void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld);
 void agent_free_bsta_mld(struct agent *a);
-void clear_mldaplist(struct agent *a);
+void clear_apmldlist(struct agent *a);
 #endif
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
 		const char *radio);

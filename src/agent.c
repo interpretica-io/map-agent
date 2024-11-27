@@ -639,7 +639,7 @@ struct netif_mld *agent_get_netif_ap_mld_ssid(struct agent *a, const char *ssid)
 {
 	struct netif_mld *mld;
 
-	list_for_each_entry(mld, &a->mldaplist, list) {
+	list_for_each_entry(mld, &a->apmldlist, list) {
 		if (!strncmp(ssid, mld->ssid, 32))
 			return mld;
 	}
@@ -651,7 +651,7 @@ struct netif_mld *agent_get_netif_ap_mld_ifname(struct agent *a, const char *ifn
 {
 	struct netif_mld *mld;
 
-	list_for_each_entry(mld, &a->mldaplist, list) {
+	list_for_each_entry(mld, &a->apmldlist, list) {
 		if (!strncmp(ifname, mld->ifname, sizeof(mld->ifname)))
 			return mld;
 	}
@@ -674,10 +674,10 @@ struct netif_mld *agent_alloc_netif_mld_ssid(struct agent *a, const char *ssid)
 
 	dbg("|%s:%d| allocated mld ssid:%s\n", __func__, __LINE__, ssid);
 
-	INIT_LIST_HEAD(&mld->mldstalist);
+	INIT_LIST_HEAD(&mld->stamldlist);
 
 	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
-	list_add_tail(&mld->list, &a->mldaplist);
+	list_add_tail(&mld->list, &a->apmldlist);
 	a->num_ap_mld++;
 	return mld;
 }
@@ -697,10 +697,10 @@ struct netif_mld *agent_alloc_netif_mld_ifname(struct agent *a, const char *ifna
 
 	dbg("|%s:%d| allocated mld ifname:%s\n", __func__, __LINE__, ifname);
 
-	INIT_LIST_HEAD(&mld->mldstalist);
+	INIT_LIST_HEAD(&mld->stamldlist);
 
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname));
-	list_add_tail(&mld->list, &a->mldaplist);
+	list_add_tail(&mld->list, &a->apmldlist);
 	a->num_ap_mld++;
 	return mld;
 }
@@ -724,8 +724,8 @@ bool agent_is_sta_in_sta_mld(struct agent *a, struct sta_mld *mld,
 {
 	int i;
 
-	for (i = 0; i < mld->s.sta.num_affiliated_sta; i++) {
-		if (!memcmp(mld->s.sta.affiliated_sta[i]->macaddr, macaddr, 6))
+	for (i = 0; i < mld->num_affiliated_sta; i++) {
+		if (!memcmp(mld->affiliated_sta[i]->macaddr, macaddr, 6))
 			return true;
 	}
 
@@ -733,13 +733,13 @@ bool agent_is_sta_in_sta_mld(struct agent *a, struct sta_mld *mld,
 }
 
 
-bool agent_is_sta_in_bsta_mld(struct agent *a, struct sta_mld *mld,
+bool agent_is_sta_in_bsta_mld(struct agent *a, struct bsta_mld *mld,
 			     uint8_t *macaddr)
 {
 	int i;
 
-	for (i = 0; i < mld->s.bsta.num_affiliated_bsta; i++) {
-		if (!memcmp(mld->s.bsta.affiliated_bsta[i]->macaddr, macaddr, 6))
+	for (i = 0; i < mld->num_affiliated_bsta; i++) {
+		if (!memcmp(mld->affiliated_bsta[i]->macaddr, macaddr, 6))
 			return true;
 	}
 
@@ -752,7 +752,7 @@ struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld
 {
 	struct sta_mld *s;
 
-	list_for_each_entry(s, &mld->mldstalist, list) {
+	list_for_each_entry(s, &mld->stamldlist, list) {
 		if (!memcmp(macaddr, s->macaddr, 6))
 			return s;
 	}
@@ -772,14 +772,14 @@ struct sta_mld *agent_alloc_sta_mld(struct agent *a, struct netif_mld *mld,
 	trace("|%s:%d| allocate sta mac:"MACFMT"\n", __func__, __LINE__, MAC2STR(macaddr));
 	memcpy(s->macaddr, macaddr, 6);
 
-	list_add_tail(&s->list, &mld->mldstalist);
+	list_add_tail(&s->list, &mld->stamldlist);
 	return s;
 }
 
-struct sta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
+struct bsta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
 				     struct wifi7_radio_capabilities *caps)
 {
-	struct sta_mld *bsta = &a->mldbsta;
+	struct bsta_mld *bsta = &a->bstamld;
 
 	strncpy(bsta->ifname, ifname, sizeof(bsta->ifname));
 	dbg("|%s:%d| allocated bsta mld:%s\n", __func__, __LINE__, bsta->ifname);
@@ -788,7 +788,7 @@ struct sta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
 	bsta->nstr_enabled = caps->bsta_nstr_support;
 	bsta->emlsr_enabled = caps->bsta_emlsr_support;
 	bsta->emlmr_enabled = caps->bsta_emlmr_support;
-	a->has_mldbsta = true;
+	a->has_bstamld = true;
 	return bsta;
 }
 #endif
@@ -1726,7 +1726,7 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 	}
 
 	memcpy(mld->bssid, mlsta->bssid, 6);
-	num_sta = mld->s.sta.num_affiliated_sta;
+	num_sta = mld->num_affiliated_sta;
 
 	s->mld = mld;
 	s->is_affiliated_sta = true;
@@ -1734,13 +1734,13 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 
 	if (!agent_is_sta_in_sta_mld(a, mld, mlsta->sta[0].macaddr) &&
 		    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-		mld->s.sta.affiliated_sta[num_sta] = s;
-		mld->s.sta.num_affiliated_sta++;
+		mld->affiliated_sta[num_sta] = s;
+		mld->num_affiliated_sta++;
 	}
 
 	//err("|%s:%d| num affiliated_sta:%d\n",
 	//    __func__, __LINE__,
-	//    mld->s.sta.num_affiliated_sta);
+	//    mld->num_affiliated_sta);
 }
 #endif
 
@@ -2016,21 +2016,19 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 		return -1;
 
 	mld = s->mld;
-	for (i = 0; i < mld->s.sta.num_affiliated_sta; i++) {
+	for (i = 0; i < mld->num_affiliated_sta; i++) {
 		int j;
 
-		if (memcmp(mld->s.sta.affiliated_sta[i]->macaddr, s->macaddr, 6))
+		if (memcmp(mld->affiliated_sta[i]->macaddr, s->macaddr, 6))
 			continue;
 
-		for (j = (i + 1); j < mld->s.sta.num_affiliated_sta; j++)
-			mld->s.sta.affiliated_sta[i] = mld->s.sta.affiliated_sta[j];
+		for (j = (i + 1); j < mld->num_affiliated_sta; j++)
+			mld->affiliated_sta[i] = mld->affiliated_sta[j];
 
-		mld->s.sta.num_affiliated_sta--;
+		mld->num_affiliated_sta--;
 	}
 
-	if (mld->s.sta.num_affiliated_sta == 0) {
-		if (mld->cred)
-			clean_mld(mld->cred);
+	if (mld->num_affiliated_sta == 0) {
 		list_del(&mld->list);
 		free(mld);
 	}
@@ -2042,23 +2040,23 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 /* remove passed affiliated backhaul STA from mld */
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 {
-	struct sta_mld *mld;
+	struct bsta_mld *mld;
 	int i;
 
 	if (bk->cfg->is_mld_netdev)
 		return -1;
 
 	mld = bk->mld;
-	for (i = 0; i < mld->s.bsta.num_affiliated_bsta; i++) {
+	for (i = 0; i < mld->num_affiliated_bsta; i++) {
 		int j;
 
-		if (memcmp(mld->s.bsta.affiliated_bsta[i]->macaddr, bk->macaddr, 6))
+		if (memcmp(mld->affiliated_bsta[i]->macaddr, bk->macaddr, 6))
 			continue;
 
-		for (j = (i + 1); j < mld->s.bsta.num_affiliated_bsta; j++)
-			mld->s.bsta.affiliated_bsta[i] = mld->s.bsta.affiliated_bsta[j];
+		for (j = (i + 1); j < mld->num_affiliated_bsta; j++)
+			mld->affiliated_bsta[i] = mld->affiliated_bsta[j];
 
-		mld->s.bsta.num_affiliated_bsta--;
+		mld->num_affiliated_bsta--;
 		bk->mld = NULL;
 		bk->is_affiliated_sta = false;
 		break;
@@ -2892,7 +2890,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					int num_sta = 0;
 
 					/* TODO: code is copy pasted from mlsta_update_sta_mld() */
-					num_sta = mld->s.sta.num_affiliated_sta;
+					num_sta = mld->num_affiliated_sta;
 
 					s->mld = mld;
 					s->is_affiliated_sta = true;
@@ -2900,13 +2898,13 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 					if (!agent_is_sta_in_sta_mld(a, mld, macaddr) &&
 					    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-						mld->s.sta.affiliated_sta[num_sta] = s;
-						mld->s.sta.num_affiliated_sta++;
+						mld->affiliated_sta[num_sta] = s;
+						mld->num_affiliated_sta++;
 					}
 
 					//err("|%s:%d| num affiliated_sta:%d\n",
 					//    __func__, __LINE__,
-					//    mld->s.sta.num_affiliated_sta);
+					//    mld->num_affiliated_sta);
 				}
 
 			}
@@ -5782,7 +5780,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		agent_free_radios(a);
 		clear_aplist(a);
 #if (EASYMESH_VERSION >= 6)
-		clear_mldaplist(a);
+		clear_apmldlist(a);
 #endif
 		a->num_radios = len;
 	}
@@ -6760,7 +6758,7 @@ static void parse_mld(struct ubus_request *req, int type,
 	}
 }
 
-static void parse_affiliated_bsta(struct agent *a, struct sta_mld *mld,
+static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 				 struct netif_bk *bk, int type,
 				 struct blob_attr *msg)
 {
@@ -6800,15 +6798,15 @@ static void parse_affiliated_bsta(struct agent *a, struct sta_mld *mld,
 		hwaddr_aton(blobmsg_data(data[1]), bk->macaddr);
 		hwaddr_aton(blobmsg_data(data[2]), bk->bssid);
 
-		num_sta = mld->s.bsta.num_affiliated_bsta;
+		num_sta = mld->num_affiliated_bsta;
 		bk->mld = mld;
 		bk->is_affiliated_sta = true;
 		bk->linkid = link_id;
 
 		if (!agent_is_sta_in_bsta_mld(a, mld, bk->macaddr) &&
 			num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-			mld->s.bsta.affiliated_bsta[num_sta] = bk;
-			mld->s.bsta.num_affiliated_bsta++;
+			mld->affiliated_bsta[num_sta] = bk;
+			mld->num_affiliated_bsta++;
 		}
 
 
@@ -6839,7 +6837,7 @@ void parse_sta_mld(struct ubus_request *req, int type,
 	struct agent *a = bk->agent;
 	uint8_t macaddr[6] = {0};
 	uint8_t bssid[6] = {0};
-	struct sta_mld *mld = &a->mldbsta;
+	struct bsta_mld *mld = &a->bstamld;
 	const char *ifname;
 	const char *ssid = NULL;
 
@@ -6883,9 +6881,8 @@ void parse_sta_mld(struct ubus_request *req, int type,
 	memcpy(mld->macaddr, macaddr, 6);
 	memcpy(mld->bssid, bssid, 6);
 
-	if (bk->cfg->is_mld_netdev && !hwaddr_is_zero(bssid)) {
-		bk->mld = mld; // TODO: may be more than one bsta mld
-	}
+	if (bk->cfg->is_mld_netdev && !hwaddr_is_zero(bssid))
+		bk->mld = mld;
 
 	if (tb[6] && !bk->cfg->is_mld_netdev) {
 		struct blob_attr *link = NULL;
@@ -8030,18 +8027,18 @@ void agent_clean_affiliated_sta_mld(struct sta_mld *mld)
 {
 	int i;
 
-	for (i = (mld->s.sta.num_affiliated_sta - 1); i >= 0; i--) {
-		struct sta *s = mld->s.sta.affiliated_sta[i];
+	for (i = (mld->num_affiliated_sta - 1); i >= 0; i--) {
+		struct sta *s = mld->affiliated_sta[i];
 
 		if (!s)
 			continue;
 
 		s->mld = NULL;
 		s->is_affiliated_sta = false;
-		mld->s.sta.affiliated_sta[i] = NULL;
+		mld->affiliated_sta[i] = NULL;
 	}
 
-	mld->s.sta.num_affiliated_sta = 0;
+	mld->num_affiliated_sta = 0;
 }
 
 
@@ -8049,55 +8046,53 @@ void agent_free_sta_mld(struct sta_mld *mld)
 {
 	agent_clean_affiliated_sta_mld(mld);
 
-	if (mld->cred)
-		clean_mld(mld->cred);
 	list_del(&mld->list);
 	free(mld);
 }
 
 /*
-void clear_mldstalist(struct agent *a)
+void clear_stamldlist(struct agent *a)
 {
 	struct netif_mld *mld = NULL;
 
-	list_for_each_entry_safe(mld, tmp,  &a->mldaplist, list) {
+	list_for_each_entry_safe(mld, tmp,  &a->apmldlist, list) {
 		struct sta_mld *smld = NULL, *tmp;
 
-		list_for_each_entry_safe(smld, tmp,  &mld->mldstalist, list)
+		list_for_each_entry_safe(smld, tmp,  &mld->stamldlist, list)
 			agent_free_sta_mld(mld);
 	}
 }
 */
 
-void agent_clean_affiliated_bsta_mld(struct sta_mld *mld)
+void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld)
 {
 	int i;
 
-	for (i = (mld->s.bsta.num_affiliated_bsta - 1); i >= 0; i--) {
-		struct netif_bk *bk = mld->s.bsta.affiliated_bsta[i];
+	for (i = (mld->num_affiliated_bsta - 1); i >= 0; i--) {
+		struct netif_bk *bk = mld->affiliated_bsta[i];
 
 		if (!bk)
 			continue;
 
 		bk->mld = NULL;
 		bk->is_affiliated_sta = false;
-		mld->s.bsta.affiliated_bsta[i] = NULL;
+		mld->affiliated_bsta[i] = NULL;
 	}
 
-	mld->s.bsta.num_affiliated_bsta = 0;
+	mld->num_affiliated_bsta = 0;
 }
 
 
 void agent_clear_bsta_mld(struct agent *a)
 {
-	struct sta_mld *mld = &a->mldbsta;
+	struct bsta_mld *mld = &a->bstamld;
 
 	agent_clean_affiliated_bsta_mld(mld);
 
 	if (mld->cred)
 		clean_mld(mld->cred);
 
-	a->has_mldbsta = false;
+	a->has_bstamld = false;
 }
 
 void agent_clean_affiliated_ap_mld(struct netif_mld *mld)
@@ -8129,14 +8124,14 @@ void agent_free_ap_mld(struct netif_mld *mld)
 	free(mld);
 }
 
-void clear_mldaplist(struct agent *a)
+void clear_apmldlist(struct agent *a)
 {
 	struct netif_mld *mld, *tmp;
 
-	list_for_each_entry_safe(mld, tmp,  &a->mldaplist, list) {
+	list_for_each_entry_safe(mld, tmp,  &a->apmldlist, list) {
 		struct sta_mld *smld = NULL, *stmp;
 
-		list_for_each_entry_safe(smld, stmp,  &mld->mldstalist, list)
+		list_for_each_entry_safe(smld, stmp,  &mld->stamldlist, list)
 			agent_free_sta_mld(smld);
 
 		agent_free_ap_mld(mld);
@@ -8272,7 +8267,7 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->qos_rules);
 #endif
 #if (EASYMESH_VERSION >= 6)
-	INIT_LIST_HEAD(&a->mldaplist);
+	INIT_LIST_HEAD(&a->apmldlist);
 #endif
 
 	a->cntlr_select.local = CONTROLLER_SELECT_LOCAL;
@@ -8525,7 +8520,7 @@ void run_agent(void)
 #endif
 #if (EASYMESH_VERSION >= 6)
 	agent_clear_bsta_mld(w);
-	clear_mldaplist(w);
+	clear_apmldlist(w);
 #endif
 	ubus_unregister_event_handler(ctx, &w->evh);
 #ifdef VENDOR_EXTENSION
@@ -8938,7 +8933,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 	struct netif_mld *mld;
 
 	a = blobmsg_open_array(&bb, "ap_mld");
-	list_for_each_entry(mld, &agent->mldaplist, list) {
+	list_for_each_entry(mld, &agent->apmldlist, list) {
 		void *aa, *aaa;
 		int i;
 
@@ -8966,19 +8961,19 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		struct sta_mld *smld;
 
 		aaa = blobmsg_open_array(&bb, "mld_stations");
-		list_for_each_entry(smld, &mld->mldstalist, list) {
+		list_for_each_entry(smld, &mld->stamldlist, list) {
 			void *ttt, *tttt;
 
 			ttt = blobmsg_open_table(&bb, "");
 			blobmsg_add_macaddr(&bb, "mld_macaddr", smld->macaddr);
 			blobmsg_add_macaddr(&bb, "mld_bssid", smld->bssid);
-			blobmsg_add_u32(&bb, "num_affiliated_sta", smld->s.sta.num_affiliated_sta);
+			blobmsg_add_u32(&bb, "num_affiliated_sta", smld->num_affiliated_sta);
 			tttt = blobmsg_open_array(&bb, "stations");
-			for (i = 0; i < smld->s.sta.num_affiliated_sta; i++) {
+			for (i = 0; i < smld->num_affiliated_sta; i++) {
 				void *ttttt;
 				struct sta *s;
 				ttttt = blobmsg_open_table(&bb, "");
-				s = smld->s.sta.affiliated_sta[i];
+				s = smld->affiliated_sta[i];
 				blobmsg_add_macaddr(&bb, "macaddr", s->macaddr);
 				blobmsg_add_macaddr(&bb, "bssid", s->bssid);
 				blobmsg_add_u32(&bb, "linkid", s->mlo_link_id);
@@ -9000,16 +8995,16 @@ int wifiagent_get_status(struct ubus_context *ctx,
 
 		t = blobmsg_open_table(&bb, "");
 
-		blobmsg_add_string(&bb, "ifname", agent->mldbsta.ifname);
-		blobmsg_add_macaddr(&bb, "macaddr", agent->mldbsta.macaddr);
-		blobmsg_add_macaddr(&bb, "bssid", agent->mldbsta.bssid);
-		blobmsg_add_u32(&bb, "num_affiliated_bsta", agent->mldbsta.s.bsta.num_affiliated_bsta);
+		blobmsg_add_string(&bb, "ifname", agent->bstamld.ifname);
+		blobmsg_add_macaddr(&bb, "macaddr", agent->bstamld.macaddr);
+		blobmsg_add_macaddr(&bb, "bssid", agent->bstamld.bssid);
+		blobmsg_add_u32(&bb, "num_affiliated_bsta", agent->bstamld.num_affiliated_bsta);
 
 		aa = blobmsg_open_array(&bb, "affiliated_sta");
-		for (i = 0; i < agent->mldbsta.s.bsta.num_affiliated_bsta; i++) {
+		for (i = 0; i < agent->bstamld.num_affiliated_bsta; i++) {
 			void *tt;
 
-			bk = agent->mldbsta.s.bsta.affiliated_bsta[i];
+			bk = agent->bstamld.affiliated_bsta[i];
 
 			if (!bk)
 				break;

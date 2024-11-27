@@ -3811,7 +3811,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 #if (EASYMESH_VERSION >= 6)
 	struct netif_mld *mld = NULL;
 
-	list_for_each_entry(mld, &a->mldaplist, list) {
+	list_for_each_entry(mld, &a->apmldlist, list) {
 		uint8_t *num_sta_ptr;
 		uint16_t num_sta = 0;
 		struct sta_mld *smld = NULL;
@@ -3849,7 +3849,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 		if (found_bssid)
 			num_sta = BUF_GET_BE16(t->data[bssid_offset]);
 		bssid_offset += 2;
-		list_for_each_entry(smld, &mld->mldstalist, list) {
+		list_for_each_entry(smld, &mld->stamldlist, list) {
 			uint16_t conntime = 0;
 
 			if (found_bssid && bssid_offset != offset) {
@@ -3862,13 +3862,13 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 			bssid_offset += 6;
 			offset += 6;
 
-			if (smld->s.sta.num_affiliated_sta > 0) {
+			if (smld->num_affiliated_sta > 0) {
 				/** conntime is not (yet) available for MLD dev
 				 *  use first affiliated STA conntime
 				 */
-				conntime = ((smld->s.sta.affiliated_sta[0]->connected_ms / 1000) > 0xFFFF)
+				conntime = ((smld->affiliated_sta[0]->connected_ms / 1000) > 0xFFFF)
 					? 0xFFFF
-					: (smld->s.sta.affiliated_sta[0]->connected_ms / 1000) & 0xFFFF;
+					: (smld->affiliated_sta[0]->connected_ms / 1000) & 0xFFFF;
 			}
 
 			/* conntime */
@@ -4721,7 +4721,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 	data->num_mlds = a->num_ap_mld;
 	offset++;
 
-	list_for_each_entry(mld, &a->mldaplist, list) {
+	list_for_each_entry(mld, &a->apmldlist, list) {
 		int ssid_len = strlen(mld->ssid);
 		struct netif_ap *ap = NULL;
 		int i;
@@ -4812,7 +4812,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	//struct mld_credential *mld = NULL;
 	int offset = 0;
 	uint8_t *num_aff_bstas;
-	struct sta_mld *bsta = &a->mldbsta;
+	struct bsta_mld *bsta = &a->bstamld;
 	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
@@ -4829,7 +4829,6 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	data->flag = 0;
 	offset++;
 
-	//list_for_each_entry(bsta, &a->mldbstalist, list) {
 	uint8_t caps_flag = 0;
 
 
@@ -4868,14 +4867,14 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	/* numAffiliatedbSTAs */
 	num_aff_bstas = &t->data[offset];
-	*num_aff_bstas = bsta->s.bsta.num_affiliated_bsta;
+	*num_aff_bstas = bsta->num_affiliated_bsta;
 	offset++;
 
 	if (*num_aff_bstas) {
 		int i;
 
 		for (i = 0; i < *num_aff_bstas; i++) {
-			struct netif_bk *affsta = bsta->s.bsta.affiliated_bsta[i];
+			struct netif_bk *affsta = bsta->affiliated_bsta[i];
 			struct wifi_radio_element *re;
 
 			re = wifi_ifname_to_radio_element(a, affsta->ifname);
@@ -5080,11 +5079,11 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 
 	offset += 18; /* reserved */
 
-	data->num_affiliated_sta = mld->s.sta.num_affiliated_sta;
+	data->num_affiliated_sta = mld->num_affiliated_sta;
 	offset += 1;
 
-	for (i = 0; i < mld->s.sta.num_affiliated_sta; i++) {
-		struct sta *s = mld->s.sta.affiliated_sta[i];
+	for (i = 0; i < mld->num_affiliated_sta; i++) {
+		struct sta *s = mld->affiliated_sta[i];
 
 		memcpy(&t->data[offset], s->bssid, 6);
 		offset += 6;
