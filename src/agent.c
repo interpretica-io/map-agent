@@ -1751,9 +1751,6 @@ static void wifi_sta_periodic_run(atimer_t *t)
 	struct pref_neighbor *pref_nbr = NULL;
 	struct netif_ap *vif = s->vif;
 	struct wifi_sta sta = {};
-#if (EASYMESH_VERSION >= 6)
-	struct wifi_mlsta mlsta = {};
-#endif
 	unsigned int reason;
 	struct agent *a;
 	int ret = 0;
@@ -1788,6 +1785,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		update_sta_entry(a, vif, &sta);
 #if (EASYMESH_VERSION >= 6)
 	} else {
+		struct wifi_mlsta mlsta = {0};
 		uint8_t *mld_macaddr = NULL;
 
 		if (s->mld)
@@ -1796,6 +1794,17 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		ret = wifi_get_mld_station(vif, mld_macaddr, s->macaddr, &mlsta);
 		if (ret)
 			goto rearm_periodic;
+
+		if (hwaddr_is_zero(mlsta.sta[0].macaddr)) {
+			dbg("%s: sta:"MACFMT" is no longer connected\n",
+			    __func__, MAC2STR(s->macaddr));
+			wifi_topology_notification(a, s->macaddr, vif->ifname,
+					0x00 /* left */,
+					0x01 /* unspecified reason */);
+			wifi_del_sta(a, vif->ifname, s->macaddr);
+			return;
+		}
+
 
 		//err("%s: mac:"MACFMT" linkbssid:"MACFMT" mlo_link_id:%d\n",
 		//    __func__, MAC2STR(s->macaddr),
@@ -8089,8 +8098,10 @@ void agent_clear_bsta_mld(struct agent *a)
 
 	agent_clean_affiliated_bsta_mld(mld);
 
-	if (mld->cred)
+	if (mld->cred) {
 		clean_mld(mld->cred);
+		mld->cred = NULL;
+	}
 
 	a->has_bstamld = false;
 }
@@ -8118,8 +8129,10 @@ void agent_free_ap_mld(struct netif_mld *mld)
 {
 	agent_clean_affiliated_ap_mld(mld);
 
-	if (mld->cfg)
+	if (mld->cfg) {
 		clean_mld(mld->cfg);
+		mld->cfg = NULL;
+	}
 	list_del(&mld->list);
 	free(mld);
 }
