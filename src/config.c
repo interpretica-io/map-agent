@@ -1406,13 +1406,13 @@ struct mld_credential *agent_get_bsta_mld_credential(struct agent_config *cfg)
 	return NULL;
 }
 
-struct mld_credential *agent_get_bsta_mld_credential_by_ssid(struct agent_config *cfg,
+struct mld_credential *agent_get_ap_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid)
 {
 	struct mld_credential *mld = NULL;
 
 	list_for_each_entry(mld, &cfg->mldlist, list) {
-		if (mld->type == MLD_TYPE_BACKHAUL_STA &&
+		if ((mld->type == MLD_TYPE_FRONTHAUL_BSS || mld->type == MLD_TYPE_BACKHAUL_BSS) &&
 		    !strcmp(ssid, (char *)mld->ssid))
 			return mld;
 	}
