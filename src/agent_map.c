@@ -2733,6 +2733,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 					"IOPSYS extension process error");
 			if (ext)
 				free(ext);
+			memset(radio->autconfig_wsc_sha256, 0, SHA256_LENGTH);
 			return -1;
 		}
 
