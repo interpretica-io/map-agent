@@ -4590,7 +4590,6 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	struct wifi_radio_element *re = NULL;
 	struct wifi_bsta_status status = {};
 	uint32_t bandwidth = 0;
-	int bssid_expired = 0;
 	uint32_t channel = 0;
 	char fmt[64] = {0};
 	int i;
@@ -4607,24 +4606,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
-	bssid_expired = timestamp_expired(&a->disconnect_t,
-			(a->cfg.dbhcfg.bh_miss_tmo + 15) * 1000);
-	dbg("|%s:%d| new bssid " MACFMT " old bssid " MACFMT ","\
-			" difftime exceeds 60s = %d\n", __func__, __LINE__,
-			MAC2STR(bssid),	MAC2STR(bk->bssid), bssid_expired);
-
-
-	if (((!hwaddr_is_zero(bk->bssid) && memcmp(bssid, bk->bssid, 6)) ||
-	      bssid_expired) && !a->connected) {
-		dbg("|%s:%d| new bssid or difftime exceeded 60s,"\
-		    "setting radio states to ACTIVE\n",
-		    __func__, __LINE__);
-		/** upon connecting to new network - allow radios to be
-		 * reconfigured
-		 */
-		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = AUTOCFG_ACTIVE;
-	}
+	for (i = 0; i < a->num_radios; i++)
+		a->radios[i].state = AUTOCFG_ACTIVE;
 
 	agent_enable_fronthauls(a);
 
