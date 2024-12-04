@@ -3200,6 +3200,8 @@ static int agent_config_get_ap(struct agent_config *a,
 #if (EASYMESH_VERSION >= 6)
 	if (tb[AP_MLD_ID])
 		ap->mld_id = atoi(tb[AP_MLD_ID]->v.string);
+	else
+		ap->mld_id = 0;
 #endif
 	return 0;
 }

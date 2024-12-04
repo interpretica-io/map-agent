@@ -2290,7 +2290,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 	/* 1: mark affiliated APs as non-MLD in both configs */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
-		/* toggle non-guest interfaces */
 		if (apcfg->mld_id) {
 			mlo_update_id_in_configs(apcfg->name, 0);
 			apcfg->mld_id = 0;
