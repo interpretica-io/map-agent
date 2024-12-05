@@ -30,7 +30,4 @@ bool agent_has_active_backhaul(struct agent *a);
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname);
 void agent_trigger_bsta_sync(atimer_t *t);
 void agent_update_active_uplink(struct agent *a, struct netif_bk *bk);
-
-int wifi_bsta_disconnect(struct agent *a, const char *ifname);
-
 #endif

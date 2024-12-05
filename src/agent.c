@@ -4409,7 +4409,7 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 		dynbh_bsta_use_link(a, "none");
 	}
 
-	wifi_bsta_disconnect(a, bk->ifname);
+	wifi_bsta_disconnect(bk, 0);
 	cac_time += 20;
 	if (!a->dynbh_upgrade_ongoing)
 		timer_set(&a->dynbh_scheduler, cac_time * 1000);
@@ -4677,16 +4677,16 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 	del = !strcmp(event, "disconnected");
 
 	/* if scan event and eth backhaul is used - disconnect to prevent loop */
-	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
+	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed") || add)
 			&& agent_is_backhaul_type_eth())
-		wifi_bsta_disconnect(a, ifname);
+		wifi_bsta_disconnect(bk, 0);
 
 	/** if receive scan event from non-active link, while we are not trying
 	 *  to progress or backhaul steer */
 	if ((!strcmp(event, "scan-started") || !strcmp(event, "scan-failed"))
 			&& ((!bk->connected && !a->dynbh_upgrade_ongoing && a->connected))
 			&& !agent_bsta_steer_is_active(bk))
-		wifi_bsta_disconnect(a, ifname);
+		wifi_bsta_disconnect(bk, 0);
 
 	if (!strcmp(event, "scan-failed")) {
 		wifi_bsta_event_scan_failed(a, bk);
@@ -4713,7 +4713,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			dbg("|%s:%d| bsta is not enabled - higher prio is "\
 					"active, disconnect\n",
 					__func__, __LINE__);
-			wifi_bsta_disconnect(a, ifname);
+			wifi_bsta_disconnect(bk, 0);
 			return;
 		}
 
@@ -4837,7 +4837,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 				if (wifi_radio_cac_required(a, re, re->current_channel,
 							    re->current_bandwidth, &cac_time)) {
 					/* Simple disconnect, new connect will do required actions */
-					wifi_bsta_disconnect(a, bk->ifname);
+					wifi_bsta_disconnect(bk, 0);
 					dynbh_bsta_scan_on_enabled(a);
 				}
 			}

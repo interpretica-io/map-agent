@@ -2353,9 +2353,10 @@ int wifi_ubus_get_mld_stations(struct ubus_context *ubus_ctx, struct netif_ap *a
 {
 	return wifi_ubus_get_mld_sta_links(ubus_ctx, ap, NULL, NULL, mlsta, num);
 }
+
 #endif
 
-int wifi_ubus_sta_disconnect_ap(struct ubus_context *ubus_ctx, const char *ifname,
+int wifi_ubus_bsta_disconnect(struct ubus_context *ubus_ctx, struct netif_bk *bk,
 				uint32_t reason)
 {
 	struct blob_buf bb = {};
@@ -2363,9 +2364,15 @@ int wifi_ubus_sta_disconnect_ap(struct ubus_context *ubus_ctx, const char *ifnam
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s\n", ifname, __func__);
+	trace("[%s] %s\n", bk->ifname, __func__);
 
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	snprintf(name, sizeof(name), "wifi.backhaul.%s", bk->ifname);
+#if (EASYMESH_VERSION >= 6)
+	if (bk->cfg->is_mld_netdev)
+		snprintf(name, sizeof(name), "wifi.mld.%s", bk->ifname);
+	else if (bk->is_affiliated_sta)
+		snprintf(name, sizeof(name), "wifi.mld.%s", bk->mld_ifname);
+#endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -2378,7 +2385,7 @@ int wifi_ubus_sta_disconnect_ap(struct ubus_context *ubus_ctx, const char *ifnam
 	blob_buf_free(&bb);
 
 out:
-	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	trace("[%s] %s ret %d\n", bk->ifname, __func__, ret);
 	return ret;
 }
 

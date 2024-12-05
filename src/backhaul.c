@@ -555,7 +555,7 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	char *ifname = bk->ifname;
 
 	if (agent_is_backhaul_type_eth()) {
-		wifi_bsta_disconnect(a, ifname);
+		wifi_bsta_disconnect(bk, 0);
 		return;
 	}
 
@@ -731,10 +731,3 @@ void agent_update_active_uplink(struct agent *a, struct netif_bk *bk)
 	agent_notify_event(a, "map.agent", ev);
 	runCmd("/lib/wifi/multiap set_uplink wifi %s", ifname);
 }
-
-
-int wifi_bsta_disconnect(struct agent *a, const char *ifname)
-{
-	return wifi_sta_disconnect_ap(ifname, 0);
-}
-

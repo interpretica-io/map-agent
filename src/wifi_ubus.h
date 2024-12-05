@@ -66,7 +66,7 @@ int wifi_ubus_get_mld_station(struct ubus_context *ubus_ctx, struct netif_ap *ap
 int wifi_ubus_get_mld_stations(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 			       struct wifi_mlsta *mlsta, int *num);
 #endif
-int wifi_ubus_sta_disconnect_ap(struct ubus_context *ubus_ctx, const char *ifname,
+int wifi_ubus_bsta_disconnect(struct ubus_context *ubus_ctx, struct netif_bk *bk,
 				uint32_t reason);
 int wifi_ubus_subscribe_frame(struct ubus_context *ubus_ctx, const char *ifname,
 			      uint8_t type, uint8_t stype);

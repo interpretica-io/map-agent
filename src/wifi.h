@@ -174,7 +174,7 @@ int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr);
 
 /* WiFi STA interface APIs */
 int wifi_sta_info(const char *ifname, struct wifi_sta *sta);
-int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason);
+int wifi_bsta_disconnect(struct netif_bk *bk, uint32_t reason);
 
 int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow);
 

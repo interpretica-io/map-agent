@@ -398,12 +398,12 @@ int wifi_get_mld_station(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_a
 }
 #endif
 
-int wifi_sta_disconnect_ap(const char *ifname, uint32_t reason)
+int wifi_bsta_disconnect(struct netif_bk *bk, uint32_t reason)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_sta_disconnect_ap(ctx, ifname, reason);
+	ret = wifi_ubus_bsta_disconnect(ctx, bk, reason);
 
 	ubus_free(ctx);
 	return ret;
