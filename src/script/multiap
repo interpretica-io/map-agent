@@ -952,31 +952,42 @@ bsta_scan_on_enabled() {
 	mapagent_onboarded_bands() {
 		config_get band $1 band
 		config_get onboarded $1 onboarded "0"
+		config_get is_mld $1 is_mld "0"
 
-		[ "$onboarded" = "0" ] && return
+		[ "$onboarded" = "0" -o "$is_mld" = "1" ] && return
 
 		onboarded_bands="$onboarded_bands $band"
 	}
 
 	mapagent_enable_bk() {
 		config_get ifname $1 ifname
-		config_get band $1 band
+		config_get bands $1 band
 		config_get enabled $1 enabled
 		config_get ssid $1 ssid
+		config_get mld_id $1 mld_id "0"
+		config_get is_mld $1 is_mld "0"
 
 		[ "$enabled" = "0" ] && return
 
 		for onboarded_band in $onboarded_bands
 		do
-			[ "$onboarded_band" != "$band" ] && continue
+			for band in $bands
+			do
+				echo onboarded_band=$onboarded_band band=$band
+				[ "$onboarded_band" != "$band" ] && continue
 
-			[ -n "$ifname" ] || return
+				# skip affiliated APs, interact directly with mld dev
+				[ "$mld_id" != "0" -a "$is_mld" = "0" ] && continue
 
-			network_id=$(get_network_id $ifname)
-			logger -t multiap "bsta_scan_on_enabled $ifname $band id ${network_id}"
-			wpa_cli -i "$ifname" enable_network $network_id > /dev/null 2>&1
-			wpa_cli -i "$ifname" reconnect > /dev/null 2>&1
-			wpa_cli -i "$ifname" save_config > /dev/null 2>&1
+				[ -n "$ifname" ] || return
+
+				network_id=$(get_network_id $ifname)
+				logger -t multiap "bsta_scan_on_enabled $ifname $band id ${network_id}"
+				wpa_cli -i "$ifname" enable_network $network_id > /dev/null 2>&1
+				wpa_cli -i "$ifname" reconnect > /dev/null 2>&1
+				wpa_cli -i "$ifname" save_config > /dev/null 2>&1
+				break;
+			done
 		done
 	}
 
