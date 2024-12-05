@@ -479,7 +479,7 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
 		  __func__, __LINE__, c->bh_miss_tmo);
 
-	if (c->bh_miss_tmo)
+	if (c->bh_miss_tmo && timer_remaining_ms(&a->bh_lost_timer) == -1)
 		/* Trigger bh link loss timer */
 		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 
@@ -539,6 +539,10 @@ void agent_check_bsta_connections(struct agent *a)
 	agent_config_reload(a);
 
 	list_for_each_entry(bk, &a->bklist, list) {
+#if (EASYMESH_VERSION >= 6)
+		if (bk->is_affiliated_sta && !bk->cfg->is_mld_netdev)
+			continue;
+#endif
 		agent_manage_bsta(a, bk);
 
 		if (bk->connected)

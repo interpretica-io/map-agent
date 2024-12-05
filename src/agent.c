@@ -6788,7 +6788,6 @@ static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 		uint8_t link_id;
 		int num_sta;
 		enum wifi_band band;
-		uint32_t freq = 0;
 
 		blobmsg_parse(mlo_links, ARRAY_SIZE(mlo_links), data,
 			blobmsg_data(msg), blobmsg_data_len(msg));
@@ -6818,11 +6817,6 @@ static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 			mld->num_affiliated_bsta++;
 		}
 
-
-		if (data[4])
-			freq = blobmsg_get_u32(data[4]);
-
-		bk_toggle(a, bk, bk->bssid, freq);
 		break;
 	}
 }
@@ -6890,8 +6884,11 @@ void parse_sta_mld(struct ubus_request *req, int type,
 	memcpy(mld->macaddr, macaddr, 6);
 	memcpy(mld->bssid, bssid, 6);
 
-	if (bk->cfg->is_mld_netdev && !hwaddr_is_zero(bssid))
+	if (bk->cfg->is_mld_netdev && !hwaddr_is_zero(bssid)) {
 		bk->mld = mld;
+		memcpy(bk->macaddr, macaddr, 6);
+		memcpy(bk->bssid, bssid, 6);
+	}
 
 	if (tb[6] && !bk->cfg->is_mld_netdev) {
 		struct blob_attr *link = NULL;
@@ -6913,7 +6910,8 @@ void parse_sta_mld(struct ubus_request *req, int type,
 		}
 	}
 
-	bk_toggle(a, bk, bssid, 0);
+	if (!bk->is_affiliated_sta || bk->cfg->is_mld_netdev)
+		bk_toggle(a, bk, bssid, 0);
 }
 #endif
 
@@ -7422,8 +7420,10 @@ int agent_init_interfaces(struct agent *a)
 				bn->cfg = b;
 				bn->agent = a;
 #if (EASYMESH_VERSION >= 6)
-				if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
+				if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA) {
 					strncpy(bn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
+					bn->is_affiliated_sta = true;
+				}
 #endif
 
 			}
@@ -7432,8 +7432,10 @@ int agent_init_interfaces(struct agent *a)
 			bn->agent = a;
 #if (EASYMESH_VERSION >= 6)
 			bn->is_affiliated_sta = false;
-			if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
+			if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA) {
 				strncpy(bn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
+				bn->is_affiliated_sta = true;
+			}
 			if (b->is_mld_netdev && bn->mld) {
 				agent_clean_affiliated_bsta_mld(bn->mld);
 			}

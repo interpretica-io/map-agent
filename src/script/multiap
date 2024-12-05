@@ -973,7 +973,6 @@ bsta_scan_on_enabled() {
 		do
 			for band in $bands
 			do
-				echo onboarded_band=$onboarded_band band=$band
 				[ "$onboarded_band" != "$band" ] && continue
 
 				# skip affiliated APs, interact directly with mld dev
