@@ -2298,7 +2298,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 	/* 2: re-affiliate APs to appropriate MLDs based on rcvd config */
 	for (i = 0; i < num_mlds; i++) {
-		struct mld_credential *mld;
 		uint8_t num_affiliated_aps;
 		bool mld_complete = false;
 		bool mac_present = false;
@@ -2328,12 +2327,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 		num_affiliated_aps = tlv_data[offset++];
 
-		mld = agent_get_ap_mld_credential_by_ssid(&a->cfg, (char *)ssid);
-		if (mld)
-			id = mld->id;
-		else
-			id = a->cfg.num_mld + 1;
-
 		for (j = 0; j < num_affiliated_aps; j++) {
 			struct wifi_radio_element *re;
 			uint8_t ruid[6] = {0};
@@ -2345,8 +2338,8 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			offset += 6;
 
 			offset += 6; /* skip Affiliated_AP_MAC_Addr */
-			//id = tlv_data[offset++];
-			offset++; /* ID */
+			id = tlv_data[offset++];
+			//offset++; /* ID */
 			offset += 18; /* step past reserved bytes */
 
 			re = wifi_get_radio_by_mac(a, ruid);
