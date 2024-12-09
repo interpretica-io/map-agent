@@ -2298,7 +2298,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 	/* 2: re-affiliate APs to appropriate MLDs based on rcvd config */
 	for (i = 0; i < num_mlds; i++) {
-		struct mld_credential *mld;
 		uint8_t num_affiliated_aps;
 		bool mld_complete = false;
 		bool mac_present = false;
@@ -2328,16 +2327,11 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 		num_affiliated_aps = tlv_data[offset++];
 
-		mld = agent_get_ap_mld_credential_by_ssid(&a->cfg, (char *)ssid);
-		if (mld)
-			id = mld->id;
-		else
-			id = a->cfg.num_mld + 1;
-
 		for (j = 0; j < num_affiliated_aps; j++) {
+			struct mld_credential *mld;
 			struct wifi_radio_element *re;
 			uint8_t ruid[6] = {0};
-			char type[16] = {0};
+			enum mld_type type;
 			char *key = NULL;
 
 			mac_present = (tlv_data[offset++] & AP_MLD_CONF_AP_MLD_ADDR_VALID);
@@ -2364,15 +2358,26 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				continue;
 			}
 
+			mld = agent_get_ap_mld_credential_by_ssid(&a->cfg, (char *)ssid);
+			if (mld)
+				id = mld->id;
+			else {
+				id = agent_get_first_available_mld_id(&a->cfg);
+				if (id == 255) {
+					warn("%s: No more MLD ID's available, skip ssid:%s\n", __func__, ssid);
+					return -1;
+				}
+			}
+
 			/* Add or update mld/wifi-mld sections in both config files */
 			if (mld_complete == false) {
 				key = apcfg->key;
 				if (apcfg->multi_ap == 1)
-					strncpy(type, "backhaul", 15);
+					type = MLD_TYPE_BACKHAUL_BSS;
 				else if (apcfg->multi_ap == 3)
-					strncpy(type, "combined", 15);
+					type = MLD_TYPE_COMBINED_BSS;
 				else
-					strncpy(type, "fronthaul", 15);
+					type = MLD_TYPE_FRONTHAUL_BSS;
 
 				uci_apply_agent_mld_config(&a->cfg, id,
 							   (char *)ssid,
@@ -2382,7 +2387,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 							      key);
 			}
 
-			if (!mld_complete && strlen((char *)ssid) && key && strlen(type))
+			if (!mld_complete && strlen((char *)ssid) && key)
 				mld_complete = true;
 
 			/* Set mld_id/mld in ap/wifi-iface sections of cfg files */
@@ -2443,13 +2448,13 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	for (i = 0; i < num_affiliated_bstas; i++) {
 		bool affiliated_mac_present = false;
 		struct mld_credential *mld = NULL;
+		char *ssid = NULL, *key = NULL;
 		struct wifi_radio_element *re;
 		struct netif_bkcfg *bkcfg;
 		uint8_t ruid[6] = {0};
 		char mldname[16] = {0};
 		char idstr[4] = {0};
-		char *ssid = NULL, *key = NULL;
-		uint8_t id = 0;
+		uint8_t id;
 
 		UNUSED(affiliated_mac_present);
 
@@ -2468,12 +2473,6 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			continue;
 		}
 
-		mld = agent_get_bsta_mld_credential(&a->cfg);
-		if (mld)
-			id = mld->id;
-		else
-			id = a->cfg.num_mld + 1;
-
 		/* Base bsta section available only if band supported by default */
 		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
 		if (!bkcfg) {
@@ -2482,12 +2481,19 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			continue;
 		}
 
+		mld = agent_get_bsta_mld_credential(&a->cfg);
 		if (mld) {
 			ssid = (char *)mld->ssid;
 			key = (char *)mld->key;
+			id = mld->id;
 		} else if (bkcfg->onboarded) {
 			ssid = bkcfg->ssid;
 			key = bkcfg->key;
+			id = agent_get_first_available_mld_id(&a->cfg);
+			if (id == 255) {
+				warn("%s: No more MLD ID's available, skip ssid:%s\n", __func__, ssid);
+				return -1;
+			}
 		} else {
 			warn("%s: bsta:%s is not onboarded and mld was not found, skipping\n",
 			     __func__, bkcfg->name);
@@ -2495,7 +2501,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		}
 
 		/* Update mapagent config: mld & bsta sections */
-		uci_apply_agent_mld_config(&a->cfg, id, ssid, key, "station",
+		uci_apply_agent_mld_config(&a->cfg, id, ssid, key, MLD_TYPE_BACKHAUL_STA,
 					   0, re->band);
 		uci_apply_agent_bsta_config(&a->cfg, id, ssid, key, re->band);
 		snprintf(idstr, sizeof(idstr), "%d", id);

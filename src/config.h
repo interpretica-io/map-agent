@@ -413,13 +413,17 @@ struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    char *ssid);
 struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
 						      const char *ifname);
+
+uint8_t agent_get_first_available_mld_id(struct agent_config *cfg);
 struct mld_credential *agent_get_bsta_mld_credential(struct agent_config *cfg);
 struct mld_credential *agent_get_ap_mld_credential_by_ssid(struct agent_config *cfg,
 							     char *ssid);
+struct mld_credential *agent_get_mld_credential_by_id(struct agent_config *cfg,
+						      uint8_t id);
 int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid,
 			        char *key, enum wifi_band band);
 int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
-			       char *key, char *type, uint16_t vlanid,
+			       char *key, enum mld_type type, uint16_t vlanid,
 			       enum wifi_band band);
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 			 char *ssid, char *key);

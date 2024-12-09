@@ -1394,6 +1394,18 @@ struct netif_bkcfg *create_backhaul_iface_config(struct agent_config *cfg,
 }
 
 #if (EASYMESH_VERSION >= 6)
+uint8_t agent_get_first_available_mld_id(struct agent_config *cfg)
+{
+	uint8_t i;
+
+	/* TODO: maximum ap/bsta number of MLDs, rather than arbitrary 16 */
+	for (i = 1; i <= 16; i++) {
+		if (!agent_get_mld_credential_by_id(cfg, i))
+			return i;
+	}
+
+	return 255;
+}
 struct mld_credential *agent_get_bsta_mld_credential(struct agent_config *cfg)
 {
 	struct mld_credential *mld = NULL;
@@ -1643,15 +1655,15 @@ out:
 }
 
 int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
-			       char *key, char *type, uint16_t vlanid,
+			       char *key, enum mld_type type, uint16_t vlanid,
 			       enum wifi_band band)
 {
 	struct mld_credential *mld = NULL;
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct uci_section *section;
+	char typestr[16] = {0};
 	char ifname[16] = {0};
-	bool updated = false;
 	char idstr[4] = {0};
 	int rc = -1;
 
@@ -1660,11 +1672,25 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 		return -1;
 	}
 
+	if (type == MLD_TYPE_BACKHAUL_BSS)
+		strcpy(typestr, "backhaul");
+	else if (type == MLD_TYPE_FRONTHAUL_BSS)
+		strcpy(typestr, "fronthaul");
+	else if (type == MLD_TYPE_COMBINED_BSS)
+		strcpy(typestr, "combined");
+	else if (type == MLD_TYPE_BACKHAUL_STA)
+		strcpy(typestr, "station");
+	else {
+		warn("%s: invalid MLD type\n", __func__);
+		return -1;
+	}
+
+
 	warn("Applying map-agent MLD configuration:\n");
 	warn("  - ID              : %d\n", id);
 	warn("  - SSID            : %s\n", ssid);
 	warn("  - NETWORK_KEY     : %s\n", key);
-	warn("  - TYPE            : %s\n", type);
+	warn("  - TYPE            : %s\n", typestr);
 	warn("  - VLANID          : %d\n", vlanid);
 
 
@@ -1689,7 +1715,10 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 			warn("%s: OOM!\n", __func__);
 			goto out;
 		}
-	}
+	} else
+		mld->id = id;
+
+	mld->type = type;
 
 	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
 	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
@@ -1702,7 +1731,6 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 			dbg("%s: setting value band:%d\n", __func__, band);
 			set_value(ctx, pkg, section, "band", bandstr, UCI_TYPE_LIST);
 			mld->band |= band;
-			updated = true;
 		}
 	}
 
@@ -1710,39 +1738,27 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);
 		set_value(ctx, pkg, section, "ssid", ssid, UCI_TYPE_STRING);
 		strncpy((char *) mld->ssid, ssid, 32);
-		updated = true;
 	}
+
 	if (key && strlen(key)) {
 		dbg("%s: setting value key:%s\n", __func__, key);
 		set_value(ctx, pkg, section, "key", key, UCI_TYPE_STRING);
 		strncpy((char *) mld->key, key, 64);
-		updated = true;
 	}
-	if (type && strlen(type)) {
-		dbg("%s: setting value type:%s\n", __func__, type);
-		set_value(ctx, pkg, section, "type", type, UCI_TYPE_STRING);
-		if (!strcmp(type, "backhaul"))
-			mld->type = MLD_TYPE_BACKHAUL_BSS;
-		else if (!strcmp(type, "fronthaul"))
-			mld->type = MLD_TYPE_FRONTHAUL_BSS;
-		else if (!strcmp(type, "combined"))
-			mld->type = MLD_TYPE_COMBINED_BSS;
-		else if (!strcmp(type, "station"))
-			mld->type = MLD_TYPE_BACKHAUL_STA;
-		updated = true;
-	}
+
 	if (is_vid_valid(vlanid)) {
 		char vlanidstr[5] = {0};
 
 		snprintf(vlanidstr, sizeof(vlanidstr), "%d", vlanid);
 		set_value(ctx, pkg, section, "vid", vlanidstr, UCI_TYPE_STRING);
 		mld->vlanid = vlanid;
-		updated = true;
 	}
 
-	if (updated) {
-		uci_commit(ctx, &pkg, false);
-	}
+	dbg("%s: setting value type:%s\n", __func__, typestr);
+	set_value(ctx, pkg, section, "type", typestr, UCI_TYPE_STRING);
+
+
+	uci_commit(ctx, &pkg, false);
 
 	rc = 0;
 out:
@@ -3494,7 +3510,8 @@ static int agent_config_get_mld(struct agent_config *a,
 				warn("%s: OOM!\n", __func__);
 				return -1;
 			}
-		}
+		} else
+			a->num_mld++;
 	} else {
 		warn("%s: MLD section missing ID!\n", __func__);
 		return -1;
@@ -3566,9 +3583,7 @@ static int agent_config_get_mld(struct agent_config *a,
 		}
 	}
 
-	a->num_mld++;
 	return 0;
-
 }
 
 static int agent_config_get_wifi_device(struct agent_config *a,
