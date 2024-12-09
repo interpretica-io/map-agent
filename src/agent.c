@@ -6356,7 +6356,7 @@ static void bk_toggle(struct agent *a, struct netif_bk *bk,
 				dynbh_handle_bh_lost(a, bk);
 
 				if (agent_get_backhaul_ifname(a, ul_ifname)
-					&& strncmp(ul_ifname, bk->ifname, IFNAMSIZ))
+					&& !strncmp(ul_ifname, bk->ifname, IFNAMSIZ))
 					agent_exec_platform_scripts("unset_uplink wifi");
 			}
 		}
