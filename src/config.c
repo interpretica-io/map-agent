@@ -4311,18 +4311,23 @@ int clean_all_dpp_uris(struct agent_config *cfg)
 }
 #endif
 #if (EASYMESH_VERSION >= 6)
-void clean_mld(struct mld_credential *mld)
+void clean_mld_credential(struct mld_credential *mld)
 {
-	list_del(&mld->list);
-	free(mld);
+	if (mld) {
+		list_del(&mld->list);
+		free(mld);
+	}
 }
 
 int clean_all_mlds(struct agent_config *cfg)
 {
 	struct mld_credential *p = NULL, *tmp;
 
+	if (list_empty(&cfg->mldlist))
+		return 0;
+
 	list_for_each_entry_safe(p, tmp, &cfg->mldlist, list) {
-		clean_mld(p);
+		clean_mld_credential(p);
 	}
 
 	return 0;

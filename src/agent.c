@@ -637,7 +637,7 @@ struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
 #if (EASYMESH_VERSION >=6)
 struct netif_mld *agent_get_netif_ap_mld_ssid(struct agent *a, const char *ssid)
 {
-	struct netif_mld *mld;
+	struct netif_mld *mld = NULL;
 
 	list_for_each_entry(mld, &a->apmldlist, list) {
 		if (!strncmp(ssid, mld->ssid, 32))
@@ -649,7 +649,7 @@ struct netif_mld *agent_get_netif_ap_mld_ssid(struct agent *a, const char *ssid)
 
 struct netif_mld *agent_get_netif_ap_mld_ifname(struct agent *a, const char *ifname)
 {
-	struct netif_mld *mld;
+	struct netif_mld *mld = NULL;
 
 	list_for_each_entry(mld, &a->apmldlist, list) {
 		if (!strncmp(ifname, mld->ifname, sizeof(mld->ifname)))
@@ -679,6 +679,7 @@ struct netif_mld *agent_alloc_netif_mld_ssid(struct agent *a, const char *ssid)
 	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
 	list_add_tail(&mld->list, &a->apmldlist);
 	a->num_ap_mld++;
+
 	return mld;
 }
 
@@ -702,6 +703,7 @@ struct netif_mld *agent_alloc_netif_mld_ifname(struct agent *a, const char *ifna
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname));
 	list_add_tail(&mld->list, &a->apmldlist);
 	a->num_ap_mld++;
+
 	return mld;
 }
 
@@ -773,6 +775,7 @@ struct sta_mld *agent_alloc_sta_mld(struct agent *a, struct netif_mld *mld,
 	memcpy(s->macaddr, macaddr, 6);
 
 	list_add_tail(&s->list, &mld->stamldlist);
+
 	return s;
 }
 
@@ -789,6 +792,7 @@ struct bsta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
 	bsta->emlsr_enabled = caps->bsta_emlsr_support;
 	bsta->emlmr_enabled = caps->bsta_emlmr_support;
 	a->has_bstamld = true;
+
 	return bsta;
 }
 #endif
@@ -2032,8 +2036,9 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 			continue;
 
 		for (j = (i + 1); j < mld->num_affiliated_sta; j++)
-			mld->affiliated_sta[i] = mld->affiliated_sta[j];
+			mld->affiliated_sta[j-1] = mld->affiliated_sta[j];
 
+		mld->affiliated_sta[j] = NULL;
 		mld->num_affiliated_sta--;
 	}
 
@@ -2042,7 +2047,6 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 		free(mld);
 	}
 
-
 	return 0;
 }
 
@@ -2050,26 +2054,28 @@ int wifi_sta_mld_del_sta(struct agent *a, struct sta *s)
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 {
 	struct bsta_mld *mld;
-	int i;
+	int i, j;
 
-	if (bk->cfg->is_mld_netdev)
+	if (!bk || bk->cfg->is_mld_netdev)
 		return -1;
 
 	mld = bk->mld;
 	for (i = 0; i < mld->num_affiliated_bsta; i++) {
-		int j;
-
-		if (memcmp(mld->affiliated_bsta[i]->macaddr, bk->macaddr, 6))
-			continue;
-
-		for (j = (i + 1); j < mld->num_affiliated_bsta; j++)
-			mld->affiliated_bsta[i] = mld->affiliated_bsta[j];
-
-		mld->num_affiliated_bsta--;
-		bk->mld = NULL;
-		bk->is_affiliated_sta = false;
-		break;
+		if (!memcmp(mld->affiliated_bsta[i]->macaddr, bk->macaddr, 6))
+			break;
 	}
+
+	if (i == mld->num_affiliated_bsta)
+		return -1;
+
+	for (j = (i + 1); j < mld->num_affiliated_bsta; j++)
+		mld->affiliated_bsta[j-1] = mld->affiliated_bsta[j];
+
+	mld->affiliated_bsta[j] = NULL;
+	mld->num_affiliated_bsta--;
+
+	bk->mld = NULL;
+	bk->is_affiliated_sta = false;
 
 	return 0;
 }
@@ -2083,6 +2089,12 @@ static int wifi_mld_del_ap(struct agent *a, struct netif_ap *ap)
 	if (!ap->is_affiliated_ap)
 		return -1;
 
+	if (!ap->mld) {
+		warn("|%s:%d| MLD for given netif is not assigned!\n",
+		     __func__, __LINE__);
+		return -1;
+	}
+
 	mld = ap->mld;
 
 	for (i = 0; i < mld->num_affiliated_ap; i++) {
@@ -2092,8 +2104,9 @@ static int wifi_mld_del_ap(struct agent *a, struct netif_ap *ap)
 			continue;
 
 		for (j = (i + 1); j < mld->num_affiliated_ap; j++)
-			mld->affiliated_ap[i] = mld->affiliated_ap[j];
+			mld->affiliated_ap[j-1] = mld->affiliated_ap[j];
 
+		mld->affiliated_ap[j] = NULL;
 		mld->num_affiliated_ap--;
 	}
 
@@ -8002,15 +8015,19 @@ static void netif_free(struct agent *a, struct netif_ap *n)
 
 void clear_aplist(struct agent *a)
 {
-	struct netif_ap *p, *tmp;
+	struct netif_ap *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &a->aplist, list) {
 		netif_free(a, p);
 	}
 }
 
-void clear_bk(struct netif_bk *bk)
+void clear_bk(struct agent *a, struct netif_bk *bk)
 {
+#if (EASYMESH_VERSION >= 6)
+	if (bk->is_affiliated_sta)
+		wifi_sta_mld_del_bsta(a, bk);
+#endif
 	list_del(&bk->list);
 	free(bk);
 }
@@ -8020,7 +8037,7 @@ void clear_bklist(struct agent *a)
 	struct netif_bk *p, *tmp;
 
 	list_for_each_entry_safe(p, tmp,  &a->bklist, list)
-		clear_bk(p);
+		clear_bk(a, p);
 }
 
 void clear_wdslist(struct agent *a)
@@ -8079,7 +8096,7 @@ void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld)
 {
 	int i;
 
-	for (i = (mld->num_affiliated_bsta - 1); i >= 0; i--) {
+	for (i = 0; i < mld->num_affiliated_bsta; i++) {
 		struct netif_bk *bk = mld->affiliated_bsta[i];
 
 		if (!bk)
@@ -8100,8 +8117,8 @@ void agent_clear_bsta_mld(struct agent *a)
 
 	agent_clean_affiliated_bsta_mld(mld);
 
-	if (mld->cred) {
-		clean_mld(mld->cred);
+	if (!list_empty(&a->cfg.mldlist)) {
+		clean_mld_credential(mld->cred);
 		mld->cred = NULL;
 	}
 
@@ -8127,21 +8144,22 @@ void agent_clean_affiliated_ap_mld(struct netif_mld *mld)
 }
 
 
-void agent_free_ap_mld(struct netif_mld *mld)
+void agent_free_ap_mld(struct agent *a, struct netif_mld *mld)
 {
 	agent_clean_affiliated_ap_mld(mld);
 
-	if (mld->cfg) {
-		clean_mld(mld->cfg);
+	if (!list_empty(&a->cfg.mldlist)) {
+		clean_mld_credential(mld->cfg);
 		mld->cfg = NULL;
 	}
+
 	list_del(&mld->list);
 	free(mld);
 }
 
 void clear_apmldlist(struct agent *a)
 {
-	struct netif_mld *mld, *tmp;
+	struct netif_mld *mld = NULL, *tmp;
 
 	list_for_each_entry_safe(mld, tmp,  &a->apmldlist, list) {
 		struct sta_mld *smld = NULL, *stmp;
@@ -8149,7 +8167,7 @@ void clear_apmldlist(struct agent *a)
 		list_for_each_entry_safe(smld, stmp,  &mld->stamldlist, list)
 			agent_free_sta_mld(smld);
 
-		agent_free_ap_mld(mld);
+		agent_free_ap_mld(a, mld);
 	}
 
 	a->num_ap_mld = 0;

@@ -1702,11 +1702,6 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 	agent_exec_platform_scripts(fmt);
 
 	list_for_each_entry_safe(bk, tmp, &a->bklist, list) {
-		if (!bk->cfg->is_mld_netdev) {
-			if (bk->is_affiliated_sta && bk->cfg->band & band)
-				wifi_sta_mld_del_bsta(a, bk);
-		}
-
 		if (!(bk->cfg->band & band))
 			continue;
 
@@ -1717,7 +1712,7 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 		}
 
 		clean_bk(bk->cfg);
-		clear_bk(bk);
+		clear_bk(a, bk);
 	}
 
 	agent_config_reload(a);

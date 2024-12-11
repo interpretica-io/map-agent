@@ -427,7 +427,7 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 			       enum wifi_band band);
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 			 char *ssid, char *key);
-void clean_mld(struct mld_credential *mld);
+void clean_mld_credential(struct mld_credential *mld);
 int clean_all_mlds(struct agent_config *cfg);
 #endif
 #endif
