@@ -5347,8 +5347,10 @@ static void parse_radio_mlo_ap_caps(struct ubus_request *req, int type,
 	static const struct blobmsg_policy stats_attr[] = {
 		[0] = { .name = "emlsr_supported", .type = BLOBMSG_TYPE_INT8 },
 		[1] = { .name = "emlmr_supported", .type = BLOBMSG_TYPE_INT8 },
-		[2] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
-		[3] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "nstr", .type = BLOBMSG_TYPE_INT8 },
+		[3] = { .name = "str", .type = BLOBMSG_TYPE_INT8 },
+		[4] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
+		[5] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
 
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
@@ -5366,13 +5368,19 @@ static void parse_radio_mlo_ap_caps(struct ubus_request *req, int type,
 
 		if (tb[1])
 			re->wifi7_caps.ap_emlmr_support = !!blobmsg_get_u8(tb[1]);
+
+		if (tb[2])
+			re->wifi7_caps.ap_nstr_support = !!blobmsg_get_u8(tb[2]);
+
+		if (tb[3])
+			re->wifi7_caps.ap_str_support = !!blobmsg_get_u8(tb[3]);
 	}
 
-	if (tb[2])
-		re->wifi7_caps.max_ap_links = blobmsg_get_u32(tb[2]);
+	if (tb[4])
+		re->wifi7_caps.max_ap_links = blobmsg_get_u32(tb[4]);
 
-	if (tb[3])
-		re->wifi7_caps.ap_ttlm = blobmsg_get_u32(tb[3]);
+	if (tb[5])
+		re->wifi7_caps.ap_ttlm = blobmsg_get_u32(tb[5]);
 }
 
 static void parse_radio_mlo_bsta_caps(struct ubus_request *req, int type,
@@ -5382,8 +5390,10 @@ static void parse_radio_mlo_bsta_caps(struct ubus_request *req, int type,
 	static const struct blobmsg_policy stats_attr[] = {
 		[0] = { .name = "emlsr_supported", .type = BLOBMSG_TYPE_INT8 },
 		[1] = { .name = "emlmr_supported", .type = BLOBMSG_TYPE_INT8 },
-		[2] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
-		[3] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
+		[2] = { .name = "nstr", .type = BLOBMSG_TYPE_INT8 },
+		[3] = { .name = "str", .type = BLOBMSG_TYPE_INT8 },
+		[4] = { .name = "max_links", .type = BLOBMSG_TYPE_INT32 },
+		[5] = { .name = "ttlm", .type = BLOBMSG_TYPE_INT32 },
 
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
@@ -5401,12 +5411,18 @@ static void parse_radio_mlo_bsta_caps(struct ubus_request *req, int type,
 
 		if (tb[1])
 			re->wifi7_caps.bsta_emlmr_support = !!blobmsg_get_u8(tb[1]);
-	}
-	if (tb[2])
-		re->wifi7_caps.max_bsta_links = blobmsg_get_u32(tb[2]);
 
-	if (tb[3])
-		re->wifi7_caps.bsta_ttlm = blobmsg_get_u32(tb[3]);
+		if (tb[2])
+			re->wifi7_caps.bsta_nstr_support = !!blobmsg_get_u8(tb[2]);
+
+		if (tb[3])
+			re->wifi7_caps.bsta_str_support = !!blobmsg_get_u8(tb[3]);
+	}
+	if (tb[4])
+		re->wifi7_caps.max_bsta_links = blobmsg_get_u32(tb[4]);
+
+	if (tb[5])
+		re->wifi7_caps.bsta_ttlm = blobmsg_get_u32(tb[5]);
 }
 #endif
 
