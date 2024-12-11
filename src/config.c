@@ -1400,7 +1400,10 @@ uint8_t agent_get_first_available_mld_id(struct agent_config *cfg)
 
 	/* TODO: maximum ap/bsta number of MLDs, rather than arbitrary 16 */
 	for (i = 1; i <= 16; i++) {
-		if (!agent_get_mld_credential_by_id(cfg, i))
+		struct mld_credential *mld;
+
+		mld = agent_get_mld_credential_by_id(cfg, i);
+		if (!mld || !mld->enabled)
 			return i;
 	}
 
@@ -3646,6 +3649,7 @@ int agent_config_load(struct agent_config *cfg)
 	a->own_peer->e_req.num_bsta = 0;
 #endif
 #if (EASYMESH_VERSION >= 6)
+	clean_all_mlds(cfg);
 	cfg->num_mld = 0;
 #endif
 #endif

@@ -245,7 +245,6 @@ struct netif_mld {
 	bool enabled;
 	bool torndown;
 	//enum wifi_iface_mode mode;
-	struct mld_credential *cfg;
 
 	bool ap_str_enabled;
 	bool ap_nstr_enabled;
@@ -411,7 +410,6 @@ struct bsta_mld {
 	struct netif_bk *affiliated_bsta[MAX_AFFILIATED_BSTA_LINKS_NUM];
 
 	struct list_head list;
-	struct mld_credential *cred;
 };
 #endif
 

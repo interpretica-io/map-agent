@@ -6848,7 +6848,6 @@ void parse_sta_mld(struct ubus_request *req, int type,
 	};
 	struct netif_bk *bk = (struct netif_bk *)req->priv;
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
-	struct mld_credential *creds = NULL;
 	struct wifi_radio_element *re;
 	struct agent *a = bk->agent;
 	uint8_t macaddr[6] = {0};
@@ -6890,9 +6889,6 @@ void parse_sta_mld(struct ubus_request *req, int type,
 		err("|%s:%d| failed to alloc bSTA MLD ifname:%s\n", __func__, __LINE__, ifname);
 		return;
 	}
-	creds = agent_get_mld_credential_by_ifname(&a->cfg, ifname);
-	if (creds)
-		mld->cred = creds;
 
 	memcpy(mld->macaddr, macaddr, 6);
 	memcpy(mld->bssid, bssid, 6);
@@ -8117,11 +8113,6 @@ void agent_clear_bsta_mld(struct agent *a)
 
 	agent_clean_affiliated_bsta_mld(mld);
 
-	if (!list_empty(&a->cfg.mldlist)) {
-		clean_mld_credential(mld->cred);
-		mld->cred = NULL;
-	}
-
 	a->has_bstamld = false;
 }
 
@@ -8147,11 +8138,6 @@ void agent_clean_affiliated_ap_mld(struct netif_mld *mld)
 void agent_free_ap_mld(struct agent *a, struct netif_mld *mld)
 {
 	agent_clean_affiliated_ap_mld(mld);
-
-	if (!list_empty(&a->cfg.mldlist)) {
-		clean_mld_credential(mld->cfg);
-		mld->cfg = NULL;
-	}
 
 	list_del(&mld->list);
 	free(mld);
