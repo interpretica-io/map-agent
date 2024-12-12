@@ -2056,7 +2056,7 @@ int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 	struct bsta_mld *mld;
 	int i, j;
 
-	if (!bk || bk->cfg->is_mld_netdev)
+	if (!bk || bk->cfg->is_mld_netdev || !bk->mld)
 		return -1;
 
 	mld = bk->mld;
