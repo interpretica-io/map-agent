@@ -5059,6 +5059,7 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 {
 	struct tlv_associated_sta_mld_config *data;
 	struct tlv *t;
+	uint8_t caps_flag = 0;
 	int offset = 0;
 	int ret;
 	int i;
@@ -5074,7 +5075,17 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 	offset += 6;
 	memcpy(data->ap_mld_macaddr, mld->bssid, 6);
 	offset += 6;
-	data->flag = STA_MLD_CONFIG_EMLSR; /* FIXME: read dynamically */
+
+	/* STR/NSTR/EMLSR/EMLMR */
+	if (mld->str_enabled)
+		caps_flag |= STA_MLD_CONFIG_STR;
+	if (mld->nstr_enabled)
+		caps_flag |= STA_MLD_CONFIG_NSTR;
+	if (mld->emlsr_enabled)
+		caps_flag |= STA_MLD_CONFIG_EMLSR;
+	if (mld->emlmr_enabled)
+		caps_flag |= STA_MLD_CONFIG_EMLMR;
+	data->flag = caps_flag;
 	offset += 1;
 
 	offset += 18; /* reserved */

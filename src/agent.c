@@ -53,6 +53,7 @@
 #include <easymesh.h>
 #include <dirent.h>
 
+#include <wifiutils.h>
 #include "timer.h"
 #include "utils/1905_ubus.h"
 #include "utils/utils.h"
@@ -2056,6 +2057,7 @@ int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 	struct bsta_mld *mld;
 	int i, j;
 
+	/* bk->mld may be NULL if bSTAMLD is not connected (Eth backhaul) */
 	if (!bk || bk->cfg->is_mld_netdev || !bk->mld)
 		return -1;
 
@@ -2473,7 +2475,7 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 	return best;
 }
 
-static int wifi_parse_frame(struct agent *a, struct json_object *frameobj)
+static int wifi_parse_assoc_frame(struct agent *a, struct json_object *frameobj)
 {
 	struct wifi_assoc_frame *new, *old;
 	struct sta *s;
@@ -2740,6 +2742,85 @@ static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
 	return -1;
 }
 
+#if (EASYMESH_VERSION >= 6)
+/* frame starting from payload, skipping header */
+int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
+		       uint8_t *assocframe, int framelen)
+{
+	uint8_t *ml;
+	uint8_t *ml_ctrl;
+	uint8_t type;
+	uint8_t presence_bmp[2];
+
+	bool linkid_info_present;
+	bool bss_param_chg_present;
+	bool medium_sync_present;
+	bool eml_caps_present;
+
+	bool mld_caps_ops_present;
+	uint8_t *common_info;
+	size_t pos;
+
+	ml = wifi_find_ie_ext(assocframe, framelen, IE_EXT_ML);
+	if (!ml) {
+		dbg("%s: frame did not include ML IE\n", __func__);
+		return -1;
+	}
+
+	ml_ctrl = ml + 3;
+	type = ml_ctrl[0] & 0x7;
+	presence_bmp[0] = (ml_ctrl[0] & 0xf0) >> 4;
+	presence_bmp[1] = ml_ctrl[1];
+
+	if (type != 0) {
+		dbg("%s: ML IE type non-zero\n", __func__);
+		return -1;
+	}
+
+	linkid_info_present = !!(presence_bmp[0] & 0x1);
+	bss_param_chg_present = !!(presence_bmp[0] & 0x2);
+	medium_sync_present = !!(presence_bmp[0] & 0x4);
+	eml_caps_present = !!(presence_bmp[0] & 0x8);
+
+	mld_caps_ops_present = !!(presence_bmp[1] & 0x1);
+	common_info = &ml_ctrl[2];
+	pos = 1;
+
+	if (linkid_info_present)
+		pos += 1;
+
+	if (bss_param_chg_present)
+		pos += 1;
+
+	if (medium_sync_present)
+		pos += 2;
+
+	if (eml_caps_present) {
+		uint8_t *eml_caps = &common_info[pos];
+
+		stamld->emlsr_enabled = !!(eml_caps[0] & BIT(0)) ? true : false;
+		stamld->emlmr_enabled = !!(eml_caps[0] & BIT(7)) ? true : false;
+		pos += 2;
+	}
+
+	if (mld_caps_ops_present) {
+		uint8_t *mld_caps = &common_info[pos];
+		uint8_t max_simlinks = (mld_caps[0] & 0x0f);
+
+		pos += 2;
+		if (max_simlinks >= 1) {
+			stamld->nstr_enabled = false;
+			stamld->str_enabled = true;
+		} else {
+			stamld->nstr_enabled = true;
+			stamld->str_enabled = false;
+		}
+	}
+
+	return 0;
+}
+#endif
+
 static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 					    int len)
 {
@@ -2905,8 +2986,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 						return;
 					}
 				}
-				memcpy(mld->bssid, mlo_bssid, 6);
 
+				memcpy(mld->bssid, mlo_bssid, 6);
 				s = find_sta_by_mac(a, macaddr);
 				if (s) {
 					int num_sta = 0;
@@ -2924,9 +3005,11 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 						mld->num_affiliated_sta++;
 					}
 
-					//err("|%s:%d| num affiliated_sta:%d\n",
-					//    __func__, __LINE__,
-					//    mld->num_affiliated_sta);
+					if (s->assoc_frame && s->assoc_frame->len > 4) {
+						wifi_process_ml_ie(a, mld,
+							s->assoc_frame->frame + 4,
+							s->assoc_frame->len - 4);
+					}
 				}
 
 			}
@@ -3309,7 +3392,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!data)
 			goto out_json;
 
-		wifi_parse_frame(a, data);
+		wifi_parse_assoc_frame(a, data);
 
 		/* parse (re-)assoc message
 		*/
@@ -3476,7 +3559,7 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 		goto out_json;
 
 	if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
-		wifi_parse_frame(a, data);
+		wifi_parse_assoc_frame(a, data);
 
 		/* parse (re-)assoc message
 		 */

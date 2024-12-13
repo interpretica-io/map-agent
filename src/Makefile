@@ -45,7 +45,7 @@ LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -leasy
 LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl
 LIBS += -lieee1905 -lmaputil -lm
-LIBS += -lssl -lcrypto
+LIBS += -lssl -lcrypto -lwifiutils
 
 ifneq (,$(findstring USE_LIBDPP,$(CFLAGS)))
 LIBS += -ldpp
