@@ -2934,7 +2934,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			/* overwrite mac_str with that of affiliated STA */
 			//strncpy(mac_str, blobmsg_data(data[3]), sizeof(mac_str) - 1);
 		}
-#if (EASYMESH_VERSION >= 6)
+
 		if (data[3]) {
 			if (!hwaddr_aton(blobmsg_data(data[3]), macaddr))
 				return;
@@ -2948,9 +2948,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		else
 			wifi_topology_notification(a, macaddr, ifname, 0x00 /* left */,
 						   0x01 /* unspecified reason */);
-#endif
-
-
 #endif
 	} else if (!strcmp(event, "deauth")) {
 		static const struct blobmsg_policy data_attr[] = {
