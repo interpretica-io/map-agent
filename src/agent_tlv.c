@@ -4594,7 +4594,8 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 	data->max_mldnum = 8;
 	offset++;
-	data->max_linknum = r->wifi7_caps.max_ap_links; /* 14 Affiliated APs, 0 affiliated BSTAs */
+	data->max_linknum = ((r->wifi7_caps.max_ap_links << 4) & 0xf0);
+	data->max_linknum |= (r->wifi7_caps.max_bsta_links & 0x0f);
 	offset++;
 	data->flag = r->wifi7_caps.ap_ttlm; /* Dont support TID-to-Link Mapping */
 	offset++;

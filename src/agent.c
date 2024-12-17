@@ -2786,6 +2786,8 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 	common_info = &ml_ctrl[2];
 	pos = 1;
 
+	pos += 6; /* skip apmld macaddr */
+
 	if (linkid_info_present)
 		pos += 1;
 
