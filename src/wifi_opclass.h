@@ -85,6 +85,10 @@ bool wifi_opclass_dfs_supported(struct wifi_radio_opclass *opclass);
 bool wifi_opclass_id_dfs_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 uint8_t wifi_opclass_dfs_num(struct wifi_radio_opclass *opclass);
 uint8_t wifi_opclass_id_dfs_num(struct wifi_radio_opclass *opclass, uint8_t id);
+uint8_t wifi_opclass_find_id_chan_from_channel(struct wifi_radio_opclass *opclass,
+					       int ctrl_channel,
+					       int bandwidth,
+					       uint8_t *chan);
 uint8_t wifi_opclass_find_id_from_channel(struct wifi_radio_opclass *opclass,
 					  int ctrl_channel,
 					  int bandwidth);

@@ -758,8 +758,10 @@ int agent_gen_oper_channel_report(struct agent *a,
 	uint32_t channel, uint32_t bw, uint32_t opclass)
 {
 	int j;
+	uint32_t bws[] = { 20, 40, 80, 160, 320};
+	uint8_t *opc = NULL;
 	int ret, offset = 0;
-	int num_opclass = 1;
+	int num_opclass = 0;
 	uint8_t txpower = 0;
 	struct tlv *t;
 
@@ -770,19 +772,29 @@ int agent_gen_oper_channel_report(struct agent *a,
 	t->type = MAP_TLV_OPERATING_CHANNEL_REPORT;
 	memcpy(&t->data[offset], radio->macaddr, 6);
 	offset += 6;
-	t->data[offset++] = num_opclass;	/* num opclass */
-	for (j = 0; j < num_opclass; j++) {
-		if (opclass == 0) {
-			uint32_t op_class = wifi_opclass_find_id_from_channel(
-							&radio->opclass, channel, bw);
-			if (op_class == 0)
-				return -1;
-			t->data[offset++] = op_class;
-		} else {
-			t->data[offset++] = opclass;
-		}
-		t->data[offset++] = (uint8_t) channel;
+	opc = &t->data[offset];
+	t->data[offset++] = 0;	/* num opclass */
+
+	for (j = 0; j < ARRAY_SIZE(bws); j++) {
+		uint8_t op_class;
+		uint8_t chan;
+
+		if ( bws[j] > bw)
+			break;
+
+		op_class = wifi_opclass_find_id_chan_from_channel(&radio->opclass,
+								  channel,
+								  bws[j],
+								  &chan);
+		if (op_class == 0)
+			continue;
+
+		t->data[offset++] = op_class;
+		t->data[offset++] = chan;
+
+		num_opclass++;
 	}
+	*opc = num_opclass;
 
 	/* current transmit power is the (operating class tx power) *
 	 *	(current_tx_power_percent)/100

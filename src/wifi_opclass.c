@@ -1253,9 +1253,10 @@ uint8_t wifi_opclass_id_dfs_num(struct wifi_radio_opclass *opclass, uint8_t id)
 	return num;
 }
 
-uint8_t wifi_opclass_find_id_from_channel(struct wifi_radio_opclass *opclass,
-					  int ctrl_channel,
-					  int bandwidth)
+uint8_t wifi_opclass_find_id_chan_from_channel(struct wifi_radio_opclass *opclass,
+					       int ctrl_channel,
+					       int bandwidth,
+					       uint8_t *chan)
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *channel;
@@ -1278,12 +1279,21 @@ uint8_t wifi_opclass_find_id_from_channel(struct wifi_radio_opclass *opclass,
 				if (channel->ctrl_channels[k] != ctrl_channel)
 					continue;
 
+				if (chan)
+					*chan = channel->channel;
 				return entry->id;
 			}
 		}
 	}
 
 	return 0;
+}
+
+uint8_t wifi_opclass_find_id_from_channel(struct wifi_radio_opclass *opclass,
+					  int ctrl_channel,
+					  int bandwidth)
+{
+	return wifi_opclass_find_id_chan_from_channel(opclass, ctrl_channel, bandwidth, NULL);
 }
 
 void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in)

@@ -1778,11 +1778,12 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 			struct wifi_radio_element *r = a->radios + j;
 			uint32_t chan = r->current_channel;
 			uint32_t op_class = r->current_opclass;
+			uint32_t bw = r->current_bandwidth;
 
 			if (!strlen(r->name))
 				continue;
 
-			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, 0, op_class);
+			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, bw, op_class);
 			if (ret)
 				goto error;
 		}
