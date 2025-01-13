@@ -1172,7 +1172,6 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 }
 
 #ifdef EASYMESH_VENDOR_EXT
-
 int handle_vendor_specific_disassociate_sta(void *agent,
 		struct tlv_vendor_disassociate_sta *tlv)
 {
@@ -1192,7 +1191,6 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 				 tlv->macaddr, reason);
 	return 0;
 }
-
 #endif
 
 int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
@@ -1206,9 +1204,8 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 	const uint8_t vendor_oui[4] = {0};
 	uint32_t oui = 0;
 
-	if (map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
+	if (!validate_vendor_specific(rx_cmdu, tv, 1, n->map_profile)) {
+		err("cmdu validation: [VENDOR_SPECIFIC] failed\n");
 		return -1;
 	}
 
