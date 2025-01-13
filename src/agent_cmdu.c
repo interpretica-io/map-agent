@@ -63,6 +63,7 @@
 
 #include "agent_tlv.h"
 #include "agent_cmdu.h"
+#include "agent_map.h"
 #include "cmdu_validate.h"
 
 
@@ -207,15 +208,16 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	int ret;
 	int i = 0, j = 0;
 	uint16_t mid = 0;
-	struct tlv *tv[2][TLV_MAXNUM] = {0};
+	struct tlv *tv[AP_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 2, n->map_profile);
+	/* Parse AP Metric Query TLV */
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, AP_METRICS_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
-	if (!tv[0][0])
+	if (!tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0])
 		return NULL;
 
 	/* Allocate the cmdu */
@@ -232,10 +234,10 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	memcpy(frm->origin, rx_cmdu->origin, 6);
 
 	/* AP Radio Identifier TLV */
-	while (i < TLV_MAXNUM && tv[1][i]) {
+	while (i < TLV_MAXNUM && tv[AP_METRICS_QUERY_AP_RADIO_IDENTIFIER_IDX][i]) {
 		int radio_index;
-		struct tlv_ap_radio_identifier *tmp =
-			(struct tlv_ap_radio_identifier *) tv[1][i++]->data;
+		struct tlv_ap_radio_identifier *tmp = (struct tlv_ap_radio_identifier *)
+			tv[AP_METRICS_QUERY_AP_RADIO_IDENTIFIER_IDX][i++]->data;
 
 		radio_index = get_radio_index(a, tmp->radio);
 		if (radio_index != -1) {
@@ -249,12 +251,12 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	}
 
 	/* AP Metric Query TLV */
-	if (tv[0][0]) {
+	if (tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]) {
 		struct wifi_radio_element *radio;
 		struct wifi_bss_element *bss;
 		struct tlv_ap_metric_query *tmp =
-			(struct tlv_ap_metric_query *) tv[0][0]->data;
-		uint8_t *p = (uint8_t *) tv[0][0]->data;
+			(struct tlv_ap_metric_query *) tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data;
+		uint8_t *p = (uint8_t *) tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data;
 		int offset = 0;
 
 		if (tmp->num_bss <= 0) {
@@ -538,20 +540,21 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	struct tlv *tv0;
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
+	struct tlv *tv[ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct netif_ap *ap;
 	struct sta *s;
 	bool is_sta_found = false;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv,
+			ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
 
-	if (!tv[0][0])
+	if (!tv[ASSOC_STA_LINK_METRICS_QUERY_STA_MAC][0])
 		return NULL;
 
 	mid = cmdu_get_mid(rx_cmdu);
@@ -564,7 +567,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	memcpy(frm->origin, rx_cmdu->origin, 6);
 
-	tv0 = tv[0][0];
+	tv0 = tv[ASSOC_STA_LINK_METRICS_QUERY_STA_MAC][0];
 	query = (struct tlv_sta_mac *) tv0->data;
 	list_for_each_entry(ap, &a->aplist, list) {
 		list_for_each_entry(s, &ap->stalist, list) {
@@ -1850,17 +1853,18 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	struct cmdu_buff *resp;
 	struct sta *s = NULL;
 	struct tlv_client_info *tmp = NULL;
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
+	struct tlv *tv[CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	/* parse received CMDU */
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, 1, n->map_profile);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv,
+			CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
 
-	if (!tv[0][0])
+	if (!tv[CLIENT_CAPABILITY_QUERY_CLIENT_INFO_IDX][0])
 		return NULL;
 
 	mid = cmdu_get_mid(rx_cmdu);
@@ -1872,7 +1876,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 
 	memcpy(resp->origin, rx_cmdu->origin, 6);
 
-	tmp = (struct tlv_client_info *)tv[0][0]->data;
+	tmp = (struct tlv_client_info *)tv[CLIENT_CAPABILITY_QUERY_CLIENT_INFO_IDX][0]->data;
 
 	/* Client Info TLV */
 	ret = agent_gen_client_info(a, resp, tmp->macaddr, tmp->bssid);

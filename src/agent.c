@@ -9354,7 +9354,8 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 			.minlen = 9
 		}
 	};
-	struct tlv *tv_tsp[1][TLV_MAXNUM] = {0};	/* Timestamp TLV */
+	/* Timestamp TLV */
+	struct tlv *tv[CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv *tv_scan[256] = {0};	/* Channel Scan Results TLVs */
 	int i;
 	int num_tlv = 256, num_tlv_copied = 0;
@@ -9376,7 +9377,8 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 
 	/* Note: assuming neighbors are already evenly split between TLVs */
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv_tsp, 2, a->cfg.map_profile);
+	ret = map_cmdu_parse_tlvs(cmdu, tv,
+			CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES, a->cfg.map_profile);
 	if (ret) {
 		dbg("%s: cmdu_parse_tlvs(profile=%d) failed, err = (%d) '%s'\n",
 		    __func__, a->cfg.map_profile, ieee1905_error,
@@ -9384,7 +9386,7 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-	if (!tv_tsp[0][0]) {
+	if (!tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]) {
 		dbg("%s: Missing TIMESTAMP_TLV!\n", __func__);
 		return -1;
 	}
@@ -9401,8 +9403,9 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-	tv_tsp[0][0]->len = tlv_length(tv_tsp[0][0]); // FIXME
-	frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
+	tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]->len =
+		tlv_length(tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]); // FIXME
+	frag_cmdu = agent_prepare_scan_cmdu(a, tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]);
 	if (WARN_ON(!frag_cmdu))
 		return -1;
 
@@ -9418,7 +9421,7 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 			num_tlv_copied = 0;
 
 			/* Create next fragment and put next TLVs into it */
-			frag_cmdu = agent_prepare_scan_cmdu(a, tv_tsp[0][0]);
+			frag_cmdu = agent_prepare_scan_cmdu(a, tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]);
 		}
 
 		/* Add TLV to CMDU & continue */

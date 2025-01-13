@@ -32,6 +32,286 @@ enum bssid_information {
 
 #define agent_bssid_info_set(b, f) ((b) |= (1 << (f)))
 
+/**
+ * @enum topology_discovery_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum topology_discovery_tlvs_order {
+	TOPOLOGY_DISCOVERY_AL_MAC_ADDR_TYPE_IDX = 0,
+	TOPOLOGY_DISCOVERY_MAC_ADDR_TYPE_IDX,
+
+	TOPOLOGY_DISCOVERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum topology_notification_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum topology_notification_tlvs_order {
+	TOPOLOGY_NOTIFICATION_MAC_ADDR_TYPE_IDX, // 0
+	TOPOLOGY_NOTIFICATION_CLIENT_ASSOCIATION_EVENT_IDX,
+
+	TOPOLOGY_NOTIFICATION_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum topology_response_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum topology_response_tlvs_order {
+	TOPOLOGY_RESPONSE_DEVICE_INFORMATION_TYPE_IDX = 0,
+	TOPOLOGY_RESPONSE_DEVICE_BRIDGING_CAPABILITIES_IDX,
+	TOPOLOGY_RESPONSE_NON_1905_NEIGHBOR_DEVICE_LIST_IDX,
+	TOPOLOGY_RESPONSE_NEIGHBOR_DEVICE_LIST_IDX,
+	TOPOLOGY_RESPONSE_POWER_OFF_INTERFACE_IDX,
+	TOPOLOGY_RESPONSE_L2_NEIGHBOR_DEVICE_IDX,
+	TOPOLOGY_RESPONSE_SUPPORTED_SERVICE_IDX,
+	TOPOLOGY_RESPONSE_AP_OPERATIONAL_BSS_IDX,
+	TOPOLOGY_RESPONSE_ASSOCIATED_CLIENTS_IDX = 8,
+#if (EASYMESH_VERSION >= 2)
+	TOPOLOGY_RESPONSE_MULTIAP_PROFILE_IDX = 9,
+#if (EASYMESH_VERSION >= 3)
+	TOPOLOGY_RESPONSE_BSS_CONFIGURATION_REPORT_IDX = 10,
+#if (EASYMESH_VERSION >= 6)
+	TOPOLOGY_RESPONSE_BACKHAUL_STA_RADIO_CAPABILITY_IDX = 11,
+	TOPOLOGY_RESPONSE_AP_MLD_CONFIG_IDX,
+	TOPOLOGY_RESPONSE_BACKHAUL_STA_MLD_CONFIG_IDX,
+	TOPOLOGY_RESPONSE_STA_MLD_CONFIG_IDX,
+	TOPOLOGY_RESPONSE_TID_TO_LINK_MAPPING_POLICY_IDX,
+#endif
+#endif
+#endif
+
+	TOPOLOGY_RESPONSE_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_autoconfiguration_search_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_autoconfiguration_search_tlvs_order {
+
+	AP_AUTOCONFIGURATION_SEARCH_AL_MAC_ADDRESS_TYPE_IDX = 0,
+	AP_AUTOCONFIGURATION_SEARCH_SEARCHED_ROLE_IDX,
+	AP_AUTOCONFIGURATION_SEARCH_AUTOCONFIG_FREQ_BAND_IDX,
+	AP_AUTOCONFIGURATION_SEARCH_SUPPORTED_SERVICE_IDX,
+	AP_AUTOCONFIGURATION_SEARCH_SEARCHED_SERVICE_IDX,
+#if (EASYMESH_VERSION >= 2)
+	AP_AUTOCONFIGURATION_SEARCH_MULTIAP_PROFILE_IDX = 5,
+#if (EASYMESH_VERSION >= 3)
+	AP_AUTOCONFIGURATION_SEARCH_DPP_CHIRP_VALUE_IDX	= 6,
+#endif
+#endif
+
+	AP_AUTOCONFIGURATION_SEARCH_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_autoconfiguration_response_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_autoconfiguration_response_tlvs_order {
+	AP_AUTOCONFIGURATION_RESP_SUPPORTED_ROLE_IDX = 0,
+	AP_AUTOCONFIGURATION_RESP_SUPPORTED_FREQ_BAND,
+	AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX,
+#if (EASYMESH_VERSION >= 2)
+	AP_AUTOCONFIGURATION_RESP_MULTIAP_PROFILE_IDX = 3,
+#if (EASYMESH_VERSION >= 3)
+	AP_AUTOCONFIGURATION_RESP_1905_SECURITY_CAPS_IDX = 4,
+	AP_AUTOCONFIGURATION_RESP_DPP_CHIRP_VALUE_IDX,
+#if (EASYMESH_VERSION >= 4)
+	AP_AUTOCONFIGURATION_RESP_CONTROLLER_CAPS_IDX = 6,
+#endif
+#endif
+#endif
+
+	AP_AUTOCONFIGURATION_RESP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_autoconfiguration_wsc_m2_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_autoconfiguration_wsc_m2_tlvs_order {
+	AP_AUTOCONFIGURATION_WSC_M2_AP_RADIO_IDENTIFIER_IDX = 0,
+	AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX,
+	AP_AUTOCONFIGURATION_WSC_M2_DEFAULT_8021Q_SETTINGS_IDX,
+	AP_AUTOCONFIGURATION_WSC_M2_TRAFFIC_SEPARATION_POLICY_IDX,
+#if (EASYMESH_VERSION >= 6)
+	AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX = 4,
+	AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX,
+#endif
+
+	AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_autoconfiguration_renew_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_autoconfiguration_renew_tlvs_order {
+	AP_AUTOCONFIGURATION_RENEW_AL_MAC_ADDRESS_TYPE_IDX = 0,
+	AP_AUTOCONFIGURATION_RENEW_SUPPORTED_ROLE_IDX,
+	AP_AUTOCONFIGURATION_RENEW_SUPPORTED_FREQ_BAND_IDX,
+
+	AP_AUTOCONFIGURATION_RENEW_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_capability_report_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_capability_report_tlvs_order {
+	AP_CAPABILITY_REPORT_AP_CAPABILITY_IDX = 0,
+	AP_CAPABILITY_REPORT_AP_RADIO_BASIC_CAPS_IDX,
+	AP_CAPABILITY_REPORT_AP_HT_CAPS_IDX,
+	AP_CAPABILITY_REPORT_AP_VHT_CAPS_IDX,
+	AP_CAPABILITY_REPORT_AP_HE_CAPS_IDX,
+#if (EASYMESH_VERSION >= 2)
+	AP_CAPABILITY_REPORT_CHANNEL_SCAN_CAPABILITY_IDX = 5,
+	AP_CAPABILITY_REPORT_CAC_CAPABILITY_IDX,
+	AP_CAPABILITY_REPORT_PROFILE2_AP_CAPABILITY_IDX,
+	AP_CAPABILITY_REPORT_METRIC_COLLECTION_INTERVAL_IDX,
+#if (EASYMESH_VERSION >= 3)
+	AP_CAPABILITY_REPORT_AP_WIFI6_CAPS_IDX = 9,
+	AP_CAPABILITY_REPORT_1905_SECURITY_CAPS_IDX,
+	AP_CAPABILITY_REPORT_DEVICE_INVENTORY_IDX,
+#if (EASYMESH_VERSION >= 4)
+	AP_CAPABILITY_REPORT_AP_RADIO_ADV_CAPABILITY_IDX = 12,
+#if (EASYMESH_VERSION >= 6)
+	AP_CAPABILITY_REPORT_AKM_SUITE_CAPS_IDX = 13,
+	AP_CAPABILITY_REPORT_WIFI7_AGENT_CAPS_IDX,
+	AP_CAPABILITY_REPORT_EHT_OPERATIONS_IDX,
+#endif
+#endif
+#endif
+#endif
+
+	AP_CAPABILITY_REPORT_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum map_policy_config_req_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum map_policy_config_req_tlvs_order {
+	MAP_POLICY_CONFIG_REQ_STEERING_POLICY_IDX = 0,
+	MAP_POLICY_CONFIG_REQ_METRIC_REPORTING_POLICY_IDX,
+	MAP_POLICY_CONFIG_REQ_DEFAULT_8021Q_SETTINGS_IDX,
+	MAP_POLICY_CONFIG_REQ_TRAFFIC_SEPARATION_POLICY_IDX,
+	MAP_POLICY_CONFIG_REQ_CHANNEL_SCAN_REPORTING_POLICY_IDX,
+	MAP_POLICY_CONFIG_REQ_UNSUCCESS_ASSOCIATION_POLICY_IDX,
+	MAP_POLICY_CONFIG_REQ_BACKHAUL_BSS_CONFIG_IDX,
+	MAP_POLICY_CONFIG_REQ_QOS_MANAGEMENT_POLICY_IDX,
+
+	MAP_POLICY_CONFIG_REQ_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum ap_metrics_query_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum ap_metrics_query_tlvs_order {
+	AP_METRICS_QUERY_AP_METRIC_QUERY_IDX = 0,
+	AP_METRICS_QUERY_AP_RADIO_IDENTIFIER_IDX,
+
+	AP_METRICS_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum client_capability_query_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum client_capability_query_tlvs_order {
+	CLIENT_CAPABILITY_QUERY_CLIENT_INFO_IDX = 0,
+
+	CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum link_metric_response_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum link_metric_response_tlvs_order {
+	LINK_METRICS_RESP_TRANSMITTER_LINK_METRICS_IDX = 0,
+	LINK_METRICS_RESP_RECEIVER_LINK_METRICS_IDX,
+
+	LINK_METRICS_RESP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum assoc_sta_link_metrics_query_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum assoc_sta_link_metrics_query_tlvs_order {
+	ASSOC_STA_LINK_METRICS_QUERY_STA_MAC = 0,
+
+	ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum channel_scan_report_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum channel_scan_report_tlvs_order {
+	CHAN_SCAN_REPORT_TIMESTAMP_IDX = 0,
+	CHAN_SCAN_REPORT_CHANNEL_SCAN_RES_IDX,
+#if (EASYMESH_VERSION >= 6)
+	CHAN_SCAN_REPORT_MLD_STRUCTURE_IDX = 2,
+#endif
+
+	CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES
+};
+
+#if (EASYMESH_VERSION >= 3)
+/**
+ * @enum proxied_encap_dpp_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum proxied_encap_dpp_tlvs_order {
+	PROXIED_ENCAP_1905_ENCAP_DPP_IDX = 0,
+	PROXIED_ENCAP_CHIRP_VALUE_IDX,
+
+	PROXIED_ENCAP_DPP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum direct_encap_dpp_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum direct_encap_dpp_tlvs_order {
+	DIRECT_ENCAP_DPP_MESSAGE_IDX = 0,
+
+	DIRECT_ENCAP_DPP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum bss_configuration_response_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum bss_configuration_response_tlvs_order {
+	BSS_CFG_RESP_BSS_CONFIG_RESPONSE_IDX = 0,
+	BSS_CFG_RESP_DEFAULT_8021Q_SETTINGS_IDX,
+	BSS_CFG_RESP_TRAFFIC_SEPARATION_POLICY_IDX,
+#if (EASYMESH_VERSION >= 6)
+	BSS_CFG_RESP_AP_MLD_CONFIG_IDX,
+	BSS_CFG_RESP_BACKHAUL_STA_MLD_CONFIG_IDX,
+	BSS_CFG_RESP_EHT_OPERATIONS_IDX,
+#endif
+
+	BSS_CFG_RESP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum dpp_bootstraping_uri_notification_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum dpp_bootstraping_uri_notification_tlvs_order {
+	DPP_BOOTSTRAP_URI_NOTIF_IDX = 0,
+
+	DPP_BOOTSTRAP_URI_NOTIF_NUM_OF_TLV_TYPES
+};
+#endif
 
 extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
 
