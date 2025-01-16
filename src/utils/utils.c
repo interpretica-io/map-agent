@@ -459,7 +459,7 @@ uint8_t wifi_bandstr_to_band(char *bandstr)
 	return band;
 }
 
-const char *wifi_band_to_str(uint32_t band)
+const char *band_to_str(uint32_t band)
 {
 	if (band == BAND_2)
 		return "2";
@@ -470,7 +470,7 @@ const char *wifi_band_to_str(uint32_t band)
 	return NULL;
 }
 
-uint32_t wifi_int_to_band(uint32_t band)
+uint32_t int_to_band(uint32_t band)
 {
 	if (band == 2)
 		return BAND_2;

@@ -1620,7 +1620,7 @@ int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid
 	set_value(ctx, pkg, section, "is_mld", "1", UCI_TYPE_STRING);
 
 	if (band && !(band & bk->band)) {
-		const char *bandstr = wifi_band_to_str(band);
+		const char *bandstr = band_to_str(band);
 
 		if (bandstr) {
 			bk->band &= (~BAND_UNKNOWN);
@@ -1728,7 +1728,7 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname) - 1);
 
 	if (band && !(band & mld->band)) {
-		const char *bandstr = wifi_band_to_str(band);
+		const char *bandstr = band_to_str(band);
 
 		if (bandstr) {
 			dbg("%s: setting value band:%d\n", __func__, band);
@@ -3582,7 +3582,7 @@ static int agent_config_get_mld(struct agent_config *a,
 			uint32_t band = BAND_UNKNOWN;
 
 			band = (uint32_t)atoi(xi->name);
-			mld->band |= wifi_int_to_band(band);
+			mld->band |= int_to_band(band);
 		}
 	}
 

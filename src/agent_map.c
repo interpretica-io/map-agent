@@ -1710,7 +1710,7 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 	char fmt[128] = {0};
 	const char *bandstr;
 
-	bandstr = wifi_band_to_str(band);
+	bandstr = band_to_str(band);
 	snprintf(fmt, sizeof(fmt), "teardown_bsta_mld %s", bandstr);
 	agent_exec_platform_scripts(fmt);
 
