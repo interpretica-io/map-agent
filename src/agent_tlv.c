@@ -4478,6 +4478,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 				 uint8_t *enrollee, uint8_t frametype,
 				 uint16_t framelen, uint8_t *frame)
 {
+#if USE_LIBDPP
 	struct tlv *t;
 	int offset = 0;
 	uint8_t flags = 0x0;
@@ -4514,7 +4515,7 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 	t->len = offset;
 	if (cmdu_put_tlv(frm, t))
 		return -1;
-
+#endif
 	return 0;
 }
 

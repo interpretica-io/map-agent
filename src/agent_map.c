@@ -7029,6 +7029,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
 	trace("%s: --->\n", __func__);
+#if USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *t;
 	struct tlv *tv[PROXIED_ENCAP_DPP_NUM_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
@@ -7125,7 +7126,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	default:
 		break;
 	}
-
+#endif
 	return 0;
 }
 
@@ -7193,6 +7194,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
+#ifdef USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
 	int ret = -1;
@@ -7219,7 +7221,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 		ap->cfg->advertise_cce = !!(data->enable);
 		dpp_advertise_cce(a, ap->ifname, data->enable);
 	}
-
+#endif
 	return 0;
 }
 

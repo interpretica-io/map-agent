@@ -4335,18 +4335,22 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	}
 #if (EASYMESH_VERSION > 2)
 	else if (!strncmp(path, "hostapd.", 8)) {
-		char *ifname = path + 8;
-		struct netif_ap *ap;
-
 		/*
 		 * QoS rules are volatile and cannot be stored, so they have to be
 		 * reapplied after hostapd restarts
 		 */
 		qos_apply_dscp_rules(agent);
 
-		ap = get_netif_by_name(a, ifname);
-		if (ap && ap->cfg && ap->cfg->advertise_cce)
-			dpp_advertise_cce(a, ifname, ap->cfg->advertise_cce);
+#ifdef USE_LIBDPP
+		{
+			char *ifname = path + 8;
+			struct netif_ap *ap;
+
+			ap = get_netif_by_name(a, ifname);
+			if (ap && ap->cfg && ap->cfg->advertise_cce)
+				dpp_advertise_cce(a, ifname, ap->cfg->advertise_cce);
+		}
+#endif
 
 	}
 #endif
@@ -5075,7 +5079,9 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.radio", wifi_chan_change_event_handler },
 		{ "wifi.radio", wifi_cac_event_handler},
 #if (EASYMESH_VERSION > 2)
+#ifdef USE_LIBDPP
 		{ "wifi.sta", dpp_sta_event_handler },
+#endif
 #endif
 #if (EASYMESH_VERSION >= 6)
 		{ "wifi.mld", wifi_mld_event_handler },
