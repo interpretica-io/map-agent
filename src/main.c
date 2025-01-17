@@ -10,8 +10,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-#include <sys/types.h>
-#include <fcntl.h>
 #include <stdbool.h>
 
 #ifndef _GNU_SOURCE

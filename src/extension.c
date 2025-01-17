@@ -7,55 +7,23 @@
  *
  */
 
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdarg.h>
-#include <unistd.h>
-#include <dlfcn.h>
-#include <arpa/inet.h>
-#include <linux/if_bridge.h>
-
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <uci.h>
 
-
-#include <libubox/list.h>
-#include "timer.h"
-
-#include <easy/easy.h>
-#include <cmdu.h>
-#include <cmdu_ackq.h>
 #include <1905_tlvs.h>
-#include <i1905_wsc.h>
-#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
-#include <cntlrsync.h>
-#endif
+#include <dlfcn.h>
 #include <easymesh.h>
-#include <map_module.h>
+#include <libubox/list.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include "utils/1905_ubus.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-#include "steer_rules.h"
-#if (EASYMESH_VERSION > 2)
-#include "dpp.h"
-#endif
-#include "config.h"
-#include "nl.h"
-#include "cmdu_extension.h"
 #include "agent.h"
+#include "cmdu_extension.h"
+#include "extension.h"
 
 #define EXTENSIONS_PLUGIN_PATH	"./extensions/example"
 

@@ -10,6 +10,12 @@
 #ifndef STEER_RULES_H
 #define STEER_RULES_H
 
+#include <libubox/list.h>
+#include <stdbool.h>
+
+struct sta;
+struct pref_neighbor;
+
 /** the order in which steering rules will be evaluated */
 #define STEER_POLICY_ORDER_AUTO		0  /* auto */
 #define STEER_POLICY_ORDER_STRICT	1  /* strictly in order */
@@ -19,10 +25,8 @@ enum steer_verdict {
 	STEER_NOK,
 	STEER_SKIP,
 };
-typedef enum steer_verdict steer_verdict_t;
 
-struct sta;
-struct pref_neighbor;
+typedef enum steer_verdict steer_verdict_t;
 
 struct steer_rule {
 	char name[16];

@@ -10,8 +10,7 @@
 #ifndef LIBLIST_H
 #define LIBLIST_H
 
-#include <libubox/list.h>
-
+struct list_head;
 
 /**
  * list_split - split a list into two sublists.

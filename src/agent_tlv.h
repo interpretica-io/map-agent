@@ -10,6 +10,29 @@
 #ifndef MAPAGENT_TLV_H
 #define MAPAGENT_TLV_H
 
+#include <stdint.h>
+#include <1905_tlvs.h>
+
+struct agent;
+struct cmdu_buff;
+struct sta;
+struct sta_channel_report;
+struct sta_mld;
+struct tlv_bbss_config;
+struct tlv_channel_scan_report_policy;
+struct tlv_default_8021q_settings;
+struct tlv_metric_report_policy;
+struct tlv_steering_policy;
+struct tlv_traffic_sep_policy;
+struct tlv_unsuccess_assoc_policy;
+struct uci_context;
+struct uci_package;
+struct unassoc_sta_metric;
+struct wifi_bss_element;
+struct wifi_radio_element;
+struct wifi_scanres_channel_element;
+
+
 #define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
 
 #define TIMESTAMP_TLV_MAX_LEN 128

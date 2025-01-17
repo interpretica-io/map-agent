@@ -7,56 +7,37 @@
  *
  */
 
-#include <stdio.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <uci.h>
-
-#include <netlink/netlink.h>
-#include <linux/if_bridge.h>
+#include "agent_ubus.h"
 
 #include <cmdu.h>
-#include <1905_tlvs.h>
-
-#include <easy/easy.h>
-#include <wifidefs.h>
-#include <map_module.h>
-#include <easymesh.h>
-#include <i1905_wsc.h>
-#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
-#endif
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
-
-#include "timer.h"
-#include "wifi.h"
-#include "nl.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "wifi_ubus.h"
-#if (EASYMESH_VERSION > 2)
-#ifdef USE_LIBDPP
+#include <wifidefs.h>
 #include <dpp_api.h>
-#endif
-#include "dpp.h"
-#endif
-#include "config.h"
+#include <easy/timestamp.h>
+#include <easy/utils.h>
+#include <libubox/blob.h>
+#include <libubox/blobmsg.h>
+#include <libubox/blobmsg_json.h>
+#include <libubox/list.h>
+#include <libubus.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <timer.h>
+#include <ubusmsg.h>
+#include <uci.h>
+
 #include "agent.h"
-#include "backhaul.h"
-#include "agent_map.h"
-#include "agent_ubus.h"
 #include "agent_cmdu.h"
-#include "agent_ubus.h"
+#include "agent_map.h"
+#include "backhaul.h"
+#include "config.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
 
 #define OBJECT_INVALID	((uint32_t)-1)
 

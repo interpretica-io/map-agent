@@ -1,12 +1,11 @@
-#include <stdint.h>
-#include <stdio.h>
-#include <string.h>
-
-#include <easy/easy.h>
-#include "utils/utils.h"
-#include "utils/debug.h"
 #include "allmac.h"
 
+#include <easy/utils.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "debug.h"
 
 extern void allmac_init_table(void *htbl)
 {

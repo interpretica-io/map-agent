@@ -7,27 +7,69 @@
  *
  */
 
-#include <time.h>
+#include "agent_map.h"
+
+#include <1905_tlvs.h>
+#include <cmdu.h>
+#include <timer.h>
+#include <cmdu_ackq.h>
+#include <wifidefs.h>
+#if (EASYMESH_VERSION >= 3)
+#ifdef USE_LIBDPP
+#include <dpp_api.h>
+#include <dpputils.h>
+#endif /* USE_LIBDPP */
+#include <openssl/types.h>
+#endif
+#include <easy/bufutil.h>
+#include <easy/timestamp.h>
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <i1905_wsc.h>
+#include <libubox/blob.h>
+#include <libubox/blobmsg.h>
+#include <libubox/blobmsg_json.h>
+#include <libubox/list.h>
+#include <map_module.h>
+#include <net/if.h>
+#include <openssl/evp.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <fcntl.h>
-#include <signal.h>
-#include <arpa/inet.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-
-#include <linux/if_bridge.h>
-
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
+#include <string.h>
+#include <time.h>
+#include <uci.h>
+#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
+#include <cntlrsync.h>
 #endif
 
-#include <openssl/evp.h>
+#include "agent.h"
+#include "agent_cmdu.h"
+#include "agent_tlv.h"
+#include "agent_ubus.h"
+#include "utils/allmac.h"
+#include "backhaul.h"
+#include "backhaul_blacklist.h"
+#include "cmdu_validate.h"
+#include "config.h"
+#if (EASYMESH_VERSION >= 3)
+#ifdef USE_LIBDPP
+#include "dpp.h"
+#include "dppfrag.h"
+#endif /* USE_LIBDPP */
+#include "qos.h"
+#endif
+#include "extension.h"
+#include "timer_impl.h"
+#include "utils/1905_ubus.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
+#include "wifi.h"
+#include "wifi_opclass.h"
+#include "wifi_scanresults.h"
+#include "wifi_ubus.h"
+
+struct timespec;
 
 #define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT 20
@@ -35,64 +77,7 @@
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <uci.h>
 
-#include "timer.h"
-
-#include <i1905_wsc.h>
-#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
-#include <cntlrsync.h>
-#endif
-
-#include <easy/easy.h>
-#include <cmdu.h>
-#include <cmdu_ackq.h>
-#include <1905_tlvs.h>
-#include <easymesh.h>
-#include <map_module.h>
-
-#include "utils/1905_ubus.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-#include "steer_rules.h"
-
-#include "config.h"
-#include "nl.h"
-#include "agent.h"
-
-#if (EASYMESH_VERSION > 2)
-#include "wifidefs.h"
-#ifdef USE_LIBDPP
-#include <wifidefs.h>
-#include <dpp_api.h>
-#endif
-
-#include "dpp.h"
-#include "dppfrag.h"
-#endif
-#include "wifi_ubus.h"
-
-#include "agent_cmdu.h"
-#include "agent_tlv.h"
-
-#include "wifi.h"
-#include "agent_ubus.h"
-#include "agent_map.h"
-#include "cmdu_validate.h"
-#include "backhaul_blacklist.h"
-#include "backhaul.h"
-#include "cmdu_extension.h"
-#if (EASYMESH_VERSION > 2)
-#include "qos.h"
-#endif
 
 #define FRAG_DATA_SIZE         (1400)
 #define UBUS_TIMEOUT            1000

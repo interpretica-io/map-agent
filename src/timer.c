@@ -9,16 +9,12 @@
  *
  */
 
-#include <stdio.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <time.h>
-#include <sys/time.h>
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
-
 #include "timer.h"
+
+#include <libubox/uloop.h>
+#include <stdint.h>
+#include <sys/time.h>
+#include <time.h>
 
 void timer_init(atimer_t *t, void (*function)(atimer_t *))
 {

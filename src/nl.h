@@ -4,7 +4,17 @@
 #define TS_IFACE_MAX_NUM (2 * WIFI_IFACE_MAX_NUM)
 #define MAX_VIDS (WIFI_IFACE_MAX_NUM - 4)
 
+#include <libubox/uloop.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <linux/if_bridge.h>
+#include <net/if.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <wifidefs.h>
+
 struct agent;
+struct nl_sock;
 
 struct ts_iface {
 	char name[IFNAMSIZ];

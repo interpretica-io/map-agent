@@ -10,6 +10,21 @@
 #ifndef MAPAGENT_CMDU_H
 #define MAPAGENT_CMDU_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+struct agent;
+struct cmdu_buff;
+struct netif_ap;
+struct node;
+struct sta;
+struct sta_channel_report;
+struct sta_error_response;
+struct unassoc_sta_metric;
+struct wifi_netdev;
+struct wifi_radio_element;
+struct wifi_scan_request_radio;
+
 /* Arbitrarily chosen big number, frame will be split before sending */
 #define CH_SCAN_RESP_MAX_BYTES 10000
 #define CH_SCAN_RESP_CMDU_MAX_LEN 1400

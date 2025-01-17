@@ -1,38 +1,24 @@
+#include "dynbh.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <sys/types.h>
-#include <fcntl.h>
-#include <stdbool.h>
-#include <sys/stat.h>
-
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
-
-#include <json-c/json.h>
-
+#include <1905_tlvs.h>
+#include <cmdu.h>
+#include <easy/if_utils.h>
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 #include <libubox/blobmsg_json.h>
 #include <libubox/uloop.h>
-#include <libubox/ustream.h>
 #include <libubox/utils.h>
 #include <libubus.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-#include <libubus.h>
-#include <uci.h>
-
-#include <easy/easy.h>
-
-#include "../timer.h"
-#include <cmdu.h>
-#include <1905_tlvs.h>
-#include <easymesh.h>
 #include <map_module.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <timer.h>
+#include <ubusmsg.h>
 
-#include "dynbh.h"
 #include "dbh_config.h"
 #include "dbh_nl.h"
 

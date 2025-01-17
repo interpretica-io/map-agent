@@ -6,59 +6,39 @@
  * Author: jakob.olsson@iopsys.eu
  *
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <signal.h>
-#include <arpa/inet.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-
-#include <linux/if_bridge.h>
-
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <libubox/list.h>
 
-#include <easy/easy.h>
-#include <timer_impl.h>
-#include <cmdu.h>
-#include <1905_tlvs.h>
-#include <i1905_wsc.h>
-#include <easymesh.h>
-
-#include <uci.h>
-#include <map_module.h>
-
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
-
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-#include "utils/1905_ubus.h"
-#include "steer_rules.h"
-#if (EASYMESH_VERSION > 2)
-#include "dpp.h"
-#endif
-#include "config.h"
-#include "nl.h"
-#include "agent.h"
 #include "agent_tlv.h"
+
+#include <cmdu.h>
+#include <dpputils.h>
+#include <easy/bufutil.h>
+#include <easy/timestamp.h>
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <i1905_wsc.h>
+#include <libubox/list.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <timer.h>
+#include <uci.h>
+#include <wifidefs.h>
+
+#include "agent.h"
 #include "agent_map.h"
+#include "config.h"
+#include "utils/1905_ubus.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
+#include "wifi.h"
+#include "wifi_opclass.h"
+
+
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
 

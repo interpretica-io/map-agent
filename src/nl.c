@@ -1,45 +1,31 @@
-#include <stdio.h>
-#include <dirent.h>
-#include <stdlib.h>
-#include <sys/socket.h>
-#include <net/if.h>
-#include <uci.h>
-#include <string.h>
-#include <errno.h>
+#include "nl.h"
 
+#include <dirent.h>
+#include <easy/if_utils.h>
+#include <easy/utils.h>
+#include <libubox/list.h>
+#include <linux/if_bridge.h>
+#include <linux/if_link.h>
+#include <linux/netlink.h>
+#include <linux/rtnetlink.h>
+#include <net/if.h>
+#include <netlink/msg.h>
 #include <netlink/netlink.h>
 #include <netlink/route/rtnl.h>
 #include <netlink/socket.h>
-#include <netlink/msg.h>
-
-#include <linux/if_bridge.h>
-
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
-#include <net/if.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
-
-#include <libubus.h>
-
-#include <easy/easy.h>
-
-#include <easymesh.h>
-#include <i1905_wsc.h>
-
-#include "utils/utils.h"
-#include "timer.h"
-#if (EASYMESH_VERSION > 2)
-#include "dpp.h"
-#endif
-#include "config.h"
-#include "nl.h"
 #include "agent.h"
+#include "config.h"
+#include "utils/utils.h"
+
+struct nl_msg;
+
 
 #define dbg(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */
 #define warn(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */

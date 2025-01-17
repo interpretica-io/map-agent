@@ -13,7 +13,11 @@
 #ifndef ATIMER_H
 #define ATIMER_H
 
-#include "timer_impl.h"
+#include <stdbool.h>
+#include <stdint.h>
+#include <timer_impl.h>
+
+struct timespec;
 
 #ifndef ATIMER_T
 #error "atimer_t not defined!"

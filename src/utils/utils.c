@@ -7,30 +7,32 @@
  *
  */
 
-#include <stdio.h>
-#include <string.h>
-#include <signal.h>
-#include <time.h>
-#include <unistd.h>
-#include <fcntl.h>
-#include <ctype.h>
-#include <math.h>
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <sys/socket.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-#include <netinet/in.h>
-#include <arpa/inet.h>
-#include <libubox/list.h>
-#include <json-c/json.h>
-
-#include <easy/easy.h>
-#include "../wifidefs.h"
+#include "utils.h"
 
 #include <1905_tlvs.h>
+#include <arpa/inet.h>
+#include <ctype.h>
+#include <easy/utils.h>
+#include <fcntl.h>
+#include <json-c/json_object.h>
+#include <json-c/json_types.h>
+#include <libubox/list.h>
+#include <net/if_arp.h>
+#include <netinet/in.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <easy/easy.h>
+#include <wifidefs.h>
+
 #include "debug.h"
-#include "utils.h"
+
+struct json_object;
 
 #ifndef IEEE80211_FREQUENCY_BAND_6_GHZ
 #define IEEE80211_FREQUENCY_BAND_6_GHZ	0x04

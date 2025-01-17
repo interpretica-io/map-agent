@@ -10,9 +10,20 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-// TODO: try to get rid of these
-#include <easy/easy.h>
+#include <libubox/list.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <uci.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
 #include <wifidefs.h>
+#include <timer_impl.h>
+
+
+struct tlv_default_8021q_settings;
+struct tlv_traffic_sep_policy;
+struct wps_credential;
 
 
 #if 0

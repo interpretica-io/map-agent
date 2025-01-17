@@ -1,18 +1,23 @@
 #ifndef WIFI_H
 #define WIFI_H
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
 #include <wifidefs.h>
-#include "wifi_opclass.h"
-#include "wifi_scanresults.h"
+
+struct netif_ap;
+struct netif_bk;
+struct wifi_radio_opclass;
+
 
 #define WIFI_REASON_DISASSOC_STA_HAS_LEFT 8
 #define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
 #define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
 
 #define WIFI_BEACON_PERIOD_MS 100
-
-struct netif_ap;
-struct netif_bk;
 
 /* Extra - try to remove it ... */
 struct supp_channel {

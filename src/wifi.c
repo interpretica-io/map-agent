@@ -1,37 +1,12 @@
-#include <stdio.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <uci.h>
-
-
-#include <easy/easy.h>
-#include <wifidefs.h>
-
-#include <map_module.h>
-#include <easymesh.h>
-
-#include <i1905_wsc.h>
-
-#include <linux/if_bridge.h>
-#include <netlink/socket.h>
-
-#include <netinet/in.h>
-#include <net/if.h>
-
-
-#include "timer.h"
-#include "nl.h"
-
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "config.h"
-#include "agent.h"
-#include "wifi_ubus.h"
 #include "wifi.h"
+
+#include <errno.h>
+#include <libubus.h>
+
+#include "wifi_ubus.h"
+
+struct wifi_radio_opclass;
+
 
 int wifi_add_neighbor(const char *ifname, struct nbr *nbr)
 {

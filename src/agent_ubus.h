@@ -10,8 +10,7 @@
 #ifndef AGENT_UBUS_H
 #define AGENT_UBUS_H
 
-/* wifi agent ubus objects */
-//extern struct ubus_object wifiagent_object;
+struct agent;
 
 int agent_publish_object(struct agent *a, const char *objname);
 void agent_remove_object(struct agent *a, const char *objname);

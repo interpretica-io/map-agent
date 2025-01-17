@@ -10,11 +10,12 @@
 #ifndef UTILS_H
 #define UTILS_H
 
-#include <arpa/inet.h>
-#include <time.h>
-#include <stdbool.h>
-#include <json-c/json.h>
 #include <libubox/list.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+struct json_object;
 
 #define _S(v)	#v
 #define S(v)	_S(v)

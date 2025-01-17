@@ -1,6 +1,12 @@
 #ifndef DYNBH_H
 #define DYNBH_H
 
+#include <libubox/list.h>
+#include <libubus.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <timer_impl.h>
+
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
 #ifndef CONTROLLER_DISCOVERY_PERSISTENCY

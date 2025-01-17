@@ -6,65 +6,36 @@
  * Author: jakob.olsson@iopsys.eu
  *
  */
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <signal.h>
-#include <arpa/inet.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-
-#include <linux/if_bridge.h>
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
 
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
+#include "agent_cmdu.h"
 
-#include <cmdu.h>
 #include <1905_tlvs.h>
-#include <easymesh.h>
-#include <i1905_wsc.h>
-#include <map_module.h>
-
-#include <uci.h>
-
-#include "timer.h"
-#include "utils/1905_ubus.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-#include "steer_rules.h"
-#if (EASYMESH_VERSION > 2)
-#ifdef USE_LIBDPP
+#include <cmdu.h>
 #include <wifidefs.h>
 #include <dpp_api.h>
-#endif
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <errno.h>
+#include <libubox/list.h>
+#include <map_module.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
-#include "dpp.h"
-#endif
-#include "config.h"
-#include "nl.h"
 #include "agent.h"
-
-#include "agent_tlv.h"
-#include "agent_cmdu.h"
 #include "agent_map.h"
-#include "cmdu_validate.h"
+#include "agent_tlv.h"
+#include "config.h"
+#include "utils/1905_ubus.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
+#include "wifi.h"
+#include "wifi_opclass.h"
+#include "wifi_scanresults.h"
 
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,

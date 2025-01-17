@@ -1,59 +1,32 @@
-#include <time.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <string.h>
-
-#include <netlink/netlink.h>
-#include <linux/if_bridge.h>
-
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
 
-#include <uci.h>
-#include <json-c/json.h>
+#include "backhaul.h"
+
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <easy/timestamp.h>
+#include <easy/utils.h>
+#include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 #include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
-
-#include <i1905_wsc.h>
-#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
-#include <cntlrsync.h>
-#endif
+#include <libubox/list.h>
+#include <net/if.h>
+#include <stdio.h>
+#include <string.h>
 #include <timer_impl.h>
-#include <cmdu.h>
-#include <cmdu_ackq.h>
-#include <1905_tlvs.h>
-#include <easymesh.h>
-#include <easy/easy.h>
-#include <map_module.h>
+#include <uci.h>
 
-#include "timer.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-
-#if (EASYMESH_VERSION > 2)
-#include "dpp.h"
-#endif
-
-#include "config.h"
-#include "nl.h"
-#include "agent_ubus.h"
-#include "backhaul.h"
 #include "agent.h"
+#include "agent_ubus.h"
+#include "config.h"
+#include "timer.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
+#include "wifi.h"
+
+struct ubus_request;
 
 
 

@@ -4,73 +4,32 @@
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <signal.h>
-#include <arpa/inet.h>
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
 #endif
-#include <ctype.h>
-
-#include <sys/stat.h>
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-
-#include <linux/if_bridge.h>
-#include <netlink/socket.h>
-
-#include <netinet/in.h>
-#include <net/if.h>
-
-#include <easy/easy.h>
-#include <cmdu.h>
-#include <1905_tlvs.h>
-#include "wifi.h"
-
-#include <i1905_wsc.h>
-
-#include <uci.h>
-#include <map_module.h>
-#include <easymesh.h>
-#include <dirent.h>
-
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-
-#include <dpp_api.h>
-
-#include "timer.h"
-#include "utils/1905_ubus.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
-#include "steer_rules.h"
-
-#include "dpp.h"
-
-#include "config.h"
-#include "nl.h"
-#include "agent.h"
-#include "wifi_ubus.h"
-#include "agent_ubus.h"
-#include "agent_map.h"
-#include "cmdu_extension.h"
-#include "agent_cmdu.h"
-#include "agent_tlv.h"
-#include "dppfrag.h"
 #include "dpphandler.h"
+
+#include <cmdu.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <wifidefs.h>
+#include <dpp_api.h>
+#include <dpputils.h>
+#include <easy/bufutil.h>
+#include <easy/utils.h>
+#include <libubox/list.h>
+#include <stdbool.h>
+#include <stdlib.h>
+#include <timer.h>
+
+#include "agent.h"
+#include "agent_cmdu.h"
+#include "agent_map.h"
+#include "allmac.h"
+#include "config.h"
+#include "dpp.h"
+#include "dppfrag.h"
+#include "utils/debug.h"
 
 
 
@@ -89,7 +48,7 @@ void dpp_relay_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 		if (!ap || !ap->cfg)
 			return;
 
-		if ((ap->cfg->multi_ap == 0x01))
+		if (ap->cfg->multi_ap == 0x01)
 			return;
 
 		allmac_insert(&a->peer_table, src,

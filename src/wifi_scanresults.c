@@ -7,18 +7,17 @@
  *
  */
 
+#include "wifi_scanresults.h"
+
+#include <easy/timestamp.h>
+#include <easy/utils.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
-#include <easy/easy.h>
-
-#include "utils/utils.h"
 #include "utils/debug.h"
-
 #include "wifi.h"
 #include "wifi_opclass.h"
-#include "wifi_scanresults.h"
+
 
 struct wifi_scanresults_entry *wifi_scanresults_get_opclass_entry(
 		struct wifi_scanresults *results, uint8_t *bssid, uint32_t opclass)

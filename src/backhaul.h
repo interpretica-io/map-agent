@@ -1,6 +1,13 @@
 #ifndef BACKHAUL_H
 #define BACKHAUL_H
 
+#include <stdbool.h>
+#include <stdint.h>
+#include <timer_impl.h>
+
+struct agent;
+struct netif_bk;
+
 void dynbh_update_agent_connect_t(struct agent *a);
 void dynbh_update_agent_disconnect_t(struct agent *a);
 void dynbh_update_bk_connect_t(struct agent *a, struct netif_bk *bk);

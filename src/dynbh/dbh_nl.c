@@ -9,45 +9,31 @@
  *
  */
 
+#include "dbh_nl.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <unistd.h>
+#include <time.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
 #include <errno.h>
-#include <net/if.h>
-#include <sys/ioctl.h>
-
+#include <libubox/list.h>
+#include <libubox/uloop.h>
+#include <linux/if_link.h>
 #include <linux/netlink.h>
 #include <linux/rtnetlink.h>
-
-#include <netlink/netlink.h>
-#include <netlink/utils.h>
-
-#include <netlink/route/rtnl.h>
-#include <netlink/route/neighbour.h>
-#include <netlink/route/addr.h>
-#include <netlink/route/link.h>
-#include <netlink/genl/ctrl.h>
-#include <netlink/genl/genl.h>
+#include <net/if.h>
 #include <netlink/attr.h>
-
-#include <netlink/route/link/bridge.h>
-#include <json-c/json.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-
-
-#include <easy/easy.h>
-#include "../wifidefs.h"
-#include "../timer.h"
+#include <netlink/netlink.h>
+#include <netlink/genl/genl.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
 
 #include "dynbh.h"
-#include "dbh_nl.h"
+
+struct nl_msg;
+
 
 struct i1905_nlevent {
 	struct uloop_fd uloop;

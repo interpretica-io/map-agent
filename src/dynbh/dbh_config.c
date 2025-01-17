@@ -1,19 +1,10 @@
-#include <json-c/json.h>
+#include "dbh_config.h"
 
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-#include <libubus.h>
-#include <uci.h>
-
-#include "../timer.h"
+#include <stdbool.h>
+#include <string.h>
 
 #include "dynbh.h"
+
 
 int set_value_by_string(const char *package, const char *section,
 		const char *key, const char *value, enum uci_option_type type)

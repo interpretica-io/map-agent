@@ -1,9 +1,10 @@
 #ifndef TIMER_IMPL_H
 #define TIMER_IMPL_H
 
-#define ATIMER_T	1
-
 #include <libubox/uloop.h>
+#include <sys/time.h>
+
+#define ATIMER_T	1
 
 struct atimer {
 	/* uloop timer implementation */

@@ -12,8 +12,9 @@
 #ifndef CMDU_EXTENSION_PLUGIN_H
 #define CMDU_EXTENSION_PLUGIN_H
 
-#include <stdint.h>
 #include <libubox/list.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {

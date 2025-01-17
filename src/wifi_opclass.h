@@ -1,6 +1,10 @@
 #ifndef _WIFI_RADIO_OPCLASS_H_
 #define _WIFI_RADIO_OPCLASS_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+
 #define INVALID_OPCLASS 255
 
 #define OPCLASS_124 124

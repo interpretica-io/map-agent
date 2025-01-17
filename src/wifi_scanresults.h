@@ -9,6 +9,15 @@
 #ifndef _WIFI_SCAN_RESULTS_H_
 #define _WIFI_SCAN_RESULTS_H_
 
+#include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <wifidefs.h>
+
+struct wifi_radio_opclass;
+
 struct wifi_scanresults_entry {
 	struct wifi_bss bss;
 #define SCANRESULTS_MAX_AGE	300000    /* 5 mins */

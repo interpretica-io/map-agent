@@ -1,15 +1,14 @@
-#include <string.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <json-c/json.h>
+#include "cmdu_validate.h"
 
-#include <easymesh.h>
 #include <1905_tlvs.h>
 #include <cmdu.h>
-#include <map_module.h>
+#include <easy/bufutil.h>
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <stdlib.h>
 
-#include "cmdu_validate.h"
 #include "utils/debug.h"
+
 
 #define ATTR_MSG_TYPE	(0x1022)
 #define MSG_TYPE_M2		(0x05)

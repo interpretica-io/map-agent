@@ -1,6 +1,12 @@
 #ifndef ALLMAC_H
 #define ALLMAC_H
 
+#include <timer.h>
+#include <cmdu_ackq.h>
+#include <easy/hlist.h>
+#include <stdint.h>
+
+
 #define MAC_HTBL_SIZE 64
 
 /* Use hash function to get set of shorter lists */

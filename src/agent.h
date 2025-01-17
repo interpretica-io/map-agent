@@ -10,17 +10,28 @@
 #ifndef AGENT_H
 #define AGENT_H
 
-#include <easy/easy.h>
-#include "wifi.h"
-
-#ifdef USE_LIBDPP
-#include "allmac.h"
-#endif
-
-#include "timer.h"
+#include <timer_impl.h>
+#include <stdint.h>
+#include <time.h>
 #include <cmdu_ackq.h>
+#include <easy/hlist.h>
+#include <easy/if_utils.h>
+#include <i1905_wsc.h>
+#include <libubox/list.h>
+#include <libubus.h>
 #include <map_module.h>
-#include <linux/if_bridge.h>
+#include <stdbool.h>
+#include <wifidefs.h>
+
+#include "utils/allmac.h"
+#include "config.h"
+#include "nl.h"
+#include "wifi.h"
+#include "wifi_opclass.h"
+#include "wifi_scanresults.h"
+
+struct blob_attr;
+
 
 #ifndef EASYMESH_VENDOR_EXT_OUI_DEFAULT
 #define EASYMESH_VENDOR_EXT_OUI_DEFAULT		0xB456FA  /* IOPSYS OUI */

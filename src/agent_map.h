@@ -2,10 +2,23 @@
 #ifndef AGENT_MAP_H
 #define AGENT_MAP_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+struct agent;
+struct channel_response;  // lines 8-8
+struct cmdu_buff;
+struct netif_bk;
+struct node;
+struct sta_error_response;
+struct tlv_channel_pref;
+struct tlv_unassoc_sta_link_metrics_query;
+struct wifi_netdev;
+struct wifi_radio_element;
+struct wifi_scanresults;
+
 #define RCPI_THRESHOLD_TIMER	(5 * 1000)
 #define RADIO_STATS_TIMER	(1 * 1000)
-
-struct channel_response;
 
 /** enum bssid informatino field - bit-flags */
 enum bssid_information {

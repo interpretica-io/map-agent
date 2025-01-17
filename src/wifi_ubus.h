@@ -8,6 +8,23 @@
 #ifndef WIFI_UBUS_H
 #define WIFI_UBUS_H
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <wifidefs.h>
+
+struct netif_ap;
+struct netif_bk;
+struct ubus_context;
+struct wifi_ap_status;
+struct wifi_bsta_status;
+struct wifi_radio_opclass;
+struct wifi_radio_status;
+struct wifi_request_neighbor_param;
+
+
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 		   struct scan_param_ex *param,
 		   int num_opclass, uint8_t *opclass,

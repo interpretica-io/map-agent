@@ -1,6 +1,12 @@
 #ifndef BACKHAUL_BLACKLIST_H
 #define BACKHAUL_BLACKLIST_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+struct agent;
+struct netif_bk;
+
 void backhaul_bssid_clear(struct agent *a, struct netif_bk *bk);
 void backhaul_blacklist_clear(struct agent *a);
 bool backhaul_blacklist_update(struct agent *a);

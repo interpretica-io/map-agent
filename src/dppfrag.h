@@ -2,7 +2,20 @@
 #define DPPFRAG_H
 
 #ifdef USE_LIBDPP
-#include "wifidefs.h"
+
+#include <time.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <wifidefs.h>
+#include <easy/hlist.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <timer_impl.h>
+
+struct agent;
+struct netif_ap;
+
+
 #define DPP_GAS_INITIAL_RESP_HEADER_LEN 20
 #define DPP_GAS_INITIAL_REQ_HEADER_LEN 19
 

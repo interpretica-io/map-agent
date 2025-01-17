@@ -1,19 +1,27 @@
 #ifndef DPP_H
 #define DPP_H
 
-/* TOOD: lazy */
-#include <wifidefs.h>
+#if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
-#include <dpputils.h>
+
+#include <libubox/list.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <timer_impl.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
+#include <wifidefs.h>
+#include <dpp_api.h>
+
+struct agent;
+struct blob_attr;
+
 
 #define DPP_KEY_FILE "/etc/multiap/dpp_keys.json"
 #define DPP_FRAG_SIZE 1000
 #define DPP_MAX_CH_OPCLASS 16
 
-struct netif_bk;
-struct netif_ap;
-struct agent;
-enum dpp_event;
 
 struct dpp_frame {
 	uint8_t *frame;
@@ -48,6 +56,6 @@ void dpp_send_event(struct agent *a);
 void dpp_legacy_timeout_cb(atimer_t *t);
 void dpp_send_chirp(atimer_t *t);
 void dpp_advertise_cce(struct agent *a, char *ifname, bool enable);
+#endif /* USE_LIBDPP */
 #endif
-
 #endif

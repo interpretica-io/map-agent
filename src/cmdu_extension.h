@@ -12,9 +12,6 @@
 #ifndef CMDU_EXTENSION_H
 #define CMDU_EXTENSION_H
 
-#include <stdint.h>
-#include <libubox/list.h>
-
 #include "extension.h"
 
 #ifdef __cplusplus

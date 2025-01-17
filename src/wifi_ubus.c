@@ -5,39 +5,24 @@
  *
  */
 
-#include <stdio.h>
-#include <libubox/blobmsg.h>
-#include <libubox/blobmsg_json.h>
-#include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
-#include <libubus.h>
-#include <uci.h>
-
-#include <easy/easy.h>
-#include <wifidefs.h>
-#include <map_module.h>
-#include <easymesh.h>
-
-#include <i1905_wsc.h>
-
-#include <linux/if_bridge.h>
-#include <netlink/socket.h>
-
-#include <netinet/in.h>
-#include <net/if.h>
-
-
-#include "timer.h"
-#include "nl.h"
-
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "config.h"
-#include "agent.h"
-#include "wifi.h"
 #include "wifi_ubus.h"
 
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <libubox/blob.h>
+#include <libubox/blobmsg.h>
+#include <libubus.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ubusmsg.h>
+
+#include "agent.h"
+#include "config.h"
+#include "utils/debug.h"
+#include "utils/utils.h"
+#include "wifi.h"
+#include "wifi_opclass.h"
 
 int wifi_ubus_scan(struct ubus_context *ubus_ctx, const char *radio,
 		   struct scan_param_ex *param,

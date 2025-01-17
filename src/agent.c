@@ -6,82 +6,68 @@
  * See LICENSE file for licensing information.
  *
  */
+#include "agent.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <signal.h>
-#include <arpa/inet.h>
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
+#include <1905_tlvs.h>
+#include <cmdu.h>
+#if (EASYMESH_VERSION >= 3)
+#ifdef USE_LIBDPP
+#include <dpp_api.h>
+#endif /* USE_LIBDPP */
 #endif
-
-#include <sys/stat.h>
-#include <json-c/json.h>
+#include <easy/timestamp.h>
+#include <easy/utils.h>
+#include <easymesh.h>
+#include <errno.h>
+#include <i1905_wsc.h>
+#include <inttypes.h>
+#include <json-c/json_object.h>
+#include <json-c/json_tokener.h>
+#include <json-c/json_types.h>
+#include <libubox/blob.h>
 #include <libubox/blobmsg.h>
 #include <libubox/blobmsg_json.h>
 #include <libubox/uloop.h>
-#include <libubox/ustream.h>
-#include <libubox/utils.h>
 #include <libubus.h>
-#include <sys/ioctl.h>
-#include <net/if_arp.h>
-
-#if (EASYMESH_VERSION >2)
-#include <openssl/err.h>
-#include <openssl/bn.h>
-#include <openssl/evp.h>
-#include <openssl/x509.h>
-#include <openssl/ec.h>
-#endif
-
-#include <linux/if_bridge.h>
-#include <netlink/socket.h>
-
-#include <netinet/in.h>
-#include <net/if.h>
-
-#include <easy/easy.h>
-#include <cmdu.h>
-#include <1905_tlvs.h>
-#include "wifi.h"
-
-#include <i1905_wsc.h>
-
-#include <uci.h>
 #include <map_module.h>
-#include <easymesh.h>
-#include <dirent.h>
-
+#include <net/if.h>
+#include <netlink/socket.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ubusmsg.h>
+#include <uci.h>
+#include <unistd.h>
 #include <wifiutils.h>
-#include "timer.h"
-#include "utils/1905_ubus.h"
-#include "utils/utils.h"
-#include "utils/debug.h"
-#include "utils/liblist.h"
+#include <timer.h>
 
-#include "steer_rules.h"
-#if (EASYMESH_VERSION > 2)
-#ifdef USE_LIBDPP
-#include <dpp_api.h>
-#include "dpp.h"
-#include "dpphandler.h"
-#endif
-#endif
-#include "config.h"
-#include "nl.h"
-#include "agent.h"
+#include "agent_cmdu.h"
+#include "agent_map.h"
+#include "agent_tlv.h"
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
-#include "agent_map.h"
-#include "cmdu_extension.h"
-#include "agent_cmdu.h"
-#include "agent_tlv.h"
-#include "backhaul_blacklist.h"
 #include "backhaul.h"
-#if (EASYMESH_VERSION > 2)
+#include "backhaul_blacklist.h"
+#include "config.h"
+#if (EASYMESH_VERSION >= 3)
+#ifdef USE_LIBDPP
+#include "dpp.h"
+#include "dpphandler.h"
+#endif /* USE_LIBDPP */
 #include "qos.h"
 #endif
+#include "extension.h"
+#include "nl.h"
+#include "steer_rules.h"
+#include "timer_impl.h"
+#include "utils/1905_ubus.h"
+#include "utils/debug.h"
+#include "utils/liblist.h"
+#include "utils/utils.h"
+#include "wifi.h"
+
+struct json_object;
 
 #define map_plugin	"ieee1905.map"
 

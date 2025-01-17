@@ -7,17 +7,13 @@
  *
  */
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <unistd.h>
-#include <string.h>
-#ifndef _GNU_SOURCE
-#define _GNU_SOURCE
-#endif
+#include "steer_rules.h"
+
 #include <libubox/list.h>
+#include <stdio.h>
+#include <string.h>
 
 #include "utils/debug.h"
-#include "steer_rules.h"
 
 LIST_HEAD(regd_steer_rules);
 
