@@ -7313,8 +7313,11 @@ int agent_init_interfaces(struct agent *a)
 	int ret, retry = 0;
 
 	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
-	if (ret)
+	if (ret) {
+		warn("%s: ieee1905 object missing over UBUS, retry in 10s\n", __func__);
+		timer_set(&a->init_ifaces_scheduler, 10 * 1000);
 		return -1;
+	}
 
 	ubus_call_object(a, ieee1905_obj, "info", parse_i1905_info, a);
 
