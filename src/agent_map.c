@@ -4417,7 +4417,7 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[UNASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_unassoc_sta_link_metrics_query *query;
 	struct sta_error_response sta_resp[MAX_UNASSOC_STAMACS];
 	struct netif_ap *ap = NULL;
@@ -4427,10 +4427,11 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	int ret = 0;
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret || !tv[0][0])
+	if (ret || !tv[UNASSOC_STA_LINK_METRICS_QUERY][0])
 		return -1;
 
-	query = (struct tlv_unassoc_sta_link_metrics_query *) tv[0][0]->data;
+	query = (struct tlv_unassoc_sta_link_metrics_query *)
+		tv[UNASSOC_STA_LINK_METRICS_QUERY][0]->data;
 
 	for (i = 0; i < query->num_channel; i++) {
 		for (j = 0; j < query->ch[i].num_sta; j++) {
@@ -5396,7 +5397,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
-	struct tlv *tv[2][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[CLIENT_STEERING_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	UNUSED(a);
 
@@ -5407,22 +5408,24 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 		return ret;
 	}
 
-	if (tv[0][0]) {
-		struct tlv_steer_request *p =
-			(struct tlv_steer_request *)tv[0][0]->data;
+	if (tv[CLIENT_STEERING_REQUEST_STEERING_REQUEST_IDX][0]) {
+		struct tlv_steer_request *p = (struct tlv_steer_request *)
+			tv[CLIENT_STEERING_REQUEST_STEERING_REQUEST_IDX][0]->data;
 
 		ret = agent_process_steer_request_tlv(agent, p, cmdu);
 	}
 
 //#ifdef PROFILE2
-	if (tv[1][0]) {
+#if (EASYMESH_VERSION >= 2)
+	if (tv[CLIENT_STEERING_REQUEST_PROFILE2_STEERING_REQ_IDX][0]) {
 		/* TODO here we need to call the request transmission
 		 * for the STAs are Agile Multiband capable
 		 */
-		struct tlv_profile2_steer_request *p =
-			(struct tlv_profile2_steer_request *)tv[1][0]->data;
+		struct tlv_profile2_steer_request *p = (struct tlv_profile2_steer_request *)
+			tv[CLIENT_STEERING_REQUEST_PROFILE2_STEERING_REQ_IDX][0]->data;
 		UNUSED(p);
 	}
+#endif
 //#endif
 
 	return ret;
@@ -5711,7 +5714,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 				struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[BEACON_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_beacon_metrics_query *query;
 	struct sta_error_response sta_resp[1] = {0};
 	struct netif_ap *ap;
@@ -5723,7 +5726,7 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret || !tv[0][0])
 		return -1;
 
-	query = (struct tlv_beacon_metrics_query *) tv[0][0]->data;
+	query = (struct tlv_beacon_metrics_query *) tv[BEACON_METRICS_QUERY][0]->data;
 
 	if (!is_wildcard_bssid(query->bssid)) {
 		trace("[%s:%d] checking bssid specified in query\n",
@@ -5771,7 +5774,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 
 	int ret = -1, idx;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[CLIENT_ASSOC_CONTROL_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (ret) {
@@ -5781,8 +5784,8 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	idx = 0;
-	while (idx < TLV_MAXNUM && tv[0][idx]) {
-		uint8_t *p = (uint8_t *)tv[0][idx++]->data;
+	while (idx < TLV_MAXNUM && tv[CLIENT_ASSOC_CONTROL_REQUEST_IDX][idx]) {
+		uint8_t *p = (uint8_t *)tv[CLIENT_ASSOC_CONTROL_REQUEST_IDX][idx++]->data;
 
 		ret = agent_process_assoc_cntl_tlv(agent, p, cmdu);
 	}
@@ -5816,7 +5819,7 @@ int agent_hld_event(struct agent *a, uint8_t proto, uint8_t *data,
 int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[HIGHER_LAYER_DATA_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	uint8_t *usrdata;
 	struct tlv *t;
 	uint8_t proto;
@@ -5838,13 +5841,13 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 		return -1;
 	}
 
-	if (!tv[0][0]) {
+	if (!tv[HIGHER_LAYER_DATA_HLD_IDX][0]) {
 		err("%s: higher layer data TLV not found\n", __func__);
 		return -1;
 	}
 
 	idx = 0;
-	t = tv[0][0];
+	t = tv[HIGHER_LAYER_DATA_HLD_IDX][0];
 	proto = t->data[0];
 	data_len = tlv_length(t) - 1;
 	data = t->data + 1;
@@ -5859,10 +5862,10 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 
 	memcpy(usrdata, data, data_len);
 	idx++;
-	while (idx < TLV_MAXNUM && tv[0][idx]) {
+	while (idx < TLV_MAXNUM && tv[HIGHER_LAYER_DATA_HLD_IDX][idx]) {
 		uint8_t *newdata = NULL;
 
-		t = tv[0][idx];
+		t = tv[HIGHER_LAYER_DATA_HLD_IDX][idx];
 		data_len = tlv_length(t);
 
 		newdata = realloc(usrdata, tlen + data_len);
@@ -5966,7 +5969,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv_backhaul_steer_request *steer_req;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[BACKHAUL_STEERING_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct netif_bk *bk;
 	int timeout = BSTA_STEER_TIMEOUT;
 	int ret;
@@ -5981,7 +5984,8 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	/* send the 1905 ack message to controller */
 	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
-	steer_req = (struct tlv_backhaul_steer_request *) tv[0][0]->data;
+	steer_req =
+		(struct tlv_backhaul_steer_request *) tv[BACKHAUL_STEERING_REQUEST_IDX][0]->data;
 	if (!steer_req)
 		return -1;
 
@@ -6177,7 +6181,7 @@ static int issue_channel_scan(struct agent *a,
 int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 			struct wifi_scan_request *req, uint8_t map_profile)
 {
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[CHAN_SCAN_REQ_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	uint8_t *t = NULL;
 	int i, j, k;
 	int offset = 0;
@@ -6191,7 +6195,7 @@ int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 		return -1;
 	}
 
-	t = (uint8_t *)tv[0][0]->data;
+	t = (uint8_t *)tv[CHAN_SCAN_REQ_CHANNEL_SCAN_REQ_IDX][0]->data;
 
 	/* store mid of the request */
 	mid = cmdu_get_mid(req_cmdu);
@@ -6633,7 +6637,7 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *)agent;
-	struct tlv *tv[2][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[OPER_CHANNEL_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	int idx = 0;
 	int ret = -1;
 
@@ -6644,10 +6648,12 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 		return ret;
 	}
 
-	while (idx < TLV_MAXNUM && tv[0][idx]) {
+	while (idx < TLV_MAXNUM &&
+			tv[OPER_CHANNEL_REPORT_OPERATING_CHANNEL_IDX][idx]) {
 		int offset = 0;
 		uint8_t radio_mac[6] = {0};
-		uint8_t *p = (uint8_t *)tv[0][idx++]->data;
+		uint8_t *p =
+			(uint8_t *)tv[OPER_CHANNEL_REPORT_OPERATING_CHANNEL_IDX][idx++]->data;
 		uint8_t channel = 0, opclass = 0;
 		int num_opclass;
 		int i;
@@ -6676,7 +6682,7 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[CAC_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_cac_request *cac_request;
 	struct wifi_radio_element *re;
 	int ret = -1;
@@ -6690,11 +6696,11 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		return ret;
 	}
 
-	if (WARN_ON(!tv[0][0]))
+	if (WARN_ON(!tv[CAC_REQUEST_CAC_REQ_IDX][0]))
 		return ret;
 
 	/* Cast to tlv */
-	cac_request = (struct tlv_cac_request *) tv[0][0]->data;
+	cac_request = (struct tlv_cac_request *) tv[CAC_REQUEST_CAC_REQ_IDX][0]->data;
 
 	for (i = 0; i < cac_request->num_radio; i++) {
 		enum wifi_cac_method method;
@@ -6798,7 +6804,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	struct agent *a = agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[CAC_TERMINATION_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_cac_termination *cac_term;
 	struct wifi_radio_element *re;
 	int ret = -1;
@@ -6812,11 +6818,12 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		return ret;
 	}
 
-	if (WARN_ON(!tv[0][0]))
+	if (WARN_ON(!tv[CAC_TERMINATION_CAC_TERMINATION_IDX][0]))
 		return ret;
 
 	/* Cast to tlv */
-	cac_term = (struct tlv_cac_termination *) tv[0][0]->data;
+	cac_term =
+		(struct tlv_cac_termination *) tv[CAC_TERMINATION_CAC_TERMINATION_IDX][0]->data;
 
 	for (i = 0; i < cac_term->num_radio; i++) {
 		re = wifi_radio_id_to_radio_element(a, cac_term->radio[i].radio);
@@ -7171,7 +7178,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 {
 #ifdef USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[DPP_CCE_INDICATION_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	int ret = -1;
 	struct tlv_dpp_cce *data;
 	struct netif_ap *ap;
@@ -7183,10 +7190,10 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 		return ret;
 	}
 
-	if (!tv[0][0])
+	if (!tv[DPP_CCE_INDICATION_IDX][0])
 		return -1;
 
-	data = (struct tlv_dpp_cce *)tv[0][0]->data;
+	data = (struct tlv_dpp_cce *)tv[DPP_CCE_INDICATION_IDX][0]->data;
 	dbg("%s: CCE Advertise flag: %d\n", __func__, data->enable);
 
 
@@ -7296,12 +7303,14 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 
 	return 0;
 }
+#endif
 
+#if (EASYMESH_VERSION >= 3)
 int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s:--->\n", __func__);
 
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[AGENT_LIST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
@@ -7309,11 +7318,11 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		return -1;
 	}
 
-	if (tv[0][0]) {
+	if (tv[AGENT_LIST_AGENT_LIST_IDX][0]) {
 		struct tlv_agent_list *tlv;
 		uint16_t i;
 
-		tlv = (struct tlv_agent_list *)tv[0][0]->data;
+		tlv = (struct tlv_agent_list *)tv[AGENT_LIST_AGENT_LIST_IDX][0]->data;
 		if (!tlv)
 			return -1;
 
@@ -7328,16 +7337,14 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	}
 	return 0;
 }
-#endif
 
-#if (EASYMESH_VERSION >= 3)
 int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
                                           struct node *n)
 {
 	int ret;
 	struct tlv_dscp_pcp *dscp_pcp;
 	struct tlv_spr *spr;
-	struct tlv *tv[3][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[SERVICE_PRIORITIZATION_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	trace("%s:--->\n", __func__);
 
@@ -7350,8 +7357,9 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 	}
 
-	if (tv[0][0]) {
-		spr = (struct tlv_spr *)tv[0][0]->data;
+	if (tv[SERVICE_PRIORITIZATION_REQUEST_SERVICE_PRIORITIZATION_RULE_IDX][0]) {
+		spr = (struct tlv_spr *)
+			tv[SERVICE_PRIORITIZATION_REQUEST_SERVICE_PRIORITIZATION_RULE_IDX][0]->data;
 	} else {
 		err("%s: no SPR TLV in SPR CMDU\n", __func__);
 		map_error = MAP_STATUS_ERR_TLV_NUM_LESS;
@@ -7360,8 +7368,9 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 
 	spr->rule_id = BUF_GET_BE32(spr->rule_id);
 	if (spr->add_remove == 1) {
-		if (tv[1][0]) {
-			dscp_pcp = (struct tlv_dscp_pcp *)tv[1][0]->data;
+		if (tv[SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX][0]) {
+			dscp_pcp = (struct tlv_dscp_pcp *)
+				tv[SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX][0]->data;
 		} else {
 			dbg("%s: no DSCP TLV in SPR CMDU\n", __func__);
 			/* It might be correct if there is a different, but unsupported TLV */
@@ -7425,7 +7434,7 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 {
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[2][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[AP_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
 	int ret;
 
@@ -7444,9 +7453,10 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	/* Send the 1905 ack message to Controller */
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
-	if (update_tlv_hash(a, tv[0][0], a->ap_mld_cfg_sha256)) {
+	if (update_tlv_hash(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0],
+				a->ap_mld_cfg_sha256)) {
 		/* Proces ReConfiguration */
-		mlo_process_ap_mld_config(a, tv[0][0]->data);
+		mlo_process_ap_mld_config(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]->data);
 
 		dbg("%s: MLD configuration changed, schedule reconfig\n",
 		    __func__);
@@ -7457,9 +7467,9 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 			    __func__);
 	}
 
-	if (tv[1][0]) {
+	if (tv[AP_MLD_CONFIG_REQUEST_EHT_OPERATIONS_IDX][0]) {
 		struct tlv_eht_operations *p =
-			(struct tlv_eht_operations *)tv[1][0]->data;
+			(struct tlv_eht_operations *)tv[AP_MLD_CONFIG_REQUEST_EHT_OPERATIONS_IDX][0]->data;
 
 		agent_process_eht_operations_tlv(a, p);
 	}
@@ -7489,7 +7499,7 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 {
 	trace("%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	struct tlv *tv[1][TLV_MAXNUM] = {0}; // FIXME
+	struct tlv *tv[BSTA_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
 	int ret;
 
@@ -7509,10 +7519,12 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
 	/* Process TLV only if changed */
-	if (update_tlv_hash(a, tv[0][0], a->bsta_mld_cfg_sha256)) {
+	if (update_tlv_hash(a, tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0],
+				a->bsta_mld_cfg_sha256)) {
 		int ret = 0;
 
-		ret = mlo_process_bsta_mld_config(a, tv[0][0]->data);
+		ret = mlo_process_bsta_mld_config(a,
+				tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]->data);
 
 		if (ret) {
 			uint32_t band_all = BAND_2 | BAND_5 | BAND_6;

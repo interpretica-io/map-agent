@@ -232,6 +232,21 @@ enum ap_metrics_query_tlvs_order {
 };
 
 /**
+ * @enum operating_channel_report_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum operating_channel_report_tlvs_order {
+	OPER_CHANNEL_REPORT_OPERATING_CHANNEL_IDX = 0,
+#if (EASYMESH_VERSION >= 4)
+	OPER_CHANNEL_REPORT_SPATIAL_REUSE_IDX =	1,
+#if (EASYMESH_VERSION >= 6)
+	OPER_CHANNEL_REPORT_EHT_OPERATIONS_IDX = 2,
+#endif
+#endif
+
+	OPER_CHANNEL_REPORT_NUM_OF_TLV_TYPES
+};
+/**
  * @enum client_capability_query_tlvs_order
  * @brief specifies order of output TLVs and max number of different TLVs
  */
@@ -263,6 +278,79 @@ enum assoc_sta_link_metrics_query_tlvs_order {
 };
 
 /**
+ * @enum unassoc_sta_link_metrics_query_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum unassoc_sta_link_metrics_query_tlvs_order {
+	UNASSOC_STA_LINK_METRICS_QUERY = 0,
+
+	UNASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum beacon_metrics_query_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum beacon_metrics_query_tlvs_order {
+	BEACON_METRICS_QUERY = 0,
+
+	BEACON_METRICS_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum client_steering_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum client_steering_request_tlvs_order {
+	CLIENT_STEERING_REQUEST_STEERING_REQUEST_IDX = 0,
+#if (EASYMESH_VERSION >= 2)
+	CLIENT_STEERING_REQUEST_PROFILE2_STEERING_REQ_IDX,
+#endif
+
+	CLIENT_STEERING_REQUEST_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum client_association_control_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum client_association_control_tlvs_order {
+	CLIENT_ASSOC_CONTROL_REQUEST_IDX = 0,
+
+	CLIENT_ASSOC_CONTROL_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum higher_layer_data_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum higher_layer_data_tlvs_order {
+	HIGHER_LAYER_DATA_HLD_IDX = 0,
+
+	HIGHER_LAYER_DATA_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum backhaul_steering_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum backhaul_steering_request_tlvs_order {
+	BACKHAUL_STEERING_REQUEST_IDX = 0,
+
+	BACKHAUL_STEERING_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum channel_scan_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum channel_scan_request_tlvs_order {
+	CHAN_SCAN_REQ_CHANNEL_SCAN_REQ_IDX = 0,
+
+	CHAN_SCAN_REQ_NUM_OF_TLV_TYPES
+};
+
+/**
  * @enum channel_scan_report_tlvs_order
  * @brief specifies order of output TLVs and max number of different TLVs
  */
@@ -276,7 +364,44 @@ enum channel_scan_report_tlvs_order {
 	CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES
 };
 
+/**
+ * @enum cac_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum cac_request_tlvs_order {
+	CAC_REQUEST_CAC_REQ_IDX = 0,
+
+	CAC_REQUEST_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum cac_termination_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum cac_termination_tlvs_order {
+	CAC_TERMINATION_CAC_TERMINATION_IDX = 0,
+
+	CAC_TERMINATION_NUM_OF_TLV_TYPES
+};
+
 #if (EASYMESH_VERSION >= 3)
+/**
+ * @enum service_prioritization_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum service_prioritization_request_tlvs_order {
+	SERVICE_PRIORITIZATION_REQUEST_SERVICE_PRIORITIZATION_RULE_IDX = 0,
+	SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX,
+#if (EASYMESH_VERSION >= 4)
+	SERVICE_PRIORITIZATION_REQUEST_QOS_MANAGEMENT_DESCRIPTOR_IDX = 2,
+#if (EASYMESH_VERSION >= 6)
+	SERVICE_PRIORITIZATION_REQUEST_TID_TO_LINK_MAPPING_POLICY_IDX = 3,
+#endif
+#endif
+
+	SERVICE_PRIORITIZATION_REQUEST_NUM_OF_TLV_TYPES
+};
+
 /**
  * @enum proxied_encap_dpp_tlvs_order
  * @brief specifies order of output TLVs and max. number of different TLVs
@@ -296,6 +421,16 @@ enum direct_encap_dpp_tlvs_order {
 	DIRECT_ENCAP_DPP_MESSAGE_IDX = 0,
 
 	DIRECT_ENCAP_DPP_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum agent_list_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum agent_list_tlvs_order {
+	AGENT_LIST_AGENT_LIST_IDX = 0,
+
+	AGENT_LIST_NUM_OF_TLV_TYPES
 };
 
 /**
@@ -323,6 +458,39 @@ enum dpp_bootstraping_uri_notification_tlvs_order {
 	DPP_BOOTSTRAP_URI_NOTIF_IDX = 0,
 
 	DPP_BOOTSTRAP_URI_NOTIF_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum dpp_cce_indication_tlvs_order
+ * @brief specifies order of output TLVs and max. number of different TLVs
+ */
+enum dpp_cce_indication_tlvs_order {
+	DPP_CCE_INDICATION_IDX = 0,
+
+	DPP_CCE_INDICATION_NUM_OF_TLV_TYPES
+};
+#endif
+
+#if (EASYMESH_VERSION >= 6)
+/**
+ * @enum cmdu_ap_mld_config_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum cmdu_ap_mld_config_request_tlvs_order {
+	AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX = 0,
+	AP_MLD_CONFIG_REQUEST_EHT_OPERATIONS_IDX,
+
+	AP_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum cmdu_bsta_mld_config_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum cmdu_bsta_mld_config_request_tlvs_order {
+	BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX = 0,
+
+	BSTA_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES
 };
 #endif
 
