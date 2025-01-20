@@ -680,7 +680,6 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_STRING },
 	};
 	struct tlv *tv[TOPOLOGY_DISCOVERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int ret = -1;
 	char ul_ifname[IFNAMSIZ] = {0};
 	struct blob_buf bk = {0};
 	struct blob_attr *tb[3];
@@ -714,13 +713,11 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 	}
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
-
 
 	memcpy(hwaddr, tv[TOPOLOGY_DISCOVERY_MAC_ADDR_TYPE_IDX][0]->data, 6);
 
@@ -752,7 +749,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 
 out:
 	blob_buf_free(&bk);
-	return ret;
+	return 0;
 }
 
 int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
@@ -763,7 +760,6 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 	struct tlv_aladdr *aladdr;
 	struct tlv *t;
 	struct tlv *tv[TOPOLOGY_NOTIFICATION_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int ret = -1;
 
 	trace("%s: --->\n", __func__);
 	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
@@ -791,9 +787,8 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 	}
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -1081,8 +1076,8 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 	agent_set_link_profile(a, n, cmdu);
 
-	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -1377,8 +1372,8 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 
 	agent_set_link_profile(a, n, rx_cmdu);
 
-	if (map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -1484,8 +1479,8 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 
 	agent_set_link_profile(a, n, rx_cmdu);
 
-	if (map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -2858,8 +2853,8 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	int ret;
 	int i;
 
-	if (map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -3142,8 +3137,8 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	struct tlv *tv[AP_CAPABILITY_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	int idx;
 
-	if (map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -3422,11 +3417,9 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct tlv *tv[MAP_POLICY_CONFIG_REQ_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int ret;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -4268,9 +4261,9 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	int ret = 0;
 	int idx;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -4426,8 +4419,8 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	uint8_t sta[6];
 	int ret = 0;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret || !tv[UNASSOC_STA_LINK_METRICS_QUERY][0])
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret || !tv[UNASSOC_STA_LINK_METRICS_QUERY][0])
 		return -1;
 
 	query = (struct tlv_unassoc_sta_link_metrics_query *)
@@ -5401,9 +5394,9 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 
 	UNUSED(a);
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -5718,13 +5711,14 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	struct tlv_beacon_metrics_query *query;
 	struct sta_error_response sta_resp[1] = {0};
 	struct netif_ap *ap;
-	int ret = 0;
 
 	trace("%s: --->\n", __func__);
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret || !tv[0][0])
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
+	}
 
 	query = (struct tlv_beacon_metrics_query *) tv[BEACON_METRICS_QUERY][0]->data;
 
@@ -5776,9 +5770,9 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	int ret = -1, idx;
 	struct tlv *tv[CLIENT_ASSOC_CONTROL_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -5834,9 +5828,9 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5974,9 +5968,9 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	int timeout = BSTA_STEER_TIMEOUT;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6189,8 +6183,8 @@ int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 	uint16_t mid;
 	uint8_t num_radio;
 
-	if (map_cmdu_parse_tlvs(req_cmdu, tv, ARRAY_SIZE(tv), map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(req_cmdu, tv, ARRAY_SIZE(tv), map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6639,13 +6633,11 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[OPER_CHANNEL_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	int idx = 0;
-	int ret = -1;
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
-		return ret;
+		return -1;
 	}
 
 	while (idx < TLV_MAXNUM &&
@@ -6675,7 +6667,7 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 		offset++; /* txpower */
 	}
 
-	return ret;
+	return 0;
 }
 #endif
 
@@ -6689,9 +6681,9 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -6811,9 +6803,9 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
+	if (!ret) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -7023,8 +7015,8 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	uint16_t len;
 	int offset = 0;
 
-	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7126,8 +7118,8 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	int frametype;
 	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7179,15 +7171,14 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 #ifdef USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[DPP_CCE_INDICATION_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int ret = -1;
 	struct tlv_dpp_cce *data;
 	struct netif_ap *ap;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: parse_tlv failed\n", __func__);
-		return ret;
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
+		return -1;
 	}
 
 	if (!tv[DPP_CCE_INDICATION_IDX][0])
@@ -7217,8 +7208,8 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	struct tlv *tlv;
 	struct tlv *tlvs[BSS_CFG_RESP_NUM_OF_TLV_TYPES][TLV_MAXNUM] = { 0 };
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7275,8 +7266,8 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 
 	UNUSED(a);
 
-	if (map_cmdu_parse_tlvs(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7312,8 +7303,8 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 
 	struct tlv *tv[AGENT_LIST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
-	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7341,7 +7332,6 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n)
 int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
                                           struct node *n)
 {
-	int ret;
 	struct tlv_dscp_pcp *dscp_pcp;
 	struct tlv_spr *spr;
 	struct tlv *tv[SERVICE_PRIORITIZATION_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
@@ -7350,9 +7340,8 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 
 	dbg("%s: handle service prioritization request\n", __func__);
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (ret) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7444,8 +7433,8 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 		return -1;
 	}
 
-	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -7509,8 +7498,8 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 		return -1;
 	}
 
-	if (map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
