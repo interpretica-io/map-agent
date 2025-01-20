@@ -9288,8 +9288,7 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 
 	/* Note: assuming neighbors are already evenly split between TLVs */
 
-	ret = map_cmdu_parse_tlvs(cmdu, tv,
-			CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES, a->cfg.map_profile);
+	ret = map_cmdu_parse_tlvs(cmdu, tv, ARRAY_SIZE(tv), a->cfg.map_profile);
 	if (ret) {
 		dbg("%s: cmdu_parse_tlvs(profile=%d) failed, err = (%d) '%s'\n",
 		    __func__, a->cfg.map_profile, ieee1905_error,

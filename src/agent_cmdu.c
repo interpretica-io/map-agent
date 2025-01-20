@@ -182,7 +182,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	struct tlv *tv[AP_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	/* Parse AP Metric Query TLV */
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, AP_METRICS_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -517,8 +517,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 	bool is_sta_found = false;
 	int ret;
 
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv,
-			ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
@@ -1827,8 +1826,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	struct tlv *tv[CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	/* parse received CMDU */
-	ret = map_cmdu_parse_tlvs(rx_cmdu, tv,
-			CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES, n->map_profile);
+	ret = map_cmdu_parse_tlvs(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (ret) {
 		dbg("%s: map_cmdu_parse_tlvs failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
