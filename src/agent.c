@@ -260,19 +260,23 @@ struct wifi_netif *wifi_ifname_to_netif(struct agent *a, char *ifname)
 struct netif_ap *wifi_mld_linkid_to_netif(struct agent *a, char *mld_ifname,
 					  uint8_t linkid)
 {
-	struct netif_ap *ap = NULL;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		if (!ap->is_affiliated_ap)
-			continue;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
-		if (strncmp(mld_ifname, ap->mld_ifname, sizeof(ap->mld_ifname)))
-			continue;
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (!ap->is_affiliated_ap)
+				continue;
 
-		if (linkid != ap->linkid)
-			continue;
+			if (strncmp(mld_ifname, ap->mld_ifname, sizeof(ap->mld_ifname)))
+				continue;
 
-		return ap;
+			if (linkid != ap->linkid)
+				continue;
+
+			return ap;
+		}
 	}
 
 	trace("|%s %d| couldn't find netif_ap for mld:%s linkid:%d\n",
@@ -299,29 +303,158 @@ bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
 	return false;
 }
 #endif
-
-const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
+struct wifi_radio_element *agent_get_radio_by_band(struct agent *a,
+						   enum wifi_band band)
 {
-	int i, j;
-	const char *ret;
-	struct agent_config_radio *rcfg;
+	struct wifi_radio_element *re = NULL;
 
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		for (j = 0; j < WIFI_IFACE_MAX_NUM; j++) {
-			if (a->ifs[i].iface[j].name[0] != '\0' &&
-				!strncmp(a->ifs[i].iface[j].name, ifname, 15)) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->band == band)
+			return re;
+	}
 
-				ret = a->ifs[i].radio;
-				return ret;
+	return NULL;
+}
+
+struct wifi_radio_element *agent_get_radio_by_name(struct agent *a, const char *name)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!memcmp(re->name, name, sizeof(re->name)))
+			return re;
+	}
+
+	return NULL;
+}
+
+struct wifi_radio_element *agent_get_first_radio(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		return re;
+	}
+
+	return NULL;
+}
+
+
+struct wifi_radio_element *agent_get_radio(struct agent *a, uint8_t *macaddr)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!memcmp(re->macaddr, macaddr, 6))
+			return re;
+	}
+
+	return NULL;
+}
+
+struct wifi_bss_element *agent_get_wifi_bss_in_radio(struct wifi_radio_element *re, uint8_t *bssid)
+{
+	int i;
+
+	for (i = 0; i < re->num_bss; i++) {
+		if (hwaddr_equal(re->bsslist[i].bssid, bssid))
+			return &re->bsslist[i];
+	}
+
+	return NULL;
+}
+
+struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bssid)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (!memcmp(ap->bssid, bssid, 6))
+				return re;
+		}
+	}
+
+	return NULL;
+}
+
+struct netif_ap *agent_get_ap_by_name(struct agent *a, const char *ifname)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (!memcmp(ap->ifname, ifname, sizeof(ap->ifname)))
+				return ap;
+		}
+	}
+
+	return NULL;
+}
+
+
+struct sta *agent_get_sta(struct agent *a, uint8_t *sta)
+{
+	struct wifi_radio_element *re;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct sta *s;
+
+			list_for_each_entry(s, &ap->stalist, list) {
+				if (memcmp(s->macaddr, sta, 6) == 0) {
+					return s;
+				}
 			}
 		}
 	}
 
+	return NULL;
+}
+
+
+struct netif_ap *agent_get_ap_by_sta(struct agent *a, uint8_t *sta)
+{
+	struct wifi_radio_element *re;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct sta *s;
+
+			trace("Looking for STAs in bssid = " MACFMT "\n",
+					MAC2STR(ap->bssid));
+
+			list_for_each_entry(s, &ap->stalist, list) {
+				trace("stalist: " MACFMT "\n",
+						MAC2STR(s->macaddr));
+				if (memcmp(s->macaddr, sta, 6) == 0) {
+					return ap;
+				}
+			}
+		}
+	}
+
+	return NULL;
+}
+
+const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
+{
+	struct agent_config_radio *rcfg;
+	const char *name;
+
 	/* do a backup lookup from configs */
 	rcfg = get_agent_config_radio_from_iface(&a->cfg, ifname);
 	if (rcfg) {
-		ret = rcfg->name;
-		return ret;
+		name = rcfg->name;
+		return name;
 	}
 
 	trace("|%s %d| couldn't find radio for ifname %s\n",
@@ -330,40 +463,6 @@ const char *wifi_ifname_to_radio(struct agent *a, char *ifname)
 	return NULL;
 }
 
-const char *wifi_band_to_radio(struct agent *a, enum wifi_band band)
-{
-	int i;
-
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		if (a->ifs[i].re->band != BAND_UNKNOWN && a->ifs[i].re->band == band)
-			return a->ifs[i].radio;
-	}
-
-	trace("|%s %d| couldn't find radio for band %d\n",
-		   __func__, __LINE__, band);
-
-	return NULL;
-}
-
-/* TODO: deprecate */
-struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
-		const char *radio)
-{
-	int i;
-
-	if (!radio)
-		return NULL;
-
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		if (a->ifs[i].radio[0] != '\0' &&
-			!strncmp(a->ifs[i].radio, radio, 15)) {
-
-			return &a->ifs[i];
-		}
-	}
-
-	return NULL;
-}
 
 struct wifi_netdev *wifi_ifname_to_netdev(struct agent *a,
 		const char *ifname)
@@ -384,19 +483,16 @@ struct wifi_netdev *wifi_ifname_to_netdev(struct agent *a,
 }
 
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
-		const char *radio)
+		const char *name)
 {
-	int i;
+	struct wifi_radio_element *re = NULL;
 
-	if (!radio)
+	if (!name)
 		return NULL;
 
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		if (a->radios[i].name[0] != '\0' &&
-			!strncmp(a->radios[i].name, radio, 15)) {
-
-			return &a->radios[i];
-		}
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!strncmp(re->name, name, sizeof(re->name)))
+			return re;
 	}
 
 	return NULL;
@@ -418,22 +514,6 @@ struct wifi_netdev *wifi_radio_id_to_netdev(struct agent *a,
 	return NULL;
 }
 
-struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
-							  uint8_t *radio_id)
-{
-	int i;
-
-	if (!radio_id)
-		return NULL;
-
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		if (!memcmp(a->radios[i].macaddr, radio_id, 6))
-			return &a->radios[i];
-	}
-
-	return NULL;
-}
-
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname)
 {
@@ -449,30 +529,15 @@ struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 struct wifi_radio_element *wifi_band_to_radio_element(struct agent *a,
 		enum wifi_band band)
 {
-	const char *radio;
+	struct wifi_radio_element *re;
 
-	radio = wifi_band_to_radio(a, band);
-	if (!radio)
-		return NULL;
-
-	return wifi_radio_to_radio_element(a, radio);
-}
-
-struct wifi_radio_element *wifi_get_radio_by_mac(struct agent *a,
-		uint8_t *hwaddr)
-{
-	struct wifi_radio_element *radio;
-	int i;
-
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-
-		if (memcmp(radio->macaddr, hwaddr, 6))
-			continue;
-
-		return radio;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->band == band)
+			return re;
 	}
 
+	trace("|%s %d| couldn't find radio for band %d\n",
+		   __func__, __LINE__, band);
 	return NULL;
 }
 
@@ -622,19 +687,7 @@ struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
 }
 
 #if (EASYMESH_VERSION >=6)
-struct netif_mld *agent_get_netif_ap_mld_ssid(struct agent *a, const char *ssid)
-{
-	struct netif_mld *mld = NULL;
-
-	list_for_each_entry(mld, &a->apmldlist, list) {
-		if (!strncmp(ssid, mld->ssid, 32))
-			return mld;
-	}
-
-	return NULL;
-}
-
-struct netif_mld *agent_get_netif_ap_mld_ifname(struct agent *a, const char *ifname)
+struct netif_mld *agent_get_mld_by_ifname(struct agent *a, const char *ifname)
 {
 	struct netif_mld *mld = NULL;
 
@@ -646,31 +699,7 @@ struct netif_mld *agent_get_netif_ap_mld_ifname(struct agent *a, const char *ifn
 	return NULL;
 }
 
-struct netif_mld *agent_alloc_netif_mld_ssid(struct agent *a, const char *ssid)
-{
-	struct netif_mld *mld;
-
-	if (strlen(ssid) == 0) {
-		err("|%s:%d| MLD can not have empty SSID\n", __func__, __LINE__);
-		return NULL;
-	}
-
-	mld = calloc(1, sizeof(*mld));
-	if (!mld)
-		return NULL;
-
-	dbg("|%s:%d| allocated mld ssid:%s\n", __func__, __LINE__, ssid);
-
-	INIT_LIST_HEAD(&mld->stamldlist);
-
-	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
-	list_add_tail(&mld->list, &a->apmldlist);
-	a->num_ap_mld++;
-
-	return mld;
-}
-
-struct netif_mld *agent_alloc_netif_mld_ifname(struct agent *a, const char *ifname)
+struct netif_mld *agent_alloc_mld(struct agent *a, const char *ifname)
 {
 	struct netif_mld *mld;
 
@@ -736,7 +765,7 @@ bool agent_is_sta_in_bsta_mld(struct agent *a, struct bsta_mld *mld,
 }
 
 
-struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld,
+struct sta_mld *agent_get_stamld(struct agent *a, struct netif_mld *mld,
 					  uint8_t *macaddr)
 {
 	struct sta_mld *s;
@@ -749,7 +778,7 @@ struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld
 	return NULL;
 }
 
-struct sta_mld *agent_alloc_sta_mld(struct agent *a, struct netif_mld *mld,
+struct sta_mld *agent_alloc_stamld(struct agent *a, struct netif_mld *mld,
 				    uint8_t *macaddr)
 {
 	struct sta_mld *s;
@@ -766,7 +795,7 @@ struct sta_mld *agent_alloc_sta_mld(struct agent *a, struct netif_mld *mld,
 	return s;
 }
 
-struct bsta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
+struct bsta_mld *agent_init_bstamld(struct agent *a, char *ifname,
 				     struct wifi7_radio_capabilities *caps)
 {
 	struct bsta_mld *bsta = &a->bstamld;
@@ -787,11 +816,11 @@ struct bsta_mld *agent_init_bsta_mld(struct agent *a, char *ifname,
 /* lookup netif struct by name */
 struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name)
 {
-	struct netif_bk *p;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (!strncmp(name, p->ifname, 16))
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && !strncmp(name, re->bk->ifname, 16))
+			return re->bk;
 	}
 
 	return NULL;
@@ -801,11 +830,11 @@ struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name)
 struct netif_bk *agent_get_netif_bk_by_device(struct agent *a,
 		const char *device)
 {
-	struct netif_bk *p;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (!strncmp(device, p->cfg->device, 16))
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && !strncmp(device, re->name, sizeof(re->name)))
+			return re->bk;
 	}
 
 	return NULL;
@@ -815,11 +844,15 @@ struct netif_bk *agent_get_netif_bk_by_device(struct agent *a,
 /* lookup netif struct by name */
 struct netif_ap *get_netif_by_name(struct agent *a, const char *name)
 {
-	struct netif_ap *p;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(p, &a->aplist, list) {
-		if (!strncmp(name, p->ifname, 16))
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (!strncmp(name, ap->ifname, 16))
+				return ap;
+		}
 	}
 
 	return NULL;
@@ -828,11 +861,15 @@ struct netif_ap *get_netif_by_name(struct agent *a, const char *name)
 /* get netif_ap based on bssid */
 struct netif_ap *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 {
-	struct netif_ap *ap;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		if (hwaddr_equal(ap->bssid, bssid))
-			return ap;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (hwaddr_equal(ap->bssid, bssid))
+				return ap;
+		}
 	}
 
 	return NULL;
@@ -841,14 +878,18 @@ struct netif_ap *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid)
 /* find sta by macaddress */
 struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac)
 {
-	struct netif_ap *p;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(p, &a->aplist, list) {
-		struct sta *s;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
-		list_for_each_entry(s, &p->stalist, list) {
-			if (!memcmp(s->macaddr, mac, 6))
-				return s;
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct sta *s;
+
+			list_for_each_entry(s, &ap->stalist, list) {
+				if (!memcmp(s->macaddr, mac, 6))
+					return s;
+			}
 		}
 	}
 
@@ -857,11 +898,11 @@ struct sta *find_sta_by_mac(struct agent *a, uint8_t *mac)
 
 struct netif_bk *find_bkhaul_by_band(struct agent *a, enum wifi_band band)
 {
-	struct netif_bk *p;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (p->cfg && p->cfg->band == band)
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && re->band == band)
+			return re->bk;
 	}
 
 	return NULL;
@@ -869,11 +910,11 @@ struct netif_bk *find_bkhaul_by_band(struct agent *a, enum wifi_band band)
 
 struct netif_bk *find_bkhaul_by_ifname(struct agent *a, char *ifname)
 {
-	struct netif_bk *p;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (!strncmp(p->ifname, ifname, sizeof(p->ifname)))
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && !strncmp(re->bk->ifname, ifname, sizeof(re->bk->ifname)))
+			return re->bk;
 	}
 
 	return NULL;
@@ -882,11 +923,11 @@ struct netif_bk *find_bkhaul_by_ifname(struct agent *a, char *ifname)
 /* find bkhaul by hwaddr */
 struct netif_bk *find_bkhaul_by_bssid(struct agent *a, uint8_t *bssid)
 {
-	struct netif_bk *p;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(p, &a->bklist, list) {
-		if (!memcmp(p->macaddr, bssid, 6))
-			return p;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && !memcmp(re->bk->macaddr, bssid, 6))
+			return re->bk;
 	}
 
 	return NULL;
@@ -947,6 +988,106 @@ int agent_config_reload(struct agent *a)
 
 
 	agent_notify_event(a, "map.agent", ev);
+	return ret;
+}
+
+int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
+			       const char *ssid, int num_opclass,
+			       uint8_t *opclass, int num_channel,
+			       uint8_t *channel)
+{
+	struct scan_param_ex param = {};
+	int res = 0;
+
+	if (ssid) {
+		param.flag |= WIFI_SCAN_REQ_SSID;
+		param.num_ssid = 1;
+
+		strncpy(param.ssid[0], ssid, strlen(param.ssid[0]) - 1);
+	}
+
+	if (re) {
+		re->scan_state = SCAN_REQUESTED;
+		return wifi_scan(re->name, &param, num_opclass, opclass,
+						num_channel, channel);
+	}
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		re->scan_state = SCAN_REQUESTED;
+		res |= wifi_scan(re->name, &param, num_opclass, opclass,
+						num_channel, channel);
+	}
+
+	return res;
+}
+
+int wifi_radio_scan_req_all(struct agent *a)
+{
+	return wifi_radio_scan_req(a, NULL, NULL, 0, NULL, 0, NULL);
+}
+
+int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
+			      struct wifi_scan_request_radio *req)
+{
+	trace("%s: --->\n", __func__);
+
+	uint8_t opclasses[128] = {};
+	uint8_t channels[128] = {};
+	int op_idx = 0, ch_idx = 0;
+	int i, j;
+	int ret = 0;
+
+	if (WARN_ON(!a ||!re || !req))
+		return -1;
+
+	trace("Attempting to scan radio %s neighbors\n", re->name);
+
+	/* pass all opclasses & channels */
+	for (i = 0; i < req->num_opclass; i++) {
+
+		for (j = 0; j < req->opclass[i].num_channel; j++) {
+			if (ch_idx >= ARRAY_SIZE(channels))
+				break;
+
+			if (req->opclass[i].channel[j] > 0)
+				channels[ch_idx++] =
+					req->opclass[i].channel[j];
+		}
+
+		/* Channels listed explicitly */
+		if (req->opclass[i].num_channel)
+			continue;
+
+		if (req->opclass[i].classid == 0)
+			/* only channels provided, skip opclass */
+			// TODO: revisit
+			continue;
+
+		if (op_idx >= ARRAY_SIZE(opclasses))
+			break;
+
+		opclasses[op_idx++] = req->opclass[i].classid;
+
+		/* num_channel == 0 indicates that the Multi-AP Agent is
+		 * requested to scan on all channels in the Operating Class.
+		 */
+		if (req->opclass[i].num_channel == 0) {
+			ch_idx = ARRAY_SIZE(channels);
+			wifi_opclass_get_supported_ctrl_channels(
+						&re->opclass,
+						req->opclass[i].classid,
+						channels,
+						&ch_idx);
+		}
+	}
+
+	/* Pass all the opclasses & channels from the request */
+	if (op_idx > 0 || ch_idx > 0)
+		ret = wifi_radio_scan_req(a, re, NULL, op_idx, opclasses,
+					  ch_idx, channels);
+	else
+		ret = wifi_radio_scan_req_all(a);
+
 	return ret;
 }
 
@@ -1709,9 +1850,9 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 	//    __func__, __LINE__,
 	//    MAC2STR(vif->mld->macaddr), MAC2STR(mlsta->macaddr));
 
-	mld = agent_get_sta_mld_macaddr(a, vif->mld, mlsta->macaddr);
+	mld = agent_get_stamld(a, vif->mld, mlsta->macaddr);
 	if (!mld) {
-		mld = agent_alloc_sta_mld(a, vif->mld, mlsta->macaddr);
+		mld = agent_alloc_stamld(a, vif->mld, mlsta->macaddr);
 		if (!mld)
 			return;
 	}
@@ -1855,32 +1996,20 @@ rearm_periodic:
 	timer_set(&s->sta_timer, STA_PERIODIC_RUN_INTERVAL);
 }
 
-static int wifi_send_sta_report(struct agent *a, const char *vif,
+static int wifi_send_sta_report(struct agent *a, const char *ifname,
 		uint8_t *macaddr, uint32_t status, uint8_t *bssid)
 {
-	uint8_t src_bssid[6] = { 0 };
-	uint8_t origin[6] = { 0 };
+	struct netif_ap *ap = NULL;
 	uint8_t ret = 0;
-	struct netif_ap *ifptr;
-	bool ifready = false;
 
-	list_for_each_entry(ifptr, &a->aplist, list) {
-		if (!strcmp(ifptr->ifname, vif)) {
-			ifready = true;
-			memcpy(src_bssid, ifptr->bssid, 6);
-			break;
-		}
-	}
-
-	if (!ifready)
+	ap = agent_get_ap_by_name(a, ifname);
+	if (!ap)
 		return -1;
 
-	memcpy(origin, a->cntlr_almac, 6);
 
 	/* Here we get need to send the steering report */
-	ret = send_steer_btm_report(a, origin, bssid,
-			src_bssid, macaddr, status);
-
+	ret = send_steer_btm_report(a, a->cntlr_almac, bssid,
+			ap->bssid, macaddr, status);
 	return ret;
 }
 
@@ -1893,22 +2022,16 @@ static void agent_sta_clean_rssi(struct sta *s)
 	s->num_rssi = 0;
 }
 
-static struct sta *wifi_add_sta(struct agent *a, const char *vif,
+static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 				unsigned char *macaddr)
 {
-	struct netif_ap *ifptr;
+	struct netif_ap *ap;
 	//struct netif_apcfg *cfg;
 	struct sta *sptr, *new;
 	struct wifi_assoc_frame *af;
-	bool ifready = false;
 
-	list_for_each_entry(ifptr, &a->aplist, list) {
-		if (!strcmp(ifptr->ifname, vif)) {
-			ifready = true;
-			break;
-		}
-	}
-	if (!ifready)
+	ap = agent_get_ap_by_name(a, ifname);
+	if (!ap)
 		return NULL;
 
 #if 0
@@ -1922,9 +2045,9 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 	 */
 	struct stax *x;
 
-	cfg = ifptr->cfg;
+	cfg = ap->cfg;
 	if (!cfg) {
-		warn("%s: NULL config!\n", vif);
+		warn("%s: NULL config!\n", ifname);
 		return NULL;
 	}
 
@@ -1945,12 +2068,12 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 #endif
 	sptr = find_sta_by_mac(a, macaddr);
 	if (sptr) {
-		if (sptr->vif == ifptr) {
+		if (sptr->vif == ap) {
 			dbg("STA " MACFMT "already in list.\n",
 					MAC2STR(macaddr));
 			if (sptr->legacy_steered) {
 				timer_set(&sptr->sta_finalize_timer,
-						ifptr->cfg->steer_legacy_retry_secs * 1000);
+						ap->cfg->steer_legacy_retry_secs * 1000);
 			}
 
 			/* In case station is already on stalist, cancel steered station
@@ -1975,7 +2098,7 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 	}
 	memset(new, 0, sizeof(struct sta));
 	memcpy(new->macaddr, macaddr, 6);
-	new->vif = ifptr;
+	new->vif = ap;
 	timer_init(&new->sta_timer, wifi_sta_periodic_run);
 	timer_init(&new->sta_bcn_req_timer, wifi_sta_bcn_req);
 	timer_init(&new->sta_steer_timer, wifi_sta_steer_timeout);
@@ -1986,7 +2109,7 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 	INIT_LIST_HEAD(&new->pref_nbrlist);
 	recalc_desired_neighbors(new);
 #if 0
-	refresh_sta_neighbor_list(ifptr, new);
+	refresh_sta_neighbor_list(ap, new);
 #endif
 	new->steer_policy |= STA_STEER_ALLOWED;
 	dbg("STA steer policy = 0x%x\n", new->steer_policy);
@@ -1996,10 +2119,10 @@ static struct sta *wifi_add_sta(struct agent *a, const char *vif,
 		list_del(&af->list);
 	}
 
-	ifptr->num_sta++;
+	ap->num_sta++;
 
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
-	list_add(&new->list, &ifptr->stalist);
+	list_add(&new->list, &ap->stalist);
 
 	timer_set(&new->sta_timer, 1 * 1000);
 	return new;
@@ -2069,7 +2192,7 @@ int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk)
 }
 
 /* remove passed affiliated AP from mld */
-static int wifi_mld_del_ap(struct agent *a, struct netif_ap *ap)
+static int wifi_mld_del_ap(struct netif_ap *ap)
 {
 	struct netif_mld *mld;
 	int i;
@@ -2102,30 +2225,24 @@ static int wifi_mld_del_ap(struct agent *a, struct netif_ap *ap)
 }
 #endif
 
-static int wifi_del_sta(struct agent *a, const char *vif,
-		unsigned char *macaddr)
+static int wifi_del_sta(struct agent *a, const char *ifname,
+		uint8_t *macaddr)
 {
-	struct netif_ap *ifptr;
+	struct netif_ap *ap;
 	struct sta *s, *tmp;
-	bool ifready = false;
 
-	list_for_each_entry(ifptr, &a->aplist, list) {
-		if (!strcmp(ifptr->ifname, vif)) {
-			ifready = true;
-			break;
-		}
-	}
-	if (!ifready)
+	ap = agent_get_ap_by_name(a, ifname);
+	if (!ap)
 		return -1;
 
-	list_for_each_entry_safe(s, tmp, &ifptr->stalist, list) {
+	list_for_each_entry_safe(s, tmp, &ap->stalist, list) {
 		if (!memcmp(s->macaddr, macaddr, 6)) {
 			/* TODO: defer delete if in periodic_run..lock? */
 
 			dbg("Delete STA " MACFMT "record\n",
 						MAC2STR(macaddr));
-			if (ifptr->num_sta > 0)
-				 ifptr->num_sta--;
+			if (ap->num_sta > 0)
+				 ap->num_sta--;
 			timer_del(&s->sta_finalize_timer);
 			timer_del(&s->sta_steer_timer);
 			timer_del(&s->sta_bcn_req_timer);
@@ -2352,19 +2469,17 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 						 uint8_t opclass,
 						 uint8_t channel)
 {
-	int i;
-	uint8_t priority = -1;
+	struct wifi_radio_element *re;
 	struct netif_bk *best = NULL;
+	uint8_t priority = -1;
 
-	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *r = &a->radios[i];
-		struct netif_bk *bk;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
 
-		if (!is_channel_supported_by_radio(r, opclass, channel))
+		if (!bk)
 			continue;
 
-		bk = agent_get_netif_bk_by_device(a, r->name);
-		if (!bk)
+		if (!is_channel_supported_by_radio(re, opclass, channel))
 			continue;
 
 		if (best && bk->cfg->priority < priority)
@@ -2882,9 +2997,9 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 					return;
 				if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
 					return;
-				mld = agent_get_sta_mld_macaddr(a, ap->mld, mlo_macaddr);
+				mld = agent_get_stamld(a, ap->mld, mlo_macaddr);
 				if (!mld) {
-					mld = agent_alloc_sta_mld(a, ap->mld, mlo_macaddr);
+					mld = agent_alloc_stamld(a, ap->mld, mlo_macaddr);
 					if (!mld) {
 						err("%s: Failed to allocate MLD:"MACFMT"\n", __func__, MAC2STR(mlo_macaddr));
 						return;
@@ -3046,21 +3161,16 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		 * will do this.
 		 */
 		if (!status) {
-			struct netif_ap *p = NULL;
+			struct netif_ap *ap = NULL;
 			struct sta *s = NULL;
 
-			list_for_each_entry(p, &a->aplist, list) {
-				if (!strcmp(p->ifname, ifname)) {
-					break;
-				}
-			}
-
-			if (!p) {
+			ap = agent_get_ap_by_name(a, ifname);
+			if (!ap) {
 				warn("%s: Unable to find iface %s\n", __func__, ifname);
 				return;
 			}
 
-			list_for_each_entry(s, &p->stalist, list) {
+			list_for_each_entry(s, &ap->stalist, list) {
 				if (!memcmp(s->macaddr, mac, 6)) {
 					timer_set(&s->sta_steer_deauth_timer, STA_STEERED_DEAUTH_INTERVAL * 1000);
 					break;
@@ -3114,9 +3224,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		};
 		char wdsname[16] = {0};
 		struct ts_context *ts = &a->ts;
-		struct netif_ap *ap = NULL;
+		struct wifi_radio_element *re;
 		bool add = !strcmp(event, "wds-station-added");
-		uint16_t vid;
 
 		if (a->cfg.brcm_setup)
 			return;
@@ -3134,17 +3243,23 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		else
 			netif_free_wds_by_ifname(a, wdsname);
 
-		list_for_each_entry(ap, &a->aplist, list) {
-			if (!ap->cfg)
-				continue;
+		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap = NULL;
 
-			vid = ap->cfg->vid;
-			if (!is_vid_valid(vid))
-				vid = ts->primary_vid;
+			list_for_each_entry(ap, &re->aplist, list) {
+				uint16_t vid;
 
-			if (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid)) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wdsname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wdsname);
+				if (!ap->cfg)
+					continue;
+
+				vid = ap->cfg->vid;
+				if (!is_vid_valid(vid))
+					vid = ts->primary_vid;
+
+				if (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid)) {
+					dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wdsname);
+					runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wdsname);
+				}
 			}
 		}
 	} else if (!strcmp(event, "action")) { /* TODO: this event belongs under wifi.iface handler */
@@ -3405,27 +3520,30 @@ static void agent_iface_disconnect_all_sta(const struct netif_ap *iface,
 
 static void agent_init_ifaces_assoc_mode(struct agent *a)
 {
-	const struct netif_ap *iface;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(iface, &a->aplist, list) {
-		if (iface->cfg->disallow_assoc) {
-			agent_iface_disconnect_all_sta(
-				iface,
-				WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION);
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (ap->cfg->disallow_assoc) {
+				agent_iface_disconnect_all_sta(ap,
+					WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION);
+			}
+
+			wifi_set_backhaul_bss_association_mode(ap->ifname,
+							ap->cfg->disallow_assoc);
 		}
-
-		wifi_set_backhaul_bss_association_mode(iface->ifname,
-						       iface->cfg->disallow_assoc);
 	}
 }
 
 static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
 {
-	const struct netif_ap *iface = get_netif_by_name(a, ifname);
+	struct netif_ap *ap = agent_get_ap_by_name(a, ifname);
 
-	if (iface) {
+	if (ap) {
 		wifi_set_backhaul_bss_association_mode(ifname,
-						       iface->cfg->disallow_assoc);
+						       ap->cfg->disallow_assoc);
 	}
 }
 
@@ -3656,40 +3774,40 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 			cmdu_free(cmdu);
 		}
 	} else if (!strcmp(event, "scan_finished")) {
-		struct wifi_netdev *ndev =
-			wifi_ifname_to_netdev(a, ifname);
+		struct wifi_radio_element *re =
+			wifi_ifname_to_radio_element(a, ifname);
 
-		if (WARN_ON(!ndev || !ndev->re)) {
+		if (WARN_ON(!re)) {
 			dbg("%s: Current radio_element not found.\n", __func__);
 			return;
 		}
-		ndev->re->scan_state = SCAN_DONE;
+		re->scan_state = SCAN_DONE;
 
-		handle_wifi_radio_scan_finished(a, ndev);
+		handle_wifi_radio_scan_finished(a, re);
 	} else if (!strcmp(event, "scan_aborted")) {
-		struct wifi_netdev *ndev =
-			wifi_ifname_to_netdev(a, ifname);
+		struct wifi_radio_element *re =
+			wifi_ifname_to_radio_element(a, ifname);
 
-		if (WARN_ON(!ndev || !ndev->re)) {
+		if (WARN_ON(!re)) {
 			dbg("%s: Current radio_element not found.\n", __func__);
 			return;
 		}
-		ndev->re->scan_state = SCAN_CANCELED;
+		re->scan_state = SCAN_CANCELED;
 
-		handle_wifi_radio_scan_finished(a, ndev);
+		handle_wifi_radio_scan_finished(a, re);
 	} else if (!strcmp(event, "survey")) {
-		struct wifi_netdev *ndev;
+		struct wifi_radio_element *re;
 
 		if (!tb[2])
 			return;
 
-		ndev = wifi_ifname_to_netdev(a, ifname);
-		if (WARN_ON(!ndev || !ndev->re)) {
+		re = wifi_ifname_to_radio_element(a, ifname);
+		if (WARN_ON(!re)) {
 			dbg("%s: Current radio_element not found.\n", __func__);
 			return;
 		}
 
-		wifi_radio_handle_survey_evt(ndev->re, tb[2]);
+		wifi_radio_handle_survey_evt(re, tb[2]);
 	} else
 		dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 
@@ -3780,61 +3898,64 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent,
 			rcpi_threshold_timer);
-	struct netif_ap *ap;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		struct sta *s;
-		struct agent_config_radio *rcfg;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct agent_config_radio *rcfg;
+			struct sta *s;
 
-		dbg("%s %d checking clients on %s\n", __func__, __LINE__, ap->ifname);
+			dbg("%s %d checking clients on %s\n", __func__, __LINE__, ap->ifname);
 
-		if (!ap->cfg)
-			continue;
+			if (!ap->cfg)
+				continue;
 
-		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
-		if (!rcfg)
-			continue;
+			rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
+			if (!rcfg)
+				continue;
 
-		list_for_each_entry(s, &ap->stalist, list) {
-			uint8_t curr_rcpi, prev_rcpi;
-			uint8_t report_rcpi = rcfg->report_rcpi_threshold;
+			list_for_each_entry(s, &ap->stalist, list) {
+				uint8_t report_rcpi = rcfg->report_rcpi_threshold;
+				uint8_t curr_rcpi, prev_rcpi;
 
-			dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
+				dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
 
-			/* Note: Using average RSSI for all triggers */
-			curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
-			prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
+				/* Note: Using average RSSI for all triggers */
+				curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+				prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
 
-			if ((curr_rcpi < report_rcpi) ||
-			    (curr_rcpi > report_rcpi && prev_rcpi <= report_rcpi)) {
-				struct cmdu_buff *cmdu;
-				char ev_data[512] = {0};
+				if ((curr_rcpi < report_rcpi) ||
+				    (curr_rcpi > report_rcpi && prev_rcpi <= report_rcpi)) {
+					struct cmdu_buff *cmdu;
+					char ev_data[512] = {0};
 
-				snprintf(ev_data, sizeof(ev_data),
-					"{\"macaddr\":\""MACFMT"\""
-					",\"report_rcpi_threshold\":%d"
-					",\"rcpi\":%d}",
-					MAC2STR(s->macaddr),
-					rcfg->report_rcpi_threshold, curr_rcpi);
+					snprintf(ev_data, sizeof(ev_data),
+						"{\"macaddr\":\""MACFMT"\""
+						",\"report_rcpi_threshold\":%d"
+						",\"rcpi\":%d}",
+						MAC2STR(s->macaddr),
+						rcfg->report_rcpi_threshold, curr_rcpi);
 
-				if (curr_rcpi < report_rcpi)
-					agent_notify_iface_event(a, ap->ifname,
-							"sta_low_rcpi", ev_data);
-				else
-					agent_notify_iface_event(a, ap->ifname,
-							"sta_high_rcpi", ev_data);
+					if (curr_rcpi < report_rcpi)
+						agent_notify_iface_event(a, ap->ifname,
+								"sta_low_rcpi", ev_data);
+					else
+						agent_notify_iface_event(a, ap->ifname,
+								"sta_high_rcpi", ev_data);
 
-				cmdu = agent_gen_assoc_sta_metric_responsex(a,
-					a->cntlr_almac, s, ap);
-				if (cmdu) {
-					agent_send_cmdu(a, cmdu);
-					cmdu_free(cmdu);
+					cmdu = agent_gen_assoc_sta_metric_responsex(a,
+						a->cntlr_almac, s, ap);
+					if (cmdu) {
+						agent_send_cmdu(a, cmdu);
+						cmdu_free(cmdu);
+					}
 				}
+
 			}
 
 		}
-
 	}
 
 /*	curr_rcpi = calculate_radio_rcpi(a, p->ifname);
@@ -3901,12 +4022,16 @@ static int agent_ap_set_state(struct agent *a, struct netif_ap *ap, bool up)
 
 static void agent_enable_fronthauls(struct agent *a)
 {
-	struct netif_ap *ap;
+	struct wifi_radio_element *re = NULL;
 
-	dbg("|%s:%d| enabling all fronthauls\n", __func__, __LINE__);
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
-	list_for_each_entry(ap, &a->aplist, list)
-		agent_ap_set_state(a, ap, true);
+		dbg("|%s:%d| enabling all fronthauls\n", __func__, __LINE__);
+
+		list_for_each_entry(ap, &re->aplist, list)
+			agent_ap_set_state(a, ap, true);
+	}
 }
 
 static int agent_req_btm_steer(struct agent *a, const char *ifname, unsigned char *sta_macaddr,
@@ -3977,8 +4102,7 @@ static int agent_req_btm_bssterm(struct agent *a, const char *ap_name,
 void agent_schedule_fh_disable(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-
-	struct netif_ap *ap;
+	struct wifi_radio_element *re = NULL;
 	struct sta *s;
 
 	if (agent_has_active_backhaul(a))
@@ -3987,11 +4111,14 @@ void agent_schedule_fh_disable(struct agent *a)
 
 	dbg("|%s:%d| will disable aps in %d seconds\n",
 	    __func__, __LINE__, STA_DISCONNECT_TM + 2);
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		/* Try to steer all remaining (b)STAs away */
-		list_for_each_entry(s, &ap->stalist, list) {
-			agent_req_btm_bssterm(a, ap->ifname, s->macaddr, STA_DISCONNECT_TM * 1000);
+		list_for_each_entry(ap, &re->aplist, list) {
+			/* Try to steer all remaining (b)STAs away */
+			list_for_each_entry(s, &ap->stalist, list) {
+				agent_req_btm_bssterm(a, ap->ifname, s->macaddr, STA_DISCONNECT_TM * 1000);
+			}
 		}
 	}
 
@@ -4011,34 +4138,40 @@ static int agent_sta_disconnect(struct agent *a, struct netif_ap *ap, struct sta
 static void agent_fh_disable_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
-
 	struct agent *a = container_of(t, struct agent, fh_disable_timer);
-	struct netif_ap *ap;
+	struct wifi_radio_element *re = NULL;
 
 	if (agent_has_active_backhaul(a))
 		/* backhaul regained, don't disable FHs */
 		return;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		agent_ap_set_state(a, ap, false);
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			agent_ap_set_state(a, ap, false);
+		}
 	}
 }
 
 static void agent_sta_disconnnect_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
-
 	struct agent *a = container_of(t, struct agent, sta_disconnect_timer);
-	struct netif_ap *ap;
-	struct sta *s;
+	struct wifi_radio_element *re = NULL;
 
 	if (agent_has_active_backhaul(a))
 		/* backhaul regained, don't disconnect STAs */
 		return;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		list_for_each_entry(s, &ap->stalist, list) {
-			agent_sta_disconnect(a, ap, s);
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+		struct sta *s;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			list_for_each_entry(s, &ap->stalist, list) {
+				agent_sta_disconnect(a, ap, s);
+			}
 		}
 	}
 
@@ -4048,7 +4181,7 @@ static void agent_sta_disconnnect_cb(atimer_t *t)
 #endif /* AGENT_ISLAND_PREVENTION */
 
 int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
-		char *fh_ifname, int enable)
+		char *ifname, int enable)
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 
@@ -4064,20 +4197,24 @@ int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 	UNUSED(isl_prev);
 #endif
 
-	if (fh_ifname && fh_ifname[0]) {
+	if (ifname && ifname[0]) {
 		struct netif_ap *ap = NULL;
 
 		/* enable/disable fronthaul(s)  */
-		if (strncmp(fh_ifname, "all", 16)) {
-			ap = get_netif_by_name(a, fh_ifname);
+		if (strncmp(ifname, "all", 16)) {
+			ap = agent_get_ap_by_name(a, ifname);
 			if (!ap) {
-				dbg("interface \'%s\' not found\n", fh_ifname);
+				dbg("interface \'%s\' not found\n", ifname);
 				return -1;
 			}
 			agent_ap_set_state(a, ap, enable ? true : false);
 		} else { /* all interfaces */
-			list_for_each_entry(ap, &a->aplist, list) {
-				agent_ap_set_state(a, ap, enable ? true : false);
+			struct wifi_radio_element *re = NULL;
+
+			list_for_each_entry(re, &a->radiolist, list) {
+				list_for_each_entry(ap, &re->aplist, list) {
+					agent_ap_set_state(a, ap, enable ? true : false);
+				}
 			}
 		}
 	}
@@ -4101,20 +4238,24 @@ static void preference_report_timer_cb(atimer_t *t)
 
 bool agent_has_downstream(struct agent *a)
 {
-	struct netif_ap *ap;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(ap, &a->aplist, list) {
-		struct sta *s;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
 
-		if (!ap->cfg)
-			continue;
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct sta *s;
 
-		/* only bbss and combined type interfaces may have downstream APs */
-		if (ap->cfg->multi_ap != 1 && ap->cfg->multi_ap != 3)
-			continue;
+			if (!ap->cfg)
+				continue;
 
-		list_for_each_entry(s, &ap->stalist, list)
-			return true;
+			/* only bbss and combined type interfaces may have downstream APs */
+			if (ap->cfg->multi_ap != 1 && ap->cfg->multi_ap != 3)
+				continue;
+
+			list_for_each_entry(s, &ap->stalist, list)
+				return true;
+		}
 	}
 
 	return false;
@@ -4200,7 +4341,9 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	if (!strncmp(path, map_plugin, strlen(map_plugin))) {
 		/* TODO: how to handle failure? */
 		agent_subscribe_for_cmdus(a);
-	} else if (!strncmp(path, "wifi.ap.", 8)) {
+	}
+#if 0
+	else if (!strncmp(path, "wifi.ap.", 8)) {
 		char *ifname = path + 8;
 		struct netif_ap *ap;
 
@@ -4220,7 +4363,9 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 			return;
 		bk->wifi = id;
 		warn("|%s:%d|wifi.bsta.%s object added is [%d] [%u]\n", __func__, __LINE__, bk->ifname, bk->wifi, bk->wifi);
-	} else if (!strncmp(path, "ieee1905.al.", 12)) {
+	}
+#endif
+	else if (!strncmp(path, "ieee1905.al.", 12)) {
 		uint32_t ieee1905_obj = 0;
 		int ret;
 
@@ -4274,11 +4419,12 @@ bool agent_bsta_steer_is_active(struct netif_bk *bk)
 
 bool agent_bsta_steer_is_active_all(struct agent *a)
 {
-	struct netif_bk *bk = NULL;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(bk, &a->bklist, list)
-		if (agent_bsta_steer_is_active(bk))
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && agent_bsta_steer_is_active(re->bk))
 			return true;
+	}
 
 	return false;
 }
@@ -4355,7 +4501,7 @@ static bool wifi_radio_cac_required(struct agent *a, struct wifi_radio_element *
 {
 	struct wifi_radio_opclass opclass = {};
 
-	if (!wifi_radio_to_ap(a, re->name))
+	if (!wifi_radio_to_ap(a, re))
 		return false;
 
 	/* Get fresh opclass preferences */
@@ -4387,9 +4533,10 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	if (!re->cac_required)
 		return 0;
 
-	/* Find new bsta */
-	list_for_each_entry(sta, &a->bklist, list) {
-		if (!strcmp(sta->ifname, bk->ifname))
+	// TODO: Helper func agent_get_bsta()?
+	list_for_each_entry(re, &a->radiolist, list) {
+		/* Find new bsta */
+		if (re->bk && !strcmp(re->bk->ifname, bk->ifname))
 			continue;
 
 		new_bk = sta;
@@ -4449,15 +4596,22 @@ void wifi_bsta_check_cac_done(struct agent *a)
 		return;
 
 	/* lower prio is better */
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		bk = re->bk;
+
+		if (!bk)
+			continue;
+
 		if (!bk->cfg->enabled)
 			continue;
+
 		if (bk->cfg->priority < enable_prio)
 			enable_prio = bk->cfg->priority;
 	}
 
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (bk->cac_time) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		bk = re->bk;
+		if (re->bk && bk->cac_time) {
 			re = wifi_ifname_to_radio_element(a, bk->ifname);
 			if (re) {
 				cac_required = wifi_radio_cac_required(a, re,
@@ -4498,7 +4652,6 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	uint32_t bandwidth = 0;
 	uint32_t channel = 0;
 	char fmt[64] = {0};
-	int i;
 
 	/* no operation if no bsta on same band is onboarded! */
 	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
@@ -4512,8 +4665,8 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
-	for (i = 0; i < a->num_radios; i++)
-		a->radios[i].state = AUTOCFG_ACTIVE;
+	list_for_each_entry(re, &a->radiolist, list)
+		re->state = AUTOCFG_ACTIVE;
 
 	agent_enable_fronthauls(a);
 
@@ -4612,7 +4765,7 @@ static void wifi_bsta_event_scan_failed(struct agent *a, struct netif_bk *bk)
 	if (!re)
 		return;
 
-	if (!wifi_radio_to_ap(a, re->name)) {
+	if (!wifi_radio_to_ap(a, re)) {
 		trace("[%s] %s !ap_found\n", bk->ifname, __func__);
 		return;
 	}
@@ -4685,9 +4838,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			[1] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 },
 		};
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
+		struct wifi_radio_element *re;
 		uint32_t freq = 0;
 		int remaining;
-		struct netif_bk *b;
 
 		if (!tb[2])
 			return;
@@ -4728,17 +4881,20 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 #endif /* AGENT_ISLAND_PREVENTION */
 
 		/* send any pending failed backhaul steer responses */
-		list_for_each_entry(b, &a->bklist, list) {
-			if (b->bsta_steer.expired == false ||
-			    b->bsta_steer.mid == 0)
+		list_for_each_entry(re, &a->radiolist, list) {
+			if (!re->bk)
+				continue;
+
+			if (re->bk->bsta_steer.expired == false ||
+			    re->bk->bsta_steer.mid == 0)
 				continue;
 
 			/* should always be true from here */
 			if (bk->bsta_steer.trigger == BK_STEER_MANDATE) {
-				b->bsta_steer.reason = ERR_REASON_BH_STEERING_ASSOC_REJ;
-				send_backhaul_sta_steer_response(a, b, bk->ifname);
+				re->bk->bsta_steer.reason = ERR_REASON_BH_STEERING_ASSOC_REJ;
+				send_backhaul_sta_steer_response(a, re->bk, bk->ifname);
 			}
-			agent_bsta_steer_clear(b);
+			agent_bsta_steer_clear(re->bk);
 		}
 
 		if (agent_bsta_steer_is_active(bk)) {
@@ -4750,9 +4906,12 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			a->cfg.backhaul_override = 1;
 
 			dynbh_bsta_use_link(a, bk->ifname);
-			list_for_each_entry(b, &a->bklist, list) {
-				if (strncmp(b->ifname, bk->ifname, IFNAMSIZ) /* && !agent_bsta_steer_is_active(b) */)
-					config_disable_bsta(b->cfg);
+			list_for_each_entry(re, &a->radiolist, list) {
+				if (!re->bk)
+					continue;
+
+				if (strncmp(re->bk->ifname, bk->ifname, IFNAMSIZ) /* && !agent_bsta_steer_is_active(b) */)
+					config_disable_bsta(re->bk->cfg);
 			}
 			agent_bsta_steer_handler(a, bk, bssid);
 			return;
@@ -4869,15 +5028,10 @@ static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
 #endif
 
 #define ONBOARDING_TIMER 15
-static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
+static void wifi_wps_creds_event_handler(void *agent, struct blob_attr *msg)
 {
 	char encryption[32] = {0}, ifname[16] = {0}, ssid[33] = {0},
 			key[65] = {0};
-	//uint16_t vlan = 0;
-	struct blob_attr *tb[5];
-	struct wifi_radio_element *radio;
-	struct agent_config_radio *rcfg;
-	struct agent *a = (struct agent *) c;
 	static const struct blobmsg_policy ap_attr[5] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "encryption", .type = BLOBMSG_TYPE_STRING },
@@ -4885,7 +5039,12 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 		[3] = { .name = "key", .type = BLOBMSG_TYPE_STRING },
 		[4] = { .name = "vlan_id", .type = BLOBMSG_TYPE_INT32 },
 	};
-	struct netif_bk *bk, *p;
+	//uint16_t vlan = 0;
+	struct agent *a = (struct agent *) agent;
+	struct agent_config_radio *rcfg;
+	struct blob_attr *tb[5];
+	struct wifi_radio_element *re;
+	struct netif_bk *bk;
 	int timeout = 0;
 
 	blobmsg_parse(ap_attr, 5, tb, blob_data(msg), blob_len(msg));
@@ -4905,8 +5064,11 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 
 	/* don't wait for other bands if creds are synced via AP-Autoconfig */
 	if (!a->cfg.eth_onboards_wifi_bhs) {
-		list_for_each_entry(p, &a->bklist, list) {
-			if (p->wps_active) {
+		list_for_each_entry(re, &a->radiolist, list) {
+			if (!re->bk)
+				continue;
+
+			if (re->bk->wps_active) {
 				int remaining = timer_remaining_ms(&a->onboarding_scheduler);
 
 				/* allow up to extra time for the other
@@ -4922,13 +5084,13 @@ static void wifi_wps_creds_event_handler(void *c, struct blob_attr *msg)
 
 	//uci_reload_services("wireless"); /* move to platform script? */
 
-	radio = wifi_ifname_to_radio_element(a, ifname);
-	if (!radio)
+	re = wifi_ifname_to_radio_element(a, ifname);
+	if (!re)
 		return;
 
-	radio->onboarded = 1;
+	re->onboarded = 1;
 	uci_set_wireless_interface_option("mapagent", "radio", "device",
-			radio->name, "onboarded", "1");
+			re->name, "onboarded", "1");
 
 	timer_set(&a->onboarding_scheduler, timeout * 1000);
 
@@ -5526,7 +5688,7 @@ static void parse_radio(struct ubus_request *req, int type,
 	if (tb[17])
 		parse_radio_mlo_bsta_caps(req, type, tb[17]);
 #endif
-	//Put the preference as per the config file
+
 	agent_config_opclass(re);
 }
 
@@ -5715,31 +5877,30 @@ static void agent_available_scan_timeout(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED (timeout)\n\n");
 
-	struct wifi_netdev *ndev;
+	struct wifi_radio_element *re;
 	int ret;
 
-	ndev = container_of(t, struct wifi_netdev, available_scan_timer);
+	re = container_of(t, struct wifi_radio_element, available_scan_timer);
 
-	if (WARN_ON(!ndev))
+	if (WARN_ON(!re))
 		return;
 
-	if (WARN_ON(!ndev->re))
-		return;
-
-	if (ndev->re->scan_state != SCAN_REQUESTED || !ndev->scan_req.mid)
+	if (re->scan_state != SCAN_REQUESTED || !re->scan_req.mid)
 		return;
 
 	// TODO: revisit - maybe redundant
-	ndev->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-	ndev->re->scan_state = SCAN_ERROR;
+	re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+	re->scan_state = SCAN_ERROR;
 
-	ret = agent_send_ch_scan_response(ndev->agent, ndev, &ndev->scan_req);
+	ret = agent_send_ch_scan_response(re->agent, re, &re->scan_req);
 	if (ret)
 		return;
 
-	ndev->scan_req = (const struct wifi_scan_request_radio){ 0 };
+	re->scan_req = (const struct wifi_scan_request_radio){ 0 };
 }
 
+
+#if 0
 static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -5811,7 +5972,7 @@ static void _enumerate_wifi_objects(struct ubus_request *req, int type,
 		radio_name = json_object_get_string(radio_obj_name);
 		strncpy(a->ifs[i].radio, radio_name, 15);
 		strncpy(a->radios[i].name, radio_name, 15);
-		timer_init(&a->ifs[i].available_scan_timer,
+		timer_init(&a->radios[i].available_scan_timer,
 				agent_available_scan_timeout);
 		a->ifs[i].agent = a;
 		a->ifs[i].re = &a->radios[i];
@@ -5952,15 +6113,81 @@ out_json:
 out_str:
 	free(json_str);
 }
+#endif
+
+struct wifi_radio_element *agent_add_radio(struct agent *a, char *ifname)
+{
+	struct wifi_radio_element *re;
+
+	re = agent_get_radio_by_name(a, ifname);
+	if (re)
+		return re;
+
+	re = calloc(1, sizeof(struct wifi_radio_element));
+	if (!re)
+		return NULL;
+
+	a->num_radios++;
+	re->agent = a;
+	list_add(&re->list, &a->radiolist);
+	INIT_LIST_HEAD(&re->aplist);
+	strncpy(re->name, ifname, sizeof(re->name));
+	timer_init(&re->available_scan_timer,
+				agent_available_scan_timeout);
+	timer_init(&re->preference_report_timer, preference_report_timer_cb);
+
+	return re;
+}
+
+static void _enumerate_wifi_objects_cfg(struct agent *a)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent_config_radio *rcfg;
+
+	agent_free_radios(a);
+	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
+		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
+		struct wifi_radio_element *re;
+		char r_objname[32] = {0};
+
+		err("|%s:%d| rcfg->name:%s\n", __func__, __LINE__, rcfg->name);
+		re = agent_add_radio(a, rcfg->name);
+		if (!re)
+			continue;
+
+		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
+		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
+		if (r_wobj == WIFI_OBJECT_INVALID) {
+			dbg("%s not present! skipping '%s' from config\n",
+					r_objname, re->name);
+			continue;
+		}
+
+		dbg("%s: getting radio:%s status\n", __func__, re->name);
+		ubus_call_object(a, r_wobj, "status", parse_radio, re);
+
+		/* Get fresh opclass preferences after scan */
+		wifi_radio_update_opclass_preferences(a, re->name, 1);
+		agent_set_post_scan_action_pref(a, re->name, true);
+
+		/* Allocate radio_element's scanlist */
+		init_scanlist(a, re->name);
+	}
+
+	agent_init_wsc_attributes(a);
+}
 
 static int enumerate_wifi_objects(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-
-	struct blob_buf bb = {};
+#if 0
 	int ret, retry = 0;
+#endif
+	_enumerate_wifi_objects_cfg(a);
 
-	blob_buf_init(&bb, 0);
+#if 0
+	struct blob_buf bb = {};
 	while ((ret = ubus_invoke(a->ubus_ctx, a->wifi, "status", bb.head,
 			_enumerate_wifi_objects, a, 2 * 1000) || !a->num_radios)
 			&& retry < 5) {
@@ -5973,12 +6200,13 @@ static int enumerate_wifi_objects(struct agent *a)
 		retry++;
 		a->wifi = ubus_get_object(a->ubus_ctx, "wifi");
 	}
-	trace("%s: num of retries = %d\n", __func__, retry);
+	blob_buf_free(&bb);
 
+	trace("%s: num of retries = %d\n", __func__, retry);
+	 // TODO: need to reschedule on some condition!
 	if (ret)
 		timer_set(&a->init_ifaces_scheduler, 30 * 1000);
-
-	blob_buf_free(&bb);
+#endif
 	return 0;
 }
 
@@ -6012,8 +6240,8 @@ static struct netif_bk *netif_alloc_bk(const char *ifname)
 
 	snprintf(n->ifname, 15, "%s", ifname);
 	timer_init(&n->steer_timeout, bsta_steer_cb);
-	n->wifi = WIFI_OBJECT_INVALID;
-	n->radio = WIFI_OBJECT_INVALID;
+	//n->wifi = WIFI_OBJECT_INVALID;
+	//n->radio = WIFI_OBJECT_INVALID;
 
 	return n;
 }
@@ -6051,21 +6279,12 @@ void netif_free_wds_by_ifname(struct agent *a, const char *ifname)
 }
 
 /* get first ap on the radio */
-struct netif_ap *wifi_radio_to_ap(struct agent *a, const char *radio)
+struct netif_ap *wifi_radio_to_ap(struct agent *a, struct wifi_radio_element *re)
 {
-	struct netif_ap *p;
+	struct netif_ap *ap;
 
-	list_for_each_entry(p, &a->aplist, list) {
-		const char *ap_radio;
-
-		ap_radio = wifi_ifname_to_radio(a, p->ifname);
-		if (!ap_radio)
-			continue;
-
-		if (strncmp(radio, ap_radio, 15))
-			continue;
-
-		return p;
+	list_for_each_entry(ap, &re->aplist, list) {
+		return ap;
 	}
 
 	return NULL;
@@ -6547,12 +6766,7 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 static int parse_affiliated_ap(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
-	struct {
-		struct agent *a;
-		struct netif_ap *ap;
-	} *priv = req->priv;
-	struct agent *a;
-	struct netif_ap *ap;
+	struct netif_ap *ap = (struct netif_ap *) req->priv;
 	static const struct blobmsg_policy ap_attr[] = {
 		[0] = { .name = "id", .type = BLOBMSG_TYPE_INT32 },
 		[1] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
@@ -6573,43 +6787,27 @@ static int parse_affiliated_ap(struct ubus_request *req, int type,
 		[16] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
-	int linkid;
+	enum wifi_band band;
 
-	if (!priv)
+	if (!ap)
 		return -1;
-
-	a = priv->a;
-	ap = priv->ap;
-
-	UNUSED(a);
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blobmsg_data(msg), blobmsg_data_len(msg));
 
-	if (!tb[0] || !tb[6]) {
+	if (!tb[0] || !tb[1] || !tb[6]) {
 		return -1;
 	}
 
-	linkid = blobmsg_get_u32(tb[0]);
 
+	band = wifi_bandstr_to_band(blobmsg_get_string(tb[1]));
 
-	if (linkid != ap->linkid)
+	if (band != ap->band)
 		return -1;
+
+	ap->linkid = blobmsg_get_u32(tb[0]);
 
 	hwaddr_aton(blobmsg_data(tb[6]), ap->bssid);
 
-	if (tb[1]) {
-		char *band;
-
-		band = blobmsg_get_string(tb[1]);
-		if (!strcmp(band, "2.4GHz"))
-			ap->band = BAND_2;
-		else if (!strcmp(band, "5GHz"))
-			ap->band = BAND_5;
-		else if (!strcmp(band, "6GHz"))
-			ap->band = BAND_6;
-		else
-			ap->band = BAND_UNKNOWN;
-	}
 
 	if (tb[2])
 		ap->channel = blobmsg_get_u32(tb[2]);
@@ -6658,24 +6856,12 @@ static void parse_mld(struct ubus_request *req, int type,
 		[3] = { .name = "mode", .type = BLOBMSG_TYPE_STRING },
 		[4] = { .name = "links", .type = BLOBMSG_TYPE_ARRAY },
 	};
-	struct {
-		struct agent *a;
-		struct netif_ap *ap;
-	} *priv = req->priv;
+	struct netif_ap *ap = (struct netif_ap *)req->priv;
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
+	struct agent *a = ap->agent;
 	struct netif_mld *mld;
-	struct netif_ap *ap;
 	const char *ifname;
 	const char *ssid;
-	struct agent *a;
-
-	if (!priv) {
-		err("|%s:%d| no priv!\n", __func__, __LINE__);
-		return;
-	}
-
-	a = priv->a;
-	ap = priv->ap;
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
@@ -6688,9 +6874,9 @@ static void parse_mld(struct ubus_request *req, int type,
 	if (strlen(ifname) == 0)
 		return;
 
-	mld = agent_get_netif_ap_mld_ifname(a, ifname);
+	mld = agent_get_mld_by_ifname(a, ifname);
 	if (!mld) {
-		mld = agent_alloc_netif_mld_ifname(a, ifname);
+		mld = agent_alloc_mld(a, ifname);
 		if (!mld) {
 			err("|%s:%d| failed to alloc MLD\n", __func__, __LINE__);
 			return;
@@ -6873,7 +7059,7 @@ void parse_sta_mld(struct ubus_request *req, int type,
 		return;
 	}
 
-	mld = agent_init_bsta_mld(a, (char *)ifname, &re->wifi7_caps);
+	mld = agent_init_bstamld(a, (char *)ifname, &re->wifi7_caps);
 	if (!mld) {
 		err("|%s:%d| failed to alloc bSTA MLD ifname:%s\n", __func__, __LINE__, ifname);
 		return;
@@ -7136,39 +7322,37 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 void agent_init_interfaces_post_actions(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
-
-	struct netif_ap *p = NULL;
+	struct wifi_radio_element *re;
+	struct netif_ap *ap = NULL;
 	int i;
 
-	list_for_each_entry(p, &a->aplist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		list_for_each_entry(ap, &re->aplist, list) {
 #if (EASYMESH_VERSION >= 6)
-		struct wifi_mlsta mlsta[128] = {0};
-		int num_mlsta = 128;
+			struct wifi_mlsta mlsta[128] = {0};
+			int num_mlsta = 128;
 
-		if (wifi_get_mld_stations(p, mlsta, &num_mlsta))
-			continue;
+			if (wifi_get_mld_stations(ap, mlsta, &num_mlsta))
+				continue;
 
-		for (i = 0; i < num_mlsta; i++) {
-			if (!memcmp(mlsta[i].sta->bssid, p->bssid, 6))
-				wifi_add_sta(a, p->ifname, mlsta[i].sta->macaddr);
-		}
+			for (i = 0; i < num_mlsta; i++) {
+				if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
+					wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
+			}
 #else
-		uint8_t sta[128 * 6] = {};
-		int num_sta = 128;
+			uint8_t sta[128 * 6] = {};
+			int num_sta = 128;
 
-		if (wifi_get_assoclist(p, sta, &num_sta))
-			continue;
+			if (wifi_get_assoclist(ap, sta, &num_sta))
+				continue;
 
-		for (i = 0; i < num_sta; i++)
-			wifi_add_sta(a, p->ifname, &sta[i * 6]);
+			for (i = 0; i < num_sta; i++)
+				wifi_add_sta(a, ap->ifname, &sta[i * 6]);
 #endif
-	}
+		}
 
-	/* request scan results from the driver, etc */
-	for (i = 0; i < WIFI_DEVICE_MAX_NUM; i++) {
-		struct wifi_radio_element *re = &a->radios[i];
-
-		if (re && re->name[0] != '\0' && strlen(re->name)) {
+		/* request scan results from the driver, etc */
+		if (re->name[0] != '\0' && strlen(re->name)) {
 			/* Make sure scanlist is initialized */
 			if (!re->scanlist)
 				init_scanlist(a, re->name);
@@ -7178,6 +7362,7 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			update_neighbors_from_scancache(a, &re->scanresults);
 		}
 	}
+
 	agent_exec_platform_scripts("update_acs");
 }
 
@@ -7201,7 +7386,308 @@ int agent_get_system_info(struct agent *a)
 	return 0;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+int agent_init_interfaces(struct agent *a)
+{
+	struct agent_config *cfg = &a->cfg;
+	struct netif_apcfg *f;
+	struct netif_bkcfg *b;
+#if (EASYMESH_VERSION > 2)
+	struct dpp_chirp *u;
+#endif
+	uint32_t ieee1905_obj = 0;
+	int ret;
+
+	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
+	if (ret) {
+		warn("%s: ieee1905 object missing over UBUS, retry in 10s\n", __func__);
+		timer_set(&a->init_ifaces_scheduler, 10 * 1000);
+		return -1;
+	}
+
+	ubus_call_object(a, ieee1905_obj, "info", parse_i1905_info, a);
+
+	enumerate_wifi_objects(a);
+
+	a->connected = false;
+
+	list_for_each_entry(f, &cfg->aplist, list) {
+		void (*fn_parser)(struct ubus_request *, int, struct blob_attr *) = parse_ap;
+		wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
+		struct wifi_bss_element *bsslist;
+		struct wifi_radio_element *re;
+		struct wifi_bss_element *bss;
+		struct netif_ap *fn = NULL;
+		char objname[32] = {0};
+		struct subscribe_fr {
+			uint8_t type;
+			uint8_t stype;
+		} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
+		int num_subfr = ARRAY_SIZE(subfr);
+		int ret;
+		int k;
+
+		snprintf(objname, 31, "wifi.ap.%s", f->name);
+
+
+		re = wifi_ifname_to_radio_element(a, f->name);
+		if (!re)
+			continue;
+
+		fn = netif_alloc_ap(f->name);
+		if (fn) {
+			/* subscribe following frames
+			 * WIFI_FRAME_ASSOC_REQ,
+			 * WIFI_FRAME_REASSOC_REQ,
+			 * WIFI_FRAME_ACTION
+			 */
+			// TODO: call unsubscribe_frame method on cleanup.
+
+			fn->cfg = f;
+			fn->agent = a;
+			strncpy(fn->radio_name, re->name, IFNAMSIZ-1);
+
+			list_add(&fn->list, &re->aplist);
+			fn->band = re->band;
+		} else
+			continue;
+
+		err("|%s:%d| num_bss:%d\n", __func__, __LINE__, re->num_bss);
+
+		bsslist = (struct wifi_bss_element *)realloc(re->bsslist,
+				(re->num_bss + 1) * sizeof(struct wifi_bss_element));
+		if (!bsslist)
+			continue;
+
+		re->bsslist = bsslist;
+		re->num_bss++;
+		bss = &re->bsslist[re->num_bss - 1];
+		memset(bss, 0, sizeof(struct wifi_bss_element));
+
+
+#if (EASYMESH_VERSION >= 6)
+		if (f->mld_id) {
+			struct mld_credential *mldcred;
+
+			mldcred = agent_get_mld_credential_by_id(&a->cfg,
+								 f->mld_id);
+			if (mldcred) {
+				snprintf(objname, 31, "wifi.apmld.%s", mldcred->ifname);
+				fn_parser = parse_mld;
+			}
+		}
+#endif
+
+		uobj_id = ubus_get_object(a->ubus_ctx, objname);
+		if (uobj_id == WIFI_OBJECT_INVALID) {
+			err("%s not present! skipping '%s' from config\n",
+							objname, f->name);
+			continue;
+		}
+
+		ret = ubus_call_object(a, uobj_id, "status", fn_parser, fn);
+		if (ret) {
+			err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
+			timer_set(&a->init_ifaces_scheduler,
+				IFACE_TIMEOUT * 1000);
+		}
+
+		memcpy(bss->bssid, fn->bssid, 6);
+		strncpy(bss->ssid, fn->ssid, sizeof(bss->ssid) - 1);
+		bss->enabled = fn->enabled;
+
+#if 1 /* TODO: remove once support is added from wifi.mld object */
+
+		snprintf(objname, 31, "wifi.ap.%s", f->name);
+		uobj_id = ubus_get_object(a->ubus_ctx, objname);
+		if (uobj_id == WIFI_OBJECT_INVALID) {
+			err("%s not present! skipping '%s' from config\n",
+					objname, f->name);
+			continue;
+		}
+#endif
+
+		for (k = 0; k < num_subfr; k++)
+			wifi_subscribe_frame(f->name, subfr[k].type, subfr[k].stype);
+
+		ubus_call_object(a, uobj_id, "stats", parse_ap_stats, bss);
+		ubus_call_object(a, uobj_id, "dump_beacon", parse_beacon_params, bss);
+	}
+
+	list_for_each_entry(b, &cfg->bklist, list) {
+		void (*bk_parser)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
+		wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
+		struct wifi_radio_element *re;
+		struct netif_bk *bn = NULL;
+		char objname[32] = {0};
+
+		re = wifi_ifname_to_radio_element(a, b->name);
+		if (!re)
+			continue;
+
+		snprintf(objname, 31, "wifi.backhaul.%s", b->name);
+
+		bn = find_bkhaul_by_ifname(a, b->name);
+		if (!bn) {
+			bn = netif_alloc_bk(b->name);
+			if (bn) {
+				//list_add(&bn->list, &a->bklist);
+				re->bk = bn;
+				bn->cfg = b;
+				bn->agent = a;
+			}
+		} else {
+			bn->cfg = b;
+			bn->agent = a;
+			memset(bn->macaddr, 0, 6);
+		}
+
+#if (EASYMESH_VERSION >= 6)
+		if (f->mld_id) {
+			struct mld_credential *mldcred;
+
+			mldcred = agent_get_mld_credential_by_id(&a->cfg,
+								 f->mld_id);
+			if (mldcred) {
+				snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
+				bk_parser = parse_sta_mld;
+			}
+		}
+#endif
+
+		uobj_id = ubus_get_object(a->ubus_ctx, objname);
+		if (uobj_id == WIFI_OBJECT_INVALID) {
+			dbg("%s not present! skipping '%s' from config\n",
+							objname, b->name);
+			continue;
+		}
+		ret = ubus_call_object(a, uobj_id, "status", bk_parser, bn);
+		if (ret) {
+			err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
+			timer_set(&a->init_ifaces_scheduler,
+					IFACE_TIMEOUT * 1000);
+		}
+		if (bn->connected)
+			a->connected = true;
+
+		if (b->onboarded) {
+			re = wifi_ifname_to_radio_element(a, b->name);
+			if (!re)
+				continue;
+
+			re->onboarded = 1;
+			trace("radio (%s) has been onboarded\n", re->name);
+		}
+	}
+
+#if (EASYMESH_VERSION > 2)
+	list_for_each_entry(u, &cfg->chirplist, list) {
+		struct netif_bk *bn;
+
+		bn = find_bkhaul_by_ifname(a, u->ifname);
+		if (bn) {
+			bn->dpp_cfg = u;
+
+			if (timer_remaining_ms(&bn->dpp_do_chirp) == -1) {
+				timer_set(&bn->dpp_do_chirp, 0);
+			}
+		}
+	}
+#endif
+
+	if (!agent_has_active_backhaul(a)
+	    && timer_remaining_ms(&a->bh_lost_timer) == -1
+	    && !list_empty(&cfg->bklist)) {
+		if (a->cfg.ap_follow_sta_dfs) {
+			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
+			struct wifi_radio_element *re;
+			struct netif_bk *sta = NULL;
+
+			list_for_each_entry(re, &a->radiolist, list) {
+				if (!re->bk)
+					continue;
+
+				sta = re->bk;
+				dbg("[%s] connect %s bsta\n", sta->ifname, sta->cac_time ? "disable" : "enable");
+				if (sta->cac_time)
+					config_disable_bsta(sta->cfg);
+				else
+					config_enable_bsta(sta->cfg);
+			}
+
+			dynbh_bsta_scan_on_enabled(a);
+			if (dbcfg->bh_miss_tmo)
+				/* Trigger bh link loss timer */
+				timer_set(&a->bh_lost_timer, dbcfg->bh_miss_tmo * 1000);
+
+			timestamp_update(&a->disconnect_t);
+		} else {
+			struct dyn_bh_cfg *dbcfg = &a->cfg.dbhcfg;
+
+			dynbh_bsta_enable_all(a);
+			if (dbcfg) {
+				timer_set(&a->bh_reconf_timer,
+					  dbcfg->bh_reconf_tmo * 1000);
+				timestamp_update(&a->disconnect_t);
+			}
+		}
+	} else if (!list_empty(&cfg->bklist) && !a->dynbh_upgrade_ongoing) {
+		timer_set(&a->dynbh_scheduler, 30 * 1000);
+	}
+
+	agent_config_reload(a);
+
+	agent_init_interfaces_post_actions(a);
+	if (cfg && cfg->pcfg && is_vid_valid(cfg->pcfg->pvid)) {
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
+		timer_set(&a->reload_scheduler, 5 * 1000);
+	}
+
+	return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /* Initialize netif_ap/bk structs from ubus wifi objects */
+#if 0
 int agent_init_interfaces(struct agent *a)
 {
 	struct agent_config *cfg = &a->cfg;
@@ -7284,7 +7770,7 @@ int agent_init_interfaces(struct agent *a)
 			fn->agent = a;
 			strncpy(fn->radio_name, re->name, IFNAMSIZ-1);
 
-			list_add(&fn->list, &a->aplist);
+			list_add(&fn->list, &re->aplist);
 #if (EASYMESH_VERSION >= 6)
 			if (netif->mode == WIFI_IFACE_AFFILIATED_AP)
 				strncpy(fn->mld_ifname, netif->mld_ifname, IFNAMSIZ-1);
@@ -7591,6 +8077,7 @@ int agent_init_interfaces(struct agent *a)
 
 	return 0;
 }
+#endif
 
 static void agent_enable_fhs_cb(atimer_t *t)
 {
@@ -7606,8 +8093,8 @@ static void agent_boot_scan_cb(atimer_t *t)
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = container_of(t, struct agent, boot_scan_scheduler);
+	struct wifi_radio_element *re;
 	bool radio_missing = false;
-	int i;
 
 	if (!a)
 		return; /* err */
@@ -7619,16 +8106,16 @@ static void agent_boot_scan_cb(atimer_t *t)
 		/* On boot scan disabled */
 		return;
 
-	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *re = &a->radios[i];
-
-		if (!re || !re->enabled) {
+	//for (i = 0; i < a->num_radios; i++) {
+	//	struct wifi_radio_element *re = &a->radios[i];
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->enabled) {
 			radio_missing = true;
 			continue;
 		}
 
 		if (re->scan_state != SCAN_DONE)
-			wifi_radio_scan_req_all(a, re->name);
+			wifi_radio_scan_req_all(a);
 	}
 
 	if (a->boot_scan_tries++ < BOOT_UP_SCAN_MAX_TRY
@@ -7669,25 +8156,24 @@ static void agent_radio_stats_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 
-	int i;
 	struct agent *a = container_of(t, struct agent, radio_stats_scheduler);
+	struct wifi_radio_element *re;
 
-	for (i = 0; i < a->num_radios; i++) {
-		char r_objname[32] = {0};
+	list_for_each_entry(re, &a->radiolist, list) {
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
-		struct wifi_radio_element *r = &a->radios[i];
+		char r_objname[32] = {0};
 
 		/* mark outdated scanresults */
-		wifi_scanresults_mark_expired(&r->scanresults);
+		wifi_scanresults_mark_expired(&re->scanresults);
 
 		/* get radio status and update stats */
-		snprintf(r_objname, 31, "wifi.radio.%s", r->name);
+		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
 		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
 
 		if (r_wobj == WIFI_OBJECT_INVALID)
 			continue;
 
-		ubus_call_object(a, r_wobj, "status", parse_radio, r);
+		ubus_call_object(a, r_wobj, "status", parse_radio, re);
 	}
 
 	timer_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
@@ -7731,28 +8217,31 @@ static void agent_reload_cb(atimer_t *t)
 	}
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_CRED)) {
-		struct netif_ap *ap = NULL;
-		char cmd[512] = {};
+		struct wifi_radio_element *re = NULL;
 
 		dbg("|%s:%d| apconf reload APs credentials\n", __func__, __LINE__);
+		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap = NULL;
 
-		list_for_each_entry(ap, &a->aplist, list) {
-			if (!ap->cfg)
-				continue;
+			list_for_each_entry(ap, &re->aplist, list) {
+			char cmd[512] = {};
+				if (!ap->cfg)
+					continue;
 
-			if (ap->reconfig_reason & AGENT_AP_RECONFIG_SSID) {
-				dbg("%s apconf reconfig ssid %s\n", ap->ifname, ap->cfg->ssid);
-				snprintf(cmd, sizeof(cmd), "set_ap_ssid %s %s", ap->ifname, ap->cfg->ssid);
-				agent_exec_platform_scripts(cmd);
+				if (ap->reconfig_reason & AGENT_AP_RECONFIG_SSID) {
+					dbg("%s apconf reconfig ssid %s\n", ap->ifname, ap->cfg->ssid);
+					snprintf(cmd, sizeof(cmd), "set_ap_ssid %s %s", ap->ifname, ap->cfg->ssid);
+					agent_exec_platform_scripts(cmd);
+				}
+
+				if (ap->reconfig_reason & AGENT_AP_RECONFIG_PSK) {
+					dbg("%s apconf reconfig psk %s\n", ap->ifname, ap->cfg->key);
+					snprintf(cmd, sizeof(cmd), "set_ap_psk %s %s", ap->ifname, ap->cfg->key);
+					agent_exec_platform_scripts(cmd);
+				}
+
+				ap->reconfig_reason = 0;
 			}
-
-			if (ap->reconfig_reason & AGENT_AP_RECONFIG_PSK) {
-				dbg("%s apconf reconfig psk %s\n", ap->ifname, ap->cfg->key);
-				snprintf(cmd, sizeof(cmd), "set_ap_psk %s %s", ap->ifname, ap->cfg->key);
-				agent_exec_platform_scripts(cmd);
-			}
-
-			ap->reconfig_reason = 0;
 		}
 	}
 
@@ -7863,34 +8352,30 @@ static void agent_start_controller_conditionally(struct agent *a)
 static void agent_dispatch_autoconfig(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
-	int i;
+	struct wifi_radio_element *re;
 
 	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
 
 	agent_start_controller_conditionally(a);
 	a->autocfg_interval = a->cntlr_select.probe_int;
 
-	if (!a->active_cntlr) {
-		/* Cntlr missing - fall back to active autoconfig probing */
-		trace("|%s:%d| No active Controller present!\n", __func__, __LINE__);
-		for (i = 0; i < a->num_radios; i++)
-			a->radios[i].state = AUTOCFG_ACTIVE;
-	}
-
 	agent_check_bsta_connections(a);
 
-	for (i = 0; i < a->num_radios; i++) {
+	list_for_each_entry(re, &a->radiolist, list) {
 		struct cmdu_buff *cmdu;
-		struct wifi_radio_element *radio = &a->radios[i];
-		//int mid;
 
-		cmdu = agent_gen_ap_autoconfig_search(a, radio, 0x02);
+		if (!a->active_cntlr) {
+			trace("|%s:%d| No active Controller present!\n", __func__, __LINE__);
+			re->state = AUTOCFG_ACTIVE;
+		}
+
+		cmdu = agent_gen_ap_autoconfig_search(a, re, 0x02);
 		if (!cmdu)
 			continue;
 		trace("|%s:%d| Sending Autoconfig Search for radio %s(%s)\n",
-				__func__, __LINE__, radio->name,
-				(radio->band == BAND_2 ? "2.4GHz" : "5GHz"));
-		radio->mid = agent_send_cmdu(a, cmdu);
+				__func__, __LINE__, re->name,
+				(re->band == BAND_2 ? "2.4GHz" : "5GHz"));
+		re->mid = agent_send_cmdu(a, cmdu);
 
 		cmdu_free(cmdu);
 	}
@@ -7976,7 +8461,7 @@ void clear_restrict_stalist(struct netif_ap *p)
 	}
 }
 
-static void netif_free(struct agent *a, struct netif_ap *n)
+static void netif_free(struct netif_ap *n)
 {
 	/* clear stalist */
 	clear_stalist(n);
@@ -7996,18 +8481,26 @@ static void netif_free(struct agent *a, struct netif_ap *n)
 	list_del(&n->list);
 #if (EASYMESH_VERSION >= 6)
 	if (n->is_affiliated_ap)
-		wifi_mld_del_ap(a, n);
+		wifi_mld_del_ap(n);
 #endif
 	free(n);
 }
 
+void clear_aplist_in_radio(struct wifi_radio_element *re)
+{
+	struct netif_ap *ap = NULL, *tmp;
+
+	list_for_each_entry_safe(ap, tmp, &re->aplist, list) {
+		netif_free(ap);
+	}
+}
+
 void clear_aplist(struct agent *a)
 {
-	struct netif_ap *p = NULL, *tmp;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry_safe(p, tmp, &a->aplist, list) {
-		netif_free(a, p);
-	}
+	list_for_each_entry(re, &a->radiolist, list)
+		clear_aplist_in_radio(re);
 }
 
 void clear_bk(struct agent *a, struct netif_bk *bk)
@@ -8016,16 +8509,19 @@ void clear_bk(struct agent *a, struct netif_bk *bk)
 	if (bk->is_affiliated_sta)
 		wifi_sta_mld_del_bsta(a, bk);
 #endif
-	list_del(&bk->list);
+	//list_del(&bk->list);
 	free(bk);
 }
 
 void clear_bklist(struct agent *a)
 {
-	struct netif_bk *p, *tmp;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry_safe(p, tmp,  &a->bklist, list)
-		clear_bk(a, p);
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->bk)
+			continue;
+		clear_bk(a, re->bk);
+	}
 }
 
 void clear_wdslist(struct agent *a)
@@ -8268,8 +8764,9 @@ static int agent_subscribe_for_cmdus(struct agent *a)
 
 int agent_init_defaults(struct agent *a)
 {
-	INIT_LIST_HEAD(&a->aplist);
-	INIT_LIST_HEAD(&a->bklist);
+	INIT_LIST_HEAD(&a->radiolist);
+	//INIT_LIST_HEAD(&a->aplist);
+	//INIT_LIST_HEAD(&a->bklist);
 	INIT_LIST_HEAD(&a->ethlist);
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
@@ -8581,30 +9078,15 @@ static void agent_free_wifi_assoc_frames(struct agent *a)
 
 void agent_free_radios(struct agent *a)
 {
-	int i;
+	struct wifi_radio_element *re, *tmp;
 
 	trace("%s: a->num_radios to free = %d\n", __func__, a->num_radios);
-	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *re;
-
-		re = &a->radios[i];
-
-		free_scanlist(re);
-
-		free(re->bsslist);
-		re->bsslist = NULL;
-		free(re->unassoc_stalist);
-		re->unassoc_stalist = NULL;
-		re->num_unassoc_sta = 0;
-		agent_free_wsc_data(&re->autconfig);
-		re->autconfig.key = NULL;
-		re->autconfig.m1_frame = NULL;
-		re->num_bss = 0;
-
-		timer_del(&re->preference_report_timer);
+	list_for_each_entry_safe(re, tmp, &a->radiolist, list) {
+		agent_reset_radio(re);
+		list_del(&re->list);
+		free(re);
 	}
-	a->num_radios = 0;
-	memset(&a->radios, 0, sizeof(a->radios));
+	//a->num_radios = 0;
 }
 
 void agent_free_cntlr_sync(struct agent *a)
@@ -8778,19 +9260,20 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		struct ubus_request_data *req)
 {
 	struct agent *agent = this_agent;
+	struct wifi_radio_element *re;
 	struct netif_ap *p = NULL;
 	struct netif_bk *bk = NULL;
 	struct neighbor *n;
 	struct blob_buf bb;
-	void *a, *b, *c, *t;
-	int i;
+	void *a, *b, *c, *d, *t;
 
 	memset(&bb, 0, sizeof(bb));
 	blob_buf_init(&bb, 0);
 
 	a = blobmsg_open_array(&bb, "radios");
-	for (i = 0; i < agent->num_radios; i++) {
-		struct wifi_radio_element *re = &agent->radios[i];
+	//for (i = 0; i < agent->num_radios; i++) {
+	//	struct wifi_radio_element *re = &agent->radios[i];
+	list_for_each_entry(re, &agent->radiolist, list) {
 		char macaddrstr[18] = {0};
 
 		hwaddr_ntoa(re->macaddr, macaddrstr);
@@ -8809,100 +9292,102 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_close_table(&bb, c);
 		blobmsg_close_table(&bb, b);
 		blobmsg_close_table(&bb, t);
+
+
+		d = blobmsg_open_array(&bb, "fronthaul");
+		list_for_each_entry(p, &re->aplist, list) {
+			struct sta *s;
+			char bssidstr[18] = {0};
+			void *tt;
+
+			if (!p->cfg)
+				continue;
+
+			hwaddr_ntoa(p->bssid, bssidstr);
+			t = blobmsg_open_table(&bb, "");
+			blobmsg_add_string(&bb, "name", p->ifname);
+	#if (EASYMESH_VERSION >= 6)
+			blobmsg_add_u8(&bb, "is_affiliated_ap", p->is_affiliated_ap);
+			if (p->is_affiliated_ap && p->mld) {
+				blobmsg_add_string(&bb, "mld_ifname", p->mld->ifname);
+				blobmsg_add_u32(&bb, "mlo_linkid", p->linkid);
+			}
+	#endif
+			if (p->band == BAND_2)
+				blobmsg_add_string(&bb, "band", "2.4GHz");
+			else if (p->band == BAND_5)
+				blobmsg_add_string(&bb, "band", "5GHz");
+			else if (p->band == BAND_6)
+				blobmsg_add_string(&bb, "band", "6GHz");
+			else
+				blobmsg_add_string(&bb, "band", "Unknown");
+
+			blobmsg_add_u8(&bb, "enabled", p->enabled);
+			blobmsg_add_string(&bb, "bssid", bssidstr);
+			blobmsg_add_string(&bb, "ssid", p->ssid);
+			blobmsg_add_u32(&bb, "channel", p->channel);
+			blobmsg_add_u32(&bb, "load", p->bssload);
+			blobmsg_add_u32(&bb, "num_sta", p->num_sta);
+
+			b = blobmsg_open_array(&bb, "neighbor");
+			list_for_each_entry(n, &p->nbrlist, list) {
+				char nbr_bssidstr[18] = {0};
+
+				hwaddr_ntoa(n->nbr.bssid, nbr_bssidstr);
+				tt = blobmsg_open_table(&bb, "");
+				blobmsg_add_string(&bb, "bssid", nbr_bssidstr);
+				blobmsg_add_u32(&bb, "channel", n->nbr.channel);
+				blobmsg_close_table(&bb, tt);
+			}
+			blobmsg_close_array(&bb, b);
+
+			b = blobmsg_open_array(&bb, "stations");
+			list_for_each_entry(s, &p->stalist, list) {
+				void *aa, *ttt, *tttt;
+				char stastr[18] = {0};
+				struct pref_neighbor *pn;
+
+				hwaddr_ntoa(s->macaddr, stastr);
+
+				ttt = blobmsg_open_table(&bb, "");
+				blobmsg_add_string(&bb, "addr", stastr);
+	#if (EASYMESH_VERSION >= 6)
+				blobmsg_add_u8(&bb, "is_affiliated_sta", s->is_affiliated_sta);
+				if (s->is_affiliated_sta && s->mld) {
+					blobmsg_add_macaddr(&bb, "mld_macaddr", s->mld->macaddr);
+					blobmsg_add_macaddr(&bb, "mld_bssid", s->mld->bssid);
+					blobmsg_add_u32(&bb, "mlo_linkid", s->mlo_link_id);
+				}
+	#endif
+				/* blobmsg_add_u32(&bb, "conn_time", s->connected_ms / 1000); */
+				blobmsg_add_u32(&bb, "rssi", s->rssi_avg[0]);
+				blobmsg_add_u32(&bb, "bcnreport_capable",
+						s->supports_bcnreport);
+				blobmsg_add_u32(&bb, "btmreq_steers",
+						s->steer_btm_cnt);
+				blobmsg_add_u32(&bb, "legacy_steers",
+						s->legacy_steered);
+				aa = blobmsg_open_array(&bb, "neighbor");
+				list_for_each_entry(pn, &s->pref_nbrlist, list) {
+					char pn_bssidstr[18] = {0};
+
+					hwaddr_ntoa(pn->bssid, pn_bssidstr);
+					tttt = blobmsg_open_table(&bb, "");
+					blobmsg_add_string(&bb, "bssid", pn_bssidstr);
+					blobmsg_add_u32(&bb, "rssi", pn->rssi);
+					blobmsg_close_table(&bb, tttt);
+				}
+				blobmsg_close_array(&bb, aa);
+				blobmsg_close_table(&bb, ttt);
+			}
+			blobmsg_close_array(&bb, b);
+			blobmsg_close_table(&bb, t);
+		}
+		blobmsg_close_array(&bb, d);
 	}
 	blobmsg_close_array(&bb, a);
 
-	a = blobmsg_open_array(&bb, "fronthaul");
-	list_for_each_entry(p, &agent->aplist, list) {
-		struct sta *s;
-		char bssidstr[18] = {0};
-		void *tt;
-
-		if (!p->cfg)
-			continue;
-
-		hwaddr_ntoa(p->bssid, bssidstr);
-		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "name", p->ifname);
-#if (EASYMESH_VERSION >= 6)
-		blobmsg_add_u8(&bb, "is_affiliated_ap", p->is_affiliated_ap);
-		if (p->is_affiliated_ap && p->mld) {
-			blobmsg_add_string(&bb, "mld_ifname", p->mld->ifname);
-			blobmsg_add_u32(&bb, "mlo_linkid", p->linkid);
-		}
-#endif
-		if (p->band == BAND_2)
-			blobmsg_add_string(&bb, "band", "2.4GHz");
-		else if (p->band == BAND_5)
-			blobmsg_add_string(&bb, "band", "5GHz");
-		else if (p->band == BAND_6)
-			blobmsg_add_string(&bb, "band", "6GHz");
-		else
-			blobmsg_add_string(&bb, "band", "Unknown");
-
-		blobmsg_add_u8(&bb, "enabled", p->enabled);
-		blobmsg_add_string(&bb, "bssid", bssidstr);
-		blobmsg_add_string(&bb, "ssid", p->ssid);
-		blobmsg_add_u32(&bb, "channel", p->channel);
-		blobmsg_add_u32(&bb, "load", p->bssload);
-		blobmsg_add_u32(&bb, "num_sta", p->num_sta);
-
-		b = blobmsg_open_array(&bb, "neighbor");
-		list_for_each_entry(n, &p->nbrlist, list) {
-			char nbr_bssidstr[18] = {0};
-
-			hwaddr_ntoa(n->nbr.bssid, nbr_bssidstr);
-			tt = blobmsg_open_table(&bb, "");
-			blobmsg_add_string(&bb, "bssid", nbr_bssidstr);
-			blobmsg_add_u32(&bb, "channel", n->nbr.channel);
-			blobmsg_close_table(&bb, tt);
-		}
-		blobmsg_close_array(&bb, b);
-
-		b = blobmsg_open_array(&bb, "stations");
-		list_for_each_entry(s, &p->stalist, list) {
-			void *aa, *ttt, *tttt;
-			char stastr[18] = {0};
-			struct pref_neighbor *pn;
-
-			hwaddr_ntoa(s->macaddr, stastr);
-
-			ttt = blobmsg_open_table(&bb, "");
-			blobmsg_add_string(&bb, "addr", stastr);
-#if (EASYMESH_VERSION >= 6)
-			blobmsg_add_u8(&bb, "is_affiliated_sta", s->is_affiliated_sta);
-			if (s->is_affiliated_sta && s->mld) {
-				blobmsg_add_macaddr(&bb, "mld_macaddr", s->mld->macaddr);
-				blobmsg_add_macaddr(&bb, "mld_bssid", s->mld->bssid);
-				blobmsg_add_u32(&bb, "mlo_linkid", s->mlo_link_id);
-			}
-#endif
-			/* blobmsg_add_u32(&bb, "conn_time", s->connected_ms / 1000); */
-			blobmsg_add_u32(&bb, "rssi", s->rssi_avg[0]);
-			blobmsg_add_u32(&bb, "bcnreport_capable",
-					s->supports_bcnreport);
-			blobmsg_add_u32(&bb, "btmreq_steers",
-					s->steer_btm_cnt);
-			blobmsg_add_u32(&bb, "legacy_steers",
-					s->legacy_steered);
-			aa = blobmsg_open_array(&bb, "neighbor");
-			list_for_each_entry(pn, &s->pref_nbrlist, list) {
-				char pn_bssidstr[18] = {0};
-
-				hwaddr_ntoa(pn->bssid, pn_bssidstr);
-				tttt = blobmsg_open_table(&bb, "");
-				blobmsg_add_string(&bb, "bssid", pn_bssidstr);
-				blobmsg_add_u32(&bb, "rssi", pn->rssi);
-				blobmsg_close_table(&bb, tttt);
-			}
-			blobmsg_close_array(&bb, aa);
-			blobmsg_close_table(&bb, ttt);
-		}
-		blobmsg_close_array(&bb, b);
-		blobmsg_close_table(&bb, t);
-	}
-	blobmsg_close_array(&bb, a);
-
+#if 0
 	a = blobmsg_open_array(&bb, "backhauls");
 	list_for_each_entry(bk, &agent->bklist, list) {
 		char macaddr[18] = {0};
@@ -8939,7 +9424,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_close_table(&bb, t);
 	}
 	blobmsg_close_array(&bb, a);
-
+#endif
 #if (EASYMESH_VERSION >= 6)
 	struct netif_mld *mld;
 
@@ -8951,8 +9436,10 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		t = blobmsg_open_table(&bb, "");
 
 		blobmsg_add_string(&bb, "ifname", mld->ifname);
+		err("|%s:%d| ifname:%s\n", __func__, __LINE__, mld->ifname);
+		err("|%s:%d| macaddr:"MACFMT"\n", __func__, __LINE__, MAC2STR(mld->macaddr));
 		blobmsg_add_macaddr(&bb, "macaddr", mld->macaddr);
-		blobmsg_add_string(&bb, "ssid", bk->ssid);
+		blobmsg_add_string(&bb, "ssid", mld->ssid);
 
 		aa = blobmsg_open_array(&bb, "affiliated_ap");
 		for (i = 0; i < mld->num_affiliated_ap; i++) {
@@ -9108,6 +9595,7 @@ int wifiagent_get_bk_info(struct ubus_context *ctx,
 	int ret;
 	void *t, *tt;
 	uint32_t wifi_bk_uptime = a->wifi_backhaul_time;
+	struct wifi_radio_element *re;
 
 	blob_buf_init(&bkfile, 0);
 
@@ -9141,7 +9629,12 @@ int wifiagent_get_bk_info(struct ubus_context *ctx,
 	blobmsg_add_u32(&bb, "agent_uptime", timestamp_elapsed_sec(&a->start_t));
 	blobmsg_add_u32(&bb, "wifi_backhaul_uptime", wifi_bk_uptime);
 	tt = blobmsg_open_array(&bb, "backhauls");
-	list_for_each_entry(bk, &a->bklist, list) {
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->bk)
+			continue;
+
+		bk = re->bk;
 		void *ttt;
 		char macaddr[18] = {0};
 		char bssidstr[18] = {0};
@@ -9182,14 +9675,12 @@ int agent_switch_according_to_pref(struct agent *a)
 	uint32_t channel = 0;
 	uint32_t opclass = 0;
 	int ret = 0;
-	int l = 0;
-	struct wifi_radio_element *radio;
+	struct wifi_radio_element *re;
 
 	trace("agent: %s: --->\n", __func__);
 
-	for (l = 0; l < a->num_radios; l++) {
-		radio = a->radios + l;
-		ret = agent_get_highest_preference(radio, radio->current_opclass, &channel,
+	list_for_each_entry(re, &a->radiolist, list) {
+		ret = agent_get_highest_preference(re, re->current_opclass, &channel,
 			&opclass);
 
 		/* The operating class channel preference has been set
@@ -9197,32 +9688,31 @@ int agent_switch_according_to_pref(struct agent *a)
 		trace("agent|%s: %d|: opclass is %d channel is %d--->\n",
 				__func__, __LINE__, opclass, channel);
 
-		if ((radio->current_opclass == opclass) && (radio->current_channel == channel))
+		if ((re->current_opclass == opclass) && (re->current_channel == channel))
 			continue;
 
 		if (channel != 0 && opclass != 0) {
-			ret = agent_channel_switch(a, radio->macaddr, channel, opclass);
+			ret = agent_channel_switch(a, re->macaddr, channel, opclass);
 			if (ret == -1) {
 				/* Here we need to set the default preference for all the
 				 * channels in that operating class also set the response
 				 * code as rejected*/
-				agent_set_channel_preference_to_default(radio);
+				agent_set_channel_preference_to_default(re);
 			}
 		}
 	}
 	return 0;
 }
 
-void agent_set_post_scan_action_pref(struct agent *agent, const char *radio, bool opclass_preferences)
+void agent_set_post_scan_action_pref(struct agent *a, const char *radio, bool opclass_preferences)
 {
-	int i;
+	struct wifi_radio_element *re;
 
-	for (i = 0; i < ARRAY_SIZE(agent->radios); i++) {
-		if (radio && strcmp(radio, agent->radios[i].name))
-			continue;
+	re = agent_get_radio_by_name(a, radio);
+	if (!re)
+		return;
 
-		agent->radios[i].post_scan_action.opclass_preferences = opclass_preferences;
-	}
+	re->post_scan_action.opclass_preferences = opclass_preferences;
 }
 
 /* Allocates channel scan report CMDU and puts Timestamp TLV into it */
@@ -9354,7 +9844,7 @@ static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
 	return 0;
 }
 
-int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
+int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *re,
 		struct wifi_scan_request_radio *req)
 {
 	struct cmdu_buff *cmdu_data = NULL;
@@ -9363,15 +9853,15 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 	dbg("%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
-	if (WARN_ON(!ndev))
+	if (WARN_ON(!re))
 		return -1;
 
 	if (!req)
 		/* Independent channel scan response */
-		cmdu_data = agent_gen_independent_ch_scan_response(a, ndev);
+		cmdu_data = agent_gen_independent_ch_scan_response(a, re);
 	else
 		cmdu_data = agent_gen_ch_scan_response_radio(a,
-						ndev, req, req->status);
+						re, req, req->status);
 
 	if (!cmdu_data)
 		return -1;
@@ -9379,9 +9869,9 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
 	/* Status will be SUCCESS once results available */
 	if (req && req->status == CH_SCAN_STATUS_SCAN_NOT_COMPLETED) {
 		/* Replace old request data with the new one */
-		ndev->scan_req = *req;
+		re->scan_req = *req;
 		/* Reset the timer of available time (5min) */
-		timer_set(&ndev->available_scan_timer, 300000);
+		timer_set(&re->available_scan_timer, 300000);
 	}
 
 	/* Send the response cmdu */

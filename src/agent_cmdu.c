@@ -177,7 +177,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 {
 	struct cmdu_buff *frm;
 	int ret;
-	int i = 0, j = 0;
+	int i = 0;
 	uint16_t mid = 0;
 	struct tlv *tv[AP_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
@@ -206,57 +206,55 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 
 	/* AP Radio Identifier TLV */
 	while (i < TLV_MAXNUM && tv[AP_METRICS_QUERY_AP_RADIO_IDENTIFIER_IDX][i]) {
-		int radio_index;
-		struct tlv_ap_radio_identifier *tmp = (struct tlv_ap_radio_identifier *)
+		struct tlv_ap_radio_identifier *p = (struct tlv_ap_radio_identifier *)
 			tv[AP_METRICS_QUERY_AP_RADIO_IDENTIFIER_IDX][i++]->data;
+		struct wifi_radio_element *re;
 
-		radio_index = get_radio_index(a, tmp->radio);
-		if (radio_index != -1) {
-// #ifdef PROFILE2
+		re = agent_get_radio(a, p->radio);
+		if (re) {
 			/* Radio Metrics TLV */
-			ret = agent_gen_radio_metrics(a, frm, radio_index);
+			ret = agent_gen_radio_metrics(a, frm, re);
 			if (ret)
 				goto out;
-// #endif
 		}
 	}
 
 	/* AP Metric Query TLV */
 	if (tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]) {
-		struct wifi_radio_element *radio;
+		struct wifi_radio_element *re;
 		struct wifi_bss_element *bss;
-		struct tlv_ap_metric_query *tmp =
-			(struct tlv_ap_metric_query *) tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data;
-		uint8_t *p = (uint8_t *) tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data;
+		struct tlv_ap_metric_query *query =
+			(struct tlv_ap_metric_query *) (tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data);
+		uint8_t *p = (uint8_t *) (tv[AP_METRICS_QUERY_AP_METRIC_QUERY_IDX][0]->data);
 		int offset = 0;
+		int j;
 
-		if (tmp->num_bss <= 0) {
+		if (query->num_bss <= 0) {
 			dbg("%s: skip AP metrics response, num_bss = %d\n",
-			    __func__, tmp->num_bss);
+			    __func__, query->num_bss);
 			goto out;
 		}
+
 		offset += 1; /* num_bss */
-		for (j = 0; j < tmp->num_bss; j++) {
+		for (j = 0; j < query->num_bss; j++) {
 			struct agent_config_radio *rcfg;
 			uint8_t bssid[6] = {0};
 			struct netif_ap *ap;
-			int radio_index;
-			int bss_index;
 			struct sta *s;
 
 			memcpy(bssid, &p[offset], 6);
 			offset += 6;
 
-			bss_index = get_radio_and_bss_index(a, bssid,
-							    &radio_index);
-			if (bss_index == -1)
+			re = agent_get_radio_with_ap(a, bssid);
+			if (!re)
+				continue;
+			err("|%s:%d| "MACFMT"\n", __func__, __LINE__, MAC2STR(bssid));
+			bss = agent_get_wifi_bss_in_radio(re, bssid);
+			if (!bss)
 				continue;
 
-			radio = a->radios + radio_index;
-			bss = radio->bsslist + bss_index;
-
 			/* AP Metrics TLV */
-			ret = agent_gen_ap_metrics(a, frm, radio, bss);
+			ret = agent_gen_ap_metrics(a, frm, re, bss);
 			if (ret)
 				goto out;
 
@@ -507,14 +505,12 @@ error:
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_buff *rx_cmdu, struct node *n)
 {
-	uint16_t mid = 0;
-	struct tlv *tv0;
+	struct tlv *tv[ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_sta_mac *query;
 	struct cmdu_buff *frm;
-	struct tlv *tv[ASSOC_STA_LINK_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	struct netif_ap *ap;
+	uint16_t mid = 0;
+	struct tlv *tv0;
 	struct sta *s;
-	bool is_sta_found = false;
 	int ret;
 
 	ret = map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
@@ -539,29 +535,18 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	tv0 = tv[ASSOC_STA_LINK_METRICS_QUERY_STA_MAC][0];
 	query = (struct tlv_sta_mac *) tv0->data;
-	list_for_each_entry(ap, &a->aplist, list) {
-		list_for_each_entry(s, &ap->stalist, list) {
-			if (hwaddr_equal(query->macaddr, s->macaddr)) {
-				is_sta_found = true;
-				break;
-			}
-		}
-		if (is_sta_found)
-			break;
-	}
 
-	if (is_sta_found) {
+	s = agent_get_sta(a, query->macaddr);
+	if (s) {
 		/* Associated STA Link Metrics TLV */
-		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, ap->bssid);
+		ret = agent_gen_assoc_sta_link_metrics(a, frm, s, s->bssid);
 		if (ret)
 			goto error;
 
-// #ifdef PROFILE2
 		/* Associated STA Extended Link Metrics TLV */
-		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, ap->bssid);
+		ret = agent_gen_assoc_sta_ext_link_metric(a, frm, s, s->bssid);
 		if (ret)
 			goto error;
-// #endif
 	} else {
 		uint8_t reason_code = 0x00;
 		struct tlv *t;
@@ -802,24 +787,24 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 
 /* Propagate scanlist with results cached in scanresults */
 int agent_scancache_to_scanlist(const struct agent *a,
-		struct wifi_netdev *ndev, bool fresh)
+		struct wifi_radio_element *re, bool fresh)
 {
 	int i;
 
-	if (WARN_ON(!a || !ndev))
+	if (WARN_ON(!a || !re))
 		return -1;
 
 	/* Empty the scanlist first */
-	free_scanlist_neighbors(ndev->re);
+	free_scanlist_neighbors(re);
 
-	for (i = 0; i < ndev->re->scanresults.entry_num; i++) {
+	for (i = 0; i < re->scanresults.entry_num; i++) {
 		struct wifi_scanresults_entry *entry;
 		struct wifi_scanres_channel_element *ch;
 		struct wifi_scanres_neighbor_element *nbr;
 		struct wifi_bss *bss;
 		uint8_t classid_bw20;
 
-		entry = &ndev->re->scanresults.entry[i];
+		entry = &re->scanresults.entry[i];
 		bss = &entry->bss;
 
 		if (fresh && entry->expired) {
@@ -834,11 +819,11 @@ int agent_scancache_to_scanlist(const struct agent *a,
 			classid_bw20 = entry->opclass;
 		else
 			classid_bw20 = wifi_opclass_find_id_from_channel(
-							&ndev->re->opclass,
+							&re->opclass,
 							bss->channel,
 							20); /* caps */
 
-		ch = wifi_get_scanres_ch_element(ndev->re, classid_bw20, bss->channel);
+		ch = wifi_get_scanres_ch_element(re, classid_bw20, bss->channel);
 		if (!ch)
 			/* unsupported opclass or channel */
 			continue;
@@ -877,7 +862,7 @@ int agent_scancache_to_scanlist(const struct agent *a,
 }
 
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
-		struct wifi_netdev *ndev, uint8_t status)
+		struct wifi_radio_element *re, uint8_t status)
 {
 	trace("%s --->\n", __func__);
 
@@ -888,17 +873,17 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	int num_tlv = 0;
 	bool results_missing = false;
 
-	if (!a || !cmdu || !ndev || !ndev->re)
+	if (!a || !cmdu || !re)
 		return -1;
 
-	/* The ndev->re->scanlist has been created & filled with entries for all
+	/* The re->scanlist has been created & filled with entries for all
 	 * supported opclasses and channels upon start. Now the list gets filled
 	 * in with opclasses/channels for which we have actual results stored in
-	 * scan cache (ndev->re->scanresults).
+	 * scan cache (re->scanresults).
 	 */
-	agent_scancache_to_scanlist(a, ndev, false);
+	agent_scancache_to_scanlist(a, re, false);
 
-	sl = ndev->re->scanlist;
+	sl = re->scanlist;
 	if (WARN_ON(!sl))
 		return -1;
 
@@ -920,7 +905,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 					continue;
 
 				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-							ndev->re->macaddr, op->opclass,
+							re->macaddr, op->opclass,
 							ch, status);
 
 				if (ret)
@@ -944,7 +929,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 }
 
 static int agent_gen_ch_scan_response_opc(struct agent *a,
-		struct cmdu_buff *cmdu, struct wifi_netdev *ndev,
+		struct cmdu_buff *cmdu, struct wifi_radio_element *re,
 		struct wifi_scan_request_opclass *req_opc, uint8_t status)
 {
 	int ci, i, j, ret;
@@ -955,7 +940,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	int num_chan;
 	int num_tlv = 0;
 
-	if (!a || !cmdu || !ndev || !ndev->re || !req_opc)
+	if (!a || !cmdu || !re || !req_opc)
 		return -1;
 
 	trace("|%s:%d| response_opc id %d channels %d\n",
@@ -965,7 +950,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	if (req_opc->num_channel == 0) {
 		/* Report all supported channels in Operating Class */
 		num_chan = ARRAY_SIZE(channels);
-		ret = wifi_opclass_get_supported_ctrl_channels(&ndev->re->opclass,
+		ret = wifi_opclass_get_supported_ctrl_channels(&re->opclass,
 					req_opc->classid,
 					channels,
 					&num_chan);
@@ -990,7 +975,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 			struct wifi_scanres_channel_element ch_elem;
 
 			ch_elem.channel = channels[ci];
-			ret = agent_gen_ch_scan_response_tlv(a, cmdu, ndev->re->macaddr,
+			ret = agent_gen_ch_scan_response_tlv(a, cmdu, re->macaddr,
 					req_opc->classid, &ch_elem, status);
 			if (ret)
 				return ret;
@@ -1003,11 +988,11 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 		}
 
 		/* Scan succesful: add full Channel Scan Result TLV */
-		if (!ndev->re->scanlist) {
+		if (!re->scanlist) {
 			dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
 			return -1;
 		}
-		sl = ndev->re->scanlist;
+		sl = re->scanlist;
 
 		for (i = 0; i < sl->num_opclass; i++) {
 			op = sl->opclass_scanlist + i;
@@ -1035,7 +1020,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 					continue;
 
 				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-						ndev->re->macaddr,
+						re->macaddr,
 						op->opclass, ch, status);
 				if (ret)
 					return ret;
@@ -1057,7 +1042,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 }
 
 struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
-		struct wifi_netdev *ndev)
+		struct wifi_radio_element *re)
 {
 	struct cmdu_buff *cmdu_data;
 	int ret;
@@ -1079,7 +1064,7 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
 
 	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
 
-	ret = agent_gen_ch_scan_response_all(a, cmdu_data, ndev,
+	ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
 			CH_SCAN_STATUS_SUCCESS);
 
 	if (ret)
@@ -1096,7 +1081,7 @@ error:
 }
 
 struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
-		struct wifi_netdev *ndev,
+		struct wifi_radio_element *re,
 		struct wifi_scan_request_radio *req, uint8_t status)
 {
 	trace("%s --->\n", __func__);
@@ -1107,7 +1092,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 	if (WARN_ON(!req))
 		return NULL;
 
-	if (WARN_ON(!ndev))
+	if (WARN_ON(!re))
 		return NULL;
 
 	/* Allocate the cmdu */
@@ -1136,7 +1121,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 	if (req->num_opclass == 0) {
 		//	|| !(req->mode & SCAN_REQUEST_FRESH_SCAN) // redundant
 		/* Include all stored results for this radio */
-		ret = agent_gen_ch_scan_response_all(a, cmdu_data, ndev, status);
+		ret = agent_gen_ch_scan_response_all(a, cmdu_data, re, status);
 		/* return: */
 		if (ret)
 			goto free_cmdu; /* err */
@@ -1146,7 +1131,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 	/* One or more opclasses were listed in the request */
 	for (i = 0; i < req->num_opclass; i++) {
 		/* Include results for opclass given in request */
-		ret = agent_gen_ch_scan_response_opc(a, cmdu_data, ndev,
+		ret = agent_gen_ch_scan_response_opc(a, cmdu_data, re,
 						&req->opclass[i],
 						status);
 		if (ret)
@@ -1182,10 +1167,10 @@ struct cmdu_buff *agent_gen_ap_caps_query(struct agent *a, uint8_t *origin)
 struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu)
 {
-	int i, ret;
-	uint16_t mid = 0;
+	struct wifi_radio_element *re;
 	struct cmdu_buff *resp;
-	struct wifi_radio_element *radio;
+	uint16_t mid = 0;
+	int ret;
 
 	mid = cmdu_get_mid(rec_cmdu);
 	//resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
@@ -1204,25 +1189,22 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	if (ret)
 		goto error;
 
-	/* AP Radio Basic Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		radio = a->radios + i;
-		ret = agent_gen_ap_radio_basic_cap(a, resp, radio);
+	list_for_each_entry(re, &a->radiolist, list) {
+		/* AP Radio Basic Capabilities TLV */
+		ret = agent_gen_ap_radio_basic_cap(a, resp, re);
 		if (ret)
 			goto error;
+
+		/* AP HT Capabilities TLV */
+		agent_gen_ap_ht_caps(a, resp, re);
+
+		/* AP HE Capabilities TLV */
+		agent_gen_ap_he_caps(a, resp, re);
+
+		/* AP VHT Capabilities TLV */
+		agent_gen_ap_vht_caps(a, resp, re);
+
 	}
-
-	/* AP HT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++)
-		agent_gen_ap_ht_caps(a, resp, i);
-
-	/* AP VHT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++)
-		agent_gen_ap_vht_caps(a, resp, i);
-
-	/* AP HE Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++)
-		agent_gen_ap_he_caps(a, resp, i);
 
 	if (a->cfg.map_profile >= 2) {
 		/* Channel Scan Capabilities TLV */
@@ -1249,8 +1231,9 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile >= 3) {
 		/* AP Wi-Fi 6 Capabilities TLV */
-		for (i = 0; i < a->num_radios; i++) {
-			agent_gen_ap_wifi6_caps(a, resp, a->radios + i);
+		//for (i = 0; i < a->num_radios; i++) {
+		list_for_each_entry(re, &a->radiolist, list) {
+			agent_gen_ap_wifi6_caps(a, resp, re);
 #if (EASYMESH_VERSION >= 6)
 			agent_gen_eht_operations(a, resp);
 #endif
@@ -1295,8 +1278,8 @@ error:
 struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_buff *cmdu)
 {
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *cmdu_data;
-	uint32_t i;
 	uint16_t mid;
 	int ret;
 
@@ -1311,9 +1294,9 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 	memcpy(cmdu_data->origin, cmdu->origin, 6);
 
 	/* Define the TLVs */
-	for (i = 0; i < a->num_radios; i++) {
+	list_for_each_entry(re, &a->radiolist, list) {
 		/* Backhaul STA radio capabilities TLV */
-		ret = agent_gen_bk_sta_radio_cap_tlv(a, i, cmdu_data);
+		ret = agent_gen_bk_sta_radio_cap_tlv(a, cmdu_data, re);
 		if (ret)
 			goto error;
 		trace("|%s:%d| Added MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY\n", __func__, __LINE__);
@@ -1399,7 +1382,7 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 		if (ap && ap->mld) {
 			struct sta_mld *smld;
 
-			smld = agent_get_sta_mld_macaddr(a, ap->mld, mac);
+			smld = agent_get_stamld(a, ap->mld, mac);
 			if (smld && (smld->num_affiliated_sta > 0))
 				s = smld->affiliated_sta[0];
 		}
@@ -1476,7 +1459,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	ret = agent_gen_assoc_client_tlv(a, resp);
 	if (ret)
 		goto error;
-
 #ifdef EASYMESH_VENDOR_EXT
 	/* Vendor Specific tlv added to get the sta link metrics in host.devices*/
 	ret = agent_gen_vendor_specific_bbbs_tlv(a, resp);
@@ -1487,8 +1469,8 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile > 2) {
 #if (EASYMESH_VERSION >= 6)
+		struct wifi_radio_element *re = NULL;
 		struct netif_mld *mld = NULL;
-		int i;
 #endif
 		/* BSS Configuration Report TLV*/
 		ret = agent_gen_bss_config_report_tlv(a, resp);
@@ -1497,13 +1479,12 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 
 #if (EASYMESH_VERSION >= 6)
 		/* Backhaul STA Radio Capabilities TLV */
-		for (i = 0; i < a->num_radios; i++) {
-			struct wifi_radio_element *re = a->radios + i;
+		//for (i = 0; i < a->num_radios; i++) {
+			//struct wifi_radio_element *re = a->radios + i;
+		list_for_each_entry(re, &a->radiolist, list) {
+			agent_radio_support_bsta_wifi7(&re->wifi7_caps);
 
-			if (!agent_radio_support_bsta_wifi7(&re->wifi7_caps))
-				continue;
-
-			ret = agent_gen_bk_sta_radio_cap_tlv(a, i, resp);
+			ret = agent_gen_bk_sta_radio_cap_tlv(a, resp, re);
 			if (ret)
 				goto error;
 		}
@@ -1631,9 +1612,10 @@ out:
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 		struct cmdu_buff *rx_cmdu)
 {
-	uint16_t mid = 0;
-	int i, ret;
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *frm, *ext;
+	uint16_t mid = 0;
+	int ret;
 
 	if (rx_cmdu)
 		mid = cmdu_get_mid(rx_cmdu);
@@ -1659,9 +1641,9 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 	else
 		memcpy(frm->origin, a->cntlr_almac, 6);
 
-	for (i = 0; i < a->num_radios; i++) {
+	list_for_each_entry(re, &a->radiolist, list) {
 		/* Channel Preference TLV */
-		ret = agent_gen_channel_pref(a, frm, i);
+		ret = agent_gen_channel_pref(a, frm, re);
 		if (ret)
 			goto error;
 	}
@@ -1729,9 +1711,9 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 		struct wifi_radio_element *radio,
 		uint32_t channel, uint32_t bandwidth, bool all)
 {
-	uint32_t j;
-	uint16_t mid = 0;
+	struct wifi_radio_element *re;
 	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
 	int ret;
 
 	cmdu = cmdu_alloc_simple(CMDU_OPERATING_CHANNEL_REPORT, &mid);
@@ -1747,16 +1729,15 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 
 	if (all == 1) {
 		/* Operating Channel Report TLV 17.2.17 */
-		for (j = 0; j < a->num_radios; j++) {
-			struct wifi_radio_element *r = a->radios + j;
-			uint32_t chan = r->current_channel;
-			uint32_t op_class = r->current_opclass;
-			uint32_t bw = r->current_bandwidth;
+		list_for_each_entry(re, &a->radiolist, list) {
+			uint32_t chan = re->current_channel;
+			uint32_t op_class = re->current_opclass;
+			uint32_t bw = re->current_bandwidth;
 
-			if (!strlen(r->name))
+			if (!strlen(re->name))
 				continue;
 
-			ret = agent_gen_oper_channel_report(a, cmdu, r, chan, bw, op_class);
+			ret = agent_gen_oper_channel_report(a, cmdu, re, chan, bw, op_class);
 			if (ret)
 				goto error;
 		}
@@ -1970,9 +1951,9 @@ out:
 #if (EASYMESH_VERSION > 2)
 struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 {
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *req_cmdu;
 	uint16_t mid = 0;
-	int i;
 
 	req_cmdu = cmdu_alloc_simple(CMDU_BSS_CONFIG_REQUEST, &mid);
 	if (!req_cmdu) {
@@ -1999,16 +1980,21 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 	}
 
 	/* One or more AP Radio Basic Capabilities TLV */
-	for (i = 0; i < a->num_radios; ++i) {
-		if (agent_gen_ap_radio_basic_cap(a, req_cmdu, a->radios + i)) {
+	//for (i = 0; i < a->num_radios; ++i) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (agent_gen_ap_radio_basic_cap(a, req_cmdu, re)) {
 			dbg("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);
 			goto out;
 		}
-	}
 
-	/* Zero or more Backhaul STA Radio Capabilities TLV */
-	for (i = 0; i < a->num_radios; ++i) {
-		if (agent_gen_bk_sta_radio_cap_tlv(a, i, req_cmdu)) {
+		/* One or more AP Radio Advanced Capabilities TLV */
+		if (agent_gen_ap_radio_adv_cap(a, req_cmdu, re)) {
+			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
+			goto out;
+		}
+
+		/* Zero or more Backhaul STA Radio Capabilities TLV */
+		if (agent_gen_bk_sta_radio_cap_tlv(a, req_cmdu, re)) {
 			dbg("%s: agent_gen_bk_sta_radio_cap_tlv failed.\n", __func__);
 			goto out;
 		}
@@ -2020,13 +2006,6 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 		goto out;
 	}
 
-	/* One or more AP Radio Advanced Capabilities TLV */
-	for (i = 0; i < a->num_radios; ++i) {
-		if (agent_gen_ap_radio_adv_cap(a, req_cmdu, a->radios + i)) {
-			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
-			goto out;
-		}
-	}
 
 	/* One or more JSON encoded DPP Configuration Request Object attributes */
 	if (agent_gen_conf_req_object_atrributes(a, req_cmdu)) {
@@ -2257,8 +2236,8 @@ out:
 struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin,
 						uint16_t mid)
 {
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *frm;
-	int i;
 
 	frm = cmdu_alloc_simple(CMDU_EARLY_AP_CAPABILITY_REPORT, &mid);
 	if (!frm) {
@@ -2274,40 +2253,33 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 		goto out;
 	}
 
-	for (i = 0; i < a->num_radios; ++i) {
-		if (agent_gen_ap_radio_basic_cap(a, frm, a->radios + i)) {
+	//for (i = 0; i < a->num_radios; ++i) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (agent_gen_ap_radio_basic_cap(a, frm, re)) {
 			err("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);
 			goto out;
 		}
-	}
 
-	/* AP HT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		if (agent_gen_ap_ht_caps(a, frm, i))
+		/* AP HT Capabilities TLV */
+		if (agent_gen_ap_ht_caps(a, frm, re))
 			dbg("%s: agent_gen_ap_ht_caps failed.\n", __func__);
-	}
 
-	/* AP VHT Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		if (agent_gen_ap_vht_caps(a, frm, i))
+		/* AP VHT Capabilities TLV */
+		if (agent_gen_ap_vht_caps(a, frm, re))
 			dbg("%s: agent_gen_ap_vht_caps failed.\n", __func__);
-	}
 
-	/* AP HE Capabilities TLV */
-	for (i = 0; i < a->num_radios; i++) {
-		if (agent_gen_ap_he_caps(a, frm, i))
+		/* AP HE Capabilities TLV */
+		if (agent_gen_ap_he_caps(a, frm, re))
 			dbg("%s: agent_gen_ap_he_caps failed.\n", __func__);
-	}
 
-	for (i = 0; i < a->num_radios; i++) {
-		if (agent_gen_ap_wifi6_caps(a, frm, a->radios + i))
+		if (agent_gen_ap_wifi6_caps(a, frm, re))
 			dbg("%s: agent_gen_ap_wifi6_caps failed.\n", __func__);
+
+		if (agent_gen_ap_radio_adv_cap(a, frm, re))
+			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
+
 	}
 
-	for (i = 0; i < a->num_radios; ++i) {
-		if (agent_gen_ap_radio_adv_cap(a, frm, a->radios + i))
-			dbg("%s: agent_gen_ap_radio_adv_cap failed.\n", __func__);
-	}
 	if (agent_gen_akm_suite_cap(a, frm)) {
 		err("%s: agent_gen_akm_suite_cap failed.\n", __func__);
 		goto out;

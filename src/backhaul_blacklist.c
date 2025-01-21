@@ -33,9 +33,14 @@ void backhaul_bssid_clear(struct agent *a, struct netif_bk *bk)
 
 void backhaul_blacklist_clear(struct agent *a)
 {
-	struct netif_bk *bk = NULL;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
+
+		if (!bk)
+			continue;
+
 		memset(bk->blacklist_bssid, 0, sizeof(bk->blacklist_bssid));
 		bk->num_blacklist_bssids = 0;
 	}
@@ -45,11 +50,15 @@ void backhaul_blacklist_clear(struct agent *a)
 
 bool backhaul_blacklist_update_ifname(struct agent *a, char *ifname)
 {
-	struct netif_bk *bk = NULL;
+	struct wifi_radio_element *re = NULL;
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
 		char cmd[258] = {0};
 		int i;
+
+		if (!bk)
+			continue;
 
 		if (ifname) {
 			/* if ifname is passed, only update that ifname */
@@ -138,7 +147,7 @@ bool backhaul_blacklist_del(struct agent *a, struct netif_bk *bk,
 bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 			     uint8_t ssidlen, uint8_t *bssid)
 {
-	struct netif_bk *bk = NULL;
+	struct wifi_radio_element *re = NULL;
 	char bk_ifname[16] = {0};
 	bool downstream = false;
 	int rc = false;
@@ -162,12 +171,13 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 	if (!agent_get_netif_bk_by_name(a, port))
 		downstream = !!strncmp(bk_ifname, port, 16);
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
 		char *bk_ssid;
 		uint8_t maxlen = 0;
 		bool modified;
 
-		if (!bk->cfg)
+		if (!bk || !bk->cfg)
 			continue;
 
 		bk_ssid = bk->cfg->ssid;

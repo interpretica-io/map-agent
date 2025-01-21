@@ -516,9 +516,8 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 
 static void ts_configure(struct agent *a)
 {
+	struct wifi_radio_element *re = NULL;
 	struct ts_context *ts = &a->ts;
-	struct netif_ap *ap = NULL;
-	struct netif_bk *bk = NULL;
 	struct ts_iface *tsif;
 	uint16_t vid;
 
@@ -538,62 +537,68 @@ static void ts_configure(struct agent *a)
 		unsetenv("PRIMARY_VID");
 
 	/* Fronthaul/Backhaul APs */
-	list_for_each_entry(ap, &a->aplist, list) {
-		bool add = false;
-		int band = 0;
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
 
-		if (!ap->cfg)
-			continue;
+		list_for_each_entry(ap, &re->aplist, list) {
+			bool add = false;
+			int band = 0;
 
-		dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
-				__LINE__, ap->ifname, ap->cfg->multi_ap);
-		vid = ap->cfg->vid;
+			if (!ap->cfg)
+				continue;
 
-		/* VID 1 is not allowed as guest VID */
-		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
-			dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
-					__func__, __LINE__, vid, ts->primary_vid);
-			vid = ts->primary_vid;
-		}
+			dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
+					__LINE__, ap->ifname, ap->cfg->multi_ap);
+			vid = ap->cfg->vid;
 
-		ts_configure_iface(ts, ap->ifname, vid);
-
-		add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
-
-		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->ifname);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->ifname);
-		}
-		else {
-			struct netif_wds *wds = NULL;
-
-			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wds->ifname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wds->ifname);
+			/* VID 1 is not allowed as guest VID */
+			if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
+				dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
+						__func__, __LINE__, vid, ts->primary_vid);
+				vid = ts->primary_vid;
 			}
+
+			ts_configure_iface(ts, ap->ifname, vid);
+
+			add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
+
+			if (a->cfg.brcm_setup) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->ifname);
+			}
+			else {
+				struct netif_wds *wds = NULL;
+
+				list_for_each_entry(wds, &a->wdslist, list) {
+					dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wds->ifname);
+					runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wds->ifname);
+				}
+			}
+
+			if (ap->cfg->band == BAND_2)
+				band = 2;
+			else if (ap->cfg->band == BAND_5)
+				band = 5;
+			else if (ap->cfg->band == BAND_6)
+				band = 6;
+			else
+				continue;
+
+			dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
+			runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
 		}
 
-		if (ap->cfg->band == BAND_2)
-			band = 2;
-		else if (ap->cfg->band == BAND_5)
-			band = 5;
-		else if (ap->cfg->band == BAND_6)
-			band = 6;
-		else
-			continue;
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
+		/* Backhaul stations */
+		if (re->bk) {
+			dbg("BK name %s\n", re->bk->ifname);
+			tsif = ts_configure_iface(ts, re->bk->ifname, 0);
+			if (tsif)
+				tsif->is_bsta = true;
+		}
 	}
 
-	/* Backhaul stations */
-	list_for_each_entry(bk, &a->bklist, list) {
-		dbg("BK name %s\n", bk->ifname);
 
-		tsif = ts_configure_iface(ts, bk->ifname, 0);
-		if (tsif)
-			tsif->is_bsta = true;
-	}
 }
 
 struct nl_sock *nl_init_main_sock(struct agent *a)

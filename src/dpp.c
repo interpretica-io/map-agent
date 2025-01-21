@@ -338,15 +338,12 @@ void dpp_legacy_timeout_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, dpp_legacy_timeout);
-	int i;
+	struct wifi_radio_element *re;
 
-	for (i = 0; i < a->num_radios; i++) {
-		struct wifi_radio_element *re;
+	list_for_each_entry(re, &a->radiolist, list) {
 		uint16_t mid;
 		struct cmdu_buff *cmdu;
 		int ret;
-
-		re = &a->radios[i];
 
 		if (re->state != AUTOCFG_ACTIVE)
 			continue;
@@ -377,11 +374,8 @@ void dpp_send_chirp(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, dpp_periodic_pa);
 	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-	struct netif_bk *bk;
+	struct wifi_radio_element *re;
 #define DPP_CHIRP_PER_CHANNEL 2
-
-	if (list_empty(&a->bklist))
-		goto out;
 
 	if (agent_has_active_backhaul(a))
 		goto out;
@@ -389,9 +383,13 @@ void dpp_send_chirp(atimer_t *t)
 	dbg("%s: Here I want to send PA!\n", __func__);
 	dump(a->pa_frame, a->pa_framelen, "Presence Announcement");
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
 		int i, channel;
 		uint32_t freq;
+
+		if (!re->bk)
+			continue;
 
 		if (!bk->cfg || !bk->dpp_cfg || bk->cfg->onboarded) {
 			err("%s: do not chirp on bsta %s\n", __func__, bk->ifname);

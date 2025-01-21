@@ -954,6 +954,7 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 	struct blob_buf bb;
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct netif_bk *bk;
+	struct wifi_radio_element *re;
 	void *t;
 
 	memset(&bb, 0, sizeof(bb));
@@ -961,10 +962,11 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 
 	t = blobmsg_open_array(&bb, "backhauls");
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
 		void *tt, *ttt;
 		char mac[18] = {0};
 		int i;
+		bk = re->bk;
 
 		tt = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "ifname", bk->ifname);

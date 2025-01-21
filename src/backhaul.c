@@ -147,9 +147,15 @@ void dynbh_bsta_clear_all_bssid(struct agent *a)
 
 struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 {
-	struct netif_bk *bk = NULL, *best = NULL;
+	struct wifi_radio_element *re = NULL;
+	struct netif_bk *best = NULL;
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
+
+		if (!re->bk)
+			continue;
+
 		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
 		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
 		    bk->connected, bk->cfg->priority);
@@ -170,12 +176,12 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 uint8_t dynbh_get_best_bsta_priority(struct agent *a)
 {
-	struct netif_bk *bk = NULL;
+	struct wifi_radio_element *re = NULL;
 	uint8_t best = 255;
 
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (bk->cfg && bk->cfg->priority < best)
-			best = bk->cfg->priority;
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->bk && re->bk->cfg && re->bk->cfg->priority < best)
+			best = re->bk->cfg->priority;
 	}
 
 	return best;
@@ -280,9 +286,14 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		     * reconnect over existing backhaul */
 		    timer_remaining_ms(&a->bh_lost_timer) == -1 &&
 		    timer_remaining_ms(&a->bh_reconf_timer) == -1) {
-			struct netif_bk *bk = NULL;
+			struct wifi_radio_element *re;
 
-			list_for_each_entry(bk, &a->bklist, list) {
+			list_for_each_entry(re, &a->radiolist, list) {
+				struct netif_bk *bk = re->bk;
+
+				if (!re->bk)
+					continue;
+
 				if (!bk->cfg->enabled || bk->connected)
 					continue;
 
@@ -463,9 +474,15 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, disable_unconnected_bstas_scheduler);
-	struct netif_bk *bk, *best = NULL;
+	struct netif_bk *best = NULL;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
+
+		if (!re->bk)
+			continue;
+
 		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
 		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
 		    bk->connected, bk->cfg->priority);
@@ -492,26 +509,44 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 
 void agent_check_bsta_connections(struct agent *a)
 {
-	struct netif_bk *bk = NULL;
 	bool connected = false;
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
 		void (*cb)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
+		wifi_object_t uobjid = WIFI_OBJECT_INVALID;
+		struct netif_bk *bk = re->bk;
+		char objname[32] = {0};
+
+		if (!bk)
+			continue;
+
+		snprintf(objname, 31, "wifi.bsta.%s", bk->ifname);
+
 
 #if (EASYMESH_VERSION >= 6)
-		if (bk->is_affiliated_sta)
+		if (bk->is_affiliated_sta) {
+			snprintf(objname, 31, "wifi.bstamld.%s", bk->mld->ifname);
 			cb = parse_sta_mld;
+		}
 
 		if (bk->cfg->is_mld_netdev)
 			continue;
 #endif
-		ubus_call_object(a, bk->wifi, "status", cb, bk);
+		uobjid = ubus_get_object(a->ubus_ctx, objname);
+
+		ubus_call_object(a, uobjid, "status", cb, bk);
 	}
 
 	/* reloading is costly - only do it once after all parsing is done */
 	agent_config_reload(a);
 
-	list_for_each_entry(bk, &a->bklist, list) {
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_bk *bk = re->bk;
+
+		if (!re->bk)
+			continue;
 #if (EASYMESH_VERSION >= 6)
 		if (bk->is_affiliated_sta && !bk->cfg->is_mld_netdev)
 			continue;
@@ -548,15 +583,18 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 
 		if (!if_isbridge_interface(ifname) &&
 		    (bk == best || agent_bsta_steer_is_active(bk))) {
-			struct netif_bk *b;
+			struct wifi_radio_element *re = NULL;
 
 			trace("|%s:%d| Attempting to add interface (%s) "\
 					" to the bridge\n", __func__, __LINE__,
 					ifname);
 
-			list_for_each_entry(b, &a->bklist, list) {
-				if (if_isbridge_interface(b->ifname))
-					wifi_mod_bridge(a, b, false);
+			list_for_each_entry(re, &a->radiolist, list) {
+				if (!re->bk)
+					continue;
+
+				if (if_isbridge_interface(re->bk->ifname))
+					wifi_mod_bridge(a, re->bk, false);
 			}
 
 			wifi_mod_bridge(a, bk, true);
@@ -582,10 +620,13 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 
 bool agent_is_bsta_connected(struct agent *a)
 {
-	struct netif_bk *bk;
+	struct wifi_radio_element *re;
 
-	list_for_each_entry(bk, &a->bklist, list) {
-		if (bk->connected)
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->bk)
+			continue;
+
+		if (re->bk->connected)
 			return true;
 	}
 

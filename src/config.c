@@ -3987,10 +3987,8 @@ int agent_init_wsc_attributes(struct agent *a)
 			uint8_t default_dev_type[8] = { 0x00, 0x06, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01 }; /* default WPS oui */
 			const char *manufacturer, *model_name, *device_name;
 			const char *model_number, *serial_number, *device_type;
-			bool found = false;
 			uint32_t freqband;
 			const char *band;
-			int i;
 			struct wifi_radio_element *radio;
 
 
@@ -4007,16 +4005,8 @@ int agent_init_wsc_attributes(struct agent *a)
 			else
 				continue;
 
-			for (i = 0; i < a->num_radios; i++) {
-				radio = a->radios + i;
-
-				if (radio->band == freqband) {
-					found = true;
-					break;
-				}
-			}
-
-			if (!found)
+			radio = agent_get_radio_by_band(a, freqband);
+			if (!radio)
 				continue;
 
 			manufacturer = uci_lookup_option_string(ctx, s, "manufacturer");

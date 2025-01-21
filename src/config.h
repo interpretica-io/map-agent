@@ -20,10 +20,11 @@
 #include <wifidefs.h>
 #include <timer_impl.h>
 
-
 struct tlv_default_8021q_settings;
 struct tlv_traffic_sep_policy;
 struct wps_credential;
+struct netif_bk;
+struct agent;
 
 
 #if 0
@@ -317,9 +318,6 @@ union config {
 	struct controller_config cntlr;
 };
 #endif
-
-struct agent;
-struct netif_bk;
 
 enum m2_process_status {
 	M2_PROCESS_OK,

@@ -39,8 +39,8 @@
 static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 {
 	struct scan_param_ex param = {};
+	struct wifi_radio_element *re;
 	int res = 0;
-	int i;
 
 	if (ssid) {
 		param.flag |= WIFI_SCAN_REQ_SSID;
@@ -52,8 +52,8 @@ static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ss
 	if (radio)
 		return wifi_scan(radio, &param, 0, NULL, 0, NULL);
 
-	for (i = 0; i < ARRAY_SIZE(a->radios); i++)
-		res |= wifi_scan(a->radios[i].name, &param, 0, NULL, 0, NULL);
+	list_for_each_entry(re, &a->radiolist, list)
+		res |= wifi_scan(re->name, &param, 0, NULL, 0, NULL);
 
 	return res;
 }
@@ -85,30 +85,35 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	struct wifi_radio_opclass *opclass;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;
-	void *a, *aa, *aaa, *t, *tt, *ttt;
+	void *a, *aa, *aaa, *t, *tt;
 	struct blob_buf bb = {};
-	int i, j, k;
 
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "radios");
-	for (i = 0; i < agent->num_radios; i++) {
-		re = &agent->radios[i];
+	//for (i = 0; i < agent->num_radios; i++) {
+	list_for_each_entry(re, &agent->radiolist, list) {
+		int i;
+
 		opclass = &re->opclass;
 
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "name", re->name);
 
 		aa = blobmsg_open_array(&bb, "entries");
-		for (j = 0; j < opclass->entry_num; j++) {
-			entry = &opclass->entry[j];
+		for (i = 0; i < opclass->entry_num; i++) {
+			int j;
+
+			entry = &opclass->entry[i];
 
 			tt = blobmsg_open_table(&bb, "");
 			blobmsg_add_u32(&bb, "id", entry->id);
 			blobmsg_add_u32(&bb, "bw", entry->bandwidth);
 
 			aaa = blobmsg_open_array(&bb, "channels");
-			for (k = 0; k < entry->channel_num; k++) {
-				chan = &entry->channel[k];
+			for (j = 0; j < entry->channel_num; j++) {
+				void *ttt;
+
+				chan = &entry->channel[j];
 
 				ttt = blobmsg_open_table(&bb, "");
 
@@ -144,39 +149,27 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 			struct blob_attr *msg)
 {
 	struct agent *agent = container_of(obj, struct agent, obj_dbg);
+	struct wifi_radio_element *re = NULL;
 	struct blob_buf bb = {};
-	struct netif_bk *bk = NULL;
 	void *a, *b, *t;
 #if (EASYMESH_VERSION > 2)
 	void *d;
-#if 0
-	void  *c, *tt;
-#endif
 #endif
 
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "backhauls");
-	list_for_each_entry(bk, &agent->bklist, list) {
-		char macstr[18] = {0};
-		char bssidstr[18] = {0};
-		char bssidcfgstr[18] = {0};
-#if (EASYMESH_VERSION > 2)
-#if 0
-		int i;
-#endif
-#endif
+	list_for_each_entry(re, &agent->radiolist, list) {
+		struct netif_bk *bk = re->bk;
+
 		if (!bk->cfg)
 			continue;
 
-		hwaddr_ntoa(bk->macaddr, macstr);
-		hwaddr_ntoa(bk->bssid, bssidstr);
-		hwaddr_ntoa(bk->cfg->bssid, bssidcfgstr);
 		t = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "name", bk->ifname);
 		blobmsg_add_u8(&bb, "enabled", bk->enabled);
 		blobmsg_add_u8(&bb, "connected", bk->connected);
-		blobmsg_add_string(&bb, "macaddr", macstr);
-		blobmsg_add_string(&bb, "bssid", bssidstr);
+		blobmsg_add_macaddr(&bb, "macaddr", bk->macaddr);
+		blobmsg_add_macaddr(&bb, "bssid", bk->bssid);
 		blobmsg_add_string(&bb, "ssid", bk->ssid);
 		blobmsg_add_u32(&bb, "channel", bk->channel);
 
@@ -187,17 +180,6 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 			blobmsg_add_string(&bb, "ifname", bk->dpp_cfg->ifname);
 			blobmsg_add_u32(&bb, "band", bk->dpp_cfg->band);
 			blobmsg_add_string(&bb, "device", bk->dpp_cfg->device);
-#if 0
-			blobmsg_add_u32(&bb, "num_chan", bk->dpp_cfg->num_chan);
-			c = blobmsg_open_array(&bb, "chan");
-			for (i = 0; i < bk->dpp_cfg->num_chan; i++) {
-				tt = blobmsg_open_table(&bb, "");
-				blobmsg_add_u32(&bb, "channel", bk->dpp_cfg->chan[i].channel);
-				blobmsg_add_u32(&bb, "opclass", bk->dpp_cfg->chan[i].opclass);
-				blobmsg_close_table(&bb, tt);
-			}
-			blobmsg_close_array(&bb, c);
-#endif
 		}
 		blobmsg_close_table(&bb, b);
 		blobmsg_close_table(&bb, d);
@@ -212,7 +194,7 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_string(&bb, "key", bk->cfg->key);
 		blobmsg_add_string(&bb, "encryption", bk->cfg->encryption);
 		blobmsg_add_u8(&bb, "onboarded", bk->cfg->onboarded);
-		blobmsg_add_string(&bb, "bssid", bssidcfgstr);
+		blobmsg_add_string(&bb, "bssid", (char *)bk->cfg->bssid);
 		blobmsg_add_u16(&bb, "priority", (uint16_t) bk->cfg->priority);
 		blobmsg_close_table(&bb, b);
 		blobmsg_close_table(&bb, t);
@@ -354,7 +336,6 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 	char *radio;
 	int bandwidth;
 	void *t, *a, *b;
-	int i, j, ret;
 
 	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX, tb,
 		      blob_data(msg), blob_len(msg));
@@ -376,7 +357,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 
-		re = wifi_get_radio_by_mac(agent, radio_mac);
+		re = agent_get_radio(agent, radio_mac);
 		if (!re) {
 			dbg("failed to get radio by MAC\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
@@ -387,12 +368,12 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 
 	b = blobmsg_open_array(&bb, "radios");
 
-	for (i = 0; i < agent->num_radios; i++) {
+	//for (i = 0; i < agent->num_radios; i++) {
+	struct wifi_radio_element *c_re = NULL;
+	list_for_each_entry(c_re, &agent->radiolist, list) {
 		char macaddrstr[18] = {0};
-		struct wifi_radio_element *c_re = NULL;
+		int i, ret;
 		void *b1;
-
-		c_re = &agent->radios[i];
 
 		if (re && re != c_re)
 			/* other radio requested */
@@ -410,19 +391,19 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		}
 
 		a = blobmsg_open_array(&bb, "accesspoints");
-		for (j = 0; j < bss_num; j++) {
-			hwaddr_ntoa(bss[j].bssid, bssidstr);
-			bandwidth = wifi_bw_to_bw(bss[j].curr_bw);
+		for (i = 0; i < bss_num; i++) {
+			hwaddr_ntoa(bss[i].bssid, bssidstr);
+			bandwidth = wifi_bw_to_bw(bss[i].curr_bw);
 
 			t = blobmsg_open_table(&bb, "");
-			blobmsg_add_string(&bb, "ssid", (char *) bss[j].ssid);
+			blobmsg_add_string(&bb, "ssid", (char *) bss[i].ssid);
 			blobmsg_add_string(&bb, "bssid", bssidstr);
-			blobmsg_add_u32(&bb, "channel", bss[j].channel);
+			blobmsg_add_u32(&bb, "channel", bss[i].channel);
 			blobmsg_add_u32(&bb, "bandwidth", bandwidth);
-			blobmsg_add_u32(&bb, "rssi", bss[j].rssi);
-			blobmsg_add_u32(&bb, "load_stas", bss[j].load.sta_count);
+			blobmsg_add_u32(&bb, "rssi", bss[i].rssi);
+			blobmsg_add_u32(&bb, "load_stas", bss[i].load.sta_count);
 			blobmsg_add_u32(&bb, "load_utilization",
-					bss[j].load.utilization);
+					bss[i].load.utilization);
 			blobmsg_close_table(&bb, t);
 		}
 		blobmsg_close_array(&bb, a); /* accesspoints */
@@ -466,7 +447,7 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	struct blob_buf bb = {};
 	char *radio;
 	void *a, *b;
-	int i, j;
+	int i;
 
 	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX,
 		      tb, blob_data(msg), blob_len(msg));
@@ -488,7 +469,7 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 
-		re = wifi_get_radio_by_mac(agent, radio_mac);
+		re = agent_get_radio(agent, radio_mac);
 		if (!re) {
 			dbg("failed to get radio by MAC\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
@@ -496,15 +477,13 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	blob_buf_init(&bb, 0);
-
 	b = blobmsg_open_array(&bb, "radios");
 
-	for (i = 0; i < agent->num_radios; i++) {
+	struct wifi_radio_element *c_re = NULL;
+	//for (i = 0; i < agent->num_radios; i++) {
+	list_for_each_entry(c_re, &agent->radiolist, list) {
 		char macaddrstr[18] = {0};
-		struct wifi_radio_element *c_re = NULL;
 		void *b1;
-
-		c_re = &agent->radios[i];
 
 		if (re && re != c_re)
 			/* other radio requested */
@@ -516,14 +495,14 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		blobmsg_add_string(&bb, "macaddr", macaddrstr);
 
 		a = blobmsg_open_array(&bb, "entries");
-		for (j = 0; j < c_re->scanresults.entry_num; j++) {
+		for (i = 0; i < c_re->scanresults.entry_num; i++) {
 			struct wifi_scanresults_entry *entry;
 			struct wifi_bss *bss;
 			char bssidstr[18] = {};
 			int bandwidth;
 			void *b2;
 
-			entry = &c_re->scanresults.entry[j];
+			entry = &c_re->scanresults.entry[i];
 			bss = &entry->bss;
 
 			b2 = blobmsg_open_table(&bb, "");

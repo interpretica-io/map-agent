@@ -262,8 +262,8 @@ struct netif_mld {
 	bool ap_emlsr_enabled;
 	bool ap_emlmr_enabled;
 
-	wifi_object_t wifi;
-	wifi_object_t radio;
+	//wifi_object_t wifi;
+	//wifi_object_t radio;
 	struct agent *agent;
 	struct list_head stamldlist;
 
@@ -301,11 +301,8 @@ struct netif_ap {
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
 	int nbr_nr;
-	struct list_head list;
 	uint16_t num_sta;
 	struct list_head stalist;
-	wifi_object_t wifi;
-	wifi_object_t radio;
 	struct agent *agent;
 
 	/* AP TLV information, move out of netif_ap? */
@@ -327,6 +324,8 @@ struct netif_ap {
 	uint32_t linkid;
 	struct netif_mld *mld;
 #endif
+
+	struct list_head list;
 };
 
 enum bk_steer_trigger {
@@ -359,9 +358,7 @@ struct netif_bk {
 	bool is_mld_netdev;
 #endif
 	/* enum netif_type iftype; */
-	struct list_head list;
-	wifi_object_t wifi;
-	wifi_object_t radio;
+	//struct list_head list;
 	struct agent *agent;
 	struct {
 		uint8_t prev_bssid[6];
@@ -814,6 +811,16 @@ struct wifi_radio_element {
 	struct wifi7_radio_capabilities wifi7_caps;
 #endif
 
+	/* Scan request data recorded for this device */
+	struct wifi_scan_request_radio scan_req;
+	/* 5 minutes available for scan */
+	atimer_t available_scan_timer;
+	/* Last scan request timestamp */
+	struct timespec last_scan_tsp;
+
+	struct list_head aplist;
+	struct netif_bk *bk;
+	struct list_head list;
 };
 
 struct wifi_netdev {
@@ -833,12 +840,6 @@ struct wifi_netdev {
 	} iface[WIFI_IFACE_MAX_NUM];
 	int num_iface;
 
-	/* Scan request data recorded for this device */
-	struct wifi_scan_request_radio scan_req;
-	/* 5 minutes available for scan */
-	atimer_t available_scan_timer;
-	/* Last scan request timestamp */
-	struct timespec last_scan_tsp;
 
 	struct wifi_radio_element *re;
 
@@ -869,8 +870,6 @@ struct agent {
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
 
-	struct list_head aplist;
-	struct list_head bklist;
 	struct list_head framelist;
 	struct list_head ethlist;
 	struct list_head wdslist;
@@ -897,7 +896,8 @@ struct agent {
 
 	wifi_object_t wifi;
 	int num_radios;
-	struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
+	struct list_head radiolist;
+	//struct wifi_radio_element radios[WIFI_DEVICE_MAX_NUM];
 	struct wifi_netdev ifs[WIFI_DEVICE_MAX_NUM];
 	struct agent_config cfg;
 	struct cmdu_ackq cmdu_ack_q;
@@ -1080,7 +1080,9 @@ extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 struct netif_ap *get_netif_by_name(struct agent *a, const char *name);
 struct netif_ap *wifi_get_netif_by_bssid(struct agent *a, uint8_t *bssid);
 struct netif_bk *agent_get_netif_bk_by_name(struct agent *a, const char *name);
-struct netif_ap *wifi_radio_to_ap(struct agent *a, const char *radio);
+struct netif_ap *wifi_radio_to_ap(struct agent *a, struct wifi_radio_element *re);
+struct sta *agent_get_sta(struct agent *a, uint8_t *sta);
+struct netif_ap *agent_get_ap_by_sta(struct agent *a, uint8_t *sta);
 struct wifi_radio_element *wifi_ifname_to_radio_element(struct agent *a,
 		char *ifname);
 const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
@@ -1092,6 +1094,14 @@ int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
+int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
+			       const char *ssid, int num_opclass,
+			       uint8_t *opclass, int num_channel,
+			       uint8_t *channl);
+int wifi_radio_scan_req_all(struct agent *a);
+
+int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
+			      struct wifi_scan_request_radio *req);
 struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
 		struct wifi_radio_element *re, uint8_t classid, uint8_t ch);
 void free_scanlist_neighbors(struct wifi_radio_element *re);
@@ -1103,6 +1113,7 @@ void wifiagent_log_cntlrinfo(struct agent *a);
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_sta(struct sta *s);
+void clear_aplist_in_radio(struct wifi_radio_element *re);
 void clear_aplist(struct agent *a);
 void clear_bk(struct agent *a, struct netif_bk *bk);
 void clear_bklist(struct agent *a);
@@ -1125,16 +1136,22 @@ bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps)
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
 void parse_sta_mld(struct ubus_request *req, int type,
 		struct blob_attr *msg);
-struct sta_mld *agent_get_sta_mld_macaddr(struct agent *a, struct netif_mld *mld,
+struct sta_mld *agent_get_stamld(struct agent *a, struct netif_mld *mld,
 					  uint8_t *macaddr);
 int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
 void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld);
 void agent_free_bsta_mld(struct agent *a);
 void clear_apmldlist(struct agent *a);
 #endif
+struct wifi_radio_element *agent_get_radio_by_band(struct agent *a,
+						   enum wifi_band band);
+struct wifi_radio_element *agent_get_first_radio(struct agent *a);
+struct wifi_radio_element *agent_get_radio(struct agent *a, uint8_t *macaddr);
+struct wifi_bss_element *agent_get_wifi_bss_in_radio(struct wifi_radio_element *re, uint8_t *bssid);
+struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bssid);
+struct netif_ap *agent_get_ap_by_name(struct agent *a, const char *ifname);
+
 struct wifi_radio_element *wifi_radio_to_radio_element(struct agent *a,
-		const char *radio);
-struct wifi_netdev *wifi_radio_to_netdev(struct agent *a,
 		const char *radio);
 struct wifi_netdev *wifi_ifname_to_netdev(struct agent *a,
 		const char *ifname);
@@ -1147,7 +1164,7 @@ struct wifi_radio_element *wifi_radio_id_to_radio_element(struct agent *a,
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a, struct wifi_netdev *ndev,
+int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *ndev,
 		struct wifi_scan_request_radio *req);
 bool agent_ch_scan_succesful(struct agent *a);
 struct netif_ap *netif_alloc_ap(const char *ifname);
