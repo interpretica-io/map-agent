@@ -34,7 +34,7 @@ cd /opt/dev
 rm -fr libwifi
 exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libwifi.git
 cd libwifi
-exec_cmd make HAS_WIFI=1 WIFI_TYPE=TEST
+exec_cmd make WIFI_TYPE=TEST CFLAGS+="-DHAS_WIFI=1"
 exec_cmd cp wifidefs.h wifiutils.h wifiops.h wifi.h /usr/include
 exec_cmd cp -a libwifi*.so* /usr/lib
 
