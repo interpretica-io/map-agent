@@ -1754,7 +1754,7 @@ out:
 
 
 int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
-				  char *ssid, char *key)
+				  char *ssid, char *key, const char *mode)
 {
 	char mldname[16] = {0};
 	struct uci_context *ctx = NULL;
@@ -1773,6 +1773,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	warn("  - ID              : %d\n", id);
 	warn("  - SSID            : %s\n", ssid);
 	warn("  - NETWORK_KEY     : %s\n", key);
+	warn("  - MODE            : %s\n", mode);
 
 
 	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
@@ -1808,6 +1809,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 
 	set_value(ctx, pkg, section, "sae_pwe", "2", UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "mode", mode, UCI_TYPE_STRING);
 
 	if (ssid && strlen(ssid)) {
 		dbg("%s: setting value ssid:%s\n", __func__, ssid);

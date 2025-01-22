@@ -2367,7 +2367,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 							   key, type, 0, 0);
 				uci_apply_wireless_mld_config(&a->cfg, id,
 							      (char *)ssid,
-							      key);
+							      key, "ap");
 			}
 
 			if (!mld_complete && strlen((char *)ssid) && key)
@@ -2492,7 +2492,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 						  bkcfg->name, "mld_id", idstr);
 
 		/* Update wireless config: wifi-mld & wifi-iface sections */
-		uci_apply_wireless_mld_config(&a->cfg, id, ssid, key);
+		uci_apply_wireless_mld_config(&a->cfg, id, ssid, key, "sta");
 		snprintf(mldname, sizeof(mldname), "mld%d", id);
 		uci_set_wireless_interface_option("wireless", "wifi-iface",
 				"ifname", bkcfg->name, "mld", mldname);
