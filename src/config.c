@@ -1781,7 +1781,11 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(mldname, sizeof(mldname), "mld%d", id);
-	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+
+	if (strlen(cfg->mld_prefix))
+		snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
+	else
+		snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
@@ -2342,6 +2346,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_HIDE_BBSS,
 		A_BACKHAUL_OVERRIDE,
 		A_OFF_CHAN_MONITOR,
+		A_MLD_PREFIX,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2373,6 +2378,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
 		{ .name = "backhaul_override", .type = UCI_TYPE_STRING },
 		{ .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
+		{ .name = "mld_prefix", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2500,6 +2506,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_OFF_CHAN_MONITOR])
 		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);
+
+	if (tb[A_MLD_PREFIX])
+		strncpy(a->mld_prefix, tb[A_MLD_PREFIX]->v.string, sizeof(a->mld_prefix) - 1);
+	else
+		memset(a->mld_prefix, 0, sizeof(a->mld_prefix));
 
 	return 0;
 }
