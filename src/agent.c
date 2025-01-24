@@ -5546,7 +5546,7 @@ static void free_scanlist(struct wifi_radio_element *re)
 	free(scanres_el->opclass_scanlist);
 	scanres_el->opclass_scanlist = NULL;
 	free(scanres_el);
-	scanres_el = NULL;
+	re->scanlist = NULL;
 }
 
 #define ADD_NBR_TIMER 10
