@@ -869,6 +869,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	struct wifi_scanres_opclass_element *op;
 	struct wifi_scanres_channel_element *ch;
 	int num_tlv = 0;
+	int num_bw_20 = 0;
 	bool results_missing = false;
 
 	if (!a || !cmdu || !re)
@@ -894,6 +895,8 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 
 			if (op->bandwidth != 20) /* caps */
 				continue;
+			else
+				num_bw_20++;
 
 			for (j = 0; j < op->num_channels; j++) {
 				ch = op->channel_scanlist + j;
@@ -921,7 +924,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 			/* do send empty TLVs for all supported opc/ch pairs */
 			results_missing = true;
 		}
-	} while (!num_tlv);
+	} while (!num_tlv && num_bw_20);
 
 	return 0;
 }
