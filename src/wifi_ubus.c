@@ -1062,12 +1062,12 @@ int wifi_ubus_get_4addr(struct ubus_context *ubus_ctx, struct netif_bk *bk, bool
 
 	trace("[%s] %s\n", bk->ifname, __func__);
 
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", bk->ifname);
+	snprintf(name, sizeof(name), "wifi.bsta.%s", bk->ifname);
 #if (EASYMESH_VERSION >= 6)
 	if (bk->cfg->is_mld_netdev)
-		snprintf(name, sizeof(name), "wifi.mld.%s", bk->ifname);
+		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->ifname);
 	else if (bk->is_affiliated_sta)
-		snprintf(name, sizeof(name), "wifi.mld.%s", bk->mld_ifname);
+		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->mld_ifname);
 #endif
 	/* Get id from backhaul name */
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
@@ -1099,7 +1099,7 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 	trace("[%s] %s %d\n", ifname, __func__, enable);
 
 	/* Get id from backhaul name */
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	snprintf(name, sizeof(name), "wifi.bsta.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -1681,7 +1681,7 @@ int wifi_ubus_get_assoclist(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 #if (EASYMESH_VERSION >= 6)
 	if (ap->is_affiliated_ap)
-		snprintf(name, sizeof(name), "wifi.mld.%s", ap->mld_ifname);
+		snprintf(name, sizeof(name), "wifi.apmld.%s", ap->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
@@ -2066,7 +2066,7 @@ static int wifi_ubus_get_stas(struct ubus_context *ubus_ctx, struct netif_ap *ap
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 #if (EASYMESH_VERSION >= 6)
 	if (ap->is_affiliated_ap)
-		snprintf(name, sizeof(name), "wifi.mld.%s", ap->mld_ifname);
+		snprintf(name, sizeof(name), "wifi.apmld.%s", ap->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
@@ -2296,7 +2296,7 @@ static int wifi_ubus_get_mld_sta_links(struct ubus_context *ubus_ctx, struct net
 
 	*num = 0;
 
-	snprintf(name, sizeof(name), "wifi.mld.%s", ap->mld_ifname);
+	snprintf(name, sizeof(name), "wifi.apmld.%s", ap->mld_ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -2351,12 +2351,12 @@ int wifi_ubus_bsta_disconnect(struct ubus_context *ubus_ctx, struct netif_bk *bk
 
 	trace("[%s] %s\n", bk->ifname, __func__);
 
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", bk->ifname);
+	snprintf(name, sizeof(name), "wifi.bsta.%s", bk->ifname);
 #if (EASYMESH_VERSION >= 6)
 	if (bk->cfg->is_mld_netdev)
-		snprintf(name, sizeof(name), "wifi.mld.%s", bk->ifname);
+		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->ifname);
 	else if (bk->is_affiliated_sta)
-		snprintf(name, sizeof(name), "wifi.mld.%s", bk->mld_ifname);
+		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
@@ -2594,7 +2594,7 @@ int wifi_ubus_bsta_status(struct ubus_context *ubus_ctx, const char *ifname,
 	trace("[%s] %s\n", ifname, __func__);
 
 	/* Get id from backhaul name */
-	snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+	snprintf(name, sizeof(name), "wifi.bsta.%s", ifname);
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -2792,7 +2792,7 @@ int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 	if (hostapd)
 		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	else
-		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+		snprintf(name, sizeof(name), "wifi.bsta.%s", ifname);
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {
@@ -2837,7 +2837,7 @@ int wifi_ubus_ap_dpp_listen(struct ubus_context *ubus_ctx,
 	if (hostapd)
 		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	else
-		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+		snprintf(name, sizeof(name), "wifi.bsta.%s", ifname);
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {
@@ -2869,7 +2869,7 @@ int wifi_ubus_ap_dpp_stop_listen(struct ubus_context *ubus_ctx,
 	if (hostapd)
 		snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
 	else
-		snprintf(name, sizeof(name), "wifi.backhaul.%s", ifname);
+		snprintf(name, sizeof(name), "wifi.bsta.%s", ifname);
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {

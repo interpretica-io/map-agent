@@ -4210,8 +4210,8 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 			return;
 		ap->wifi = id;
 		dbg("|%s:%d|wifi.ap.%s object added is [%d] [%u]\n", __func__, __LINE__, ap->ifname, ap->wifi, ap->wifi);
-	} else if (!strncmp(path, "wifi.backhaul.", 14)) {
-		char *ifname = path + 14;
+	} else if (!strncmp(path, "wifi.bsta.", 10)) {
+		char *ifname = path + 10;
 		struct netif_bk *bk;
 
 		warn("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
@@ -4219,7 +4219,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		if (!bk)
 			return;
 		bk->wifi = id;
-		warn("|%s:%d|wifi.backhaul.%s object added is [%d] [%u]\n", __func__, __LINE__, bk->ifname, bk->wifi, bk->wifi);
+		warn("|%s:%d|wifi.bsta.%s object added is [%d] [%u]\n", __func__, __LINE__, bk->ifname, bk->wifi, bk->wifi);
 	} else if (!strncmp(path, "ieee1905.al.", 12)) {
 		uint32_t ieee1905_obj = 0;
 		int ret;
@@ -7323,7 +7323,7 @@ int agent_init_interfaces(struct agent *a)
 			struct blob_buf bb = {};
 			int ret;
 
-			snprintf(objname, 31, "wifi.mld.%s", netif->mld_ifname);
+			snprintf(objname, 31, "wifi.apmld.%s", netif->mld_ifname);
 			fn->wifi = ubus_get_object(a->ubus_ctx, objname);
 			if (fn->wifi == WIFI_OBJECT_INVALID) {
 				err("%s not present! skipping '%s' from config\n",
@@ -7461,9 +7461,9 @@ int agent_init_interfaces(struct agent *a)
 			int ret;
 
 			if (netif && netif->mode == WIFI_IFACE_AFFILIATED_STA)
-				snprintf(objname, 31, "wifi.mld.%s", bn->mld_ifname);
+				snprintf(objname, 31, "wifi.bstamld.%s", bn->mld_ifname);
 			else
-				snprintf(objname, 31, "wifi.mld.%s", b->name);
+				snprintf(objname, 31, "wifi.bstamld.%s", b->name);
 
 			bn->wifi = ubus_get_object(a->ubus_ctx, objname);
 			if (bn->wifi == WIFI_OBJECT_INVALID) {
@@ -7483,7 +7483,7 @@ int agent_init_interfaces(struct agent *a)
 			}
 			blob_buf_free(&bb);
 		} else {
-			snprintf(objname, 31, "wifi.backhaul.%s", b->name);
+			snprintf(objname, 31, "wifi.bsta.%s", b->name);
 			wobj = ubus_get_object(a->ubus_ctx, objname);
 			if (wobj == WIFI_OBJECT_INVALID) {
 				dbg("%s not present! skipping '%s' from config\n",
@@ -7501,7 +7501,7 @@ int agent_init_interfaces(struct agent *a)
 			}
 		}
 #else
-		snprintf(objname, 31, "wifi.backhaul.%s", b->name);
+		snprintf(objname, 31, "wifi.bsta.%s", b->name);
 		wobj = ubus_get_object(a->ubus_ctx, objname);
 		if (wobj == WIFI_OBJECT_INVALID) {
 			dbg("%s not present! skipping '%s' from config\n",
