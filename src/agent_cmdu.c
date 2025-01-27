@@ -248,8 +248,8 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			re = agent_get_radio_with_ap(a, bssid);
 			if (!re)
 				continue;
-			err("|%s:%d| "MACFMT"\n", __func__, __LINE__, MAC2STR(bssid));
-			bss = agent_get_wifi_bss_in_radio(re, bssid);
+
+			bss = agent_get_wifi_bss(a, bssid);
 			if (!bss)
 				continue;
 
@@ -258,14 +258,12 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			if (ret)
 				goto out;
 
-// #ifdef PROFILE2
 			/* AP Extended Metrics TLV */
 			ret = agent_gen_ap_ext_metrics(a, frm, bss);
 			if (ret)
 				goto out;
-// #endif
 
-			ap = wifi_get_netif_by_bssid(a, bss->bssid);
+			ap = agent_get_ap(a, bss->bssid);
 			if (ap == NULL || !ap->cfg)
 				continue;
 
@@ -275,7 +273,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				goto out;
 #endif
 
-			ap = wifi_get_netif_by_bssid(a, bss->bssid);
+			ap = agent_get_ap(a, bss->bssid);
 			if (ap == NULL || !ap->cfg)
 				continue;
 
@@ -399,7 +397,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 
 	memcpy(frm->origin, a->cntlr_almac, 6);
 
-	radio = wifi_ifname_to_radio_element(a, ifname);
+	radio = agent_get_radio_by_name(a, ifname);
 	if (!radio)
 		goto error;
 
@@ -409,7 +407,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
 		struct wifi_bss_element *bss;
 
 		bss = radio->bsslist + i;
-		ap = wifi_get_netif_by_bssid(a, bss->bssid);
+		ap = agent_get_ap(a, bss->bssid);
 		if (!ap)
 			continue;
 
@@ -1231,7 +1229,6 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile >= 3) {
 		/* AP Wi-Fi 6 Capabilities TLV */
-		//for (i = 0; i < a->num_radios; i++) {
 		list_for_each_entry(re, &a->radiolist, list) {
 			agent_gen_ap_wifi6_caps(a, resp, re);
 #if (EASYMESH_VERSION >= 6)
@@ -1373,12 +1370,12 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 		goto error;
 
 	/* Authorized STA Traffic Stats TLV */
-	s = find_sta_by_mac(a, mac); /* NOTE: can be NULL */
+	s = agent_get_sta(a, mac); /* NOTE: can be NULL */
 #if (EASYMESH_VERSION >= 6)
 	if (!s) {
 		struct netif_ap *ap;
 
-		ap = wifi_get_netif_by_bssid(a, bssid);
+		ap = agent_get_ap(a, bssid);
 		if (ap && ap->mld) {
 			struct sta_mld *smld;
 
@@ -1479,8 +1476,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 
 #if (EASYMESH_VERSION >= 6)
 		/* Backhaul STA Radio Capabilities TLV */
-		//for (i = 0; i < a->num_radios; i++) {
-			//struct wifi_radio_element *re = a->radios + i;
 		list_for_each_entry(re, &a->radiolist, list) {
 			agent_radio_support_bsta_wifi7(&re->wifi7_caps);
 
@@ -1833,7 +1828,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	if (ret)
 		goto error;
 
-	s = find_sta_by_mac(a, tmp->macaddr);
+	s = agent_get_sta(a, tmp->macaddr);
 	if (s && (s->assoc_frame)) {
 		/* sta is associated */
 		trace("sta associated\n");
@@ -1980,7 +1975,6 @@ struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a)
 	}
 
 	/* One or more AP Radio Basic Capabilities TLV */
-	//for (i = 0; i < a->num_radios; ++i) {
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (agent_gen_ap_radio_basic_cap(a, req_cmdu, re)) {
 			dbg("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);
@@ -2253,7 +2247,6 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 		goto out;
 	}
 
-	//for (i = 0; i < a->num_radios; ++i) {
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (agent_gen_ap_radio_basic_cap(a, frm, re)) {
 			err("%s: agent_gen_ap_radio_basic_cap failed.\n", __func__);

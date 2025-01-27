@@ -90,7 +90,6 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
 
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "radios");
-	//for (i = 0; i < agent->num_radios; i++) {
 	list_for_each_entry(re, &agent->radiolist, list) {
 		int i;
 
@@ -222,8 +221,9 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 			 struct ubus_request_data *req, const char *method,
 			 struct blob_attr *msg)
 {
-	struct blob_attr *tb[_PREF_CHANNELS_MAX];
 	struct agent *a = container_of(obj, struct agent, obj_dbg);
+	struct blob_attr *tb[_PREF_CHANNELS_MAX];
+	struct wifi_radio_element *re;
 	const char *radio;
 	int mode = 0;
 
@@ -237,18 +237,21 @@ static int pref_channels(struct ubus_context *ctx, struct ubus_object *obj,
 		mode = blobmsg_get_u32(tb[PREF_CHANNELS_MODE]);
 
 	radio = blobmsg_data(tb[PREF_CHANNELS_RADIO]);
+	re = agent_get_radio_by_name(a, radio);
+	if (!re)
+		return UBUS_STATUS_INVALID_ARGUMENT;
 
 	switch (mode) {
 	/* Play with scan and get fresh results after scan */
 	case 0:
-		agent_set_post_scan_action_pref(a, radio, true);
+		agent_set_post_scan_action_pref(a, re, true);
 		if (wifi_ubus_scan_req(a, radio, NULL))
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;
 
 	/* Run direct call - could be old score */
 	case 1:
-		if (wifi_radio_update_opclass_preferences(a, radio, true))
+		if (wifi_radio_update_opclass_preferences(a, re, true))
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		break;
 	default:
@@ -325,7 +328,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 				      struct blob_attr *msg)
 {
 	struct agent *agent = container_of(obj, struct agent, obj_dbg);
-	struct wifi_radio_element *re = NULL;
+	struct wifi_radio_element *re = NULL, *c_re = NULL;
 	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
 	struct wifi_bss bss[128];
 	char bssidstr[18] = {};
@@ -342,7 +345,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 
 	if (tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]) {
 		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
-		re = wifi_ifname_to_radio_element(agent, radio);
+		re = agent_get_radio_by_name(agent, radio);
 		if (!re) {
 			dbg("failed to get radio by name\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
@@ -368,8 +371,6 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 
 	b = blobmsg_open_array(&bb, "radios");
 
-	//for (i = 0; i < agent->num_radios; i++) {
-	struct wifi_radio_element *c_re = NULL;
 	list_for_each_entry(c_re, &agent->radiolist, list) {
 		char macaddrstr[18] = {0};
 		int i, ret;
@@ -440,7 +441,7 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 				      struct blob_attr *msg)
 {
 	struct agent *agent = container_of(obj, struct agent, obj_dbg);
-	struct wifi_radio_element *re = NULL;
+	struct wifi_radio_element *re = NULL, *c_re = NULL;
 	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
 	char mac_str[18] = {};
 	uint8_t radio_mac[6] = {0};
@@ -454,7 +455,7 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 
 	if (tb[DBG_SCAN_CACHE_DUMP_RADIO_NAME]) {
 		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
-		re = wifi_ifname_to_radio_element(agent, radio);
+		re = agent_get_radio_by_name(agent, radio);
 		if (!re) {
 			dbg("failed to get radio by name\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
@@ -479,8 +480,6 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	blob_buf_init(&bb, 0);
 	b = blobmsg_open_array(&bb, "radios");
 
-	struct wifi_radio_element *c_re = NULL;
-	//for (i = 0; i < agent->num_radios; i++) {
 	list_for_each_entry(c_re, &agent->radiolist, list) {
 		char macaddrstr[18] = {0};
 		void *b1;

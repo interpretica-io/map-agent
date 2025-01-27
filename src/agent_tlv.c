@@ -832,7 +832,7 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	int i, j;
 
 	/* Get opclass preferences from lower layer */
-	WARN_ON(wifi_radio_update_opclass_preferences(a, re->name, false));
+	WARN_ON(wifi_radio_update_opclass_preferences(a, re, false));
 
 	opclass = &re->opclass;
 	opclass_num = 0;
@@ -1744,7 +1744,7 @@ int agent_gen_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 
 	memcpy(data->bssid, bss->bssid, 6);
 	data->channel_utilization = re->total_utilization;
-	ap = wifi_get_netif_by_bssid(a, bss->bssid);
+	ap = agent_get_ap(a, bss->bssid);
 	if (!ap)
 		return -1;
 
@@ -2981,7 +2981,7 @@ int agent_fill_backhaul_bss_config(struct agent *a,
 	struct netif_ap *ap;
 	bool add;
 
-	ap = wifi_get_netif_by_bssid(a, p->bssid);
+	ap = agent_get_ap(a, p->bssid);
 	if (!ap)
 		return -1;
 
@@ -3077,7 +3077,7 @@ int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm)
 		for (i = 0; i < re->num_bss; i++) {
 			struct netif_ap *ap;
 
-			ap = wifi_get_netif_by_bssid(a, re->bsslist[i].bssid);
+			ap = agent_get_ap(a, re->bsslist[i].bssid);
 			if (!ap || !ap->cfg)
 				continue;
 
@@ -3662,7 +3662,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 				uint8_t *num_sta_ptr;
 				uint16_t num_sta = 0;
 
-				ap = wifi_get_netif_by_bssid(a, re->bsslist[i].bssid);
+				ap = agent_get_ap(a, re->bsslist[i].bssid);
 				if (!ap)
 					continue;
 
@@ -4045,7 +4045,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 				t->len += 6;
 
 				/*report bits */
-				ap = wifi_get_netif_by_bssid(a, re->bsslist[i].bssid);
+				ap = agent_get_ap(a, re->bsslist[i].bssid);
 				if (!ap || !ap->cfg)
 					continue;
 
@@ -4495,9 +4495,10 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 	struct tlv *t;
 
 	/* max linknum are reported per-radio */
-	re = agent_get_first_radio(a);
-	if (!re)
-		return -1;
+	list_for_each_entry(re, &a->radiolist, list) {
+		/* 're' will be set to first radio */
+		break;
+	}
 
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
@@ -4687,7 +4688,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 			offset++;
 
 			/* RUID */
-			re = wifi_ifname_to_radio_element(a, ap->ifname);
+			re = agent_get_radio_by_name(a, ap->ifname);
 			if (re)
 				memcpy(&t->data[offset], re->macaddr, 6);
 			offset += 6;
@@ -4789,7 +4790,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 			struct netif_bk *affsta = bsta->affiliated_bsta[i];
 			struct wifi_radio_element *re;
 
-			re = wifi_ifname_to_radio_element(a, affsta->ifname);
+			re = agent_get_radio_by_name(a, affsta->ifname);
 			if (!re)
 				continue;
 

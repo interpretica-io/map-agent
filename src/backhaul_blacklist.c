@@ -168,7 +168,7 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 		return false;
 
 	/* backhaul ports are always treated as upstream */
-	if (!agent_get_netif_bk_by_name(a, port))
+	if (!agent_get_bsta_by_ifname(a, port))
 		downstream = !!strncmp(bk_ifname, port, 16);
 
 	list_for_each_entry(re, &a->radiolist, list) {

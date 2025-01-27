@@ -546,13 +546,12 @@ int send_failed_connection_msg(void *agent, uint8_t *sta, int status_code, int r
 int send_assoc_status_notification(struct agent *a, int num_data, void *data);
 
 
-//int agent_prepare_traffic_separation(struct agent *a);
 int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);
 bool agent_is_ts_enabled(struct agent *a);
 
 void update_neighbors_from_scancache(struct agent *a, struct wifi_scanresults *results);
-int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report);
+int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report);
 #if (EASYMESH_VERSION > 2)
 int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif

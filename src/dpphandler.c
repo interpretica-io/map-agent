@@ -44,7 +44,7 @@ void dpp_relay_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 		uint8_t *ptr;
 		struct netif_ap *ap;
 
-		ap = get_netif_by_name(a, ifname);
+		ap = agent_get_ap_by_ifname(a, ifname);
 		if (!ap || !ap->cfg)
 			return;
 
@@ -167,7 +167,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 		int ret;
 
 
-		ap = agent_get_netif_bk_by_name(a, ifname);
+		ap = agent_get_bsta_by_ifname(a, ifname);
 		if (!ap)
 			return;
 
@@ -433,7 +433,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			}
 
 			dpp_handle_config_obj(peer, conf);
-			bk = find_bkhaul_by_band(a, band);
+			bk = agent_get_bsta_by_band(a, band);
 			if (!bk)
 				continue;
 
@@ -442,7 +442,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 					     (char *)conf->passphrase);
 			bk->cfg->onboarded = true;
 
-			radio = wifi_ifname_to_radio_element(a, bk->ifname);
+			radio = agent_get_radio_by_name(a, bk->ifname);
 			if (!radio)
 				continue;
 

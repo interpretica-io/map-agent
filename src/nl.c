@@ -334,7 +334,7 @@ static void ts_check_ifi(struct agent *a, struct ifinfomsg *ifi, const char *ifn
 	}
 
 	if (!strstr(ifname, "wds") && !strstr(ifname, "sta") &&
-	    find_wds_by_ifname(a, ifname) == NULL)
+	    agent_get_wds_by_ifname(a, ifname) == NULL)
 		return;
 
 	tsif = ts_configure_iface(ts, ifname, 0);

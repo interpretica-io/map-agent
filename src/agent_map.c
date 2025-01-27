@@ -390,7 +390,7 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 
 	dbg("%s: --->\n", __func__);
 
-	radio = wifi_ifname_to_radio_element(a, ap->ifname);
+	radio = agent_get_radio_by_name(a, ap->ifname);
 	if (!radio)
 		return -1;
 
@@ -807,7 +807,7 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		if (!memcmp(cmdu->origin, a->almac, 6))
 		    return 0;
 
-		s = find_sta_by_mac(a, p->macaddr);
+		s = agent_get_sta(a, p->macaddr);
 		if (s && s->vif) {
 			dbg("%s: disconnecting sta "MACFMT" from %s\n", __func__,
 			     MAC2STR(p->macaddr), s->vif->ifname);
@@ -943,7 +943,7 @@ static int maybe_update_neighbor(struct agent *a,
 			/* last observed time (topology) */
 			timestamp_update(&n->tsp); // TODO: revisit
 
-			r = wifi_radio_to_radio_element(a, ap->radio_name);
+			r = agent_get_radio_by_name(a, ap->radio_name);
 			if (r)
 				e = wifi_scanresults_get_entry(&r->scanresults, bssid);
 
@@ -993,7 +993,7 @@ static int add_neighbor(struct agent *a,
 		/* radio of another node */
 		struct wifi_scanresults_entry *e = NULL;
 
-		r = wifi_radio_to_radio_element(a, ap->radio_name);
+		r = agent_get_radio_by_name(a, ap->radio_name);
 		if (r)
 			e = wifi_scanresults_get_entry(&r->scanresults, bssid);
 
@@ -1163,7 +1163,7 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 	uint16_t reason = 0;
 	struct sta *s;
 
-	s = find_sta_by_mac(a, tlv->macaddr);
+	s = agent_get_sta(a, tlv->macaddr);
 	if (!s || !s->vif) {
 		warn("%s: STA ("MACFMT") not found\n", __func__,
 			MAC2STR(tlv->macaddr));
@@ -1384,9 +1384,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	/* Discard autoconfig search in case it's been sent by ourself */
-	//for (i = 0; i < a->num_radios; i++) {
 	list_for_each_entry(re, &a->radiolist, list) {
-	//	if (a->radios[i].mid == cmdu_get_mid(rx_cmdu)) {
 		if (re->mid == cmdu_get_mid(rx_cmdu)) {
 			trace("%s %d skip handling autoconfig sent by self\n",
 					__func__, __LINE__);
@@ -1417,9 +1415,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 			list_for_each_entry(re, &a->radiolist, list)
 				re->state = AUTOCFG_ACTIVE;
 
-			//for (i = 0; i < a->num_radios; i++)
-			//	a->radios[i].state = AUTOCFG_ACTIVE;
-
 			/* Report status of the new map controller to user */
 			wifiagent_log_cntlrinfo(a);
 
@@ -1445,7 +1440,6 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 	if (a->autocfg_interval < interval) {
 		struct wifi_radio_element *re;
 
-		//for (i = 0; i < a->num_radios; i++) {
 		list_for_each_entry(re, &a->radiolist, list) {
 			if (re->state == AUTOCFG_ACTIVE)
 				return;
@@ -1513,7 +1507,6 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	/* If MID is not the one we sent, discard response */
-	//for (i = 0; i < a->num_radios; i++) {
 	list_for_each_entry(re, &a->radiolist, list) {
 		trace("radio %s has mid %d\n", re->name, re->mid);
 		if (re->mid != cmdu_get_mid(rx_cmdu))
@@ -1695,7 +1688,6 @@ int wifi_teardown_iface(const char *ifname)
 int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 {
 	struct wifi_radio_element *re;
-	//struct netif_bk *bk, *tmp;
 	char fmt[128] = {0};
 	const char *bandstr;
 
@@ -1740,7 +1732,7 @@ int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 			continue;
 
 		wifi_teardown_iface(ap->name);
-		f = get_netif_by_name(a, ap->name);
+		f = agent_get_ap_by_ifname(a, ap->name);
 		if (f)
 			f->torndown = true;
 	}
@@ -1848,12 +1840,11 @@ char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 }
 
 /* best effort return ifname buffer */
-struct netif_ap *wifi_ssid_to_ifname(struct agent *a, struct wifi_radio_element *re,
+struct netif_ap *wifi_get_available_ifname_with_ssid(struct agent *a, struct wifi_radio_element *re,
 					char *ssid, char *ifname)
 {
 	struct netif_ap *ap = NULL;
 
-	err("|%s:%d| searched for ssid:%s\n", __func__, __LINE__, ssid);
 	list_for_each_entry(ap, &re->aplist, list) {
 		if (!ap->torndown)
 			continue;
@@ -2407,7 +2398,6 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	bool bsta_mac_present = false;
 	bool ap_mac_present = false;
 	uint8_t num_affiliated_bstas;
-	//struct netif_bk *bk, *tmp;
 	int offset = 0;
 	uint8_t caps;
 	int i;
@@ -2439,10 +2429,10 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	/* configs: reset mld_id on all base bstas & remove all bands from netdev bsta */
 	agent_config_mld_rem_bsta_all(&a->cfg);
 	/* structs: remove all affiliated bstas from bsta mld */
-	//list_for_each_entry_safe(bk, tmp, &a->bklist, list) {
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (!re->bk)
 			continue;
+
 		if (!re->bk->cfg->is_mld_netdev && re->bk->is_affiliated_sta)
 			wifi_sta_mld_del_bsta(a, re->bk);
 	}
@@ -2648,7 +2638,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		memcpy(ssid, out.ssid, out.ssidlen);
 		/* try to find good fit for interface*/
-		ap = wifi_ssid_to_ifname(a, radio, ssid, ifname);
+		ap = wifi_get_available_ifname_with_ssid(a, radio, ssid, ifname);
 		if (!ap)
 			ap = wifi_get_first_available_ifname(a, radio, ifname);
 
@@ -2665,8 +2655,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			if (!ap)
 				break;
 
-			//ap->wifi = WIFI_OBJECT_INVALID;
-			//ap->radio = WIFI_OBJECT_INVALID;
 			ap->agent = a;
 			ap->cfg = NULL;
 			strncpy(ap->radio_name, radio->name, IFNAMSIZ-1);
@@ -2880,7 +2868,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 
 	aladdr = (struct tlv_aladdr *)
 		tv[AP_AUTOCONFIGURATION_RENEW_AL_MAC_ADDRESS_TYPE_IDX][0]->data;
-	supp_role =	(struct tlv_supported_role *)
+	supp_role = (struct tlv_supported_role *)
 		tv[AP_AUTOCONFIGURATION_RENEW_SUPPORTED_ROLE_IDX][0]->data;
 
 	/* local cntlr enforced: accept renew from self only */
@@ -2902,20 +2890,10 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 
 	struct wifi_radio_element *radio;
 	list_for_each_entry(radio, &a->radiolist, list) {
-	//for (i = 0; i < a->num_radios; i++) {
 		struct cmdu_buff *resp;
 		uint16_t mid = 0;
 
-		//radio = a->radios + i;
 		radio->renew_mid = cmdu_get_mid(rx_cmdu);
-#if 0
-		if (radio->dedicated_backhaul) {
-			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
-					"setting radio to heartbeat\n",
-					__func__, __LINE__);
-			continue;
-		}
-#endif
 		radio->state = AUTOCFG_ACTIVE;
 		resp = agent_gen_ap_autoconfig_wsc(a, rx_cmdu->origin, radio);
 		if (!resp)
@@ -3020,7 +2998,7 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname)
 	} else {
 		int i;
 
-		radio = wifi_ifname_to_radio_element(a, ifname);
+		radio = agent_get_radio_by_name(a, ifname);
 		if (!radio)
 			goto error;
 
@@ -3258,7 +3236,7 @@ static uint8_t calculate_radio_util(struct agent *a, char *ifname)
 {
 	struct wifi_radio_element *radio;
 
-	radio = wifi_ifname_to_radio_element(a, ifname);
+	radio = agent_get_radio_by_name(a, ifname);
 	if (!radio)
 		return 0;
 
@@ -3275,7 +3253,7 @@ static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
 	int8_t rssi = 0;
 	uint8_t rcpi = 0;
 
-	radio = wifi_ifname_to_radio_element(a, ifname);
+	radio = agent_get_radio_by_name(a, ifname);
 	if (!radio)
 		return 0;
 
@@ -3340,16 +3318,14 @@ static int agent_process_policy_config(struct agent *a)
 	struct agent_config *cfg = &a->cfg;
 	struct policy_cfg *c = cfg->pcfg;
 	struct wifi_radio_element *re;
-	//int i;
 
 	/* timer cleanup */
-	if (timer_pending(&cfg->metric_report_timer))	/* FIXME ? */
+	if (timer_pending(&cfg->metric_report_timer))
 		timer_del(&cfg->metric_report_timer);
 
 	if (c && (c->report_interval > 0))
 		timer_set(&cfg->metric_report_timer, c->report_interval * 1000);
 
-	//for (i = 0; i < a->num_radios; i++) {
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct agent_config_radio *rcfg;
 		struct netif_ap *ap;
@@ -3363,7 +3339,7 @@ static int agent_process_policy_config(struct agent *a)
 			return -1;
 
 		/* timers cleanup ap specific */
-		if (timer_pending(&ap->util_threshold_timer))	/* FIXME ? */
+		if (timer_pending(&ap->util_threshold_timer))
 			timer_del(&ap->util_threshold_timer);
 
 //		if (ap->rcpi_threshold_timer.cb) {
@@ -3601,13 +3577,12 @@ int agent_fill_radio_max_preference(void *agent,
 
 	*channel_response_nr = a->num_radios;
 
-	//for (j = 0; j < a->num_radios; j++) {
-		//radio = a->radios + j;
 	list_for_each_entry(re, &a->radiolist, list) {
 		memcpy(channel_resp[i].radio_id, re->macaddr, 6);
 		memcpy(&re->req_opclass, &re->opclass, sizeof(re->opclass));
 		wifi_opclass_set_preferences(&re->req_opclass, 0x0f << 4);
-		channel_resp[i++].response = 0x00;
+		channel_resp[i].response = 0x00;
+		i++;
 	}
 
 	return 0;
@@ -3907,7 +3882,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	} else {
 		memcpy(channel_resp[*channel_resp_nr].radio_id,
 			radio_id, 6);
-		/* No re found so report preferences changed */
+		/* No radio found so report preferences changed */
 		channel_resp[*channel_resp_nr].response = 0x01;
 		*channel_resp_nr = *channel_resp_nr + 1;
 
@@ -4055,10 +4030,10 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 		return -1;
 
 	/* Here we set the
-		* transmit_power_limit
-		* of the radio this also needs to be set in
-		* the wireless file
-		*/
+	 * transmit_power_limit
+	 * of the radio this also needs to be set in
+	 * the wireless file
+	 */
 	re->transmit_power_limit = p->limit;
 	//wifi_set_transmit_power(radio->name, p->limit);
 	trace("|%s %d| radio name [%s] transmit power [%d]\n",
@@ -4098,7 +4073,7 @@ int agent_process_eht_operations_tlv(struct agent *a,
 			uint8_t flag = 0;
 
 			memcpy(bssid, ptr, 6);
-			ap = wifi_get_netif_by_bssid(a, bssid);
+			ap = agent_get_ap(a, bssid);
 			if (!ap)
 				return -1;
 
@@ -4337,7 +4312,7 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	for (i = 0; i < query->num_channel; i++) {
 		for (j = 0; j < query->ch[i].num_sta; j++) {
 			memcpy(sta, query->ch[i].sta[j].macaddr, 6);
-			ap = agent_get_ap_by_sta(a, sta);
+			ap = agent_get_ap_with_sta(a, sta);
 			if (!ap)
 				continue;
 
@@ -4540,7 +4515,7 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 	trace("agent: %s: --->\n", __func__);
 
-	s = find_sta_by_mac(a, sta_addr);
+	s = agent_get_sta(a, sta_addr);
 	if (!s)
 		return -1;
 
@@ -4815,7 +4790,7 @@ int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
 		offset += 6;
 	}
 
-	ap = wifi_get_netif_by_bssid(a, data->bssid);
+	ap = agent_get_ap(a, data->bssid);
 	if (!ap) {
 		err("[%s:%d] BSSID not present", __func__, __LINE__);
 		ret = -1;
@@ -5193,7 +5168,7 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 
 	/* Check src bssid present */
-	ap = wifi_get_netif_by_bssid(a, bssid);
+	ap = agent_get_ap(a, bssid);
 	if (!ap) {
 		err("|%s:%d| Error BSSID " MACFMT " not present",
 			 __func__, __LINE__, MAC2STR(bssid));
@@ -5353,7 +5328,7 @@ static void agent_una_sta_meas_timer_cb(atimer_t *t)
 
 	dbg("agent: %s: --->\n", __func__);
 
-	radio = wifi_ifname_to_radio_element(a, ap->ifname);
+	radio = agent_get_radio_by_name(a, ap->ifname);
 	if (!radio){
 		dbg("[%s:%d] Did not find radio, re-try\n", __func__, __LINE__);
 		timer_set(&ap->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
@@ -5633,11 +5608,11 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	if (!is_wildcard_bssid(query->bssid)) {
 		trace("[%s:%d] checking bssid specified in query\n",
 				__func__, __LINE__);
-		ap = wifi_get_netif_by_bssid(a, query->bssid);
+		ap = agent_get_ap(a, query->bssid);
 	} else {
 		trace("[%s:%d] using wildcard bssid\n",
 				__func__, __LINE__);
-		ap = agent_get_ap_by_sta(a, query->sta_macaddr);
+		ap = agent_get_ap_with_sta(a, query->sta_macaddr);
 	}
 
 	if (!ap) {
@@ -5891,7 +5866,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	if (!steer_req)
 		return -1;
 
-	bk = find_bkhaul_by_bssid(a, steer_req->macaddr);
+	bk = agent_get_bsta(a, steer_req->macaddr);
 	if (!bk) {
 		struct netif_bk fail_bk;
 
@@ -6160,23 +6135,18 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
-int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bool send_report)
+int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report)
 {
 	struct wifi_radio_opclass opclass = {};
-	struct wifi_radio_element *radio_element;
 	int send_pref_report = 0;
 	struct cmdu_buff *cmdu;
 	int ret;
 
-	radio_element = wifi_radio_to_radio_element(a, radio);
-	if (WARN_ON(!radio_element))
-		return -1;
-
 	/* Don't call lower layer so often */
-	if (!wifi_opclass_expired(&radio_element->opclass, 5))
+	if (!wifi_opclass_expired(&re->opclass, 5))
 		return 0;
 
-	if (WARN_ON(wifi_opclass_preferences(radio, &opclass))) {
+	if (WARN_ON(wifi_opclass_preferences(re->name, &opclass))) {
 		return -1;
 	}
 
@@ -6185,21 +6155,21 @@ int wifi_radio_update_opclass_preferences(struct agent *a, const char *radio, bo
 	}
 
 	/* Compare with old results */
-	if (radio_element->opclass.entry_num != opclass.entry_num)
+	if (re->opclass.entry_num != opclass.entry_num)
 		send_pref_report = 1;
-	else if (!radio_element->opclass.entry_num)
+	else if (!re->opclass.entry_num)
 		send_pref_report = 1;
-	else if (memcmp(&radio_element->opclass, &opclass, sizeof(opclass)))
+	else if (memcmp(&re->opclass, &opclass, sizeof(opclass)))
 		send_pref_report = 1;
 
 	/* Setup new results */
-	trace("[%s] update opclass preferences %d\n", radio_element->name, opclass.entry_num);
-	memcpy(&radio_element->opclass, &opclass, sizeof(opclass));
+	trace("[%s] update opclass preferences %d\n", re->name, opclass.entry_num);
+	memcpy(&re->opclass, &opclass, sizeof(opclass));
 
 	if (!send_report)
 		return 0;
 
-	trace("[%s] send channel_preference_report here %d\n", radio_element->name, send_pref_report);
+	trace("[%s] send channel_preference_report here %d\n", re->name, send_pref_report);
 	if (!send_pref_report)
 		return 0;
 
@@ -6251,7 +6221,7 @@ static void handle_wifi_radio_scan_post_action_opclass(struct agent *a,
 	if (!action_required)
 		return;
 
-	if (wifi_radio_update_opclass_preferences(a, re->name, true))
+	if (wifi_radio_update_opclass_preferences(a, re, true))
 		return;
 
 	re->post_scan_action.opclass_preferences = false;
@@ -6271,7 +6241,7 @@ static void update_neighbor_params(struct agent *a, uint8_t *bssid,
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-		struct neighbor *n = NULL;
+			struct neighbor *n = NULL;
 
 			list_for_each_entry(n, &ap->nbrlist, list) {
 				if (!memcmp(n->nbr.bssid, bssid, 6)) {
@@ -6708,7 +6678,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 	 * generate BTM request to the STA
 	 */
 	if (protocol == 0x02) {
-		ap = agent_get_ap_by_name(a, ifname);
+		ap = agent_get_ap_by_ifname(a, ifname);
 		if (ap) {
 			struct nbr pref;
 			uint8_t steer_req_mode = 0;

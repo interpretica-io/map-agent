@@ -1035,7 +1035,7 @@ static int agent_set_backhaul(struct ubus_context *ctx, struct ubus_object *obj,
 			    target_bssid);
 	}
 
-	bk = find_bkhaul_by_band(a, band);
+	bk = agent_get_bsta_by_band(a, band);
 	if (!bk) {
 		dbg("%s(): bSTA for band:%d not specified\n", __func__, b);
 		return UBUS_STATUS_INVALID_ARGUMENT;
@@ -1047,7 +1047,7 @@ static int agent_set_backhaul(struct ubus_context *ctx, struct ubus_object *obj,
 
 		agent_get_backhaul_ifname(a, ul_ifname);
 
-		ul_bk = agent_get_netif_bk_by_name(a, ul_ifname);
+		ul_bk = agent_get_bsta_by_ifname(a, ul_ifname);
 		if (ul_bk)
 			config_disable_bsta(ul_bk->cfg);
 		force_disassoc = !!blobmsg_get_u32(tb[SET_BH_BAND]);
