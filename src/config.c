@@ -1572,7 +1572,7 @@ int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid
 	if (!pkg)
 		return -1;
 
-	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
 	snprintf(idstr, sizeof(idstr), "%d", id);
 	section = config_get_section(ctx, pkg, "bsta", "ifname", ifname);
 	if (!section) {
@@ -1704,7 +1704,7 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 
 	mld->type = type;
 
-	snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
 	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname) - 1);
 
@@ -1781,11 +1781,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(mldname, sizeof(mldname), "mld%d", id);
-
-	if (strlen(cfg->mld_prefix))
-		snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
-	else
-		snprintf(ifname, sizeof(ifname), "wlan%d", id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
@@ -2510,7 +2506,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_MLD_PREFIX])
 		strncpy(a->mld_prefix, tb[A_MLD_PREFIX]->v.string, sizeof(a->mld_prefix) - 1);
 	else
-		memset(a->mld_prefix, 0, sizeof(a->mld_prefix));
+		strncpy(a->mld_prefix, "wlan", sizeof(a->mld_prefix) - 1);
 
 	return 0;
 }
