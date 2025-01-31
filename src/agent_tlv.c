@@ -3723,7 +3723,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 		uint8_t *num_sta_ptr;
 		uint16_t num_sta = 0;
 		struct sta_mld *smld = NULL;
-		int bssid_offset = 0 ;
+		int bssid_offset = 0;
 		bool found_bssid = false;
 		int i;
 
@@ -3735,6 +3735,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 		 */
 		for (i = 0; i < data->num_bss; i++) {
 			if (memcmp(&t->data[bssid_offset], mld->macaddr, 6)) {
+				/* Macaddr did not match, step past */
 				bssid_offset += 6;
 				num_sta = BUF_GET_BE16(t->data[bssid_offset]);
 				bssid_offset += 2;
