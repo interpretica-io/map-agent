@@ -528,7 +528,7 @@ void agent_check_bsta_connections(struct agent *a)
 #if (EASYMESH_VERSION >= 6)
 		if (bk->is_affiliated_sta) {
 			snprintf(objname, 31, "wifi.bstamld.%s", bk->mld->ifname);
-			cb = parse_sta_mld;
+			cb = parse_bstamld;
 		}
 
 		if (bk->cfg->is_mld_netdev)

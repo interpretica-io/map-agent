@@ -1093,10 +1093,9 @@ const char *wifi_ifname_to_mld(struct agent *a, char *ifname);
 bool agent_radio_support_ap_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
 bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
 int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
-void parse_sta_mld(struct ubus_request *req, int type,
+void parse_bstamld(struct ubus_request *req, int type,
 		struct blob_attr *msg);
-struct sta_mld *agent_get_stamld(struct agent *a, struct netif_mld *mld,
-					  uint8_t *macaddr);
+struct sta_mld *agent_get_stamld(struct agent *a, uint8_t *macaddr);
 int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
 void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld);
 void agent_free_bsta_mld(struct agent *a);

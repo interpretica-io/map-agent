@@ -81,7 +81,7 @@ static struct agent *this_agent;
 static int agent_subscribe_for_cmdus(struct agent *a);
 static void agent_free_nodes(struct agent *a);
 static void agent_free_wifi_assoc_frames(struct agent *a);
-static int wifi_topology_notification(struct agent *agent, uint8_t *mac,
+static int wifi_topology_notification(struct agent *agent, struct sta *s,
 		char *ifname, uint8_t assoc_event, uint16_t reason);
 static int wifi_del_sta(struct agent *a, const char *vif,
 		unsigned char *macaddr);
@@ -615,14 +615,17 @@ bool agent_is_sta_in_bsta_mld(struct agent *a, struct bsta_mld *mld,
 }
 
 
-struct sta_mld *agent_get_stamld(struct agent *a, struct netif_mld *mld,
-					  uint8_t *macaddr)
+struct sta_mld *agent_get_stamld(struct agent *a, uint8_t *macaddr)
 {
-	struct sta_mld *s;
+	struct netif_mld *mld;
 
-	list_for_each_entry(s, &mld->stamldlist, list) {
-		if (!memcmp(macaddr, s->macaddr, 6))
-			return s;
+	list_for_each_entry(mld, &a->apmldlist, list) {
+		struct sta_mld *s;
+
+		list_for_each_entry(s, &mld->stamldlist, list) {
+			if (!memcmp(macaddr, s->macaddr, 6))
+				return s;
+		}
 	}
 
 	return NULL;
@@ -1648,7 +1651,7 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *vif,
 	//    __func__, __LINE__,
 	//    MAC2STR(vif->mld->macaddr), MAC2STR(mlsta->macaddr));
 
-	mld = agent_get_stamld(a, vif->mld, mlsta->macaddr);
+	mld = agent_get_stamld(a, mlsta->macaddr);
 	if (!mld) {
 		mld = agent_alloc_stamld(a, vif->mld, mlsta->macaddr);
 		if (!mld)
@@ -1728,7 +1731,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		if (hwaddr_is_zero(mlsta.sta[0].macaddr)) {
 			dbg("%s: sta:"MACFMT" is no longer connected\n",
 			    __func__, MAC2STR(s->macaddr));
-			wifi_topology_notification(a, s->macaddr, vif->ifname,
+			wifi_topology_notification(a, s, vif->ifname,
 					0x00 /* left */,
 					0x01 /* unspecified reason */);
 			wifi_del_sta(a, vif->ifname, s->macaddr);
@@ -1761,7 +1764,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 				WIFI_REASON_DISASSOC_STA_HAS_LEFT);
 
 		/* Clean up STA in map */
-		wifi_topology_notification(a, s->macaddr, vif->ifname,
+		wifi_topology_notification(a, s, vif->ifname,
 				    0x00 /* left */,
 				    0x01 /* unspecified reason */);
 		wifi_del_sta(a, vif->ifname, s->macaddr);
@@ -2032,10 +2035,9 @@ static int wifi_del_sta(struct agent *a, const char *ifname,
 	return -2;
 }
 
-int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, uint8_t assoc_event, uint16_t reason)
+int wifi_topology_notification(struct agent *a, struct sta *s, char *ifname, uint8_t assoc_event, uint16_t reason)
 {
 	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
 	struct netif_ap *ap;
 
@@ -2043,15 +2045,16 @@ int wifi_topology_notification(struct agent *agent, uint8_t *mac, char *ifname, 
 	if (!ap)
 		return -1;
 
+
 	if (!assoc_event) {
-		cmdu = agent_gen_client_disassoc(a, mac, ap->bssid, reason);
+		cmdu = agent_gen_client_disassoc(a, s, ap->bssid, reason);
 		if (cmdu) {
 			agent_send_cmdu(a, cmdu);
 			cmdu_free(cmdu);
 		}
 	}
 
-	cmdu = agent_gen_topology_notification(a, mac, ap->bssid, assoc_event);
+	cmdu = agent_gen_topology_notification(a, s, ap->bssid, assoc_event);
 	if (!cmdu)
 		return -1;
 
@@ -2703,7 +2706,9 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		};
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
 		uint8_t macaddr[6] = {0};
+		struct sta *s;
 #if (EASYMESH_VERSION >= 6)
+		uint8_t mlo_macaddr[6] = {0};
 		struct netif_ap *ap = NULL;
 		uint8_t bssid[6] = {0};
 #endif
@@ -2733,29 +2738,32 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 #ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
 		if (add)
-			wifi_add_sta(a, ifname, macaddr);
+			s = wifi_add_sta(a, ifname, macaddr);
 		else
-			wifi_del_sta(a, ifname, macaddr);
+			s = agent_get_sta(a, macaddr);
+		if (!s) {
+			dbg("%s: Failed to add STA or STA has already disconnected\n", __func__);
+			return;
+		}
 #endif
 
 #if (EASYMESH_VERSION >= 6)
 		/* Affiliated STA MAC in-case of MLO client*/
 		if (add && data[2] && data[3] && data[4]) {
 			uint8_t linkid = 0;
-			struct sta *s;
 
 			linkid = (uint8_t) blobmsg_get_u32(data[4]);
 
 			if (ap && ap->mld) {
-				uint8_t mlo_macaddr[6] = {0};
 				uint8_t mlo_bssid[6] = {0};
 				struct sta_mld *mld;
+				int num_sta = 0;
 
 				if (!hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr))
 					return;
 				if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
 					return;
-				mld = agent_get_stamld(a, ap->mld, mlo_macaddr);
+				mld = agent_get_stamld(a, mlo_macaddr);
 				if (!mld) {
 					mld = agent_alloc_stamld(a, ap->mld, mlo_macaddr);
 					if (!mld) {
@@ -2765,60 +2773,51 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 				}
 
 				memcpy(mld->bssid, mlo_bssid, 6);
-				s = agent_get_sta(a, macaddr);
-				if (s) {
-					int num_sta = 0;
 
-					/* TODO: code is copy pasted from mlsta_update_sta_mld() */
-					num_sta = mld->num_affiliated_sta;
+				/* TODO: code is copy pasted from mlsta_update_sta_mld() */
+				num_sta = mld->num_affiliated_sta;
 
-					s->mld = mld;
-					s->is_affiliated_sta = true;
-					s->mlo_link_id = linkid;
+				s->mld = mld;
+				s->is_affiliated_sta = true;
+				s->mlo_link_id = linkid;
 
-					if (!agent_is_sta_in_sta_mld(a, mld, macaddr) &&
-					    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-						mld->affiliated_sta[num_sta] = s;
-						mld->num_affiliated_sta++;
-					}
-
-					if (s->assoc_frame && s->assoc_frame->len > 4) {
-						wifi_process_ml_ie(a, mld,
-							s->assoc_frame->frame + 4,
-							s->assoc_frame->len - 4);
-					}
+				if (!agent_is_sta_in_sta_mld(a, mld, macaddr) &&
+					num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
+					mld->affiliated_sta[num_sta] = s;
+					mld->num_affiliated_sta++;
 				}
 
+				if (s->assoc_frame && s->assoc_frame->len > 4) {
+					wifi_process_ml_ie(a, mld,
+						s->assoc_frame->frame + 4,
+						s->assoc_frame->len - 4);
+				}
 			}
-
-			/* overwrite mac_str with that of affiliated STA */
-			//strncpy(mac_str, blobmsg_data(data[3]), sizeof(mac_str) - 1);
-		}
-
-		if (data[3]) {
-			if (!hwaddr_aton(blobmsg_data(data[3]), macaddr))
-				return;
 		}
 #endif
 
 #ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
 		if (add)
-			wifi_topology_notification(a, macaddr, ifname, 0x01 /* joined */,
-						   0x00 /* success */);
-		else
-			wifi_topology_notification(a, macaddr, ifname, 0x00 /* left */,
-						   0x01 /* unspecified reason */);
+			wifi_topology_notification(a, s, ifname, 0x01 /* joined */,
+							0x00 /* success */);
+		else {
+			wifi_topology_notification(a, s, ifname, 0x00 /* left */,
+							0x01 /* unspecified reason */);
+			wifi_del_sta(a, ifname, macaddr);
+		}
 #endif
+
 	} else if (!strcmp(event, "deauth")) {
 		static const struct blobmsg_policy data_attr[] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "reason", .type = BLOBMSG_TYPE_INT32 },
 		};
 		struct blob_attr *data[ARRAY_SIZE(data_attr)];
-		uint8_t mac[6] = {};
-		uint16_t reason = 1;
 		struct agent_config *cfg = &a->cfg;
 		struct policy_cfg *pcfg;
+		uint16_t reason = 1;
+		uint8_t macaddr[6] = {};
+		struct sta *s;
 
 		blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(tb[2]),
 				blobmsg_data_len(tb[2]));
@@ -2830,8 +2829,14 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!pcfg)
 			return;
 
-		if (!hwaddr_aton(blobmsg_data(data[0]), mac))
+		if (!hwaddr_aton(blobmsg_data(data[0]), macaddr))
 			return;
+
+		s = agent_get_sta(a, macaddr);
+		if (!s) {
+			return;
+		}
+
 
 		reason = blobmsg_get_u32(data[1]);
 
@@ -2847,17 +2852,17 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 				timestamp_update(&a->last_unassoc);
 				a->unassoc_cnt = 1;
-				send_failed_connection_msg(a, mac, 0, reason);
+				send_failed_connection_msg(a, macaddr, 0, reason);
 			} else {
 				if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
 					a->unassoc_cnt++;
-					send_failed_connection_msg(a, mac, 0, reason);
+					send_failed_connection_msg(a, macaddr, 0, reason);
 				}
 			}
 		}
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
-		wifi_topology_notification(a, mac, ifname, 0, reason);
-		wifi_del_sta(a, ifname, mac);
+		wifi_topology_notification(a, s, ifname, 0, reason);
+		wifi_del_sta(a, ifname, macaddr);
 #endif
 	} else if (!strcmp(event, "btm-resp")) {
 		struct blob_attr *data[3];
@@ -3113,8 +3118,8 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		int len;
 		uint16_t pvid;
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
-		char mac_str[18] = {0};
-		uint8_t mac[6] = {0};
+		uint8_t macaddr[6] = {0};
+		struct sta *s;
 #endif
 
 		blobmsg_parse(data_attr, 2, bdata, blobmsg_data(tb[2]),
@@ -3145,10 +3150,11 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		free(frame);
 
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
-		strncpy(mac_str, blobmsg_data(bdata[0]), sizeof(mac_str) - 1);
-		hwaddr_aton(mac_str, mac);
-		wifi_add_sta(a, ifname, mac);
-		wifi_topology_notification(a, mac, ifname,
+		hwaddr_aton(blobmsg_get_string(bdata[0]), macaddr);
+		s = wifi_add_sta(a, ifname, macaddr);
+		if (!s)
+			return;
+		wifi_topology_notification(a, s, ifname,
 					   0x01 /* client joined */,
 					   0x00 /* success */);
 #endif
@@ -3186,10 +3192,10 @@ out_str:
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "status", .type = BLOBMSG_TYPE_INT32 },
 		};
-		char mac_str[18] = {0};
-		uint8_t mac[6] = {0};
+		uint8_t macaddr[6] = {0};
 		struct agent_config *cfg = &a->cfg;
 		struct policy_cfg *pcfg;
+		struct sta *s;
 		int status, status_code = 0;
 
 		blobmsg_parse(data_attr, 2, bdata, blobmsg_data(tb[2]),
@@ -3206,23 +3212,27 @@ out_str:
 		if (status == 12) /* mac list deny */
 			status_code = 33; /* QoS AP lacks sufficient bandwidth */
 
-		strncpy(mac_str, blobmsg_data(bdata[0]), sizeof(mac_str) - 1);
-		hwaddr_aton(mac_str, mac);
+		hwaddr_aton(blobmsg_get_string(bdata[0]), macaddr);
+
+		s = agent_get_sta(a, macaddr);
+		if (!s)
+			return;
+
 		if (pcfg->report_sta_assocfails) {
 			if (timestamp_expired(&a->last_unassoc,
 					      ASSOC_TIMEOUT * 1000)) {
 				timestamp_update(&a->last_unassoc);
 				a->unassoc_cnt = 1;
-				send_failed_connection_msg(a, mac, status_code, 0);
+				send_failed_connection_msg(a, macaddr, status_code, 0);
 			} else {
 				if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
 					a->unassoc_cnt++;
-					send_failed_connection_msg(a, mac, status_code, 0);
+					send_failed_connection_msg(a, macaddr, status_code, 0);
 				}
 			}
 		}
-		wifi_topology_notification(a, mac, ifname, 0, 0x01);
-		wifi_del_sta(a, ifname, mac);
+		wifi_topology_notification(a, s, ifname, 0, 0x01);
+		wifi_del_sta(a, ifname, macaddr);
 	}
 #ifdef EASYMESH_VENDOR_EXT
 	else if (!strcmp(event, "probe-req")) {
@@ -5671,34 +5681,11 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *ifname)
 	return re;
 }
 
-static int enumerate_wifi_objects(struct agent *a)
+static int init_wifi_radios(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 	struct agent_config_radio *rcfg;
-	int ret = -1;
-	struct wifi_radio_element *re;
-#if (EASYMESH_VERSION >= 6)
-	struct netif_mld *mld;
-#endif
-
-	/* mark APs as torndown before fetching fresh data */
-	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
-
-		list_for_each_entry(ap, &re->aplist, list) {
-			ap->torndown = true;
-			ap->enabled = false;
-			if (ap->is_affiliated_ap)
-				wifi_mld_del_ap(ap);
-		}
-	}
-
-#if (EASYMESH_VERSION >= 6)
-	list_for_each_entry(mld, &a->apmldlist, list) {
-		mld->enabled = false;
-		//mld->torndown = true;
-	}
-#endif
+	int ret = 0;
 
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
@@ -6362,7 +6349,7 @@ static int parse_affiliated_ap(struct ubus_request *req, int type,
 	return 0;
 }
 
-static void parse_mld(struct ubus_request *req, int type,
+static void parse_apmld(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	static const struct blobmsg_policy ap_attr[] = {
@@ -6533,7 +6520,7 @@ static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 	}
 }
 
-void parse_sta_mld(struct ubus_request *req, int type,
+void parse_bstamld(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	static const struct blobmsg_policy ap_attr[] = {
@@ -6916,11 +6903,14 @@ int agent_init_interfaces(struct agent *a)
 	struct wifi_radio_element *re;
 	struct netif_apcfg *f;
 	struct netif_bkcfg *b;
+	uint32_t ieee1905_obj = 0;
+	int ret;
 #if (EASYMESH_VERSION > 2)
 	struct dpp_chirp *u;
 #endif
-	uint32_t ieee1905_obj = 0;
-	int ret;
+#if (EASYMESH_VERSION >= 6)
+	struct netif_mld *mld, *tmp;
+#endif
 
 	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
 	if (ret) {
@@ -6931,8 +6921,31 @@ int agent_init_interfaces(struct agent *a)
 
 	ubus_call_object(a, ieee1905_obj, "info", parse_i1905_info, a);
 
-	ret = enumerate_wifi_objects(a);
+	ret = init_wifi_radios(a);
+	if (ret || list_empty(&a->radiolist)) {
+		warn("%s: Failure initializing radios, retry in 10s\n", __func__);
+		timer_set(&a->init_ifaces_scheduler, 10 * 1000);
+	}
 
+	/* mark APs as torndown before fetching fresh data */
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			ap->torndown = true;
+			ap->enabled = false;
+#if (EASYMESH_VERSIN >= 6)
+			if (ap->is_affiliated_ap)
+				wifi_mld_del_ap(ap);
+#endif
+		}
+	}
+
+#if (EASYMESH_VERSION >= 6)
+	/* mark AP MLDs as disabled before fetching fresh data*/
+	list_for_each_entry(mld, &a->apmldlist, list)
+		mld->enabled = false;
+#endif
 	a->connected = false;
 
 	list_for_each_entry(f, &cfg->aplist, list) {
@@ -6986,7 +6999,7 @@ int agent_init_interfaces(struct agent *a)
 								 f->mld_id);
 			if (mldcred) {
 				snprintf(objname, 31, "wifi.apmld.%s", mldcred->ifname);
-				fn_parser = parse_mld;
+				fn_parser = parse_apmld;
 			}
 		}
 #endif
@@ -7093,7 +7106,7 @@ int agent_init_interfaces(struct agent *a)
 								 f->mld_id);
 			if (mldcred) {
 				snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
-				bk_parser = parse_sta_mld;
+				bk_parser = parse_bstamld;
 			}
 		}
 #endif
@@ -7124,15 +7137,14 @@ int agent_init_interfaces(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
-	/** if MLD is gone from config free it altogether
-	 */
-	struct netif_mld *mld, *tmp;
+	/* if an MLD is gone from config free it */
 	list_for_each_entry_safe(mld, tmp, &a->apmldlist, list) {
 		if (!agent_get_mld_credential_by_ifname(&a->cfg, mld->ifname))
 			clear_apmld(mld);
 	}
 
 	if (a->has_bstamld) {
+		/* if bsta config has gone away free bstamld */
 		if (!agent_get_bsta_mld_credential(&a->cfg))
 			agent_clear_bsta_mld(a);
 	}
@@ -7153,6 +7165,7 @@ int agent_init_interfaces(struct agent *a)
 	}
 #endif
 
+	/* TODO: move this to backhaul.c and post_actions */
 	if (!agent_has_active_backhaul(a)
 	    && timer_remaining_ms(&a->bh_lost_timer) == -1
 	    && !list_empty(&cfg->bklist)) {

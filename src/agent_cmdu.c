@@ -1310,14 +1310,19 @@ error:
 }
 
 struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
-		uint8_t *mac, uint8_t *bssid, uint8_t assoc_event)
+		struct sta *s, uint8_t *bssid, uint8_t assoc_event)
 {
 
 	struct cmdu_buff *frm = NULL;
+	uint8_t *macaddr = s->macaddr;
 	int ret = 0;
 	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
+#if (EASYMESH_VERSION >= 6)
+	if (s->is_affiliated_sta && s->mld)
+		macaddr = s->mld->macaddr;
+#endif
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_NOTIFICATION, &mid);
 	if (!frm) {
@@ -1332,7 +1337,7 @@ struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 		goto out;
 
 	/* Client Association Event TLV */
-	ret = agent_gen_client_assoc_event_tlv(agent, frm, mac, bssid,
+	ret = agent_gen_client_assoc_event_tlv(agent, frm, macaddr, bssid,
 			assoc_event);
 	if (ret)
 		goto out;
@@ -1346,12 +1351,12 @@ out:
 }
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
-		uint8_t *mac, uint8_t *bssid, uint16_t reason_code)
+		struct sta *s, uint8_t *bssid, uint16_t reason_code)
 {
 	uint16_t mid = 0;
 	int ret;
 	struct cmdu_buff *cmdu;
-	struct sta *s;
+	uint8_t *macaddr = s->macaddr;
 
 	cmdu = cmdu_alloc_simple(CMDU_CLIENT_DISASSOCIATION_STATS, &mid);
 	if (!cmdu) {
@@ -1361,9 +1366,21 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
+#if (EASYMESH_VERSION >= 6)
+	if (s->is_affiliated_sta && s->mld) {
+		macaddr = s->mld->macaddr;
+		ret = agent_gen_affiliated_sta_metrics(a, cmdu, s);
+		if (ret)
+			goto error;
+
+		/* TODO: overwrite s as STA traffic are currently only available on first link */
+		s = s->mld->affiliated_sta[0];
+	}
+
+#endif
 
 	/* STA MAC Address TLV */
-	ret = agent_gen_sta_mac(a, cmdu, mac);
+	ret = agent_gen_sta_mac(a, cmdu, macaddr);
 	if (ret)
 		goto error;
 
@@ -1373,22 +1390,8 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 		goto error;
 
 	/* Authorized STA Traffic Stats TLV */
-	s = agent_get_sta(a, mac); /* NOTE: can be NULL */
-#if (EASYMESH_VERSION >= 6)
-	if (!s) {
-		struct netif_ap *ap;
 
-		ap = agent_get_ap(a, bssid);
-		if (ap && ap->mld) {
-			struct sta_mld *smld;
-
-			smld = agent_get_stamld(a, ap->mld, mac);
-			if (smld && (smld->num_affiliated_sta > 0))
-				s = smld->affiliated_sta[0];
-		}
-	}
-#endif
-	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, mac, s);
+	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, macaddr, s);
 	if (ret)
 		goto error;
 
