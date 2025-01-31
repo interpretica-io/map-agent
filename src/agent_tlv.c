@@ -32,6 +32,7 @@
 #include "agent.h"
 #include "agent_map.h"
 #include "config.h"
+#include "unasta.h"
 #include "utils/1905_ubus.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
@@ -1468,15 +1469,15 @@ int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 }
 
 int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
-	struct cmdu_buff *frm, uint8_t opclass,
-	struct wifi_radio_element *radio)
+		struct cmdu_buff *frm, int num_metrics,
+		struct wifi_unassoc_sta_element *metrics, uint8_t opclass)
 {
 	int ret;
 	int offset = 0;
 	struct tlv *t;
 	struct tlv_unassoc_sta_link_metrics_resp *data;
-	int i;
 	struct timespec now;
+	int i;
 
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -1485,33 +1486,29 @@ int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
 	t->type = MAP_TLV_UNASSOCIATED_STA_LINK_METRICS_RESPONSE;
 	data = (struct tlv_unassoc_sta_link_metrics_resp *)t->data;
 	data->opclass = opclass;
-	data->num_sta = 0; //radio->num_unassoc_sta;
+	data->num_sta = 0;
 
 	offset = sizeof(*data);
 
 	timestamp_update(&now);
 
-	for (i = 0; i < radio->num_unassoc_sta; i++) {
-		struct wifi_unassoc_sta_element *sta_elem =
-				&radio->unassoc_stalist[i];
-		struct unassoc_sta_link_metrics_sta *s =
+	for (i = 0; i < num_metrics; i++) {
+
+		if (metrics[i].meas.opclass == opclass &&
+				metrics[i].meas.rssi &&
+				metrics[i].meas.rcpi != 255) {
+
+			struct unassoc_sta_link_metrics_sta *s =
 				(struct unassoc_sta_link_metrics_sta *)&t->data[offset];
 
-		if (sta_elem->meas.opclass == opclass &&
-				sta_elem->meas.rssi &&
-				sta_elem->meas.rcpi != 255) {
-
-			memcpy(s->macaddr, sta_elem->macaddr, 6);
-			s->channel = sta_elem->meas.channel;
+			memcpy(s->macaddr, metrics[i].macaddr, 6);
+			s->channel = metrics[i].meas.channel;
 			BUF_PUT_BE32(s->time_delta, timestamp_diff_ms(now,
-					sta_elem->meas.timestamp));
-			s->ul_rcpi = sta_elem->meas.rcpi; // reporting average RCPI
+					metrics[i].meas.read_time));
+			s->ul_rcpi = metrics[i].meas.rcpi; // reporting average RCPI
 
 			offset += sizeof(*s);
 			data->num_sta++;
-
-			/* Get rid of the measurement data after sending resp */
-			memset(&sta_elem->meas, 0, sizeof(struct wifi_sta_measurement));
 		}
 	}
 

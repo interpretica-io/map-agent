@@ -322,8 +322,6 @@ struct netif_ap {
 
 	/* Channel utilization threshold timer */
 	atimer_t util_threshold_timer;
-	/* Unassociated station measurement timer */
-	atimer_t una_sta_meas_timer;
 
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
@@ -595,23 +593,6 @@ struct wifi_backhaul_element {
 	uint8_t macaddr[6];
 };
 
-struct wifi_sta_measurement {
-		uint8_t opclass;
-		uint8_t channel;
-		int8_t rssi;
-		uint8_t rcpi;
-		/* of most recent measurement */
-		struct timespec timestamp;
-		/* num of failed measurements */
-		int num_tries;
-};
-
-struct wifi_unassoc_sta_element {
-	uint8_t macaddr[6];
-	bool monitor;
-	struct wifi_sta_measurement meas;
-};
-
 struct wsc_ext {
 	bool enabled;
 #define VEN_IES_MAX 16
@@ -722,7 +703,6 @@ struct wifi_radio_element {
 	uint8_t max_bss;
 
 	uint32_t num_curr_opclass;
-	uint32_t num_unassoc_sta;
 	//uint32_t num_scanresult; /* scanresults->entry_num */
 
 	uint64_t tx_bytes;
@@ -755,7 +735,7 @@ struct wifi_radio_element {
 	/* List used to keep track of unassociated STAs with
 	 * their monitor status and current RCPI measurements.
 	 */
-	struct wifi_unassoc_sta_element *unassoc_stalist;
+	struct list_head unassocstalist; /* list of wifi_unassoc_sta_element */
 
 	/** AP-Autoconfig */
 	enum autocfg_state state;
@@ -794,6 +774,8 @@ struct wifi_radio_element {
 	uint32_t cac_methods;			/**< bitmap of wifi_cac_method */
 	struct wifi_cac_request cac_request;
 	atimer_t preference_report_timer;
+	/* Unassociated station measurement timer */
+	atimer_t unassoc_sta_meas_timer;
 #if (EASYMESH_VERSION >= 6)
 	struct wifi7_radio_capabilities wifi7_caps;
 #endif
@@ -1071,7 +1053,7 @@ struct netif_ap *agent_get_ap(struct agent *a, uint8_t *bssid);
 struct netif_bk *agent_get_bsta_by_ifname(struct agent *a, const char *name);
 struct sta *agent_get_sta(struct agent *a, uint8_t *sta);
 struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta);
-const char *wifi_ifname_to_radio(struct agent *a, char *ifname);
+struct wifi_radio_element *agent_get_radio_with_ifname(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
@@ -1128,7 +1110,6 @@ void agent_free_bsta_mld(struct agent *a);
 void clear_apmldlist(struct agent *a);
 #endif
 struct sta *agent_get_sta(struct agent *a, uint8_t *mac);
-
 
 struct wifi_radio_element *agent_get_radio_by_band(struct agent *a,
 						   enum wifi_band band);

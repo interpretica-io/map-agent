@@ -62,6 +62,7 @@
 #include "nl.h"
 #include "steer_rules.h"
 #include "timer_impl.h"
+#include "unasta.h"
 #include "utils/1905_ubus.h"
 #include "utils/debug.h"
 #include "utils/liblist.h"
@@ -334,11 +335,9 @@ struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta)
 					MAC2STR(ap->bssid));
 
 			list_for_each_entry(s, &ap->stalist, list) {
-				trace("stalist: " MACFMT "\n",
-						MAC2STR(s->macaddr));
-				if (memcmp(s->macaddr, sta, 6) == 0) {
+				trace("stalist: " MACFMT "\n", MAC2STR(s->macaddr));
+				if (!memcmp(s->macaddr, sta, 6))
 					return ap;
-				}
 			}
 		}
 	}
@@ -1833,10 +1832,8 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 				if (oldap->num_sta > 0)
 					oldap->num_sta--;
 			}
-			/* TODO: send topolog notification? */
 			clear_sta(sptr);
 		}
-
 	}
 	/* add new sta */
 	new = malloc(sizeof(struct sta));
@@ -1871,6 +1868,8 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
 	list_add(&new->list, &ap->stalist);
+	/* Remove from unassociated list */
+	agent_del_unassoc_sta(a, ap->bssid, new->macaddr);
 
 	timer_set(&new->sta_timer, 1 * 1000);
 	return new;
@@ -5539,6 +5538,19 @@ static void agent_available_scan_timeout(atimer_t *t)
 	re->scan_req = (const struct wifi_scan_request_radio){ 0 };
 }
 
+static void agent_unassoc_sta_meas_timer_cb(atimer_t *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct wifi_radio_element *re;
+
+	re = container_of(t, struct wifi_radio_element, unassoc_sta_meas_timer);
+	if (WARN_ON(!re))
+		return;
+
+	unassoc_sta_send_link_metrics_response(re);
+}
+
 struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 {
 	struct wifi_radio_element *re;
@@ -5555,11 +5567,14 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	re->agent = a;
 	list_add(&re->list, &a->radiolist);
 	INIT_LIST_HEAD(&re->aplist);
+	INIT_LIST_HEAD(&re->unassocstalist);
 	strncpy(re->name, name, sizeof(re->name));
 	timer_init(&re->available_scan_timer,
 				agent_available_scan_timeout);
 	timer_init(&re->preference_report_timer, preference_report_timer_cb);
 	timer_init(&re->bk.steer_timeout, bsta_steer_cb);
+	timer_init(&re->unassoc_sta_meas_timer,
+				agent_unassoc_sta_meas_timer_cb);
 	return re;
 }
 
@@ -7259,7 +7274,6 @@ static void netif_reset(struct netif_ap *ap)
 	timer_del(&ap->nbr_timer);
 	timer_del(&ap->bss_timer);
 	timer_del(&ap->util_threshold_timer);
-	timer_del(&ap->una_sta_meas_timer);
 
 #if (EASYMESH_VERSION >= 6)
 	if (ap->is_affiliated_ap)
@@ -7289,6 +7303,24 @@ void clear_aplist(struct agent *a)
 
 	list_for_each_entry(re, &a->radiolist, list)
 		clear_aplist_in_radio(re);
+}
+
+void clear_unassocstalist_in_radio(struct wifi_radio_element *re)
+{
+	struct wifi_unassoc_sta_element *s = NULL, *tmp;
+
+	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
+		list_del(&s->list);
+		free(s);
+	}
+}
+
+void clear_unassocstalist(struct agent *a)
+{
+	struct wifi_radio_element *re;
+
+	list_for_each_entry(re, &a->radiolist, list)
+		clear_unassocstalist_in_radio(re);
 }
 
 void clear_bk(struct agent *a, struct netif_bk *bk)
@@ -7808,6 +7840,7 @@ void run_agent(void)
 	agent_free_cntlr_sync(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	clear_aplist(w);
+	clear_unassocstalist(w);
 	clear_bklist(w);
 	clear_wdslist(w);
 #if (EASYMESH_VERSION > 2)
@@ -7873,11 +7906,8 @@ static void agent_reset_radio(struct wifi_radio_element *re)
 {
 	free_scanlist(re);
 	clear_aplist_in_radio(re);
-	free(re->unassoc_stalist);
-	re->unassoc_stalist = NULL;
 	agent_free_wsc_data(&re->autconfig);
 	memset(&re->autconfig, 0, sizeof(re->autconfig));
-	timer_del(&re->preference_report_timer);
 }
 
 void agent_free_radios(struct agent *a)
@@ -7887,6 +7917,8 @@ void agent_free_radios(struct agent *a)
 	trace("%s: a->num_radios to free = %d\n", __func__, a->num_radios);
 	list_for_each_entry_safe(re, tmp, &a->radiolist, list) {
 		agent_reset_radio(re);
+		timer_del(&re->preference_report_timer);
+		timer_del(&re->unassoc_sta_meas_timer);
 		timer_del(&re->available_scan_timer);
 		timer_del(&re->bk.steer_timeout);
 		list_del(&re->list);

@@ -28,6 +28,7 @@ struct tlv_unsuccess_assoc_policy;
 struct uci_context;
 struct uci_package;
 struct unassoc_sta_metric;
+struct wifi_unassoc_sta_element;
 struct wifi_bss_element;
 struct wifi_radio_element;
 struct wifi_scanres_channel_element;
@@ -117,8 +118,9 @@ int agent_gen_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr);
 int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 		struct cmdu_buff *frm, uint8_t opclass,
 		uint8_t num_metrics, struct unassoc_sta_metric *metrics);
-int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a, struct cmdu_buff *frm,
-		uint8_t opclass, struct wifi_radio_element *radio);
+int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
+		struct cmdu_buff *frm, int num_metrics,
+		struct wifi_unassoc_sta_element *metrics, uint8_t opclass);
 int agent_gen_tlv_beacon_metrics_query(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *sta_addr,
 		uint8_t opclass, uint8_t channel,

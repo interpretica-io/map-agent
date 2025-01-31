@@ -1,10 +1,13 @@
 #include "wifi_opclass.h"
 
 #include <easy/timestamp.h>
+#include <easy/if_utils.h>
 #include <easy/utils.h>
 #include <easymesh.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <wifidefs.h>
 
 #include "utils/debug.h"
 
@@ -601,6 +604,46 @@ void wifi_opclass_dump(struct wifi_radio_opclass *opclass)
 		}
 	}
 	dbg("<<<\n");
+}
+
+enum wifi_band wifi_opclass_get_band(int opclass)
+{
+	/* TODO move to libwifi */
+
+	switch (opclass) {
+	case 81:
+	case 82:
+	case 83:
+	case 84:
+		return BAND_2;
+	case 115:
+	case 116:
+	case 117:
+	case 118:
+	case 119:
+	case 120:
+	case 121:
+	case 122:
+	case 123:
+	case 124:
+	case 125:
+	case 126:
+	case 127:
+	case 128:
+	case 129:
+	case 130:
+		return BAND_5;
+	case 131:
+	case 132:
+	case 133:
+	case 134:
+	case 135:
+	case 136:
+	case 137:
+		return BAND_6;
+	default:
+		return BAND_UNKNOWN;
+	}
 }
 
 uint8_t wifi_opclass_get_id(struct wifi_radio_opclass *opclass, uint8_t channel, int bandwidth)

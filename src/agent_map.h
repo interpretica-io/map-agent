@@ -14,6 +14,7 @@ struct node;
 struct sta_error_response;
 struct tlv_channel_pref;
 struct tlv_unassoc_sta_link_metrics_query;
+struct wifi_unassoc_sta_element;
 struct wifi_netdev;
 struct wifi_radio_element;
 struct wifi_scanresults;
@@ -529,9 +530,6 @@ int agent_fill_radio_max_preference(void *agent,
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref  *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_response_nr);
-int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
-		struct tlv_unassoc_sta_link_metrics_query *query,
-		struct cmdu_buff *cmdu);
 int send_steer_btm_report(void *agent, uint8_t *origin,
 		uint8_t *target_bssid, uint8_t *src_bssid,
 		uint8_t *sta, uint8_t status_code);
@@ -551,7 +549,8 @@ int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 		struct sta_error_response *sta_resp, uint32_t sta_count);
 int send_failed_connection_msg(void *agent, uint8_t *sta, int status_code, int reason_code);
 int send_assoc_status_notification(struct agent *a, int num_data, void *data);
-
+int send_unassoc_sta_link_metrics_response(void *agent, int num_metrics,
+			struct wifi_unassoc_sta_element *metrics, uint8_t opclass);
 
 int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);

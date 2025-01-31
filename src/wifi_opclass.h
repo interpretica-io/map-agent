@@ -2,8 +2,12 @@
 #define _WIFI_RADIO_OPCLASS_H_
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <easy/utils.h>
+#include <easy/if_utils.h>
 #include <time.h>
+#include <wifidefs.h>
 
 #define INVALID_OPCLASS 255
 
@@ -61,6 +65,7 @@ bool wifi_opclass_expired(struct wifi_radio_opclass *opclass, uint32_t seconds);
 void wifi_opclass_reset(struct wifi_radio_opclass *opclass);
 void wifi_opclass_dump(struct wifi_radio_opclass *opclass);
 
+enum wifi_band wifi_opclass_get_band(int opclass);
 uint8_t wifi_opclass_get_id(struct wifi_radio_opclass *opclass, uint8_t channel, int bandwidth);
 bool wifi_opclass_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t preference);
