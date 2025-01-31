@@ -4424,10 +4424,6 @@ int agent_gen_1905_encap_dpp_tlv(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
-/* TODO: fill the following fields
- * Encap DPP flag (DPP Frame indicator & MAC addr present)
- * Enrollee MAC, Frame Type & Encapsulated Frame
- */
 int agent_gen_profile2_error_code_tlv(struct agent *a, struct cmdu_buff *frm,
                                       uint8_t reason,
                                       uint8_t bssid[6],
@@ -4646,7 +4642,6 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		int i;
 
 		/* AP MLD MAC Addr Valid */
-		// TODO: mld->mld_macaddr_valid
 		t->data[offset++] = AP_MLD_CONF_AP_MLD_ADDR_VALID;
 
 		/* ssidLength */
@@ -4687,7 +4682,6 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 				continue;
 
 			/* Affiliated AP MAC Addr Valid */
-			// TODO: ap->affap_macaddr_valid
 			t->data[offset] = AP_MLD_CONF_AFF_AP_ADDR_VALID;
 			// TODO: ap->link_id_valid
 			//t->data[offset] |= AP_MLD_CONF_LINK_ID_VALID;

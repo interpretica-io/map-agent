@@ -231,7 +231,7 @@ struct neighbor {
 
 struct restrict_sta_entry {
 	uint8_t sta[6];
-	char fh_ifname[16]; /*TODO remove as param not needed*/
+	char fh_ifname[16];
 	struct netif_ap *vif;
 	atimer_t restrict_timer;
 	struct list_head list;
@@ -448,7 +448,6 @@ struct sta {
 	int tx_airtime;		   /** tx airtime in ms */
 	int rx_airtime;            /** rx airtime in ms */
 	int stale_stats_cnt;       /** number of times same stats obtained */
-	struct sta_config *cfg;
 #define STEER_BTM	0x10
 #define STEER_LEGACY	0x20
 	int steer_ready;                    /** steer when reached this state */

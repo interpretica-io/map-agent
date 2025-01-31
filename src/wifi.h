@@ -61,7 +61,6 @@ struct wifi_request_neighbor_param {
 	uint8_t *element;
 };
 
-/* TODO try to use wifi_caps and bitmap */
 struct wifi_mcs {
 	uint16_t vht_mcs_rxmap;
 	uint16_t vht_mcs_txmap;
@@ -110,7 +109,6 @@ struct wifi_caps_element {
 struct wifi_ap_status {
 	struct wifi_ap ap;
 
-	/* TODO check if we can use ap.caps */
 	struct wifi_caps_element caps;
 };
 

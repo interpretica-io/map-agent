@@ -2703,7 +2703,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			rcpi_threshold = 86;
 			report_rcpi_threshold = 96;
 		} else if (band == 6) {
-			/* TODO check/set this */
 			n->band = BAND_6;
 			rcpi_threshold = 86;
 			report_rcpi_threshold = 96;

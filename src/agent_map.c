@@ -940,7 +940,7 @@ static int maybe_update_neighbor(struct agent *a,
 			struct wifi_scanresults_entry *e = NULL;
 
 			/* last observed time (topology) */
-			timestamp_update(&n->tsp); // TODO: revisit
+			timestamp_update(&n->tsp);
 
 			r = agent_get_radio_by_name(a, ap->radio_name);
 			if (r)
@@ -1021,14 +1021,14 @@ static int add_or_update_neighbor(struct agent *a, uint8_t *radio_id,
 	struct wifi_radio_element *re = NULL;
 	int num_added = 0;
 
+	if (len > 32)
+		return -1;
+
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			uint8_t maxlen = 0;
-
-			maxlen = (strlen(ap->ssid) > len ? strlen(ap->ssid) : len);
-			if (!strncmp(ssid, ap->ssid, maxlen)) {
+			if (!strncmp(ssid, ap->ssid, len)) {
 				if (!maybe_update_neighbor(a, ap, bssid))
 					dbg("|%s:%d| updated neighbor " MACFMT "\n",
 					__func__, __LINE__, MAC2STR(bssid));
@@ -1113,7 +1113,7 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 			offset += 1; /* num_bss */
 			for (j = 0; j < num_bss; j++) {
-				uint8_t ssidlen = 0, len = 0;
+				uint8_t ssidlen = 0;
 				uint8_t bssid[6];
 				char ssid[33] = {0};
 
@@ -1126,17 +1126,14 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 				offset += 1; /* ssidlen */
 
 				memset(ssid, 0, sizeof(ssid));
-				len = (ssidlen > sizeof(ssid) - 1
-					? sizeof(ssid) - 1 : ssidlen);
-
-				memcpy(ssid, &tv_data[offset], len);
+				memcpy(ssid, &tv_data[offset], ssidlen);
 
 				offset += ssidlen; /* ssid */
 
 				added += add_or_update_neighbor(a, radio_id,
-								bssid, ssid, len);
+								bssid, ssid, ssidlen);
 
-				backhaul_mod_blacklist(a, cmdu->dev_ifname, ssid, len, bssid);
+				backhaul_mod_blacklist(a, cmdu->dev_ifname, ssid, ssidlen, bssid);
 				/* TODO: add bh neighbors for bsta steering */
 			}
 		}
@@ -3250,35 +3247,6 @@ static uint8_t calculate_radio_util(struct agent *a, char *ifname)
 	return radio->total_utilization;
 }
 
-#if 0
-static uint8_t calculate_radio_rcpi(struct agent *a, char *ifname)
-{
-	int j, k;
-	struct wifi_radio_element *radio;
-	struct wifi_bss_element *bss;
-	struct wifi_sta_element *sta;
-	int8_t rssi = 0;
-	uint8_t rcpi = 0;
-
-	radio = agent_get_radio_by_name(a, ifname);
-	if (!radio)
-		return 0;
-
-	for (j = 0; j < radio->num_bss; j++) {
-		bss = radio->bsslist + j;
-		/*TODO/Warning: bss->num_stations is not implemented */
-		for (k = 0; k < bss->num_stations; k++) {
-			sta = bss->stalist + k;
-			rssi += sta->rssi;
-		}
-	}
-
-	rcpi = rssi_to_rcpi(rssi);
-
-	return rcpi;
-}
-#endif
-
 static void agent_util_threshold_timer_cb(atimer_t *t)
 {
 	struct netif_ap *p = container_of(t, struct netif_ap,
@@ -3366,17 +3334,6 @@ static int agent_process_policy_config(struct agent *a)
 //					RCPI_THRESHOLD_TIMER);
 //		}
 	}
-
-	/* TODO:
-	 * 17.2.37: report independent channel scan,
-	 * will be useful while extending channel scan response
-	 *
-	 * 17.2.66: Backhaul configuration
-	 * 17.2.49, 17.2.50: Will be used in traffic seperation
-	 *
-	 * 17.2.58: report unsuccesful association,
-	 * Sta events should be checked & reported accordingly
-	 */
 
 	return 0;
 }
@@ -5895,7 +5852,6 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	ret = agent_bsta_steer(a, bk->ifname, bk->bsta_steer.target_bssid, false);
 	if (ret) {
 		timeout = 0;
-		/* TODO: could send response here directly */
 		dbg("%s: failed to exec fmt\n", __func__);
 	} else {
 		config_enable_bsta(bk->cfg); /* enable bsta as candidate */
@@ -6179,9 +6135,6 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	trace("[%s] send channel_preference_report here %d\n", re->name, send_pref_report);
 	if (!send_pref_report)
 		return 0;
-
-	/* TODO check for better place to cover restart/crash of mapagent/mapcontroller */
-	send_oper_channel_report(a, NULL);
 
 	/* TODO send this for single radio element */
 	cmdu = agent_gen_channel_preference_report(a, NULL);
@@ -6919,7 +6872,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	case DPP_PA_PEER_DISCOVERY_RESP: {
 		void *ev = dpp_sm_create_event(a->dpp, bcast, DPP_EVENT_RX_FRAME, framelen, frame);
 
-		timer_del(&a->dpp_legacy_timeout); /* TODO: can easily be DDoSed */
+		timer_del(&a->dpp_legacy_timeout);
 
 		if (ev) {
 			dpp_trigger(a->dpp, bcast, ev);
@@ -7595,21 +7548,6 @@ static uint16_t agent_cmdu_expect_response(struct agent *a, uint16_t req_type)
 		return CMDU_TYPE_NONE;
 }
 
-int agent_handle_map_cmd(struct agent *a, char *data, int len)
-{
-	uint8_t tlvbuf[len];
-
-	trace("%s(): CMD_MAP_CMDU <<<<<<<<<\n", __func__);
-
-	fprintf(stderr, "Len = %d  Data: '%s'\n", len, data);
-
-	strtob(data, (len - 1) / 2, tlvbuf);
-
-	//TODO
-
-	return 0;
-}
-
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len)
 {
@@ -7667,15 +7605,12 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 			memcpy(cmdu->origin, origin, 6);
 			dbg("mid pointer post = %u src = "MACFMT"\n", mid, MAC2STR(cmdu->origin));
 			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
-			//test_cmdu(cmdu);
 			ret = f[idx](a, cmdu, n);
 			cmdu_free(cmdu);
 		} else {
 			dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
 		}
 	}
-
-	//TODO: check ret
 
 	return ret;
 }

@@ -471,7 +471,6 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 		}
 	}
 
-	/* TODO: consider overriding reporting_detail */
 	if (tb[BCN_METRICS_ELEMENT_IDS] && reporting_detail == 1) {
 		struct blob_attr *attr_id;
 		int rem_id, k = 0;

@@ -1832,38 +1832,6 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 	if (!ap)
 		return NULL;
 
-#if 0
-{
-	/* [NOTE] Ext/Rept are now configured in the Disallow Steer List.
-	 * There should be no restriction in steering a WiFi Rept (because it
-	 * is a normal STA afterall to the upstream AP), but steering it needs
-	 * special care. It has cascading effect on the downstream clients.
-	 * If a Rept becomes steering candidate, it means it is not hearing
-	 * well and/or performing poorly. Such events should be recorded.
-	 */
-	struct stax *x;
-
-	cfg = ap->cfg;
-	if (!cfg) {
-		warn("%s: NULL config!\n", ifname);
-		return NULL;
-	}
-
-//	TODO: test more thorouhgly and comment back in
-//	list_for_each_entry(x, &a->cfg.steer_excludelist, list) {
-//		unsigned char xmac[6] = {0};
-//		int m_len;
-//
-//		hwaddr_aton(x->macstring, xmac);
-//		m_len = strlen(x->macstring) == 17 ? 6 : strlen(x->macstring)/3;
-//		if (!memcmp(macaddr, xmac, m_len)) {
-//			dbg("Ignore STA " MACFMT " in steer exclude list\n",
-//					MAC2STR(macaddr));
-//			return 0;
-//		}
-//	}
-}
-#endif
 	sptr = agent_get_sta(a, macaddr);
 	if (sptr) {
 		if (sptr->vif == ap) {
@@ -2037,8 +2005,6 @@ static int wifi_del_sta(struct agent *a, const char *ifname,
 
 	list_for_each_entry_safe(s, tmp, &ap->stalist, list) {
 		if (!memcmp(s->macaddr, macaddr, 6)) {
-			/* TODO: defer delete if in periodic_run..lock? */
-
 			dbg("Delete STA " MACFMT "record\n",
 						MAC2STR(macaddr));
 			if (ap->num_sta > 0)
@@ -2511,14 +2477,6 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 				trace("|%s:%d| sending beacon metrics response to the cntlr\n",
 						__func__, __LINE__);
-
-				/* TODO: consider adding some time constrains on the metrics
-				 * received, so that we don't use outdated data. Current
-				 * implementation seems to  work with accordance to
-				 * specification (10.3.3 & 17.2.28) though. This is the
-				 * good place to add constraints in case of future issues.
-				 * Please check issue 5455 for more details.
-				*/
 
 				send_beacon_metrics_response(a, frame_ptr->src,
 						count, frame_ptr->u.rrm.tags, tags_len);
@@ -3062,7 +3020,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 				}
 			}
 		}
-	} else if (!strcmp(event, "action")) { /* TODO: this event belongs under wifi.iface handler */
+	} else if (!strcmp(event, "action")) {
 		struct blob_attr *data[2];
 		static const struct blobmsg_policy data_attr[2] = {
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
@@ -3776,7 +3734,6 @@ static void agent_rcpi_thresold_timer_cb(atimer_t *t)
 static bool agent_ap_get_state(struct agent *a, struct netif_ap *ap)
 {
 
-	/* TODO: refresh cashed data */
 	if (!ap)
 		return -1;
 
@@ -4332,8 +4289,6 @@ static int wifi_bsta_handle_cac_required(struct agent *a,
 	if (!re->cac_required)
 		return 0;
 
-	// TODO: Helper func agent_get_bsta()?
-
 	list_for_each_entry(re, &a->radiolist, list) {
 		/* Find new bsta */
 		if (re->bk && !strcmp(re->bk->ifname, bk->ifname))
@@ -4809,12 +4764,10 @@ static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
 
 	if (add) {
 		/* more actions */
-		/* TODO: directly add/del link from affected mld */
 		timer_set(&a->init_ifaces_scheduler,
 			  IFACE_TIMEOUT * 1000);
 	} else if (del) {
 		/* more actions */
-		/* TODO: directly add/del link from affected mld */
 		timer_set(&a->init_ifaces_scheduler,
 			  IFACE_TIMEOUT * 1000);
 	}
@@ -7519,7 +7472,6 @@ static void agent_start_controller_conditionally(struct agent *a)
 }
 
 
-/* TODO: is it possible to pass private 'reason'? i.e. switch case (reason) */
 static void agent_dispatch_autoconfig(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
@@ -8529,13 +8481,10 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			b = blobmsg_open_array(&bb, "stations");
 			list_for_each_entry(s, &p->stalist, list) {
 				void *aa, *ttt, *tttt;
-				char stastr[18] = {0};
 				struct pref_neighbor *pn;
 
-				hwaddr_ntoa(s->macaddr, stastr);
-
 				ttt = blobmsg_open_table(&bb, "");
-				blobmsg_add_string(&bb, "addr", stastr);
+				blobmsg_add_macaddr(&bb, "macaddr", s->macaddr);
 	#if (EASYMESH_VERSION >= 6)
 				blobmsg_add_u8(&bb, "is_affiliated_sta", s->is_affiliated_sta);
 				if (s->is_affiliated_sta && s->mld) {

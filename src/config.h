@@ -325,7 +325,6 @@ enum m2_process_status {
 	M2_PROCESS_TEARDOWN
 };
 
-/* TODO: move to a uci_utils.c */
 int set_value(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *section, const char *key,
 		const char *value, enum uci_option_type type);
@@ -339,7 +338,6 @@ struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
 int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);
 
-/* END TODO */
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 						  const char *device);
 struct agent_config_radio *get_agent_config_radio_from_iface(struct agent_config *c,
