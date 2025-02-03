@@ -28,7 +28,6 @@ AGENT_OBJS = \
 	agent_cmdu.o \
 	backhaul.o \
 	backhaul_blacklist.o \
-	cmdu_validate.o \
 	config.o \
 	main.o \
 	nl.o \

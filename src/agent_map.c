@@ -50,7 +50,6 @@
 #include "utils/allmac.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
-#include "cmdu_validate.h"
 #include "config.h"
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
@@ -1188,12 +1187,9 @@ int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 	const uint8_t vendor_oui[4] = {0};
 	uint32_t oui = 0;
 
-	if (!validate_vendor_specific(rx_cmdu, tv, 1, n->map_profile)) {
-		err("cmdu validation: [VENDOR_SPECIFIC] failed\n");
-		return -1;
-	}
-
-	if (!tv[0][0]) {
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: Invalid Vendor Specific CMDU, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
 	}
 
