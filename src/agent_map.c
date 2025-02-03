@@ -2564,8 +2564,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
-	if (!validate_ap_autoconfig_wsc(rx_cmdu, tv, n->map_profile)) {
-		dbg("cmdu validation: [AP_AUTOCONFIG_WSC] failed\n");
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: AP-Autoconfiguration WSC validate failed,  err = (%d) '%s'\n",
+		    __func__, map_error, map_strerror(map_error));
 		return -1;
 	}
 
