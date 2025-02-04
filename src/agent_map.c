@@ -2544,12 +2544,13 @@ error_cleanup:
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
-	struct agent *a = (struct agent *) agent;
-	uint8_t bssid[6];
-	struct wifi_radio_element *radio;
 	struct tlv *tv[AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int ret = 0, num = 0;
+	struct agent *a = (struct agent *) agent;
 	uint8_t new_sha256[SHA256_LENGTH] = {0};
+	struct wifi_radio_element *radio;
+	uint8_t wsc_mtype = 0;
+	int ret = 0, num = 0;
+	uint8_t bssid[6];
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 	bool full_reconf_required = false;
 #endif /* CHECK_PARTIAL_WIFI_RELOAD */
@@ -2567,6 +2568,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		    __func__, map_error, map_strerror(map_error));
 		return -1;
 	}
+
+	wsc_mtype = wsc_get_message_type(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]->data,
+					 tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]));
+	if (wsc_mtype != WPS_M2) {
+		dbg("%s: WSC msg not M2, drop\n", __func__);
+                return -1;
+        }
 
 	memcpy(bssid, tv[AP_AUTOCONFIGURATION_WSC_M2_AP_RADIO_IDENTIFIER_IDX][0]->data, 6);
 
