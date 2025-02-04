@@ -1553,11 +1553,13 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 #endif
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
+		struct wifi_radio_element *r;
+
 		dbg("|%s:%d| new controller found! Activate autoconfiguration"\
 				" for all radios\n", __func__, __LINE__);
 
-		list_for_each_entry(re, &a->radiolist, list)
-			re->state = AUTOCFG_ACTIVE;
+		list_for_each_entry(r, &a->radiolist, list)
+			r->state = AUTOCFG_ACTIVE;
 
 		/* report status of the new map controller to user */
 		wifiagent_log_cntlrinfo(a);
