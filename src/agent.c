@@ -6404,6 +6404,7 @@ static void parse_mld(struct ubus_request *req, int type,
 		[2] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
 		[3] = { .name = "mode", .type = BLOBMSG_TYPE_STRING },
 		[4] = { .name = "links", .type = BLOBMSG_TYPE_ARRAY },
+		[5] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 	};
 	struct netif_ap *ap = (struct netif_ap *)req->priv;
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
@@ -6411,10 +6412,11 @@ static void parse_mld(struct ubus_request *req, int type,
 	struct netif_mld *mld;
 	const char *ifname;
 	const char *ssid;
+	uint8_t bssid[6] = {0};
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4]) {
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5]) {
 		err("|%s:%d| missing some mandatory field!\n", __func__, __LINE__);
 		return;
 	}
@@ -6436,6 +6438,15 @@ static void parse_mld(struct ubus_request *req, int type,
 		err("|%s:%d| MLD mac not valid\n", __func__, __LINE__);
 		return;
 	}
+
+	if (!hwaddr_aton(blobmsg_data(tb[5]), bssid)) {
+		err("|%s:%d| MLD BSSID not valid\n", __func__, __LINE__);
+		return;
+	}
+
+	/* In case of absence mld interface in the system, macaddres will be zero, use bssid */
+	if (hwaddr_is_zero(mld->macaddr) && !hwaddr_is_zero(bssid))
+		memcpy(mld->macaddr, bssid, 6);
 
 	ssid = blobmsg_get_string(tb[2]);
 	strncpy(mld->ssid, ssid, sizeof(mld->ssid));
