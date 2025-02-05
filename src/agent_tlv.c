@@ -3751,6 +3751,11 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 			/* bssid */
 			memcpy(&t->data[bssid_offset], mld->macaddr, 6);
 			num_sta = 0;
+			/*
+			 * New entry is added to the end, increase offset
+			 * on bssid and sta counter fields length.
+			 */
+			offset += 6 + 2;
 		}
 
 		bssid_offset += 6; /* step past written bssid */
