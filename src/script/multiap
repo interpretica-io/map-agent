@@ -1424,6 +1424,7 @@ unset_uplink() {
 
 	(
 		flock -x 200
+		[ -f "$MAPFILE" ] || exit 1
 		json_load "$(cat $MAPFILE)"
 		json_get_var bk_type type
 		json_cleanup
