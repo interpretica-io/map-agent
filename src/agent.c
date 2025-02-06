@@ -5237,6 +5237,125 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 	}
 }
 
+static void parse_radio_caps(struct blob_attr *msg, struct wifi_caps *caps)
+{
+	static const struct blobmsg_policy caps_attr[] = {
+		[0] = { .name = "ht", .type = BLOBMSG_TYPE_TABLE },
+		[1] = { .name = "vht", .type = BLOBMSG_TYPE_TABLE },
+		[2] = { .name = "he", .type = BLOBMSG_TYPE_TABLE },
+		[3] = { .name = "eht", .type = BLOBMSG_TYPE_TABLE },
+		[4] = { .name = "ml", .type = BLOBMSG_TYPE_TABLE },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(caps_attr)];
+
+	blobmsg_parse(caps_attr, ARRAY_SIZE(caps_attr), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0]) {
+		static const struct blobmsg_policy ht_attr[] = {
+			[0] = { .name = "caps", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "mcs", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb_ht[ARRAY_SIZE(ht_attr)];
+
+		blobmsg_parse(ht_attr, ARRAY_SIZE(ht_attr), tb_ht, blobmsg_data(tb[0]), blob_len(tb[0]));
+
+		caps->valid |= WIFI_CAP_HT_VALID;
+		blobattrtob(tb_ht[0], caps->ht.byte, sizeof(caps->ht.byte));
+		blobattrtob(tb_ht[1], caps->ht.supp_mcs, sizeof(caps->ht.supp_mcs));
+	}
+
+	if (tb[1]) {
+		static const struct blobmsg_policy vht_attr[] = {
+			[0] = { .name = "caps", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "mcs", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb_vht[ARRAY_SIZE(vht_attr)];
+
+		blobmsg_parse(vht_attr, ARRAY_SIZE(vht_attr), tb_vht, blobmsg_data(tb[1]), blob_len(tb[1]));
+
+		caps->valid |= WIFI_CAP_VHT_VALID;
+		blobattrtob(tb_vht[0], caps->vht.byte, sizeof(caps->vht.byte));
+		blobattrtob(tb_vht[1], caps->vht.supp_mcs, sizeof(caps->vht.supp_mcs));
+	}
+
+	if (tb[2]) {
+		static const struct blobmsg_policy he_attr[] = {
+			[0] = { .name = "phy_caps", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "mac_caps", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "mcs", .type = BLOBMSG_TYPE_STRING },
+			[3] = { .name = "ppe", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb_he[ARRAY_SIZE(he_attr)];
+
+		blobmsg_parse(he_attr, ARRAY_SIZE(he_attr), tb_he, blobmsg_data(tb[2]), blob_len(tb[2]));
+
+		caps->valid |= WIFI_CAP_HE_VALID;
+		blobattrtob(tb_he[0], caps->he.byte_phy, sizeof(caps->he.byte_phy));
+		blobattrtob(tb_he[1], caps->he.byte_mac, sizeof(caps->he.byte_mac));
+		blobattrtob(tb_he[2], caps->he.byte_mcs, sizeof(caps->he.byte_mcs));
+		blobattrtob(tb_he[3], caps->he.byte_ppe, sizeof(caps->he.byte_ppe));
+	}
+
+	if (tb[3]) {
+		static const struct blobmsg_policy eht_attr[] = {
+			[0] = { .name = "phy_caps", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "mac_caps", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "mcs", .type = BLOBMSG_TYPE_STRING },
+			[3] = { .name = "ppe", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb_eht[ARRAY_SIZE(eht_attr)];
+
+		blobmsg_parse(eht_attr, ARRAY_SIZE(eht_attr), tb_eht, blobmsg_data(tb[3]), blob_len(tb[3]));
+
+		caps->valid |= WIFI_CAP_EHT_VALID;
+		blobattrtob(tb_eht[0], caps->eht.byte_phy, sizeof(caps->eht.byte_phy));
+		blobattrtob(tb_eht[1], caps->eht.byte_mac, sizeof(caps->eht.byte_mac));
+		blobattrtob(tb_eht[2], caps->eht.supp_mcs, sizeof(caps->eht.supp_mcs));
+		blobattrtob(tb_eht[3], caps->eht.byte_ppe_th, sizeof(caps->eht.byte_ppe_th));
+	}
+
+	if (tb[4]) {
+		static const struct blobmsg_policy ml_attr[] = {
+			[0] = { .name = "eml", .type = BLOBMSG_TYPE_STRING },
+			[1] = { .name = "mld", .type = BLOBMSG_TYPE_STRING },
+			[2] = { .name = "emld", .type = BLOBMSG_TYPE_STRING },
+		};
+		struct blob_attr *tb_ml[ARRAY_SIZE(ml_attr)];
+
+		blobmsg_parse(ml_attr, ARRAY_SIZE(ml_attr), tb_ml, blobmsg_data(tb[4]), blob_len(tb[4]));
+
+		caps->valid |= WIFI_CAP_ML_VALID;
+		if (tb_ml[0]) {
+			caps->ml.valid |= WIFI_CAP_ML_EML_VALID;
+			blobattrtob(tb_ml[0], caps->ml.eml, sizeof(caps->ml.eml));
+		}
+
+		if (tb_ml[1]) {
+			caps->ml.valid |= WIFI_CAP_ML_MLD_VALID;
+			blobattrtob(tb_ml[1], caps->ml.mld, sizeof(caps->ml.mld));
+		}
+
+		if (tb_ml[2]) {
+			caps->ml.valid |= WIFI_CAP_ML_EMLD_VALID;
+			blobattrtob(tb_ml[2], caps->ml.emld, sizeof(caps->ml.emld));
+		}
+	}
+}
+
+static void parse_radio_ap_caps(struct ubus_request *req, int type,
+				struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	parse_radio_caps(msg, &re->ap_caps);
+}
+
+static void parse_radio_sta_caps(struct ubus_request *req, int type,
+				struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	parse_radio_caps(msg, &re->sta_caps);
+}
+
 #if (EASYMESH_VERSION >= 6)
 static void parse_radio_mlo_ap_caps(struct ubus_request *req, int type,
 			      struct blob_attr *msg)
@@ -5345,10 +5464,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[13] = { .name = "vendor_id", .type = BLOBMSG_TYPE_STRING },
 		[14] = { .name = "stats", .type = BLOBMSG_TYPE_TABLE },
 		[15] = { .name = "cac_methods", .type = BLOBMSG_TYPE_ARRAY },
-#if (EASYMESH_VERSION >= 6)
 		[16] = { .name = "ap_caps", .type = BLOBMSG_TYPE_TABLE },
 		[17] = { .name = "sta_caps", .type = BLOBMSG_TYPE_TABLE },
-#endif
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
 
@@ -5444,13 +5561,19 @@ static void parse_radio(struct ubus_request *req, int type,
 	if (tb[15])
 		parse_radio_cac_methods(req, type, tb[15]);
 
+	if (tb[16]) {
+		parse_radio_ap_caps(req, type, tb[16]);
 #if (EASYMESH_VERSION >= 6)
-	if (tb[16])
 		parse_radio_mlo_ap_caps(req, type, tb[16]);
+#endif
+	}
 
-	if (tb[17])
+	if (tb[17]) {
+		parse_radio_sta_caps(req, type, tb[17]);
+#if (EASYMESH_VERSION >= 6)
 		parse_radio_mlo_bsta_caps(req, type, tb[17]);
 #endif
+	}
 
 	agent_config_opclass(re);
 }

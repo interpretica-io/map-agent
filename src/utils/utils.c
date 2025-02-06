@@ -14,6 +14,9 @@
 #include <ctype.h>
 #include <easy/utils.h>
 #include <fcntl.h>
+#include <libubox/blob.h>
+#include <libubox/blobmsg.h>
+#include <libubox/blobmsg_json.h>
 #include <json-c/json_object.h>
 #include <json-c/json_types.h>
 #include <libubox/list.h>
@@ -599,3 +602,21 @@ bool is_vid_valid(unsigned int vid)
         return (vid < TS_VID_INVALID) && (vid > 0);
 }
 
+uint8_t *blobattrtob(struct blob_attr *attr, uint8_t *out, int size)
+{
+	int len;
+
+	if (!attr)
+		return NULL;
+
+	if (blobmsg_type(attr) != BLOBMSG_TYPE_STRING)
+		return NULL;
+
+	len = blobmsg_data_len(attr);
+	len /= 2;
+
+	if (len > size)
+		return NULL;
+
+	return strtob(blobmsg_data(attr), len, out);
+}

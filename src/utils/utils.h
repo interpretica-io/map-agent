@@ -11,6 +11,7 @@
 #define UTILS_H
 
 #include <libubox/list.h>
+#include <libubox/blob.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -174,6 +175,7 @@ bool is_local_cntlr_running(void);
 
 int writeto_configfile(const char *filename, void *in, size_t len);
 int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen);
+uint8_t *blobattrtob(struct blob_attr *attr, uint8_t *out, int size);
 
 
 #define TS_VID_INVALID 0x0FFF
