@@ -400,9 +400,9 @@ struct bsta_mld {
 #define MAX_AFFILIATED_BSTA_LINKS_NUM 14
 	uint8_t macaddr[6];
 	uint8_t bssid[6];
-	char ifname[16]; /* for bSTA only */
+	char ifname[16];
 
-	bool is_bsta; /* for bSTA only */
+	struct netif_bk *bk;
 
 	bool str_enabled;
 	bool nstr_enabled;

@@ -165,12 +165,18 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
-#if (EASYMESH_VERSION >= 6)
-		else if ((bk->cfg->priority <= best->cfg->priority) && bk->cfg->is_mld_netdev)
-			best = bk;
-#endif
-	}
 
+	}
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld) {
+		struct netif_bk *bk = a->bstamld.bk;
+
+		if (!bk->cfg->enabled || !bk->connected)
+			return best;
+		if (!best || (bk->cfg->priority <= best->cfg->priority))
+			best = bk;
+	}
+#endif
 	return best;
 }
 
@@ -557,6 +563,16 @@ void agent_check_bsta_connections(struct agent *a)
 			connected = true;
 	}
 
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld) {
+		struct netif_bk *bk = a->bstamld.bk;
+		agent_manage_bsta(a, bk);
+
+		if (bk->connected)
+			connected = true;
+	}
+#endif
+
 	a->connected = connected;
 }
 
@@ -629,6 +645,12 @@ bool agent_is_bsta_connected(struct agent *a)
 		if (re->bk->connected)
 			return true;
 	}
+
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld) {
+		return a->bstamld.bk->connected;
+	}
+#endif
 
 	return false;
 }

@@ -718,19 +718,32 @@ struct netif_bk *agent_get_bsta_by_ifname(struct agent *a, const char *ifname)
 			return re->bk;
 	}
 
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld) {
+		if (!strncmp(a->bstamld.bk->ifname, ifname, sizeof(a->bstamld.bk->ifname)))
+			return a->bstamld.bk;
+	}
+#endif
+
 	return NULL;
 }
 
 /* find bkhaul by hwaddr */
-struct netif_bk *agent_get_bsta(struct agent *a, uint8_t *bssid)
+struct netif_bk *agent_get_bsta(struct agent *a, uint8_t *macaddr)
 {
 	struct wifi_radio_element *re;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (re->bk && !memcmp(re->bk->macaddr, bssid, 6))
+		if (re->bk && !memcmp(re->bk->macaddr, macaddr, 6))
 			return re->bk;
 	}
 
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld) {
+		if (!memcmp(a->bstamld.bk->macaddr, macaddr, 6))
+			return a->bstamld.bk;
+	}
+#endif
 	return NULL;
 }
 
@@ -6964,7 +6977,7 @@ int agent_init_interfaces(struct agent *a)
 
 		snprintf(objname, 31, "wifi.ap.%s", f->name);
 
-		re = agent_get_radio_with_ifname(a, f->name);
+		re = agent_get_radio_by_name(a, f->device);
 		if (!re)
 			continue;
 
@@ -7078,9 +7091,6 @@ int agent_init_interfaces(struct agent *a)
 		struct netif_bk *bn = NULL;
 		char objname[32] = {0};
 
-		re = agent_get_radio_with_ifname(a, b->name);
-		if (!re)
-			continue;
 
 		snprintf(objname, 31, "wifi.bsta.%s", b->name);
 
@@ -7093,17 +7103,33 @@ int agent_init_interfaces(struct agent *a)
 			}
 		}
 
-		re->bk = bn;
+		re = agent_get_radio_by_name(a, b->device);
+		if (re) {
+			re->bk = bn;
+			if (b->onboarded) {
+				re->onboarded = 1;
+				trace("radio (%s) has been onboarded\n", re->name);
+			}
+		}
+#if (EASYMESH_VERSION >= 6)
+		else if (b->is_mld_netdev) {
+			a->has_bstamld = true;
+			a->bstamld.bk = bn;
+		}
+#endif
+		else
+			continue;
+
 		bn->cfg = b;
 		bn->agent = a;
 		memset(bn->macaddr, 0, 6);
 
 #if (EASYMESH_VERSION >= 6)
-		if (f->mld_id) {
+		if (b->mld_id) {
 			struct mld_credential *mldcred;
 
 			mldcred = agent_get_mld_credential_by_id(&a->cfg,
-								 f->mld_id);
+								 b->mld_id);
 			if (mldcred) {
 				snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
 				bk_parser = parse_bstamld;
@@ -7126,14 +7152,7 @@ int agent_init_interfaces(struct agent *a)
 		if (bn->connected)
 			a->connected = true;
 
-		if (b->onboarded) {
-			re = agent_get_radio_with_ifname(a, b->name);
-			if (!re)
-				continue;
 
-			re->onboarded = 1;
-			trace("radio (%s) has been onboarded\n", re->name);
-		}
 	}
 
 #if (EASYMESH_VERSION >= 6)
@@ -8624,15 +8643,15 @@ int wifiagent_get_status(struct ubus_context *ctx,
 	blobmsg_close_array(&bb, a);
 
 	a = blobmsg_open_table(&bb, "bsta_mld");
-	{
+	if (agent->has_bstamld) {
 		void *aa;
 		int i;
 
 		t = blobmsg_open_table(&bb, "");
 
-		blobmsg_add_string(&bb, "ifname", agent->bstamld.ifname);
-		blobmsg_add_macaddr(&bb, "macaddr", agent->bstamld.macaddr);
-		blobmsg_add_macaddr(&bb, "bssid", agent->bstamld.bssid);
+		blobmsg_add_string(&bb, "ifname", agent->bstamld.bk->ifname);
+		blobmsg_add_macaddr(&bb, "macaddr", agent->bstamld.bk->macaddr);
+		blobmsg_add_macaddr(&bb, "bssid", agent->bstamld.bk->bssid);
 		blobmsg_add_u32(&bb, "num_affiliated_bsta", agent->bstamld.num_affiliated_bsta);
 
 		aa = blobmsg_open_array(&bb, "affiliated_sta");
