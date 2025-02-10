@@ -490,7 +490,7 @@ EOF
 		ebtables -D FORWARD -i $wds -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 
 		# must not drop traffic to upstream
-		json_load "$(cat $MAP_BH_FILE)"
+		json_load_file "$MAP_BH_FILE" 2>/dev/null
 		json_get_var bk_ifname ifname
 		json_cleanup
 
@@ -556,7 +556,7 @@ EOF
 		config_foreach ts_isolate_radio ap $action $band $vid $ifname
 
 		# must not drop traffic to upstream
-		json_load "$(cat $MAP_BH_FILE)"
+		json_load_file "$MAP_BH_FILE" 2>/dev/null
 		json_get_var bk_ifname ifname
 		json_cleanup
 

@@ -515,7 +515,8 @@ bsta_steer_with_disassoc() {
 
 	bk_ifname=$(
 		flock -x 200
-		json_load "$(cat $MAPFILE)"
+		[ -f "$MAPFILE" ] || exit 1
+		json_load_file "$MAPFILE" 2>/dev/null
 		json_get_var bk_ifname ifname
 		json_cleanup
 		echo $bk_ifname
@@ -1275,7 +1276,8 @@ update_acs() {
 
 	bk_type=$(
 		flock -x 200
-		json_load "$(cat $MAPFILE)"
+		[ -f "$MAPFILE" ] || exit 1
+		json_load_file "$MAPFILE" 2>/dev/null
 		json_get_var bk_type type
 		json_cleanup
 		echo $bk_type
@@ -1350,7 +1352,8 @@ set_uplink_backhaul_info() {
 
 	(
 		flock -x 200
-		json_load "$(cat $MAPFILE)"
+		[ -f "$MAPFILE" ] || exit 1
+		json_load_file "$MAPFILE" 2>/dev/null
 		json_add_string "backhaul_device_id" "$ul_1905id"
 		json_add_string "backhaul_macaddr" "$ul_mac"
 		json_dump > "$MAPFILE"
@@ -1425,7 +1428,7 @@ unset_uplink() {
 	(
 		flock -x 200
 		[ -f "$MAPFILE" ] || exit 1
-		json_load "$(cat $MAPFILE)"
+		json_load_file "$MAPFILE" 2>/dev/null
 		json_get_var bk_type type
 		json_cleanup
 
