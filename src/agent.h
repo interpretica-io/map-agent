@@ -17,6 +17,7 @@
 #include <easy/hlist.h>
 #include <easy/if_utils.h>
 #include <i1905_wsc.h>
+#include <easymesh.h>
 #include <libubox/list.h>
 #include <libubus.h>
 #include <map_module.h>
@@ -804,8 +805,19 @@ struct wifi_radio_element {
 	struct wifi7_radio_capabilities wifi7_caps;
 #endif
 
-	struct wifi_caps ap_caps;
-	struct wifi_caps sta_caps;
+	struct agent_wifi_caps {
+		struct wifi_caps wifi_caps;
+
+		struct tlv_ap_ht_cap ht_cap;
+		struct tlv_ap_vht_cap vht_cap;
+		struct {
+			uint8_t mcs_len;
+			uint8_t mcs[12];
+			uint8_t cap[2];
+		} he_cap;
+	} ap_caps;
+
+	struct agent_wifi_caps sta_caps;
 
 	/* Scan request data recorded for this device */
 	struct wifi_scan_request_radio scan_req;

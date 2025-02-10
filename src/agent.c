@@ -5237,7 +5237,85 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 	}
 }
 
-static void parse_radio_caps(struct blob_attr *msg, struct wifi_caps *caps)
+static uint8_t caps_he_max_nss(uint16_t mcs_set)
+{
+	uint8_t max_nss = 0;
+	uint16_t data;
+	int i;
+
+	for (i = 0; i < 8; i++) {
+		data = mcs_set >> i*2;
+		data &= 0x3;
+
+		if (data != 0x3)
+			max_nss++;
+	}
+
+	return max_nss;
+}
+
+static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_caps *out)
+{
+	uint16_t *rx_mcs, *tx_mcs;
+	uint8_t rx_nss, tx_nss;
+	int mcs_len = 4;
+	int i;
+
+	if (in->byte_phy[0] & BIT(3)) {
+		mcs_len += 4;
+		out->he_cap.cap[0] |= HE_160_MASK;
+	}
+
+	if (in->byte_phy[0] & BIT(4)) {
+		mcs_len += 4;
+		out->he_cap.cap[0] |= HE_8080_MASK;
+	}
+
+	for (i = 0; i < mcs_len; i+=2) {
+		if (i + 1 > sizeof(out->he_cap.mcs))
+			break;
+		/* change order */
+		out->he_cap.mcs[i] = in->byte_mcs[i + 1];
+		out->he_cap.mcs[i + 1] = in->byte_mcs[i];
+	}
+	out->he_cap.mcs_len = i;
+
+	/* set more bits */
+	if (in->byte_phy[3] & BIT(7))
+		out->he_cap.cap[1] |= HE_SU_BFR;
+	if (in->byte_phy[4] & BIT(1))
+		out->he_cap.cap[1] |= HE_MU_BFR;
+	if (in->byte_phy[2] & BIT(6))
+		out->he_cap.cap[1] |= HE_UL_MUMIMO;
+	if (in->byte_phy[2] & BIT(7))
+		out->he_cap.cap[1] |= HE_UL_MUMIMO_OFDMA;
+	if (in->byte_phy[6] & BIT(6))
+		out->he_cap.cap[1] |= HE_DL_MUMIMO_OFDMA;
+	if (in->byte_phy[2] & BIT(7))
+		out->he_cap.cap[1] |= HE_UL_OFDMA;
+	if (in->byte_phy[2] & BIT(7))
+		out->he_cap.cap[1] |= HE_DL_OFDMA;
+
+	rx_mcs = (uint16_t *) &in->byte_mcs[0];
+	tx_mcs = (uint16_t *) &in->byte_mcs[2];
+
+	rx_nss = caps_he_max_nss(*rx_mcs);
+	tx_nss = caps_he_max_nss(*tx_mcs);
+
+	out->he_cap.cap[0] |= (rx_nss - 1) << 5;
+	out->he_cap.cap[0] |= (tx_nss - 1) << 2;
+
+}
+
+static int generate_agent_wifi_caps(struct agent_wifi_caps *caps)
+{
+	if (caps->wifi_caps.valid & WIFI_CAP_HE_VALID)
+		generate_agent_caps_he(&caps->wifi_caps.he, caps);
+
+	return 0;
+}
+
+static void parse_radio_wifi_caps(struct blob_attr *msg, struct wifi_caps *caps)
 {
 	static const struct blobmsg_policy caps_attr[] = {
 		[0] = { .name = "ht", .type = BLOBMSG_TYPE_TABLE },
@@ -5346,14 +5424,18 @@ static void parse_radio_ap_caps(struct ubus_request *req, int type,
 				struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
-	parse_radio_caps(msg, &re->ap_caps);
+
+	parse_radio_wifi_caps(msg, &re->ap_caps.wifi_caps);
+	generate_agent_wifi_caps(&re->ap_caps);
 }
 
 static void parse_radio_sta_caps(struct ubus_request *req, int type,
 				struct blob_attr *msg)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
-	parse_radio_caps(msg, &re->sta_caps);
+
+	parse_radio_wifi_caps(msg, &re->sta_caps.wifi_caps);
+	generate_agent_wifi_caps(&re->sta_caps);
 }
 
 #if (EASYMESH_VERSION >= 6)
