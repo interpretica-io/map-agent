@@ -5237,6 +5237,45 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 	}
 }
 
+static uint8_t caps_ht_max_nss(const uint8_t *mcs_set)
+{
+	uint8_t nss = 0;
+	int i;
+
+	for (i = 0; i < 4; i++) {
+		if (mcs_set[i] != 0)
+			nss++;
+	}
+
+	return nss;
+}
+
+static void generate_agent_caps_ht(struct wifi_caps_ht *in, struct tlv_ap_ht_cap *out)
+{
+	uint8_t rx_nss = 0, tx_nss = 0;
+
+	if (in->byte[0] & BIT(1))
+		out->cap |= HT_HT40_MASK;
+	if (in->byte[0] & BIT(5))
+		out->cap |= HT_SGI20_MASK;
+	if (in->byte[0] & BIT(6))
+		out->cap |= HT_SGI40_MASK;
+
+	rx_nss = caps_ht_max_nss(&in->supp_mcs[0]);
+
+	if (!(in->supp_mcs[12] & BIT(4)))
+		/* tx/rx equal */
+		tx_nss = rx_nss;
+
+	if (tx_nss)
+		tx_nss--;
+	if (rx_nss)
+		rx_nss--;
+
+	out->cap |= (tx_nss & 0x3) << 6;
+	out->cap |= (rx_nss & 0x3) << 4;
+}
+
 static uint8_t caps_vht_he_max_nss(uint16_t mcs_set)
 {
 	uint8_t max_nss = 0;
@@ -5401,6 +5440,9 @@ static int generate_agent_wifi_caps(struct agent_wifi_caps *caps)
 
 	if (caps->wifi_caps.valid & WIFI_CAP_VHT_VALID)
 		generate_agent_caps_vht(&caps->wifi_caps.vht, &caps->vht_cap);
+
+	if (caps->wifi_caps.valid & WIFI_CAP_HT_VALID)
+		generate_agent_caps_ht(&caps->wifi_caps.ht, &caps->ht_cap);
 
 	return 0;
 }
