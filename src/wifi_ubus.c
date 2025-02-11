@@ -1121,246 +1121,6 @@ struct ap_status_ctx {
 	int status;
 };
 
-static void parse_dot11n(struct blob_attr *arg, struct wifi_caps_element *caps)
-{
-	int supp_mcs = 0;
-	struct blob_attr *tb[4];
-	static const struct blobmsg_policy ap_attr[4] = {
-		[0] = { .name = "dot11n_sgi20", .type = BLOBMSG_TYPE_BOOL },
-		[1] = { .name = "dot11n_sgi40", .type = BLOBMSG_TYPE_BOOL },
-		[2] = { .name = "dot11n_40", .type = BLOBMSG_TYPE_BOOL },
-		[3] = { .name = "dot11n_supp_max_mcs", .type = BLOBMSG_TYPE_INT32 }
-	};
-
-	blobmsg_parse(ap_attr, 4, tb, blobmsg_data(arg), blobmsg_data_len(arg));
-
-	supp_mcs = blobmsg_get_u32(tb[3]);
-	supp_mcs = supp_mcs/8;
-	caps->ht |= (supp_mcs & 0x3) << 6;
-	caps->ht |= (supp_mcs & 0x3) << 4;
-	caps->ht |= ((blobmsg_get_bool(tb[0]) ? 1 : 0) << 3);
-	caps->ht |= ((blobmsg_get_bool(tb[1]) ? 1 : 0) << 2);
-	caps->ht |= ((blobmsg_get_bool(tb[2]) ? 1 : 0) << 1);
-}
-
-#define VHT_CAP_MAX_MCS	8
-static void parse_dot11ac_mcs(uint8_t *supp_mcs, int mcs, int nss)
-{
-	int i;
-	int octel;
-	int shift;
-	const uint8_t mask[4] = {0xfc, 0xf3, 0xcf, 0x3f};
-	int nss_cnt = min(nss, VHT_CAP_MAX_MCS);
-
-	for (i = 0; i < nss_cnt; i++) {
-		octel = (2 * i) / 8;
-		shift = (2 * i) % 8;
-
-		if (mcs == 9)
-			supp_mcs[octel] &= (mask[i%4] | (0x02 << shift));
-		else if (mcs == 8)
-			supp_mcs[octel] &= (mask[i%4] | (0x01 << shift));
-		else if (mcs == 7)
-			supp_mcs[octel] &= (mask[i%4] | (0x00 << shift));
-	}
-}
-
-static void parse_dot11ac(struct blob_attr *arg, struct wifi_caps_element *caps)
-{
-	int tx_mcs = 0, tx_nss = 0;
-	int rx_mcs = 0, rx_nss = 0;
-	uint8_t tx_supp_mcs[2] = {0xff, 0xff};
-	uint8_t rx_supp_mcs[2] = {0xff, 0xff};
-	static const struct blobmsg_policy attr[] = {
-		[0] = { .name = "dot11ac_sgi80", .type = BLOBMSG_TYPE_BOOL },
-		[1] = { .name = "dot11ac_sgi160", .type = BLOBMSG_TYPE_BOOL },
-		[2] = { .name = "dot11ac_8080", .type = BLOBMSG_TYPE_BOOL },
-		[3] = { .name = "dot11ac_160", .type = BLOBMSG_TYPE_BOOL },
-		[4] = { .name = "dot11ac_su_beamformer", .type = BLOBMSG_TYPE_BOOL },
-		[5] = { .name = "dot11ac_mu_beamformer", .type = BLOBMSG_TYPE_BOOL },
-		[6] = { .name = "dot11ac_supp_max_rx_mcs", .type = BLOBMSG_TYPE_INT32 },
-		[7] = { .name = "dot11ac_supp_max_rx_nss", .type = BLOBMSG_TYPE_INT32 },
-		[8] = { .name = "dot11ac_supp_max_tx_mcs", .type = BLOBMSG_TYPE_INT32 },
-		[9] = { .name = "dot11ac_supp_max_tx_nss", .type = BLOBMSG_TYPE_INT32 },
-	};
-	struct blob_attr *tb[ARRAY_SIZE(attr)];
-
-	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blobmsg_data(arg), blobmsg_data_len(arg));
-
-	rx_mcs = blobmsg_get_u32(tb[6]);
-	rx_nss = blobmsg_get_u32(tb[7]);
-	tx_mcs = blobmsg_get_u32(tb[8]);
-	tx_nss = blobmsg_get_u32(tb[9]);
-	caps->vht[4] |= ((blobmsg_get_bool(tb[0]) ? 1 : 0) << 1);
-	caps->vht[4] |= ((blobmsg_get_bool(tb[1]) ? 1 : 0) << 0);
-	caps->vht[5] |= ((blobmsg_get_bool(tb[2]) ? 1 : 0) << 7);
-	caps->vht[5] |= ((blobmsg_get_bool(tb[3]) ? 1 : 0) << 6);
-	caps->vht[5] |= ((blobmsg_get_bool(tb[4]) ? 1 : 0) << 5);
-	caps->vht[5] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 4);
-
-	caps->vht[4] |= ((tx_nss - 1) & 0x07) << 5;
-	caps->vht[4] |= ((rx_nss - 1) & 0x07) << 2;
-
-	parse_dot11ac_mcs(tx_supp_mcs, tx_mcs, tx_nss);
-	memcpy(&caps->vht[0], tx_supp_mcs, 2);
-	parse_dot11ac_mcs(rx_supp_mcs, rx_mcs, rx_nss);
-	memcpy(&caps->vht[2], rx_supp_mcs, 2);
-}
-
-#define HE_CAP_MAX_MCS	8
-static void parse_dot11ax_mcs(uint8_t *he, int *he_mcs_len, int mcs,
-			int nss, int *max_nss)
-{
-	int i;
-	int octel;
-	int shift;
-	int offset = 1 + *he_mcs_len;
-	uint8_t supp_mcs[2] = {0xff, 0xff};
-	const uint8_t mask[4] = {0xfc, 0xf3, 0xcf, 0x3f};
-	int nss_cnt = min(nss, HE_CAP_MAX_MCS);
-
-	for (i = 0; i < nss_cnt; i++) {
-		octel = (2 * i) / 8;
-		shift = (2 * i) % 8;
-
-		if (mcs == 11)
-			supp_mcs[octel] &= (mask[i%4] | (0x02 << shift));
-		else if (mcs == 9)
-			supp_mcs[octel] &= (mask[i%4] | (0x01 << shift));
-		else if (mcs == 7)
-			supp_mcs[octel] &= (mask[i%4] | (0x00 << shift));
-	}
-
-	memcpy(he + offset, supp_mcs, 2);
-	*he_mcs_len += 2;
-	*max_nss = max(*max_nss, nss);
-}
-
-static void parse_dot11ax(struct blob_attr *arg, struct wifi_caps_element *caps)
-{
-	int max_rx_nss = 0;
-	int max_tx_nss = 0;
-	int mcs_len = 0;
-	int offset = 0;
-	static const struct blobmsg_policy attr[26] = {
-		[0] = { .name = "dot11ax_5g_160_and_8080", .type = BLOBMSG_TYPE_BOOL },
-		[1] = { .name = "dot11ax_5g_160", .type = BLOBMSG_TYPE_BOOL },
-		[2] = { .name = "dot11ax_su_beamformer", .type = BLOBMSG_TYPE_BOOL },
-		[3] = { .name = "dot11ax_mu_beamformer", .type = BLOBMSG_TYPE_BOOL },
-		[4] = { .name = "dot11ax_ul_mumimo_full", .type = BLOBMSG_TYPE_BOOL },
-		[5] = { .name = "dot11ax_ofdma_ra", .type = BLOBMSG_TYPE_BOOL },
-		[6] = { .name = "dot11ax_supp_max_rx_mcs_20", .type = BLOBMSG_TYPE_INT32 },
-		[7] = { .name = "dot11ax_supp_max_rx_nss_20", .type = BLOBMSG_TYPE_INT32 },
-		[8] = { .name = "dot11ax_supp_max_tx_mcs_20", .type = BLOBMSG_TYPE_INT32 },
-		[9] = { .name = "dot11ax_supp_max_tx_nss_20", .type = BLOBMSG_TYPE_INT32 },
-		[10] = { .name = "dot11ax_supp_max_rx_nss_40", .type = BLOBMSG_TYPE_INT32 },
-		[11] = { .name = "dot11ax_supp_max_rx_mcs_40", .type = BLOBMSG_TYPE_INT32 },
-		[12] = { .name = "dot11ax_supp_max_tx_mcs_40", .type = BLOBMSG_TYPE_INT32 },
-		[13] = { .name = "dot11ax_supp_max_tx_nss_40", .type = BLOBMSG_TYPE_INT32 },
-		[14] = { .name = "dot11ax_supp_max_rx_mcs_80", .type = BLOBMSG_TYPE_INT32 },
-		[15] = { .name = "dot11ax_supp_max_rx_nss_80", .type = BLOBMSG_TYPE_INT32 },
-		[16] = { .name = "dot11ax_supp_max_tx_mcs_80", .type = BLOBMSG_TYPE_INT32 },
-		[17] = { .name = "dot11ax_supp_max_tx_nss_80", .type = BLOBMSG_TYPE_INT32 },
-		[18] = { .name = "dot11ax_supp_max_rx_mcs_160", .type = BLOBMSG_TYPE_INT32 },
-		[19] = { .name = "dot11ax_supp_max_rx_nss_160", .type = BLOBMSG_TYPE_INT32 },
-		[20] = { .name = "dot11ax_supp_max_tx_nss_160", .type = BLOBMSG_TYPE_INT32 },
-		[21] = { .name = "dot11ax_supp_max_tx_mcs_160", .type = BLOBMSG_TYPE_INT32 },
-		[22] = { .name = "dot11ax_supp_max_rx_mcs_8080", .type = BLOBMSG_TYPE_INT32 },
-		[23] = { .name = "dot11ax_supp_max_rx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
-		[24] = { .name = "dot11ax_supp_max_tx_mcs_8080", .type = BLOBMSG_TYPE_INT32 },
-		[25] = { .name = "dot11ax_supp_max_tx_nss_8080", .type = BLOBMSG_TYPE_INT32 },
-	};
-	struct blob_attr *tb[ARRAY_SIZE(attr)];
-
-	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blobmsg_data(arg), blobmsg_data_len(arg));
-
-	if (tb[6])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[6]),
-				blobmsg_get_u32(tb[7]), &max_rx_nss);
-	else if (tb[11])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[11]),
-				blobmsg_get_u32(tb[10]), &max_rx_nss);
-	else if (tb[14])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[14]),
-				blobmsg_get_u32(tb[15]), &max_rx_nss);
-
-	if (tb[8])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[8]),
-				blobmsg_get_u32(tb[9]), &max_tx_nss);
-	else if (tb[12])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[12]),
-				blobmsg_get_u32(tb[13]), &max_tx_nss);
-	else if (tb[16])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[16]),
-				blobmsg_get_u32(tb[17]), &max_tx_nss);
-
-	if (tb[18])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[18]),
-				blobmsg_get_u32(tb[19]), &max_rx_nss);
-
-	if (tb[21])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[21]),
-				blobmsg_get_u32(tb[20]), &max_tx_nss);
-
-	if (tb[22])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[22]),
-				blobmsg_get_u32(tb[24]), &max_rx_nss);
-
-	if (tb[24])
-		parse_dot11ax_mcs(caps->he, &mcs_len,
-				blobmsg_get_u32(tb[24]),
-				blobmsg_get_u32(tb[25]), &max_tx_nss);
-
-	caps->he[0] = mcs_len;
-	offset = 1 + mcs_len;
-	caps->he[offset] |= (((max_tx_nss - 1) & 0x07) << 5);
-	caps->he[offset] |= (((max_rx_nss - 1) & 0x07) << 2);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[0]) ? 1 : 0) << 1);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[1]) ? 1 : 0) << 0);
-
-	offset++;
-	caps->he[offset] |= ((blobmsg_get_bool(tb[2]) ? 1 : 0) << 7);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[3]) ? 1 : 0) << 6);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[4]) ? 1 : 0) << 5);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 4);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 3);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 2);
-	caps->he[offset] |= ((blobmsg_get_bool(tb[5]) ? 1 : 0) << 1);
-}
-
-static void wifi_ubus_wifi_caps_element(struct blob_attr *msg,
-					struct wifi_caps_element *caps)
-{
-		struct blob_attr *data[4];
-		static const struct blobmsg_policy cap_attr[4] = {
-			[0] = { .name = "dot11n", .type = BLOBMSG_TYPE_TABLE },
-			[1] = { .name = "dot11ac", .type = BLOBMSG_TYPE_TABLE },
-			[2] = { .name = "wmm", .type = BLOBMSG_TYPE_BOOL },
-			[3] = { .name = "dot11ax", .type = BLOBMSG_TYPE_TABLE }
-		};
-
-		blobmsg_parse(cap_attr, 4, data, blobmsg_data(msg),
-				blobmsg_data_len(msg));
-
-		if (data[0])
-			parse_dot11n(data[0], caps);
-		if (data[1])
-			parse_dot11ac(data[1], caps);
-		if (data[2])
-			caps->wmm = blobmsg_get_bool(data[2]);
-		if (data[3])
-			parse_dot11ax(data[3], caps);
-}
-
 static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 				   int type,
 				   struct blob_attr *msg)
@@ -1381,7 +1141,6 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 		[11] = { .name = "hidden", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_status_policy)];
-	struct wifi_caps_element *caps;
 	struct wifi_ap *ap;
 
 	blobmsg_parse(ap_status_policy, ARRAY_SIZE(ap_status_policy),
@@ -1394,7 +1153,6 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 	}
 
 	ap = &ctx->ap_status->ap;
-	caps = &ctx->ap_status->caps;
 
 	ap->bss.channel = blobmsg_get_u32(tb[0]);
 	if (hwaddr_aton(blobmsg_get_string(tb[1]), ap->bss.bssid) == NULL) {
@@ -1406,7 +1164,6 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 	ap->bss.load.utilization = blobmsg_get_u32(tb[3]);
 	ap->bss.load.sta_count = blobmsg_get_u32(tb[8]);
 
-	wifi_ubus_wifi_caps_element(tb[4], caps);
 	ap->enabled = blobmsg_get_u32(tb[9]);
 
 	ctx->status = 0;

@@ -306,8 +306,6 @@ struct netif_ap {
 	uint8_t rx_spatial_streams;
 	uint8_t tx_spatial_streams;
 
-	struct wifi_caps_element caps;
-
 	/* previous rcpi threshold value */
 	uint8_t prev_rcpi;
 
@@ -511,7 +509,6 @@ struct wifi_opclass_current_element {
 struct wifi_sta_element {
 	timestamp_t tsp;
 	uint8_t macaddr[6];
-	struct wifi_caps_element caps;
 	uint32_t dl_rate;             /* latest data rate in Kbps: ap -> sta */
 	uint32_t ul_rate;             /* latest data rate in Kbps: sta -> ap */
 	unsigned long ul_utilization; /* time in msecs for receive from sta */

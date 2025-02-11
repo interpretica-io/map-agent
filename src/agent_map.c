@@ -872,8 +872,7 @@ static uint32_t get_basic_bssid_info(struct netif_ap *ap)
 	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_SPECTRUM_MGMT);
 
 	/* Capabilities: QoS */
-	if (ap->caps.wmm) /* assuming same across whole mesh */
-		agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_WMM);
+	agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_WMM);
 
 	/* Capabilities: APSD: 0 */
 	// agent_bssid_info_set(bssid_info, BSSID_INFO_CAP_APSD);
