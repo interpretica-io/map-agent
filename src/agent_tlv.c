@@ -2122,15 +2122,15 @@ int fill_steering_policy_from_tlv(struct agent *a,
 			continue;
 
 		snprintf(buf, sizeof(buf), "%d", steer_policy);
-		uci_set_wireless_interface_option("agent", "radio", "device",
+		uci_set_wireless_interface_option("mapagent", "radio", "device",
 			re->name, "steer_policy", buf);
 
 		snprintf(buf, sizeof(buf), "%d", util_threshold);
-		uci_set_wireless_interface_option("agent", "radio", "device",
+		uci_set_wireless_interface_option("mapagent", "radio", "device",
 			re->name, "util_threshold", buf);
 
 		snprintf(buf, sizeof(buf), "%d", rcpi_threshold);
-		uci_set_wireless_interface_option("agent", "radio", "device",
+		uci_set_wireless_interface_option("mapagent", "radio", "device",
 			re->name, "rcpi_threshold", buf);
 	}
 
