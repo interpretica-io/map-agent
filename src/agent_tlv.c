@@ -277,7 +277,9 @@ int agent_gen_ap_vht_caps(struct agent *a, struct cmdu_buff *cmdu,
 	int ret;
 	struct tlv *t;
 	struct tlv_ap_vht_cap *data;
-	struct netif_ap *ap;
+
+	if (!(re->ap_caps.wifi_caps.valid & WIFI_CAP_VHT_VALID))
+		return -1;
 
 	t = cmdu_reserve_tlv(cmdu, 30);
 	if (!t)
@@ -285,15 +287,11 @@ int agent_gen_ap_vht_caps(struct agent *a, struct cmdu_buff *cmdu,
 
 	t->type = MAP_TLV_AP_VHT_CAPABILITIES;
 	t->len = sizeof(*data);
-	data = (struct tlv_ap_vht_cap *)t->data;
-	ap = wifi_radio_to_ap(a, re);
-	if (!ap)
-		return -1;
 
+	data = (struct tlv_ap_vht_cap *)t->data;
+
+	memcpy(data, &re->ap_caps.vht_cap, sizeof(*data));
 	memcpy(data->radio, re->macaddr, 6);
-	data->tx_mcs_supported = BUF_GET_BE16(ap->caps.vht[0]);
-	data->rx_mcs_supported = BUF_GET_BE16(ap->caps.vht[2]);
-	memcpy(data->cap, &ap->caps.vht[4], 2);
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
