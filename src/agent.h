@@ -815,6 +815,17 @@ struct wifi_radio_element {
 			uint8_t mcs[12];
 			uint8_t cap[2];
 		} he_cap;
+
+		struct {
+			uint8_t caps;
+			uint8_t mcs[12];
+			uint8_t mcs_len;
+			uint8_t beamform_caps;
+			uint8_t max_mu_mimo_users;
+			uint8_t max_dl_ofdma_users;
+			uint8_t max_ul_ofdma_users;
+			uint8_t other_caps;
+		} wifi6_cap;
 	} ap_caps;
 
 	struct agent_wifi_caps sta_caps;

@@ -5304,13 +5304,65 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 
 	out->he_cap.cap[0] |= (rx_nss - 1) << 5;
 	out->he_cap.cap[0] |= (tx_nss - 1) << 2;
-
 }
+
+#if (EASYMESH_VERSION > 2)
+static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi_caps *out)
+{
+	int i;
+
+	/* First copy from caps_he */
+	if (out->he_cap.cap[0] & HE_160_MASK)
+		out->wifi6_cap.caps |= HE160_SUPPORTED;
+	if (out->he_cap.cap[0] & HE_8080_MASK)
+		out->wifi6_cap.caps |= HE8080_SUPPORTED;
+
+	out->wifi6_cap.mcs_len = out->he_cap.mcs_len;
+	out->wifi6_cap.caps |= (out->wifi6_cap.mcs_len & MCS_NSS_LEN_MASK);
+
+	for (i = 0; i < out->he_cap.mcs_len; i++) {
+		if (i > sizeof(out->wifi6_cap.mcs))
+			break;
+		out->wifi6_cap.mcs[i] = out->he_cap.mcs[i];
+	}
+
+	/* Parse wifi_caps phy/mac and set more */
+	if (in->byte_phy[3] & BIT(7))
+		out->wifi6_cap.beamform_caps |= SU_BEAMFORMER_SUPPORTED;
+	if (in->byte_phy[4] & BIT(9))
+		out->wifi6_cap.beamform_caps |= SU_BEAMFORMEE_SUPPORTED;
+	if (in->byte_phy[4] & BIT(1))
+		out->wifi6_cap.beamform_caps |= MU_B_FORMER_STATUS_SUPPORTED;
+	if (in->byte_phy[4] & (BIT(2) | BIT(3) | BIT(4)))
+		out->wifi6_cap.beamform_caps |= B_FORMEE_STS_LE_80_SUPPORTED;
+	if (in->byte_phy[4] & (BIT(5) | BIT(6) | BIT(7)))
+		out->wifi6_cap.beamform_caps |= B_FORMEE_STS_GT_80_SUPPORTED;
+	if (in->byte_phy[2] & BIT(6))
+		out->wifi6_cap.beamform_caps |= UL_MU_MIMO_SUPPORTED;
+	if (in->byte_mac[3] & BIT(2))
+		out->wifi6_cap.beamform_caps |= DL_OFDMA_SUPPORTED;
+	if (in->byte_mac[3] & BIT(2))
+		out->wifi6_cap.beamform_caps |= UL_OFDMA_SUPPORTED;
+
+	if (in->byte_mac[0] & BIT(1))
+		out->wifi6_cap.other_caps |= TWT_REQUESTER_SUPPORTED;
+	if (in->byte_mac[0] & BIT(2))
+		out->wifi6_cap.other_caps |= TWT_RESPONDER_SUPPORTED;
+}
+#else
+static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi_caps *out)
+{
+	UNUSED(in);
+	UNUSED(out);
+}
+#endif
 
 static int generate_agent_wifi_caps(struct agent_wifi_caps *caps)
 {
-	if (caps->wifi_caps.valid & WIFI_CAP_HE_VALID)
+	if (caps->wifi_caps.valid & WIFI_CAP_HE_VALID) {
 		generate_agent_caps_he(&caps->wifi_caps.he, caps);
+		generate_agent_caps_wifi6(&caps->wifi_caps.he, caps);
+	}
 
 	return 0;
 }
