@@ -5328,6 +5328,7 @@ static void generate_agent_caps_vht(struct wifi_caps_vht *in, struct tlv_ap_vht_
 		out->cap[1] |= VHT_8080_MASK;
 }
 
+#if (EASYMESH_VERSION > 2)
 static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_caps *out)
 {
 	uint16_t *rx_mcs, *tx_mcs;
@@ -5380,7 +5381,6 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 	out->he_cap.cap[0] |= (tx_nss - 1) << 2;
 }
 
-#if (EASYMESH_VERSION > 2)
 static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi_caps *out)
 {
 	int i;
@@ -5425,6 +5425,11 @@ static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi
 }
 #else
 static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi_caps *out)
+{
+	UNUSED(in);
+	UNUSED(out);
+}
+static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_caps *out)
 {
 	UNUSED(in);
 	UNUSED(out);
