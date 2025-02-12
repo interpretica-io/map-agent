@@ -17,6 +17,7 @@ AGENT_OBJS = \
 	timer.o \
 	wifi_ubus.o \
 	wifi_opclass.o \
+	wifi_caps.o \
 	wifi_scanresults.o \
 	wifi.o \
 	steer_rules.o \
