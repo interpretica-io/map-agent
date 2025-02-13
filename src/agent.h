@@ -402,7 +402,7 @@ struct bsta_mld {
 	uint8_t bssid[6];
 	char ifname[16];
 
-	struct netif_bk *bk;
+	struct netif_bk bk;
 
 	bool str_enabled;
 	bool nstr_enabled;
@@ -765,7 +765,6 @@ struct wifi_radio_element {
 
 	/** AP-Autoconfig */
 	enum autocfg_state state;
-	bool onboarded;
 	bool dedicated_backhaul;
 	struct wsc_data autconfig;
 	uint16_t mid;
@@ -813,7 +812,8 @@ struct wifi_radio_element {
 	struct timespec last_scan_tsp;
 
 	struct list_head aplist;
-	struct netif_bk *bk;
+	bool has_bsta;
+	struct netif_bk bk;
 	struct list_head list;
 };
 

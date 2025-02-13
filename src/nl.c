@@ -590,9 +590,9 @@ static void ts_configure(struct agent *a)
 
 
 		/* Backhaul stations */
-		if (re->bk) {
-			dbg("BK name %s\n", re->bk->ifname);
-			tsif = ts_configure_iface(ts, re->bk->ifname, 0);
+		if (re->has_bsta) {
+			dbg("BK name %s\n", re->bk.ifname);
+			tsif = ts_configure_iface(ts, re->bk.ifname, 0);
 			if (tsif)
 				tsif->is_bsta = true;
 		}

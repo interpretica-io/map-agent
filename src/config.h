@@ -218,7 +218,6 @@ enum runfreq {
 struct agent_config_radio {
 	char name[16];
 	enum wifi_band band;
-	bool onboarded;
 	bool dedicated_backhaul;
 	uint16_t encryption;
 	uint8_t steer_policy;
@@ -392,7 +391,7 @@ struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 #endif
 
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded, struct wsc_ext *exts);
+		struct wps_credential *out, struct wsc_ext *exts);
 int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
 int config_calc_ifname(struct agent_config *cfg, char *device,
 		uint8_t index, char *ifname);

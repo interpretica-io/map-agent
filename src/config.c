@@ -977,7 +977,7 @@ static char *get_separator(char *netdev)
 
 /* TODO: batch the changes arther than commit oneby one */
 int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, bool onboarded, struct wsc_ext *exts)
+		struct wps_credential *out, struct wsc_ext *exts)
 {
 	bool ret;
 	char auth_type_str[20] = {0};
@@ -1284,12 +1284,6 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 
 				wifi_apply_iface_cfg(bk->name, auth_type_str,
 							ssid, network_key);
-				uci_set_wireless_interface_option("mapagent",
-								  "radio",
-								  "device",
-								  bk->device,
-								  "onboarded",
-								  "1");
 			}
 		}
 	}
@@ -2614,7 +2608,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		WIFI_RADIO_DEVICE,
 		WIFI_RADIO_BAND,
 		WIFI_RADIO_ENCRYPTION,
-		WIFI_RADIO_ONBOARDED,
 		WIFI_RADIO_DEDICATED,
 		WIFI_RADIO_STEER_POLICY,
 		WIFI_RADIO_UTIL_THRESHOLD,
@@ -2637,7 +2630,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		{ .name = "device", .type = UCI_TYPE_STRING },
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "encryption", .type = UCI_TYPE_LIST },
-		{ .name = "onboarded", .type = UCI_TYPE_STRING },
 		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
 		{ .name = "steer_policy", .type = UCI_TYPE_STRING },
 		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
@@ -2709,11 +2701,6 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		}
 		else
 			n->band = BAND_UNKNOWN;
-
-		if (tb[WIFI_RADIO_ONBOARDED]) {
-			n->onboarded = atoi(tb[WIFI_RADIO_ONBOARDED]->v.string) == 1 ?
-									true : false;
-		}
 
 		if (tb[WIFI_RADIO_ENCRYPTION]) {
 			struct uci_element *xi;

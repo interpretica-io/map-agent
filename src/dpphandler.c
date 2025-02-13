@@ -445,11 +445,8 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			radio = agent_get_radio_by_name(a, bk->ifname);
 			if (!radio)
 				continue;
-
-			radio->onboarded = 1;
-			uci_set_wireless_interface_option("mapagent", "radio", "device",
-					radio->name, "onboarded", "1");
 		}
+
 		agent_exec_platform_scripts("bsta_to_wireless");
 		dpp_send_event(a);
 		break;

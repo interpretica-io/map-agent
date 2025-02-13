@@ -384,11 +384,11 @@ void dpp_send_chirp(atimer_t *t)
 	dump(a->pa_frame, a->pa_framelen, "Presence Announcement");
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 		int i, channel;
 		uint32_t freq;
 
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 
 		if (!bk->cfg || !bk->dpp_cfg || bk->cfg->onboarded) {

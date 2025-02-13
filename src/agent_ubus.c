@@ -965,7 +965,11 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 		void *tt, *ttt;
 		char mac[18] = {0};
 		int i;
-		bk = re->bk;
+
+		if (!re->has_bsta)
+			continue;
+
+		bk = &re->bk;
 
 		tt = blobmsg_open_table(&bb, "");
 		blobmsg_add_string(&bb, "ifname", bk->ifname);

@@ -1691,21 +1691,21 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 	agent_exec_platform_scripts(fmt);
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (!re->bk || !re->bk->is_affiliated_sta)
+		if (!re->has_bsta || !re->bk.is_affiliated_sta)
 			continue;
 
-		if (!(re->bk->cfg->band & band))
+		if (!(re->bk.cfg->band & band))
 			continue;
 
-		re->bk->cfg->band &= ~band;
+		re->bk.cfg->band &= ~band;
 
-		if (re->bk->cfg->band) {
+		if (re->bk.cfg->band) {
 			break;
 		}
 
 #if 0
 		/* TODO: FIXME: proper MLD BSTA cleanup needed */
-		clean_bk(re->bk->cfg);
+		clean_bk(re->bk.cfg);
 		clear_bk(a, re->bk);
 		re->bk = NULL;
 #endif
@@ -2425,11 +2425,11 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	agent_config_mld_rem_bsta_all(&a->cfg);
 	/* structs: remove all affiliated bstas from bsta mld */
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 
-		if (!re->bk->cfg->is_mld_netdev && re->bk->is_affiliated_sta)
-			wifi_sta_mld_del_bsta(a, re->bk);
+		if (!re->bk.cfg->is_mld_netdev && re->bk.is_affiliated_sta)
+			wifi_sta_mld_del_bsta(a, &re->bk);
 	}
 
 	num_affiliated_bstas = tlv_data[offset++];
@@ -2750,8 +2750,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			goto teardown;
 		}
 
-		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out,
-				radio->onboarded, &exts);
+		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out, &exts);
 		if (ret) {
 			err("Failure to apply M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",
@@ -3795,7 +3794,7 @@ int agent_config_channel_preference(struct agent *a,
 
 static bool agent_radio_has_active_bsta(struct agent *a, struct wifi_radio_element *re)
 {
-	if (re->bk && re->bk->connected)
+	if (re->has_bsta && re->bk.connected)
 		return true;
 
 	return false;

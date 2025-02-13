@@ -151,9 +151,9 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 	struct netif_bk *best = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 
 		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
@@ -169,7 +169,7 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 	}
 #if (EASYMESH_VERSION >= 6)
 	if (a->has_bstamld) {
-		struct netif_bk *bk = a->bstamld.bk;
+		struct netif_bk *bk = &a->bstamld.bk;
 
 		if (!bk->cfg->enabled || !bk->connected)
 			return best;
@@ -186,8 +186,8 @@ uint8_t dynbh_get_best_bsta_priority(struct agent *a)
 	uint8_t best = 255;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (re->bk && re->bk->cfg && re->bk->cfg->priority < best)
-			best = re->bk->cfg->priority;
+		if (re->has_bsta && re->bk.cfg && re->bk.cfg->priority < best)
+			best = re->bk.cfg->priority;
 	}
 
 	return best;
@@ -295,9 +295,9 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 			struct wifi_radio_element *re;
 
 			list_for_each_entry(re, &a->radiolist, list) {
-				struct netif_bk *bk = re->bk;
+				struct netif_bk *bk = &re->bk;
 
-				if (!re->bk)
+				if (!re->has_bsta)
 					continue;
 
 				if (!bk->cfg->enabled || bk->connected)
@@ -484,9 +484,9 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 	struct wifi_radio_element *re;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 
 		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
@@ -522,10 +522,10 @@ void agent_check_bsta_connections(struct agent *a)
 	list_for_each_entry(re, &a->radiolist, list) {
 		void (*cb)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
 		wifi_object_t uobjid = WIFI_OBJECT_INVALID;
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 		char objname[32] = {0};
 
-		if (!bk)
+		if (!re->has_bsta)
 			continue;
 
 		snprintf(objname, 31, "wifi.bsta.%s", bk->ifname);
@@ -549,9 +549,9 @@ void agent_check_bsta_connections(struct agent *a)
 	agent_config_reload(a);
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 #if (EASYMESH_VERSION >= 6)
 		if (bk->is_affiliated_sta && !bk->cfg->is_mld_netdev)
@@ -565,7 +565,8 @@ void agent_check_bsta_connections(struct agent *a)
 
 #if (EASYMESH_VERSION >= 6)
 	if (a->has_bstamld) {
-		struct netif_bk *bk = a->bstamld.bk;
+		struct netif_bk *bk = &a->bstamld.bk;
+
 		agent_manage_bsta(a, bk);
 
 		if (bk->connected)
@@ -606,11 +607,11 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 					ifname);
 
 			list_for_each_entry(re, &a->radiolist, list) {
-				if (!re->bk)
+				if (!re->has_bsta)
 					continue;
 
-				if (if_isbridge_interface(re->bk->ifname))
-					wifi_mod_bridge(a, re->bk, false);
+				if (if_isbridge_interface(re->bk.ifname))
+					wifi_mod_bridge(a, &re->bk, false);
 			}
 
 			wifi_mod_bridge(a, bk, true);
@@ -639,16 +640,16 @@ bool agent_is_bsta_connected(struct agent *a)
 	struct wifi_radio_element *re;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (!re->bk)
+		if (!re->has_bsta)
 			continue;
 
-		if (re->bk->connected)
+		if (re->bk.connected)
 			return true;
 	}
 
 #if (EASYMESH_VERSION >= 6)
 	if (a->has_bstamld) {
-		return a->bstamld.bk->connected;
+		return a->bstamld.bk.connected;
 	}
 #endif
 

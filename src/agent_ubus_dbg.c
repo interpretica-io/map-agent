@@ -158,9 +158,9 @@ static int dbg_bsta_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "backhauls");
 	list_for_each_entry(re, &agent->radiolist, list) {
-		struct netif_bk *bk = re->bk;
+		struct netif_bk *bk = &re->bk;
 
-		if (!bk->cfg)
+		if (!bk->cfg || !re->has_bsta)
 			continue;
 
 		t = blobmsg_open_table(&bb, "");
