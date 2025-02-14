@@ -5645,8 +5645,7 @@ struct netif_ap *netif_alloc_ap(const char *ifname)
 	INIT_LIST_HEAD(&n->stalist);
 	INIT_LIST_HEAD(&n->nbrlist);
 	INIT_LIST_HEAD(&n->restrict_stalist);
-
-	snprintf(n->ifname, 15, "%s", ifname);
+	snprintf(n->ifname, sizeof(n->ifname), "%s", ifname);
 
 	timer_init(&n->nbr_timer, refresh_neighbor_list);
 	timer_init(&n->bss_timer, refresh_bssinfo);
@@ -7140,6 +7139,35 @@ refresh_interval:
 			cfg->pcfg->report_interval * 1000);
 }
 
+/* remove passed interface from mapagent and wireless config, if present */
+static int wifi_clean_iface(const char *ifname)
+{
+	char fmt[128] = {0};
+
+	snprintf(fmt, sizeof(fmt), "clean_stale_ifaces %s", ifname);
+	agent_exec_platform_scripts(fmt);
+
+	dbg("|%s:%d| Cleaned interface %s\n", __func__, __LINE__, ifname);
+	return 0;
+}
+
+/* remove all torndown interfaces on radio from config/memory */
+int wifi_clean_torndown_ifaces(struct agent *a, struct wifi_radio_element *re)
+{
+	struct netif_ap *ap = NULL, *ap_tmp;
+
+	list_for_each_entry_safe(ap, ap_tmp, &re->aplist, list) {
+		if (!ap->torndown)
+			continue;
+
+		wifi_clean_iface(ap->ifname);
+		clean_ap(ap->cfg);
+		netif_free(ap);
+	}
+
+	return 0;
+}
+
 void clear_sta(struct sta *s)
 {
 	dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
@@ -7191,8 +7219,6 @@ void clear_restrict_stalist(struct netif_ap *p)
 		free(rs);
 	}
 }
-
-
 
 static void netif_reset(struct netif_ap *ap)
 {

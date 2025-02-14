@@ -1095,6 +1095,9 @@ void reschedule_nbrlist_update(struct netif_ap *ap);
 void agent_disable_local_cntlr(struct agent *a);
 void agent_schedule_fh_disable(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
+
+int wifi_clean_torndown_ifaces(struct agent *a, struct wifi_radio_element *re);
+
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
 void clear_sta(struct sta *s);

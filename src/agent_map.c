@@ -1717,34 +1717,19 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
-	struct netif_apcfg *ap;
+	struct netif_apcfg *apcfg;
 
-	list_for_each_entry(ap, &a->cfg.aplist, list) {
-		struct netif_ap *f;
+	/* teardown configs */
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+		struct netif_ap *ap;
 
-		if (strncmp(ap->device, device, sizeof(ap->device) - 1))
+		if (strncmp(apcfg->device, device, sizeof(apcfg->device) - 1))
 			continue;
 
-		wifi_teardown_iface(ap->name);
-		f = agent_get_ap_by_ifname(a, ap->name);
-		if (f)
-			f->torndown = true;
-	}
-
-	agent_config_reload(a);
-	return 0;
-}
-
-int wifi_teardown_map_ifaces_by_band(struct agent *a, enum wifi_band band)
-{
-	struct netif_apcfg *ap = NULL, *ap_tmp;
-
-	list_for_each_entry_safe(ap, ap_tmp, &a->cfg.aplist, list) {
-		if (ap->band != band)
-			continue;
-
-		wifi_teardown_iface(ap->name);
-		clean_ap(ap);
+		wifi_teardown_iface(apcfg->name);
+		ap = agent_get_ap_by_ifname(a, apcfg->name);
+		if (ap)
+			ap->torndown = true;
 	}
 
 	agent_config_reload(a);
@@ -2788,6 +2773,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
+	wifi_clean_torndown_ifaces(a, radio);
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
