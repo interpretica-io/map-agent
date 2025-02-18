@@ -67,7 +67,7 @@ all: $(EXECS) extensions
 mapagent: $(OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-dynbh/dynbhd: dynbh/dynbh.o dynbh/dbh_nl.o dynbh/dbh_config.o
+dynbh/dynbhd: $(OBJS) dynbh/dynbh.o dynbh/dbh_nl.o dynbh/dbh_config.o
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 extensions:

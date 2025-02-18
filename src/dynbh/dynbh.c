@@ -21,11 +21,19 @@
 
 #include "dbh_config.h"
 #include "dbh_nl.h"
+#include "../utils/utils.h"
+
+#define DBH_MAX_ETHPORTS 16
 
 #ifndef BIT
 #define BIT(n)	(1U << (n))
 #endif
 
+const char *PROG_NAME = "dynbhd";
+int verbose = 2;
+bool syslogging;
+bool usefifo;
+const char *outfile_path;
 const char *objname;
 
 #define map_plugin			IEEE1905_OBJECT_MULTIAP
@@ -329,21 +337,19 @@ void free_ethport_search(struct ethport *ap)
 }
 
 
-/* eth event handler */
-static void ethport_event_handler(void *agent, struct blob_attr *msg)
+/* network.device event handler */
+static void netdev_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, link[8] = {0};
 	struct dynbh_ctx *a = (struct dynbh_ctx *) agent;
-	struct blob_attr *tb[4];
-	static const struct blobmsg_policy ev_attr[4] = {
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy ev_attr[2] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "link", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "speed", .type = BLOBMSG_TYPE_TABLE },
-		[3] = { .name = "duplex", .type = BLOBMSG_TYPE_TABLE },
 	};
 	bool up, down;
 
-	blobmsg_parse(ev_attr, 4, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1]) /* only need ifname and link status */
 		return;
@@ -359,9 +365,7 @@ static void ethport_event_handler(void *agent, struct blob_attr *msg)
 
 		ap = ethport_by_ifname(a, ifname);
 		if (!ap) {
-			ap = alloc_ethport_search(a, ifname);
-			if (!ap)
-				return;
+			return;
 		}
 
 		ap->connected = true;
@@ -483,7 +487,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		const char *ev_type;
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
 	} evs[] = {
-		{ "ethport", ethport_event_handler },
+		{ "network.device", netdev_event_handler },
 #ifdef PERSIST_CONTROLLER
 		{ "map.agent", mapagent_event_handler },
 #endif
@@ -1022,9 +1026,8 @@ int read_queries(struct dynbh_ctx *priv)
 		//fprintf(stderr, "Retrieved ifname of length %lu:\n", read);
 		fprintf(stderr, "|%s:%d| %s\n", __func__, __LINE__, ifname);
 
-		ap = alloc_ethport_search(priv, ifname);
+		ap = ethport_by_ifname(priv, ifname);
 		if (!ap) {
-			//free(ifname);
 			continue;
 		}
 
@@ -1038,7 +1041,6 @@ int read_queries(struct dynbh_ctx *priv)
 
 		/* remove iface from brdige */
 		delif(ap);
-		//free(ifname);
 	}
 
 	fclose(fp);
@@ -1128,13 +1130,15 @@ int cntlr_publish_object(struct dynbh_ctx *c, const char *objname)
 	return 0;
 }
 
-
 int main(int argc, char **argv)
 {
-	struct dynbh_ctx *priv;
 	const char *ubus_socket = NULL;
-	int ch;
+	struct dynbh_ctx *priv;
+	char ifs[DBH_MAX_ETHPORTS][16] = {0};
+	int num = 0;
 	int ret;
+	int ch;
+	int i;
 
 	while ((ch = getopt(argc, argv, "s:o:")) != -1) {
 		switch (ch) {
@@ -1165,11 +1169,14 @@ int main(int argc, char **argv)
 
 	ubus_add_uloop(priv->ctx);
 	dbh_config_load(priv);
-
 	priv->oid = 0xdeadbeaf;
 
+	get_ethportslist(&num, ifs);
+	for (i = 0; i < num; i++)
+		alloc_ethport_search(priv, ifs[i]);
+
 	priv->evh.cb = agent_event_handler;
-	ubus_register_event_handler(priv->ctx, &priv->evh, "ethport");
+	ubus_register_event_handler(priv->ctx, &priv->evh, "network.device");
 #ifdef PERSIST_CONTROLLER
 	ubus_register_event_handler(priv->ctx, &priv->evh, "map.agent");
 #endif

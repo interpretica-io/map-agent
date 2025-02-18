@@ -37,6 +37,8 @@
 
 struct json_object;
 
+#define BOARD_JSON_PATH		"/etc/board.json"
+
 #ifndef IEEE80211_FREQUENCY_BAND_6_GHZ
 #define IEEE80211_FREQUENCY_BAND_6_GHZ	0x03
 #endif
@@ -619,4 +621,96 @@ uint8_t *blobattrtob(struct blob_attr *attr, uint8_t *out, int size)
 		return NULL;
 
 	return strtob(blobmsg_data(attr), len, out);
+}
+
+int get_ethportslist(int *num, char ifs[][16])
+{
+	struct blob_buf bb = { 0 };
+	static const struct blobmsg_policy attr[] = {
+		[0] = { .name = "model", .type = BLOBMSG_TYPE_TABLE },
+		[1] = { .name = "network", .type = BLOBMSG_TYPE_TABLE },
+		[2] = { .name = "system", .type = BLOBMSG_TYPE_TABLE },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(attr)];
+
+	*num = 0;
+
+	blob_buf_init(&bb, 0);
+
+	if (!blobmsg_add_json_from_file(&bb, BOARD_JSON_PATH)) {
+		fprintf(stderr, "%s: Failed to parse %s\n", __func__, BOARD_JSON_PATH);
+		goto out;
+	}
+
+	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blob_data(bb.head), blob_len(bb.head));
+
+	if (tb[1]) {
+		static const struct blobmsg_policy net_attr[] = {
+			[0] = { .name = "lan", .type = BLOBMSG_TYPE_TABLE },
+			[1] = { .name = "wan", .type = BLOBMSG_TYPE_TABLE },
+		};
+		struct blob_attr *tb1[ARRAY_SIZE(net_attr)];
+
+		blobmsg_parse(net_attr, ARRAY_SIZE(net_attr), tb1, blobmsg_data(tb[1]), blobmsg_data_len(tb[1]));
+
+		if (tb1[0]) {
+			static const struct blobmsg_policy lan_attr[] = {
+				[0] = { .name = "ports", .type = BLOBMSG_TYPE_ARRAY },
+				[1] = { .name = "protocol", .type = BLOBMSG_TYPE_STRING },
+			};
+			struct blob_attr *tb2[ARRAY_SIZE(lan_attr)];
+
+			blobmsg_parse(lan_attr, ARRAY_SIZE(lan_attr), tb2, blobmsg_data(tb1[0]), blobmsg_data_len(tb1[0]));
+			if (tb2[0]) {
+				struct blob_attr *port;
+				int rem;
+
+				blobmsg_for_each_attr(port, tb2[0], rem) {
+					char *ifname = blobmsg_data(port);
+
+					if (!ifname || (ifname[0] == '.' &&
+					    (ifname[1] == '\0' ||
+					    (ifname[1] == '.' &&
+					    ifname[2] == '\0')))) {
+						continue;
+					}
+
+					strncpy(ifs[*num], ifname, 15);
+					ifs[*num][15] = '\0';
+					*num += 1;
+				}
+			}
+		}
+
+		if (tb1[1]) {
+			static const struct blobmsg_policy wan_attr[] = {
+				[0] = { .name = "device", .type = BLOBMSG_TYPE_STRING },
+				[1] = { .name = "protocol", .type = BLOBMSG_TYPE_STRING },
+			};
+			struct blob_attr *tb2[ARRAY_SIZE(wan_attr)];
+
+			blobmsg_parse(wan_attr, ARRAY_SIZE(wan_attr), tb2, blobmsg_data(tb1[1]), blobmsg_data_len(tb1[1]));
+
+			if (tb2[0]) {
+				char *ifname = blobmsg_data(tb2[0]);
+
+				if (ifname || (ifname[0] != '.' &&
+				    (ifname[1] != '\0' ||
+				    (ifname[1] != '.' &&
+				    ifname[2] != '\0')))) {
+					strncpy(ifs[*num], ifname, 15);
+					ifs[*num][15] = '\0';
+					*num += 1;
+				}
+
+			}
+		}
+
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+out:
+	blob_buf_free(&bb);
+	return -1;
 }
