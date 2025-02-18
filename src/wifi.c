@@ -179,12 +179,23 @@ int wifi_chan_switch(const char *ifname, struct chan_switch_param *param)
 	return ret;
 }
 
-int wifi_restrict_sta(const char *ifname, uint8_t *sta, int enable)
+int wifi_restrict_sta(const char *ifname, enum wifi_band band, uint8_t *sta, bool block_sta)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
-	ret = wifi_ubus_restrict_sta(ctx, ifname, sta, enable);
+	ret = wifi_ubus_restrict_sta(ctx, ifname, band, sta, block_sta);
+
+	ubus_free(ctx);
+	return ret;
+}
+
+int wifi_get_restricted_stas(const char *ifname, enum wifi_band band, uint8_t *stas, int *num)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	ret = wifi_ubus_get_restricted_stas(ctx, ifname, band, stas, num);
 
 	ubus_free(ctx);
 	return ret;

@@ -73,12 +73,12 @@ struct steer_policy {
 };
 
 struct stax {
-	char macstring[32];	/* ':' separated mac address string */
+	uint8_t macaddr[6];
 	struct list_head list;
 };
 
-void stax_add_entry(struct list_head *h, char *sta_macstr);
-void stax_del_entry(struct list_head *h, char *sta_macstr);
+void stax_add_entry(struct list_head *h, uint8_t *macaddr);
+void stax_del_entry(struct list_head *h, uint8_t *macaddr);
 
 enum agent_steer_policy {
 	AGENT_STEER_DISALLOW,		/* agent shall not steer based on rcpi */

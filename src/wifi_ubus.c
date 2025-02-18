@@ -854,18 +854,33 @@ out:
 }
 
 int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
-			   uint8_t *macaddr, int enable)
+			   enum wifi_band band, uint8_t *macaddr, bool block_sta)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	char macstr[18] = {};
+	char bandstr[3] = {};
 	uint32_t id;
 	int ret;
-	void *t;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
-	trace("[%s] restrict sta " MACFMT " %s\n",
-		  ifname, MAC2STR(macaddr), enable ? "enable" : "disable");
+
+	switch (band) {
+	case BAND_2:
+		snprintf(bandstr, sizeof(bandstr), "2g");
+		break;
+	case BAND_5:
+		snprintf(bandstr, sizeof(bandstr), "5g");
+		break;
+	case BAND_6:
+		snprintf(bandstr, sizeof(bandstr), "6g");
+		break;
+	default:
+		break;
+	}
+
+	trace("[%s] sta " MACFMT " %s\n",
+		  ifname, MAC2STR(macaddr), block_sta ? "block" : "unblock");
 
 	/* Get id from ap name */
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
@@ -875,14 +890,108 @@ int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
 
 	/* Setup required params */
 	blob_buf_init(&bb, 0);
-	t = blobmsg_open_array(&bb, "client");
-	blobmsg_add_string(&bb, "", macstr);
-	blobmsg_close_array(&bb, t);
-	blobmsg_add_u32(&bb, "enable", enable);
+	blobmsg_add_string(&bb, "client", macstr);
+	blobmsg_add_u32(&bb, "block", block_sta ? 1 : 0);
+	if (strlen(bandstr))
+		blobmsg_add_string(&bb, "band", bandstr);
 
-	ret = ubus_invoke(ubus_ctx, id, "assoc_control", bb.head, NULL, NULL, 1 * 1000);
+	ret = ubus_invoke(ubus_ctx, id, "block_sta", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
+out:
+	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	return ret;
+}
+
+struct restricted_stas_ctx {
+	uint8_t *stas; /* pointer to an array of 6byte mac addresses */
+	int num;
+	int max;
+	int status;
+};
+
+static void wifi_ubus_restricted_stas_cb(struct ubus_request *req,
+					 int type,
+					 struct blob_attr *msg)
+{
+	struct restricted_stas_ctx *ctx = req->priv;
+		static const struct blobmsg_policy restricted_stas_policy[] = {
+				[0] = { .name = "blocked", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(restricted_stas_policy)];
+	struct blob_attr *cur;
+	int num = 0;
+	int rem;
+
+	blobmsg_parse(restricted_stas_policy, ARRAY_SIZE(restricted_stas_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+		if (WARN_ON(num >= ctx->max))
+			break;
+
+		hwaddr_aton(blobmsg_get_string(cur), &ctx->stas[num * 6]);
+		num++;
+	}
+
+	ctx->num = num;
+	ctx->status = 0;
+}
+
+int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx, const char *ifname,
+				  enum wifi_band band, uint8_t *stas, int *num)
+{
+	struct blob_buf bb = {};
+	char name[256] = {};
+	char bandstr[3] = {};
+	struct restricted_stas_ctx ctx = {
+		.stas = stas,
+		.num = 0,
+		.max = *num,
+	};
+	uint32_t id;
+	int ret;
+
+	switch (band) {
+	case BAND_2:
+		snprintf(bandstr, sizeof(bandstr), "2g");
+		break;
+	case BAND_5:
+		snprintf(bandstr, sizeof(bandstr), "5g");
+		break;
+	case BAND_6:
+		snprintf(bandstr, sizeof(bandstr), "6g");
+		break;
+	default:
+		break;
+	}
+
+	trace("[%s] %s %s\n", ifname, __func__, bandstr);
+
+	/* Get id from ap name */
+	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	if (strlen(bandstr))
+		blobmsg_add_string(&bb, "band", bandstr);
+
+	ret = ubus_invoke(ubus_ctx, id, "blocked_stas", bb.head,
+			  wifi_ubus_restricted_stas_cb, &ctx, 1 * 1000);
+
+	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
+
+	*num = ctx.num;
 out:
 	trace("[%s] %s ret %d\n", ifname, __func__, ret);
 	return ret;

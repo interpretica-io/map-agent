@@ -47,6 +47,7 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "agent_ubus.h"
+#include "assoc_ctrl.h"
 #include "utils/allmac.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
@@ -4610,266 +4611,6 @@ int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 	return 0;
 }
 
-int agent_send_restrict_sta(void *agent, uint32_t count_sta,
-			    uint8_t client_sta[][6], struct netif_ap *ap,
-			    uint8_t enable)
-{
-	int ret = 0;
-	int i;
-
-	trace("agent: %s: --->\n", __func__);
-	if (!client_sta)
-		return -1;
-
-	for (i = 0; i < count_sta; i++) {
-		ret |= wifi_restrict_sta(ap->ifname, client_sta[i], enable);
-	}
-
-	return ret;
-}
-
-static void wifi_restrict_sta_timeout(atimer_t *t)
-{
-	struct netif_ap *ap;
-	struct restrict_sta_entry *s =
-		container_of(t, struct restrict_sta_entry, restrict_timer);
-	uint8_t client_sta_list[1][6];
-
-	trace("agent: %s: --->\n", __func__);
-	ap = s->vif;
-	if (!ap) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
-		return;
-	}
-
-	memcpy(client_sta_list[0], s->sta, 6);
-	agent_send_restrict_sta(ap->agent, 1, client_sta_list, ap, 1);
-	list_del(&s->list);
-	free(s);
-}
-
-int agent_check_start_validity_tmr(uint16_t validity_period,
-		uint32_t sta_count, uint8_t stalist[][6],
-		struct netif_ap *ap)
-{
-	uint32_t i = 0;
-	struct restrict_sta_entry *s, *tmp;
-	struct restrict_sta_entry *ss;
-
-	trace("agent: %s: --->\n", __func__);
-
-	if (stalist == NULL)
-		return -1;
-
-	for (i = 0; i < sta_count; i++) {
-		// check if the sta is already running a timer
-		// delete the timer
-		list_for_each_entry_safe(s, tmp, &ap->restrict_stalist, list) {
-			if (!memcmp(s->sta, stalist[i], 6)) {
-				timer_del(&s->restrict_timer);
-				list_del(&s->list);
-				free(s);
-			}
-		}
-
-		// If the timer is not already running
-		ss = calloc(1, sizeof(struct restrict_sta_entry));
-		if (ss) {
-			memcpy(ss->sta, stalist[i], 6);
-			//memcpy(ss->bssid, ap->bssid, 6);
-			ss->vif = ap;
-			timer_init(&ss->restrict_timer, wifi_restrict_sta_timeout);
-			timer_set(&ss->restrict_timer, validity_period * 1000);
-			list_add_tail(&ss->list, &ap->restrict_stalist);
-		}
-	}
-	return 0;
-}
-
-int agent_check_stop_validity_tmr(uint32_t sta_count, uint8_t stalist[][6],
-		struct netif_ap *ap)
-{
-	uint32_t i = 0;
-	struct restrict_sta_entry *s = NULL, *tmp = NULL;
-
-	trace("agent: %s: --->\n", __func__);
-
-	if (stalist == NULL)
-		return -1;
-
-	for (i = 0; i < sta_count; i++) {
-		// check if the sta is already running a timer
-		// delete the timer
-		list_for_each_entry_safe(s, tmp, &ap->restrict_stalist, list) {
-			if (s != NULL) {
-				if (!memcmp(s->sta, stalist[i], 6)) {
-					timer_del(&s->restrict_timer);
-					list_del(&s->list);
-					free(s);
-				}
-			}
-		}
-	}
-	return 0;
-}
-
-int agent_process_assoc_cntl_tlv(void *agent, uint8_t *p,
-				 struct cmdu_buff *cmdu)
-{
-	trace("agent: %s: --->\n", __func__);
-
-	struct tlv_client_assoc_ctrl_request *data =
-		(struct tlv_client_assoc_ctrl_request *)p;
-	struct agent *a = (struct agent *) agent;
-	uint32_t found = 0;
-	int l, m;
-	struct netif_ap *ap;
-	struct sta *s;
-	struct sta_error_response  sta_resp[MAX_STA];
-	uint32_t count = 0;
-	int offset = 0;
-	uint8_t sta_list[30][6];
-	uint16_t validity_period;
-	int ret = 0;
-
-	offset = sizeof(*data);
-	for (m = 0; m < data->num_sta; m++) {
-		memcpy(sta_list[m], &p[offset], 6);
-		offset += 6;
-	}
-
-	ap = agent_get_ap(a, data->bssid);
-	if (!ap) {
-		err("[%s:%d] BSSID not present", __func__, __LINE__);
-		ret = -1;
-	}
-
-	/* If bssid is backhaul BSS and STA addr. is ff:ff:ff:ff:ff:ff
-	 * block/unblock associations for all macs.
-	 */
-	if (!ret && (ap->cfg && ap->cfg->multi_ap & 0x01) && data->num_sta == 1 &&
-	    hwaddr_is_bcast(data->sta[0].macaddr)) {
-		bool disallow = false;
-
-		if (data->control == ASSOC_CTRL_BLOCK)
-			disallow = true;
-
-		trace("%s: %s assoc. for bBSS: " MACFMT " [%s]\n",
-			 __func__, disallow ? "Disallow" : "Allow", MAC2STR(data->bssid), ap->ifname);
-
-		ret = wifi_set_backhaul_bss_association_mode(ap->ifname, disallow);
-		if (!ret) {
-			ap->cfg->disallow_assoc = disallow;
-			uci_apply_bss_association_mode(ap->ifname, disallow);
-		}
-
-		return ret;
-	}
-
-	/* First validate that the STA has been sent for blocking */
-	if (!ret && data->control == 0x00) {
-
-		/* Here we validate if the sta is associated with the bssid
-		 * then we need to send an error TLV as the STA should not
-		 * be associated with the bssid for which the blocking mode
-		 * is set.
-		 */
-		for (l = 0; l < data->num_sta; l++) {
-			found = 0;
-			list_for_each_entry(s, &ap->stalist, list) {
-				trace("stalist: " MACFMT "\n",
-					MAC2STR(s->macaddr));
-				if (!memcmp(s->macaddr, sta_list[l], 6)) {
-					found = 1;
-					break;
-				}
-			}
-
-			/* If any of the STAs specified in the message
-			 * with Association Control field set to 0x00
-			 * is associated with the BSSID specified in the
-			 * same message (an error scenario), then for
-			 * each of those associated STAs, Agent shall
-			 * include an Error Code TLV with the reason set
-			 * to 0x01 and the STA MAC address field included.
-			 */
-			if (found == 1) {
-				dbg("STA client already associated with the bssid!\n");
-				memcpy(sta_resp[count].sta_mac, sta_list[l], 6);
-				sta_resp[count].response = 0x01;
-				count++;
-			}
-		}
-
-	} else if (!ret && data->control != 0x01) {
-		err("[%s:%d] Reserved mode is called!", __func__, __LINE__);
-		ret = -1;
-	}
-
-	/* If a Multi-AP Agent receives a Client Association Control
-	 * Request message, then it shall respond within one second
-	 * with a 1905 ACK message.
-	 */
-	send_1905_acknowledge(agent, cmdu->origin, cmdu_get_mid(cmdu),
-			      sta_resp, count);
-
-	if (!ret) {
-
-		if (data->control == 0x01) {
-			/* Unblock: ignore the validity timer value in the
-			 * request as the validity timer value is ignored
-			 * in the unblock case. Check if the validity timer
-			 * is running - in that case stop the validity timer
-			 */
-			ret = agent_check_stop_validity_tmr(data->num_sta,
-						sta_list, ap);
-
-			if (ret) {
-				err("[%s:%d] Error in stop validity tmr\n",
-						__func__, __LINE__);
-				goto out;
-			}
-		}
-
-		/* Call method with logic to block/unblock the STA */
-		ret = agent_send_restrict_sta(agent, data->num_sta,
-			sta_list, ap, data->control);
-
-		if (ret) {
-			err("[%s:%d] Error in agent_send_restrict_sta\n",
-					__func__, __LINE__);
-			goto out;
-		}
-
-		if (data->control == 0x00) {
-
-			validity_period = BUF_GET_BE16(data->validity_period);
-
-			/* Check if the validity timer value is not zero */
-			if (validity_period == 0) {
-				err("[%s:%d] Validity period is invalid\n",
-					__func__, __LINE__);
-				ret = -1;
-				goto out;
-			}
-
-			/* Block: start the timer for which the sta is
-			 * blocked as per the validity period also check
-			 * if the sta is already in the blocking list.
-			 */
-			ret = agent_check_start_validity_tmr(validity_period,
-					data->num_sta, sta_list, ap);
-
-			if (ret)
-				trace("[%s:%d] Error in start validity tmr\n",
-						__func__, __LINE__);
-		}
-	}
-
-out:
-	return ret;
-}
-
 static bool is_wildcard_bssid(uint8_t *bssid)
 {
 	uint8_t wildcard[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
@@ -4911,10 +4652,7 @@ static int agent_sta_disallowed(struct agent *a,
 		return -1;
 
 	list_for_each_entry(ex_sta, head, list) {
-		uint8_t xmac[6] = {0};
-
-		hwaddr_aton(ex_sta->macstring, xmac);
-		if (!memcmp(sta_mac, xmac, 6)) {
+		if (!memcmp(sta_mac, ex_sta->macaddr, 6)) {
 			dbg("STA " MACFMT " excluded from steering\n",
 			    MAC2STR(sta_mac));
 			disallowed = 1;
@@ -5612,7 +5350,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	while (idx < TLV_MAXNUM && tv[CLIENT_ASSOC_CONTROL_REQUEST_IDX][idx]) {
 		uint8_t *p = (uint8_t *)tv[CLIENT_ASSOC_CONTROL_REQUEST_IDX][idx++]->data;
 
-		ret = agent_process_assoc_cntl_tlv(agent, p, cmdu);
+		ret = assoc_ctrl_process_request(agent, p, cmdu);
 	}
 
 	return ret;

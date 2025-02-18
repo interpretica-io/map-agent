@@ -47,6 +47,7 @@
 #include "agent_tlv.h"
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
+#include "assoc_ctrl.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
 #include "config.h"
@@ -313,7 +314,6 @@ struct netif_ap *agent_get_ap_by_ifname(struct agent *a, const char *ifname)
 	return NULL;
 }
 
-
 struct sta *agent_get_sta(struct agent *a, uint8_t *sta)
 {
 	struct wifi_radio_element *re;
@@ -341,10 +341,10 @@ struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta)
 	struct wifi_radio_element *re;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			struct sta *s;
+			struct sta *s = NULL;
 
 			trace("Looking for STAs in bssid = " MACFMT "\n",
 					MAC2STR(ap->bssid));
@@ -684,10 +684,10 @@ struct netif_bk *agent_bsta_in_radio(struct agent *a,
 /* get netif_ap based on bssid */
 struct netif_ap *agent_get_ap(struct agent *a, uint8_t *bssid)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			if (hwaddr_equal(ap->bssid, bssid))
@@ -700,7 +700,7 @@ struct netif_ap *agent_get_ap(struct agent *a, uint8_t *bssid)
 
 struct netif_bk *agent_get_bsta_by_band(struct agent *a, enum wifi_band band)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (re->has_bsta && re->band == band)
@@ -763,7 +763,7 @@ struct netif_wds *agent_get_wds_by_ifname(struct agent *a, const char *ifname)
 
 void agent_link_ap_to_cfg(struct agent *a)
 {
-	struct netif_apcfg *acfg;
+	struct netif_apcfg *acfg = NULL;
 
 	list_for_each_entry(acfg, &a->cfg.aplist, list) {
 		struct netif_ap *f;
@@ -776,13 +776,28 @@ void agent_link_ap_to_cfg(struct agent *a)
 	}
 }
 
-
-void agent_config_load_post_action(struct agent *a)
+static void agent_config_load_post_action(struct agent *a)
 {
+	struct wifi_radio_element *re = NULL;
+
 	agent_link_ap_to_cfg(a);
 
 	if (a->cfg.pcfg)
 		a->pvid = a->cfg.pcfg->pvid;
+
+	/* Update restrict_stalist from assoc_ctrllist */
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *p = NULL;
+
+		list_for_each_entry(p, &re->aplist, list) {
+
+			/* Copy restrictions from cfg to runtime */
+			assoc_ctrl_sync_from_config(a, p);
+
+			/* Block STAs in WiFi */
+			assoc_ctrl_apply_restriction(a, p);
+		}
+	}
 }
 
 int agent_config_reload(struct agent *a)
@@ -1540,7 +1555,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 {
 	struct netif_ap *vif = s->vif;
 	struct agent *a = vif->agent;
-	struct stax *x;
+	struct stax *x = NULL;
 
 	if (!a->cfg.pcfg) {
 		/* Do nothing */
@@ -1555,12 +1570,7 @@ static int maybe_steer_sta(struct sta *s, unsigned int *res,
 	 * flag exclude whenever cfg is updated to exclude a STA.
 	 */
 	list_for_each_entry(x, &a->cfg.pcfg->steer_excludelist, list) {
-		unsigned char xmac[6] = {0};
-		int m_len;
-
-		hwaddr_aton(x->macstring, xmac);
-		m_len = strlen(x->macstring) == 17 ? 6 : strlen(x->macstring)/3;
-		if (!memcmp(s->macaddr, xmac, m_len)) {
+		if (!memcmp(s->macaddr, x->macaddr, 6)) {
 			loud("STA " MACFMT " in exclude list. Do nothing\n",
 					MAC2STR(s->macaddr));
 			return 0;
@@ -6456,6 +6466,8 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			for (i = 0; i < num_sta; i++)
 				wifi_add_sta(a, ap->ifname, &sta[i * 6]);
 #endif
+			/* Block STas in WiFi if wifi is restarted at run-time */
+			assoc_ctrl_apply_restriction(a, ap);
 		}
 
 		/* request scan results from the driver, etc */
@@ -7885,89 +7897,35 @@ void agent_free_cntlr_sync(struct agent *a)
 	}
 }
 
-static void wifi_sta_restrict_timeout(atimer_t *t)
+/* following implements 'map.agent' ubus methods */
+int agent_assoc_control_sta(uint8_t *bssid, uint8_t mode, int tmo,
+		int num_sta, uint8_t stalist[][6])
 {
-	struct restrict_sta_entry *s =
-		container_of(t, struct restrict_sta_entry, restrict_timer);
+	trace("%s: --->\n", __func__);
 
-	wifi_restrict_sta(s->fh_ifname, s->sta, 0);
-	list_del(&s->list);
-	free(s);
-}
-
-/* following implements 'wifi.agent' ubus methods */
-int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
-							int enable, int tmo)
-{
 	struct agent *a = this_agent;
-	int ret = -1;
+	struct netif_ap *ap;
+	int ret = 0;
 
 	if (!a) {
 		dbg("this wifiagent is NULL\n");
 		return -1;
 	}
 
-	if (fh_ifname && fh_ifname[0]) {
-		struct netif_ap *p;
+	if (num_sta == 0 || !stalist)
+		return -1;
 
-		p = agent_get_ap_by_ifname(a, fh_ifname);
-		if (!p || !p->cfg)
-			return -1;
+	ap = agent_get_ap(a, bssid);
 
-		if (!enable) {
-			struct restrict_sta_entry *s, *tmp;
-			char stastr[18] = {0};
+	if (!ap || !ap->cfg)
+		return -1;
 
-			ret = wifi_restrict_sta(fh_ifname, sta, 0);
-
-			list_for_each_entry_safe(s, tmp,
-					&p->restrict_stalist, list) {
-				if (!memcmp(s->sta, sta, 6)) {
-					timer_del(&s->restrict_timer);
-					list_del(&s->list);
-					free(s);
-				}
-			}
-
-			/* remove from config, if there is one */
-			hwaddr_ntoa(sta, stastr);
-			ret |= config_update2("wifiagent", &a->cfg,
-					"ap", "ifname", fh_ifname,
-					"restrict", enable, stastr, 18);
-
-			return ret;
-		}
-
-		/* If timeout is positive, create a timed sta assoc-control
-		 * entry but don't update config. At the timer expiry, remove
-		 * sta from assoc-control list.
-		 *
-		 * If timeout is 0 or negetive, permanently add sta to the
-		 * ap's assoc control list by creating a config entry.
-		 */
-		ret = wifi_restrict_sta(fh_ifname, sta, 1);
-
-		if (tmo > 0) {
-			struct restrict_sta_entry *s;
-
-			s = calloc(1, sizeof(struct restrict_sta_entry));
-			if (s) {
-				memcpy(s->sta, sta, 6);
-				snprintf(s->fh_ifname, 16, "%s", fh_ifname);
-				timer_init(&s->restrict_timer, wifi_sta_restrict_timeout);
-				timer_set(&s->restrict_timer, tmo * 1000);
-				list_add_tail(&s->list, &p->restrict_stalist);
-			}
-		} else {
-			char stastr[18] = {0};
-
-			/* make entry persistent as no timeout is specified */
-			hwaddr_ntoa(sta, stastr);
-			ret |= config_update2("wifiagent", &a->cfg,
-					"ap", "ifname", fh_ifname,
-					"restrict", enable, stastr, 18);
-		}
-	}
+	/* Start / stop validity timer or update config */
+	if (mode == ASSOC_CTRL_UNBLOCK)
+		ret = assoc_ctrl_unblock_sta(a, ap, num_sta, stalist);
+	else
+		ret = assoc_ctrl_block_sta(a, ap, tmo, mode,
+					num_sta, stalist);
 
 	return ret;
 }

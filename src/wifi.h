@@ -16,6 +16,7 @@ struct wifi_radio_opclass;
 #define WIFI_REASON_DISASSOC_STA_HAS_LEFT 8
 #define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
 #define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
+#define WIFI_REASON_AP_INITIATED 47
 
 #define WIFI_BEACON_PERIOD_MS 100
 
@@ -106,7 +107,8 @@ int wifi_get_mld_stations(struct netif_ap *ap, struct wifi_mlsta *mlsta, int *nu
 int wifi_get_mld_station(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_addr, struct wifi_mlsta *link);
 #endif
 int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason);
-int wifi_restrict_sta(const char *ifname, uint8_t *sta, int enable);
+int wifi_restrict_sta(const char *ifname, enum wifi_band band, uint8_t *sta, bool block);
+int wifi_get_restricted_stas(const char *ifname, enum wifi_band band, uint8_t *stas, int *num);
 int wifi_monitor_sta(const char *ifname, uint8_t *sta, struct wifi_monsta_config *cfg);
 int wifi_monitor_sta_add(const char *ifname, uint8_t *sta);
 int wifi_monitor_sta_del(const char *ifname, uint8_t *sta);

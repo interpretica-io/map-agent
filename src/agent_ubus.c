@@ -34,10 +34,12 @@
 #include "agent.h"
 #include "agent_cmdu.h"
 #include "agent_map.h"
+#include "assoc_ctrl.h"
 #include "backhaul.h"
 #include "config.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
+#include "easymesh.h"
 
 #define OBJECT_INVALID	((uint32_t)-1)
 
@@ -75,18 +77,21 @@ static const struct blobmsg_policy steer_params[_STEER_MAX] = {
 
 /* assoc_control (timed blocking of STA association) */
 enum {
-	ASSOC_CONTROL_IFNAME,
-	ASSOC_CONTROL_STA,     /* control assoc for this STA */
-	ASSOC_CONTROL_ENABLE,  /* enable or disable */
-	ASSOC_CONTROL_TIME,    /* till how long (in seconds) */
+	ASSOC_CONTROL_BSSID, /* BSSID to apply association control. */
+	ASSOC_CONTROL_STA,	 /* Array of STA MACs for association control. */
+	ASSOC_CONTROL_MODE,  /* Mode: 0-block, 1-unblock, 2-timed, 3-indefinite */
+	ASSOC_CONTROL_VALIDITY_TIME, /* Time in seconds association control applies. */
 	_ASSOC_CONTROL_MAX,
 };
 
 static const struct blobmsg_policy assoc_control_params[_ASSOC_CONTROL_MAX] = {
-	[ASSOC_CONTROL_IFNAME] = { .name = "vif", .type = BLOBMSG_TYPE_STRING },
-	[ASSOC_CONTROL_STA] = { .name = "sta", .type = BLOBMSG_TYPE_STRING },
-	[ASSOC_CONTROL_ENABLE] = { .name = "enable", .type = BLOBMSG_TYPE_BOOL },
-	[ASSOC_CONTROL_TIME] = { .name = "time", .type = BLOBMSG_TYPE_INT32 },
+	[ASSOC_CONTROL_BSSID] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+	[ASSOC_CONTROL_STA] = { .name = "stalist", .type = BLOBMSG_TYPE_ARRAY },
+	[ASSOC_CONTROL_MODE] = { .name = "mode", .type = BLOBMSG_TYPE_INT32},
+	[ASSOC_CONTROL_VALIDITY_TIME] = {
+		.name = "validity_int",
+		.type = BLOBMSG_TYPE_INT32
+	},
 };
 
 /* fh_toggle */
@@ -260,42 +265,71 @@ static int assoc_control(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct blob_attr *msg)
 {
 	struct blob_attr *tb[_ASSOC_CONTROL_MAX];
-	unsigned char sta_macaddr[6] = {0};
-	char ifname[16] = {0};
-	unsigned int time = 0;
-	char sta[18] = {0};
-	int enable = 1;
+	char bssid[18] = {0};
+	uint8_t bssid_mac[6] = {0};
+	int time = 0;
+	int mode = ASSOC_CTRL_BLOCK; /* Block by default */
+	uint8_t sta_list[ASSOC_CTRL_MAX_STA][6];
+	int num_sta = 0;
 
 	blobmsg_parse(assoc_control_params, _ASSOC_CONTROL_MAX,
 			tb, blob_data(msg), blob_len(msg));
 
-	if (!(tb[ASSOC_CONTROL_IFNAME])) {
-		dbg("%s(): ifname not specified!\n", __func__);
+	/* TODO: allow empty - apply for all BSSs in Agent */
+	if (!(tb[ASSOC_CONTROL_BSSID])) {
+		dbg("%s(): bssid not specified!\n", __func__);
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
-	memset(ifname, '\0', sizeof(ifname));
-	strncpy(ifname, blobmsg_data(tb[ASSOC_CONTROL_IFNAME]),
-			sizeof(ifname) - 1);
+	strncpy(bssid, blobmsg_data(tb[ASSOC_CONTROL_BSSID]),
+				sizeof(bssid) - 1);
 
+	if (!hwaddr_aton(bssid, bssid_mac))
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	/* TODO: allow empty - apply for all STAs in BSS */
 	if (!(tb[ASSOC_CONTROL_STA])) {
 		dbg("%s(): STA not specified!\n", __func__);
 		return UBUS_STATUS_INVALID_ARGUMENT;
 	}
-	strncpy(sta, blobmsg_data(tb[ASSOC_CONTROL_STA]), sizeof(sta)-1);
-	if (hwaddr_aton(sta, sta_macaddr) == NULL) {
-		dbg("%s(): Invalid sta address. Use 00:10:22:..\n",
-				__func__);
-		return UBUS_STATUS_INVALID_ARGUMENT;
+
+	if (tb[ASSOC_CONTROL_STA]) {
+		char stastr[18] = {0};
+		struct blob_attr *cur;
+		int rem = 0, i = 0;
+
+		num_sta = blobmsg_check_array(tb[ASSOC_CONTROL_STA],
+					BLOBMSG_TYPE_STRING);
+		if (num_sta > ASSOC_CTRL_MAX_STA)
+			return UBUS_STATUS_INVALID_ARGUMENT;
+
+		blobmsg_for_each_attr(cur, tb[ASSOC_CONTROL_STA], rem) {
+			strncpy(stastr, blobmsg_get_string(cur), sizeof(stastr) - 1);
+			if (!hwaddr_aton(stastr, sta_list[i])) {
+				dbg("%s(): Invalid sta address. Use 00:10:22:..\n",
+				    __func__);
+				return UBUS_STATUS_INVALID_ARGUMENT;
+			}
+			i++;
+		}
+
+		/* no valid sta data */
+		if (i == 0)
+			return UBUS_STATUS_INVALID_ARGUMENT;
 	}
 
-	if (tb[ASSOC_CONTROL_ENABLE])
-		enable = blobmsg_get_bool(tb[ASSOC_CONTROL_ENABLE]);
+	if (tb[ASSOC_CONTROL_MODE]) {
+		mode = (int)blobmsg_get_u32(tb[ASSOC_CONTROL_MODE]);
+		if (mode < ASSOC_CTRL_BLOCK || mode > ASSOC_CTRL_INDEF_BLOCK)
+			return UBUS_STATUS_INVALID_ARGUMENT;
+	}
 
-	if (tb[ASSOC_CONTROL_TIME])
-		time = blobmsg_get_u32(tb[ASSOC_CONTROL_TIME]);
+	if (tb[ASSOC_CONTROL_VALIDITY_TIME] && mode != ASSOC_CTRL_INDEF_BLOCK)
+		time = (int)blobmsg_get_u32(tb[ASSOC_CONTROL_VALIDITY_TIME]);
 
-	if (wifiagent_assoc_control_sta(ifname, sta_macaddr, enable, time) != 0)
+	if (agent_assoc_control_sta(bssid_mac, mode,
+			time, num_sta, sta_list)) {
 		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
 
 	return UBUS_STATUS_OK;
 }

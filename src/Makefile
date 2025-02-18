@@ -27,6 +27,7 @@ AGENT_OBJS = \
 	agent_map.o \
 	agent_tlv.o \
 	agent_cmdu.o \
+	assoc_ctrl.o \
 	backhaul.o \
 	backhaul_blacklist.o \
 	config.o \

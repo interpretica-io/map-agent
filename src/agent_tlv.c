@@ -2232,6 +2232,8 @@ int agent_fill_steering_policy(struct agent *a,
 			uci_save(ctx, pkg);
 	}
 
+	// FIXME: Use config_update2 instead
+
 	/* add entries to steer_exclude UCI list */
 	local_disallowed_sta_nr = data[offset++];
 	for (i = 0; i < local_disallowed_sta_nr; i++) {

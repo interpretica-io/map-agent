@@ -1906,23 +1906,38 @@ struct agent_config_radio *get_agent_config_radio_from_iface(struct agent_config
 	return get_agent_config_radio(c, device);
 }
 
-void stax_add_entry(struct list_head *h, char *sta_macstr)
+static bool stax_is_entry_present(struct list_head *h, uint8_t *macaddr)
 {
-	struct stax *n;
+	struct stax *s = NULL;
+
+	list_for_each_entry(s, h, list) {
+		if (!memcmp(s->macaddr, macaddr, 6))
+			return true;
+	}
+
+	return false;
+}
+
+void stax_add_entry(struct list_head *h, uint8_t *macaddr)
+{
+	struct stax *n = NULL;
+
+	if (stax_is_entry_present(h, macaddr))
+		return;
 
 	n = calloc(1, sizeof(struct stax));
 	if (n) {
-		snprintf(n->macstring, 18, "%s", sta_macstr);
+		memcpy(n->macaddr, macaddr, 6);
 		list_add(&n->list, h);
 	}
 }
 
-void stax_del_entry(struct list_head *h, char *sta_macstr)
+void stax_del_entry(struct list_head *h, uint8_t *macaddr)
 {
-	struct stax *s, *tmp;
+	struct stax *s = NULL, *tmp;
 
 	list_for_each_entry_safe(s, tmp, h, list) {
-		if (!strncmp(s->macstring, sta_macstr, sizeof(s->macstring))) {
+		if (!memcmp(s->macaddr, macaddr, 6)) {
 			list_del(&s->list);
 			free(s);
 			return;
@@ -1958,7 +1973,7 @@ void agent_config_dump(struct agent_config *cfg)
 	struct netif_apcfg *n;
 	struct steer_policy *pol;
 	struct policy_cfg *c;
-	struct stax *x;
+	struct stax *x = NULL;
 
 	if (!cfg)
 		return;
@@ -1969,12 +1984,13 @@ void agent_config_dump(struct agent_config *cfg)
 
 	dbg("  Steer Exclude Lists -------\n");
 	list_for_each_entry(x, &c->steer_excludelist, list) {
-		dbg("    mac: %s\n", x->macstring);
+		dbg("    mac: " MACFMT "\n", MAC2STR(x->macaddr));
 	}
 
+	x = NULL;
 	dbg("  Steer BTM Exclude Lists -------\n");
 	list_for_each_entry(x, &c->steer_btm_excludelist, list) {
-		dbg("    mac: %s\n", x->macstring);
+		dbg("    mac: " MACFMT "\n", MAC2STR(x->macaddr));
 	}
 
 	list_for_each_entry(n, &cfg->aplist, list) {
@@ -1992,9 +2008,10 @@ void agent_config_dump(struct agent_config *cfg)
 			 */
 		}
 
+		x = NULL;
 		dbg("  Assoc Ctrl Lists -------\n");
 		list_for_each_entry(x, &n->assoc_ctrllist, list) {
-			dbg("    mac: %s\n", x->macstring);
+			dbg("    mac: " MACFMT "\n", MAC2STR(x->macaddr));
 		}
 	}
 }
@@ -3108,6 +3125,16 @@ static int agent_config_get_ap(struct agent_config *a,
 		return -1;
 	}
 
+	if (tb[AP_ASSOC_CTRL]) {
+		struct uci_element *xi;
+		uint8_t macaddr[ETH_ALEN];
+
+		uci_foreach_element(&tb[AP_ASSOC_CTRL]->v.list, xi) {
+			hwaddr_aton(xi->name, macaddr);
+			stax_add_entry(&ap->assoc_ctrllist, macaddr);
+		}
+	}
+
 	if (tb[AP_BTM_RETRY])
 		ap->steer_btm_retry = atoi(tb[AP_BTM_RETRY]->v.string);
 
@@ -3279,8 +3306,11 @@ static int agent_config_get_policy_param(struct agent_config *a,
 
 		dbg("Steer: exclude: ");
 		uci_foreach_element(&tb[POL_EXCLUDE]->v.list, xi) {
+			uint8_t macaddr[ETH_ALEN];
+
 			dbg("%s ", xi->name);
-			stax_add_entry(&cfg->steer_excludelist, xi->name);
+			hwaddr_aton(xi->name, macaddr);
+			stax_add_entry(&cfg->steer_excludelist, macaddr);
 		}
 		dbg("\n");
 	}
@@ -3290,8 +3320,11 @@ static int agent_config_get_policy_param(struct agent_config *a,
 
 		dbg("Steer: exclude_btm: ");
 		uci_foreach_element(&tb[POL_EXCLUDE_BTM]->v.list, xi) {
+			uint8_t macaddr[ETH_ALEN];
+
 			dbg("%s ", xi->name);
-			stax_add_entry(&cfg->steer_btm_excludelist, xi->name);
+			hwaddr_aton(xi->name, macaddr);
+			stax_add_entry(&cfg->steer_btm_excludelist, macaddr);
 		}
 		dbg("\n");
 	}

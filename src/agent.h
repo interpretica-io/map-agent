@@ -231,9 +231,10 @@ struct neighbor {
 };
 
 struct restrict_sta_entry {
-	uint8_t sta[6];
-	char fh_ifname[16];
-	struct netif_ap *vif;
+	uint8_t macaddr[6];
+	uint8_t bssid[6];
+	struct agent *agent;
+	uint8_t mode;
 	atimer_t restrict_timer;
 	struct list_head list;
 };
@@ -1020,7 +1021,6 @@ struct netif_bk *agent_get_bsta_by_band(struct agent *a, enum wifi_band band);
 struct netif_bk *agent_get_bsta(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);
-void agent_config_load_post_action(struct agent *a);
 int agent_config_reload(struct agent *a);
 
 uint8_t agent_steer_next_dialog_token(struct agent *a);
@@ -1045,8 +1045,8 @@ extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		int pref_cnt, struct pref_neighbor *pref,
 		int optime);
 
-extern int wifiagent_assoc_control_sta(char *fh_ifname, unsigned char *sta,
-		int enable, int tmo);
+int agent_assoc_control_sta(uint8_t *bssid, uint8_t mode, int tmo,
+		int num_sta, uint8_t stalist[][6]);
 
 extern int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
 		char *fh_ifname, int enable);

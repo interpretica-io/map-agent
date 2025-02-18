@@ -9,6 +9,7 @@ struct agent;
 struct channel_response;  // lines 8-8
 struct cmdu_buff;
 struct netif_bk;
+struct netif_ap;
 struct node;
 struct sta_error_response;
 struct tlv_channel_pref;
