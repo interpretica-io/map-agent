@@ -987,7 +987,11 @@ struct agent {
 	struct timespec disconnect_t;
 	uint8_t backhaul_macaddr[2][6];
 	struct timespec backhaul_change_t;
+#define AGENT_MAX_ETHPORTS 16
+	int num_ethports;
+	char ethports[AGENT_MAX_ETHPORTS][16];
 	struct timespec eth_connect_t;
+
 
 	struct ts_context ts;
 

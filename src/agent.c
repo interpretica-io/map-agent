@@ -4052,26 +4052,40 @@ bool agent_has_downstream(struct agent *a)
 	return false;
 }
 
-static void ethport_event_handler(void *agent, struct blob_attr *msg)
+static void netdev_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, link[8] = {0};
 	struct agent *a = (struct agent *) agent;
-	struct blob_attr *tb[4];
-	static const struct blobmsg_policy ev_attr[4] = {
+	struct blob_attr *tb[2];
+	static const struct blobmsg_policy ev_attr[2] = {
 		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "link", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "speed", .type = BLOBMSG_TYPE_TABLE },
-		[3] = { .name = "duplex", .type = BLOBMSG_TYPE_TABLE },
 	};
+	bool is_ethport = false;
 	bool up, down;
+	int i;
 
-	blobmsg_parse(ev_attr, 4, tb, blob_data(msg), blob_len(msg));
+	if (a->num_ethports <= 0)
+		return;
+
+	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1]) /* only need ifname and link status */
 		return;
 
 	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
 	strncpy(link, blobmsg_data(tb[1]), sizeof(link) - 1);
+
+	for (i = 0; i < a->num_ethports; i++) {
+		if (!strncmp(ifname, a->ethports[i], sizeof(ifname))) {
+			is_ethport = true;
+			break;
+		}
+	}
+
+	if (!is_ethport)
+		return;
+
 
 	up = !strcmp(link, "up");
 	down = !strcmp(link, "down");
@@ -4912,7 +4926,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
 		{ "wifi.bsta", wifi_bsta_event_handler },
-		{ "ethport", ethport_event_handler },
+		{ "network.device", netdev_event_handler },
 		{ "ubus.object.add", uobj_add_event_handler },
 		{ "wifi.radio", wifi_chan_change_event_handler },
 		{ "wifi.radio", wifi_cac_event_handler},
@@ -5143,29 +5157,6 @@ static void refresh_bssinfo(atimer_t *t)
 
 	timer_set(&vif->bss_timer, BSS_REFRESH_INTERVAL);
 }
-
-#if 0
-static int run_agent(struct agent *a)
-{
-	struct netif_ap *ap;
-	int i = 0;
-
-	if (a->cfg.runfreq == AGENT_RUN_OFF)
-		return 0;
-
-	/* for each enabled wifi(life) ap interface, */
-	list_for_each_entry(ap, &a->aplist, list) {
-		if (!ap->cfg->enabled)
-			continue;
-
-		trace("Agent: Set up refresh timers for '%s'...\n", ap->ifname);
-		/* do ... */
-		timer_set(&ap->bss_timer, (2 + i++) * 1000);
-		timer_set(&ap->nbr_timer, (5 + i++) * 1000);
-	}
-	return 0;
-}
-#endif
 
 static void parse_radio_stats(struct ubus_request *req, int type,
 			      struct blob_attr *msg)
@@ -7731,7 +7722,7 @@ void run_agent(void)
 
 	//agent_switch_according_to_pref(w); /*switch to the channel according to the prefrence*/
 
-	ubus_register_event_handler(ctx, &w->evh, "ethport");
+	ubus_register_event_handler(ctx, &w->evh, "network.device");
 	ubus_register_event_handler(ctx, &w->evh, "wifi.*");
 	ubus_register_event_handler(ctx, &w->evh, "wps_credentials");
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
@@ -7757,6 +7748,7 @@ void run_agent(void)
 
 	timer_init(&w->cfg.metric_report_timer, agent_metric_report_timer_cb);
 
+	get_ethportslist(&w->num_ethports, w->ethports);
 	agent_init_interfaces(w);
 	agent_init_ifaces_assoc_mode(w);
 	/* switch to the channel according to the prefrence */
