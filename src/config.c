@@ -75,6 +75,9 @@ int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *s, const char *option,
 		enum uci_option_type type);
 
+
+struct netif_apcfg *create_fronthaul_iface_config(struct agent_config *cfg,
+							const char *ifname);
 char *replace_char(char *str, char find, char replace)
 {
 	char *current_pos = strchr(str, find);
@@ -674,6 +677,38 @@ int uci_set_wireless_interface_option(const char *package_name,
 	return 0;
 }
 
+uint16_t get_encryption(char *sec)
+{
+	uint16_t enc = 0;
+
+	if (!strncmp(sec, "sae-mixed", 9)) {
+		enc |= BIT(WIFI_SECURITY_WPA3PSK);
+		enc |= BIT(WIFI_SECURITY_WPA3PSK_T);
+	} else if (!strncmp(sec, "sae", 3)) {
+		enc |= BIT(WIFI_SECURITY_WPA3PSK);
+	} else if (!strncmp(sec, "psk-mixed", 9)) {
+		enc |= BIT(WIFI_SECURITY_WPAPSK);
+		enc |= BIT(WIFI_SECURITY_WPA2PSK);
+	} else if (!strncmp(sec, "psk2", 4)) {
+		enc |= BIT(WIFI_SECURITY_WPA2PSK);
+	} else if (!strncmp(sec, "psk", 3)) {
+		enc |= BIT(WIFI_SECURITY_WPAPSK);
+	} else if (!strncmp(sec, "wpa-mixed", 9)) {
+		enc |= BIT(WIFI_SECURITY_WPA);
+		enc |= BIT(WIFI_SECURITY_WPA2);
+	} else if (!strncmp(sec, "wpa2", 4)) {
+		enc |= BIT(WIFI_SECURITY_WPA2);
+	} else if (!strncmp(sec, "wpa", 3)) {
+		enc |= BIT(WIFI_SECURITY_WPA);
+	} else if (!strncmp(sec, "none", 4)) {
+		enc |= BIT(WIFI_SECURITY_NONE);
+	} else if (!strncmp(sec, "open", 4)) {
+		enc |= BIT(WIFI_SECURITY_NONE);
+	}
+
+	return enc;
+}
+
 bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		char *encrypt_val, size_t elen, int *mfp)
 {
@@ -1038,30 +1073,50 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		return M2_PROCESS_ERROR;
 	}
 
+	struct netif_apcfg *ap;
+
+	ap = get_netif_apcfg_by_name(cfg, interface_name);
+	if (!ap) {
+		ap = create_fronthaul_iface_config(cfg, interface_name);
+		if (!ap) {
+			warn("%s: OOM!\n", __func__);
+			return M2_PROCESS_ERROR;
+		}
+	}
+
 	// Set uci in agent
 	ret = uci_check_wifi_iface(UCI_AGENT, interface_name,
 			UCI_AP_AGENT);
 	if (!ret) {
 		ret = uci_add_wireless_iface_sec(UCI_AGENT, interface_name,
 				UCI_AP_AGENT, NULL);
-		if (!ret)
+		if (!ret) {
+			clean_ap(ap);
 			return M2_PROCESS_ERROR;
+		}
 	}
 
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "band",	band_str);
+	ap->band = out->band;
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"device", device);
+	strncpy(ap->device, device, sizeof(ap->device));
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"ssid", ssid);
+	strncpy(ap->ssid, ssid, sizeof(ap->ssid));
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"key", network_key);
+	strncpy(ap->key, network_key, sizeof(ap->key));
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name,	"encryption", auth_type_str);
+	strncpy(ap->encryption, auth_type_str, sizeof(ap->encryption));
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "type", multiap_type);
+	ap->multi_ap = multi_ap;
 	uci_set_wireless_interface_option(UCI_AGENT, UCI_AP_AGENT, "ifname",
 			interface_name, "enabled", (exts->enabled ? "1" : "0"));
+	ap->enabled = exts->enabled;
 	if (multi_ap & 0x01) {
 		bool add;
 		uint8_t disallow_profile = (out->mapie >> 2);
@@ -1070,11 +1125,13 @@ int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
 		config_update2("mapagent", cfg, "ap", "ifname",
 				interface_name, "disallow_bsta_profile",
 				add, "1", 1);
+		ap->bsta_disallow = !!add;
 
 		add = (disallow_profile & BBSS_CONFIG_P2_BSTA_DISALLOWED);
 		config_update2("mapagent", cfg, "ap", "ifname",
 				interface_name, "disallow_bsta_profile",
 				add, "2", 1);
+		ap->bsta_disallow |= (add ? 2 : 0);
 	}
 
 	do {
@@ -1527,6 +1584,19 @@ int agent_config_mld_rem_bsta_all(struct agent_config *cfg)
 }
 
 struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
+					    char *ssid)
+{
+	struct netif_apcfg *ap = NULL;
+
+	list_for_each_entry(ap, &cfg->aplist, list) {
+		if (!strcmp(ssid, ap->ssid))
+			return ap;
+	}
+
+	return NULL;
+}
+
+struct netif_apcfg *agent_config_ap_by_ssid_on_band(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid)
 {
@@ -1839,7 +1909,7 @@ struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 
 #endif
 
-static struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
+struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
 							const char *name)
 {
 	struct netif_apcfg *p;

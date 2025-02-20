@@ -2625,6 +2625,32 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 }
 #endif
 
+struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *re)
+{
+	char ifname[16] = {0};
+	struct netif_ap *ap;
+
+
+	if (!wifi_gen_first_ifname(a, re->name, ifname)) {
+		err("Failed to find valid interface name, probably "\
+			"maximum number of interfaces have "\
+			"been reached!\n");
+		return NULL;
+	}
+
+	ap = netif_alloc_ap(ifname);
+	if (!ap)
+		return NULL;
+
+	ap->agent = a;
+	ap->cfg = NULL;
+	strncpy(ap->radio_name, re->name, IFNAMSIZ - 1);
+	list_add_tail(&ap->list, &re->aplist);
+	dbg("[%s %d] new interface added",__func__, __LINE__);
+
+	return ap;
+}
+
 static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 					    int len)
 {
@@ -7183,7 +7209,7 @@ static int wifi_clean_iface(const char *ifname)
 }
 
 /* remove all torndown interfaces on radio from config/memory */
-int wifi_clean_torndown_ifaces(struct agent *a, struct wifi_radio_element *re)
+int wifi_clean_torndown_ifaces_on_radio(struct agent *a, struct wifi_radio_element *re)
 {
 	struct netif_ap *ap = NULL, *ap_tmp;
 
@@ -7194,6 +7220,27 @@ int wifi_clean_torndown_ifaces(struct agent *a, struct wifi_radio_element *re)
 		wifi_clean_iface(ap->ifname);
 		clean_ap(ap->cfg);
 		netif_free(ap);
+	}
+
+	return 0;
+}
+
+/* remove all torndown interfaces on radio from config/memory */
+int wifi_clean_torndown_ifaces(struct agent *a)
+{
+	struct wifi_radio_element *re;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL, *ap_tmp;
+
+		list_for_each_entry_safe(ap, ap_tmp, &re->aplist, list) {
+			if (!ap->torndown)
+				continue;
+			err("kill %s\n", ap->ifname);
+			wifi_clean_iface(ap->ifname);
+			clean_ap(ap->cfg);
+			netif_free(ap);
+		}
 	}
 
 	return 0;

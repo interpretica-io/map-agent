@@ -1100,7 +1100,8 @@ void agent_disable_local_cntlr(struct agent *a);
 void agent_schedule_fh_disable(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 
-int wifi_clean_torndown_ifaces(struct agent *a, struct wifi_radio_element *re);
+int wifi_clean_torndown_ifaces_on_radio(struct agent *a, struct wifi_radio_element *re);
+int wifi_clean_torndown_ifaces(struct agent *a);
 
 void agent_free_radios(struct agent *a);
 void agent_free_cntlr_sync(struct agent *a);
@@ -1161,5 +1162,7 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *ndev
 bool agent_ch_scan_succesful(struct agent *a);
 void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
 		struct nbr *wifi_nbr_dst);
+
+struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *re);
 
 #endif /* AGENT_H */

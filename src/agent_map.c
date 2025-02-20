@@ -2261,8 +2261,13 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 	/* 1: mark affiliated APs as non-MLD in both configs */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		if (apcfg->mld_id) {
+			struct netif_ap *ap;
 			mlo_update_id_in_configs(apcfg->name, 0);
 			apcfg->mld_id = 0;
+			ap = agent_get_ap_by_ifname(a, apcfg->name);
+			if (ap) {
+				ap->torndown = true;
+			}
 		}
 	}
 
@@ -2303,6 +2308,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			uint8_t ruid[6] = {0};
 			enum mld_type type;
 			char *key = NULL;
+			struct netif_ap *ap;
 
 			mac_present = (tlv_data[offset++] & AP_MLD_CONF_AP_MLD_ADDR_VALID);
 			memcpy(ruid, &tlv_data[offset], 6);
@@ -2320,13 +2326,59 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				continue;
 			}
 
-			apcfg = agent_config_ap_by_ssid(&a->cfg, re->band,
+			/* re-use existing configuration if present */
+			apcfg = agent_config_ap_by_ssid_on_band(&a->cfg, re->band,
 							(char *)ssid);
 			if (!apcfg) {
-				warn("%s: no matching AP found for ssid:%s\n",
-				     __func__, (char *)ssid);
-				continue;
+				struct wps_credential wps = { 0	};
+				struct wsc_ext exts = {
+					.enabled = true
+				};
+				char ifname[IFNAMSIZ] = {0};
+
+				err("|%s:%d| failed to find band:%d\n", __func__, __LINE__, re->band);
+
+				/* get MLD credentials from existing ap section */
+				apcfg = agent_config_ap_by_ssid(&a->cfg, (char *)ssid);
+				if (!apcfg) {
+					warn("%s: no matching AP found for ssid:%s\n",
+					__func__, (char *)ssid);
+					continue;
+				}
+
+					/* try to find good fit for interface*/
+				ap = wifi_get_available_ifname_with_ssid(a, re, (char *)ssid, ifname);
+				if (!ap)
+					ap = wifi_get_first_available_ifname(a, re, ifname);
+
+				if (!ap) {
+					ap = agent_gen_netif_ap(a, re);
+					if (!ap)
+						continue;
+				}
+
+				memcpy(wps.ssid, ssid, ssidlen);
+				err("WPS.SSID:%s SSID:%s ssidlen:%d\n", wps.ssid, ssid, ssidlen);
+				wps.ssidlen = ssidlen;
+				memcpy(wps.key, apcfg->key, strlen(apcfg->key));
+				wps.keylen = strlen(apcfg->key);
+				wps.auth_type = get_encryption(apcfg->encryption);
+				wps.band = re->band;
+				wps.mapie = apcfg->multi_ap;
+
+				err("|%s:%d| created ifname:%s\n", __func__, __LINE__, ap->ifname);
+				uci_apply_m2(&a->cfg, ap->ifname, re->name, &wps, &exts);
+				apcfg = get_netif_apcfg_by_name(&a->cfg, ap->ifname);
+				if (!apcfg)
+					continue;
 			}
+
+			ap = agent_get_ap_by_ifname(a, apcfg->name);
+			if (!ap)
+				continue;
+
+			ap->torndown = false;
+				err("|%s:%d| unset torndown for ifname:%s\n", __func__, __LINE__, ap->ifname);
 
 			mld = agent_get_ap_mld_credential_by_ssid(&a->cfg, (char *)ssid);
 			if (mld)
@@ -2365,7 +2417,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			apcfg->mld_id = id;
 		}
 	}
-
+	wifi_clean_torndown_ifaces(a);
 	return 0;
 }
 
@@ -2626,84 +2678,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 
 		memcpy(ssid, out.ssid, out.ssidlen);
-		/* try to find good fit for interface*/
-		ap = wifi_get_available_ifname_with_ssid(a, radio, ssid, ifname);
-		if (!ap)
-			ap = wifi_get_first_available_ifname(a, radio, ifname);
-
-		/* no available interface found, try to generate*/
-		if (!ap) {
-			if (!wifi_gen_first_ifname(a, radio->name, ifname)) {
-				err("Failed to find valid interface name, probably "\
-				    "maximum number of interfaces have "\
-				    "been reached\n" MACFMT "!\n", MAC2STR(bssid));
-				break;
-			}
-
-			ap = netif_alloc_ap(ifname);
-			if (!ap)
-				break;
-
-			ap->agent = a;
-			ap->cfg = NULL;
-			strncpy(ap->radio_name, radio->name, IFNAMSIZ-1);
-			list_add_tail(&ap->list, &radio->aplist);
-			dbg("[%s %d] new interface added",__func__, __LINE__);
-		}
-
-#ifdef CHECK_PARTIAL_WIFI_RELOAD
-		if (ap && a->cfg.partial_wifi_reload) {
-			ap->reconfig_reason = 0;
-
-			if (!ap->cfg) {
-				dbg("[%s, %s] apconf !apcfg - do full reconf\n", radio->name, ifname);
-				full_reconf_required = true;
-			} else {
-				char enc[20];
-				int mfp;
-
-				if (strcmp(ap->cfg->ssid, (char *) out.ssid)) {
-					dbg("[%s, %s] apconf ssid different %s vs %s - RECONFIG_SSID\n", radio->name, ifname,
-					    (char *) out.ssid, ap->cfg->ssid);
-					ap->reconfig_reason |= AGENT_AP_RECONFIG_SSID;
-				}
-
-				if (strcmp(ap->cfg->key, (char *) out.key)) {
-					dbg("[%s, %s] apconf key different %s vs %s - RECONFIG_PSK\n", radio->name, ifname,
-					    (char *) out.key, ap->cfg->key);
-					ap->reconfig_reason |= AGENT_AP_RECONFIG_PSK;
-				}
-
-				memset(enc, 0, sizeof(enc));
-				if (!get_encryption_value(out.auth_type, out.enc_type, enc, sizeof(enc), &mfp)) {
-					dbg("[%s, %s] apconf !encryption - do full reconf\n", radio->name, ifname);
-					full_reconf_required = true;
-				} else {
-					if (strcmp(enc, ap->cfg->encryption)) {
-						dbg("[%s, %s] apconf encryption changed %s vs %s\n", radio->name, ifname, enc, ap->cfg->encryption);
-						full_reconf_required = true;
-					}
-				}
-			}
-
-			if (!strlen(ap->ssid)) {
-				dbg("[%s, %s] apconf no AP ssid configured do issue full reconf\n", radio->name, ifname);
-				full_reconf_required = true;
-			}
-
-			if (!ap->enabled) {
-				dbg("[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
-				full_reconf_required = true;
-			}
-		}
-
-		/* Do default/old wifi reconf */
-		if (!a->cfg.partial_wifi_reload) {
-			dbg("[%s, %s] apconf issue full reconf - partial_wifi_reload not set\n", radio->name, ifname);
-			full_reconf_required = true;
-		}
-#endif /* CHECK_PARTIAL_WIFI_RELOAD */
-
 		ret = wsc_get_exts(ext, extlen, &exts);
 		if (ret) {
 			err("Failed to process IOPSYS vendor ext for interface "\
@@ -2735,7 +2709,20 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			goto teardown;
 		}
 
-		ret = uci_apply_m2(&a->cfg, ifname, radio->name, &out, &exts);
+
+		/* try to find good fit for interface*/
+		ap = wifi_get_available_ifname_with_ssid(a, radio, ssid, ifname);
+		if (!ap)
+			ap = wifi_get_first_available_ifname(a, radio, ifname);
+
+		/* no available interface found, try to generate*/
+		if (!ap)
+			ap = agent_gen_netif_ap(a, radio);
+
+		if (!ap)
+			break;
+
+		ret = uci_apply_m2(&a->cfg, ap->ifname, radio->name, &out, &exts);
 		if (ret) {
 			err("Failure to apply M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",
@@ -2749,8 +2736,59 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			goto exit;
 		}
 
-		if (ap)
-			ap->torndown = false;
+#ifdef CHECK_PARTIAL_WIFI_RELOAD
+		if (a->cfg.partial_wifi_reload) {
+			ap->reconfig_reason = 0;
+
+			if (!ap->cfg) {
+				dbg("[%s, %s] apconf !apcfg - do full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			} else {
+				char enc[20];
+				int mfp;
+
+				if (strcmp(ap->cfg->ssid, (char *) out.ssid)) {
+					dbg("[%s, %s] apconf ssid different %s vs %s - RECONFIG_SSID\n", radio->name, ifname,
+						(char *) out.ssid, ap->cfg->ssid);
+					ap->reconfig_reason |= AGENT_AP_RECONFIG_SSID;
+				}
+
+				if (strcmp(ap->cfg->key, (char *) out.key)) {
+					dbg("[%s, %s] apconf key different %s vs %s - RECONFIG_PSK\n", radio->name, ifname,
+						(char *) out.key, ap->cfg->key);
+					ap->reconfig_reason |= AGENT_AP_RECONFIG_PSK;
+				}
+
+				memset(enc, 0, sizeof(enc));
+				if (!get_encryption_value(out.auth_type, out.enc_type, enc, sizeof(enc), &mfp)) {
+					dbg("[%s, %s] apconf !encryption - do full reconf\n", radio->name, ifname);
+					full_reconf_required = true;
+				} else {
+					if (strcmp(enc, ap->cfg->encryption)) {
+						dbg("[%s, %s] apconf encryption changed %s vs %s\n", radio->name, ifname, enc, ap->cfg->encryption);
+						full_reconf_required = true;
+					}
+				}
+			}
+
+			if (!strlen(ap->ssid)) {
+				dbg("[%s, %s] apconf no AP ssid configured do issue full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			}
+
+			if (!ap->enabled) {
+				dbg("[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
+				full_reconf_required = true;
+			}
+		}
+
+		/* Do default/old wifi reconf */
+		if (!a->cfg.partial_wifi_reload) {
+			dbg("[%s, %s] apconf issue full reconf - partial_wifi_reload not set\n", radio->name, ifname);
+			full_reconf_required = true;
+		}
+#endif
+		ap->torndown = false;
 		if (ext)
 			free(ext);
 		agent_free_wsc_vendor_ies(&exts);
@@ -2774,7 +2812,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	} else
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
-	wifi_clean_torndown_ifaces(a, radio);
+	wifi_clean_torndown_ifaces_on_radio(a, radio);
 	agent_exec_platform_scripts("write_credentials");
 	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
@@ -2806,6 +2844,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		wifi_teardown_map_bsta_mld(a, radio->band);
 	}
 #endif
+//wifi_clean_torndown_ifaces(a, radio);
+	agent_config_reload(a);
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);

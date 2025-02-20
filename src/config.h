@@ -408,15 +408,19 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint8_t *channel_list, int channel_num);
 int agent_config_opclass(struct  wifi_radio_element *radio);
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc);
+uint16_t get_encryption(char *sec);
 bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 		char *encrypt_val, size_t elen, int *mfp);
-
+struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
+							const char *name);
 #if (EASYMESH_VERSION >= 6)
 struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
 					      enum wifi_band band);
 int agent_config_mld_rem_bsta_all(struct agent_config *cfg);
-struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
+struct netif_apcfg *agent_config_ap_by_ssid_on_band(struct agent_config *cfg,
 					    enum wifi_band band,
+					    char *ssid);
+struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
 					    char *ssid);
 struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
 						      const char *ifname);

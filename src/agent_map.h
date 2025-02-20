@@ -514,6 +514,12 @@ int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n);
 struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname);
 
+char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname);
+struct netif_ap *wifi_get_available_ifname_with_ssid(struct agent *a, struct wifi_radio_element *re,
+					char *ssid, char *ifname);
+struct netif_ap *wifi_get_first_available_ifname(struct agent *a, struct wifi_radio_element *re, char *ifname);
+
+
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
 int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu);
 int send_channel_sel_response(void *agent, struct cmdu_buff *cmdu,
