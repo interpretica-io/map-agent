@@ -6857,6 +6857,32 @@ static void agent_boot_scan_cb(atimer_t *t)
 		timer_set(&a->boot_scan_scheduler, BOOT_UP_SCAN_ITV * 1000);
 }
 
+static void agent_fetch_ap_stats(struct agent *a)
+{
+	struct wifi_radio_element *re;
+	struct wifi_bss_element *bss;
+	struct netif_ap *ap;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
+			char objname[32] = {0};
+
+			bss = agent_get_wifi_bss(a, ap->bssid);
+			if (!bss) {
+				dbg("%s---> No BSS found", __func__);
+				continue;
+			}
+
+			snprintf(objname, 31, "wifi.ap.%s", ap->ifname);
+			uobj_id = ubus_get_object(a->ubus_ctx, objname);
+			if (uobj_id == WIFI_OBJECT_INVALID)
+				continue;
+
+			ubus_call_object(a, uobj_id, "stats", parse_ap_stats, bss);
+		}
+	}
+}
 
 #define OPER_CHAN_REP_INTERVAL 60
 static void agent_periodic_run(atimer_t *t)
@@ -6880,6 +6906,8 @@ static void agent_periodic_run(atimer_t *t)
 
 	if ((a->uptime % OPER_CHAN_REP_INTERVAL) == 0)
 		send_oper_channel_report(a, NULL);
+
+	agent_fetch_ap_stats(a);
 
 	timer_set(&a->agent_periodic_run, 1 * 1000);
 }
