@@ -2625,6 +2625,7 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 }
 #endif
 
+/* generate a netif_ap with first available ifname on passed radio */
 struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *re)
 {
 	char ifname[16] = {0};
@@ -7236,7 +7237,6 @@ int wifi_clean_torndown_ifaces(struct agent *a)
 		list_for_each_entry_safe(ap, ap_tmp, &re->aplist, list) {
 			if (!ap->torndown)
 				continue;
-			err("kill %s\n", ap->ifname);
 			wifi_clean_iface(ap->ifname);
 			clean_ap(ap->cfg);
 			netif_free(ap);

@@ -390,9 +390,9 @@ struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 				      const char *ifname);
 #endif
 
-int uci_apply_m2(struct agent_config *cfg, char *interface_name, char *device,
-		struct wps_credential *out, struct wsc_ext *exts);
-int uci_apply_wps_credentials(struct agent_config *cfg, enum wifi_band band);
+struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *ifname,
+				 char *device, struct wps_credential *out,
+				 struct wsc_ext *exts);
 int config_calc_ifname(struct agent_config *cfg, char *device,
 		uint8_t index, char *ifname);
 int uci_set_bridge(char *config, char *bridge, char *proto, char *ipaddress);
@@ -417,10 +417,10 @@ struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
 struct netif_bkcfg *agent_config_bsta_by_band(struct agent_config *cfg,
 					      enum wifi_band band);
 int agent_config_mld_rem_bsta_all(struct agent_config *cfg);
-struct netif_apcfg *agent_config_ap_by_ssid_on_band(struct agent_config *cfg,
+struct netif_apcfg *agent_config_get_ap_by_ssid_on_band(struct agent_config *cfg,
 					    enum wifi_band band,
 					    char *ssid);
-struct netif_apcfg *agent_config_ap_by_ssid(struct agent_config *cfg,
+struct netif_apcfg *agent_config_get_ap_by_ssid(struct agent_config *cfg,
 					    char *ssid);
 struct mld_credential *agent_get_mld_credential_by_ifname(struct agent_config *cfg,
 						      const char *ifname);

@@ -2262,12 +2262,12 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		if (apcfg->mld_id) {
 			struct netif_ap *ap;
+
 			mlo_update_id_in_configs(apcfg->name, 0);
 			apcfg->mld_id = 0;
 			ap = agent_get_ap_by_ifname(a, apcfg->name);
-			if (ap) {
+			if (ap)
 				ap->torndown = true;
-			}
 		}
 	}
 
@@ -2327,7 +2327,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			}
 
 			/* re-use existing configuration if present */
-			apcfg = agent_config_ap_by_ssid_on_band(&a->cfg, re->band,
+			apcfg = agent_config_get_ap_by_ssid_on_band(&a->cfg, re->band,
 							(char *)ssid);
 			if (!apcfg) {
 				struct wps_credential wps = { 0	};
@@ -2336,29 +2336,36 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				};
 				char ifname[IFNAMSIZ] = {0};
 
-				err("|%s:%d| failed to find band:%d\n", __func__, __LINE__, re->band);
+				/* Affiliated AP was not a part of the MLD,
+				 * (re-)create the Affiliated AP configuration
+				 * based on an AP already a part of the MLD
+				 **/
 
 				/* get MLD credentials from existing ap section */
-				apcfg = agent_config_ap_by_ssid(&a->cfg, (char *)ssid);
+				apcfg = agent_config_get_ap_by_ssid(&a->cfg, (char *)ssid);
 				if (!apcfg) {
 					warn("%s: no matching AP found for ssid:%s\n",
 					__func__, (char *)ssid);
 					continue;
 				}
 
-					/* try to find good fit for interface*/
+				/* try to re-use available config section */
 				ap = wifi_get_available_ifname_with_ssid(a, re, (char *)ssid, ifname);
 				if (!ap)
 					ap = wifi_get_first_available_ifname(a, re, ifname);
 
 				if (!ap) {
+					/* try to generate new ap with first available ifname */
 					ap = agent_gen_netif_ap(a, re);
-					if (!ap)
+					if (!ap) {
+						warn("%s: failed to generate new net_ap\n", __func__);
 						continue;
+					}
 				}
 
+				/* create wps_credential struct based on affiliated ap */
+				/* TODO: store credentials as struct wps_credentials in struct netif_ap */
 				memcpy(wps.ssid, ssid, ssidlen);
-				err("WPS.SSID:%s SSID:%s ssidlen:%d\n", wps.ssid, ssid, ssidlen);
 				wps.ssidlen = ssidlen;
 				memcpy(wps.key, apcfg->key, strlen(apcfg->key));
 				wps.keylen = strlen(apcfg->key);
@@ -2366,19 +2373,18 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				wps.band = re->band;
 				wps.mapie = apcfg->multi_ap;
 
-				err("|%s:%d| created ifname:%s\n", __func__, __LINE__, ap->ifname);
-				uci_apply_m2(&a->cfg, ap->ifname, re->name, &wps, &exts);
-				apcfg = get_netif_apcfg_by_name(&a->cfg, ap->ifname);
-				if (!apcfg)
+				apcfg = uci_apply_wps_credentials(&a->cfg, ap->ifname, re->name, &wps, &exts);
+				if (!apcfg) {
+					warn("%s: Failed to (re-)apply MLD credentials!\n", __func__);
+					continue;
+				}
+			} else {
+				ap = agent_get_ap_by_ifname(a, apcfg->name);
+				if (!ap)
 					continue;
 			}
 
-			ap = agent_get_ap_by_ifname(a, apcfg->name);
-			if (!ap)
-				continue;
-
 			ap->torndown = false;
-				err("|%s:%d| unset torndown for ifname:%s\n", __func__, __LINE__, ap->ifname);
 
 			mld = agent_get_ap_mld_credential_by_ssid(&a->cfg, (char *)ssid);
 			if (mld)
@@ -2417,6 +2423,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			apcfg->mld_id = id;
 		}
 	}
+
 	wifi_clean_torndown_ifaces(a);
 	return 0;
 }
@@ -2657,6 +2664,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			.enabled = true
 		};
 		struct netif_ap *ap = NULL;
+		struct netif_apcfg *apcfg;
 		char ssid[33] = {0};
 
 		ret = wsc_process_m2(radio->autconfig.m1_frame,
@@ -2722,8 +2730,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		if (!ap)
 			break;
 
-		ret = uci_apply_m2(&a->cfg, ap->ifname, radio->name, &out, &exts);
-		if (ret) {
+		apcfg = uci_apply_wps_credentials(&a->cfg, ap->ifname, radio->name, &out, &exts);
+		if (!apcfg) {
 			err("Failure to apply M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",
 					MAC2STR(bssid));
@@ -2735,7 +2743,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			agent_free_wsc_vendor_ies(&exts);
 			goto exit;
 		}
-
+		ap->cfg = apcfg;
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 		if (a->cfg.partial_wifi_reload) {
 			ap->reconfig_reason = 0;
@@ -2814,7 +2822,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	wifi_clean_torndown_ifaces_on_radio(a, radio);
 	agent_exec_platform_scripts("write_credentials");
-	agent_config_reload(a);
 	radio->state = AUTOCFG_HEARTBEAT;
 
 #if (EASYMESH_VERSION >= 6)
@@ -2844,14 +2851,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		wifi_teardown_map_bsta_mld(a, radio->band);
 	}
 #endif
-//wifi_clean_torndown_ifaces(a, radio);
-	agent_config_reload(a);
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
 				__func__, __LINE__, radio->name);
-
-
-
 
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
