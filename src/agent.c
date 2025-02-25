@@ -8415,12 +8415,13 @@ int wifiagent_get_bk_info(struct ubus_context *ctx,
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		void *ttt;
-		uint32_t tot_uptime = bk->total_connect_time;
+		uint32_t tot_uptime;
 
 		if (!re->has_bsta)
 			continue;
 
 		bk = &re->bk;
+		tot_uptime = bk->total_connect_time;
 
 		if (!bk->cfg)
 			continue;
