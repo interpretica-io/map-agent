@@ -68,6 +68,7 @@ struct steer_policy {
 
 struct stax {
 	uint8_t macaddr[6];
+
 	struct list_head list;
 };
 
@@ -132,9 +133,6 @@ struct netif_apcfg {
 
 	/** ordered list of policies effective on per-bss interface */
 	struct list_head steer_policylist;
-
-	/** STAs assoc controlled; list of stax structs */
-	struct list_head assoc_ctrllist;
 
 	enum agent_steer_policy policy;
 

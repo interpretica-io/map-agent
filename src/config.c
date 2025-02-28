@@ -1894,12 +1894,6 @@ void agent_config_dump(struct agent_config *cfg)
 			 *	pol->dump_config(pol, pol->policy);
 			 */
 		}
-
-		x = NULL;
-		dbg("  Assoc Ctrl Lists -------\n");
-		list_for_each_entry(x, &n->assoc_ctrllist, list) {
-			dbg("    mac: " MACFMT "\n", MAC2STR(x->macaddr));
-		}
 	}
 }
 
@@ -1939,8 +1933,6 @@ struct netif_apcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 			r->init_config(r, &pol->policy);
 		list_add(&pol->list, &new->steer_policylist);
 	}
-
-	INIT_LIST_HEAD(&new->assoc_ctrllist);
 
 	/* f->cfg = new; */
 	dbg("%s: %s netif_ap->cfg = %p\n", __func__, new->name, new);
@@ -2879,7 +2871,6 @@ static int agent_config_get_ap(struct agent_config *a,
 		AP_BAND,
 		AP_STEER,
 		AP_DEVICE,
-		AP_ASSOC_CTRL,
 		AP_BTM_RETRY,
 		AP_BTM_RETRY_SECS,
 		AP_ASSOC_CTRL_SECS,
@@ -2901,7 +2892,6 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "band", .type = UCI_TYPE_STRING },
 		{ .name = "steer", .type = UCI_TYPE_LIST },
 		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "assoc_ctrl", .type = UCI_TYPE_LIST },
 		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
 		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
 		{ .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING },
@@ -2993,16 +2983,6 @@ static int agent_config_get_ap(struct agent_config *a,
 		    __func__, __LINE__, ap->name);
 		clean_ap(ap);
 		return -1;
-	}
-
-	if (tb[AP_ASSOC_CTRL]) {
-		struct uci_element *xi;
-		uint8_t macaddr[ETH_ALEN];
-
-		uci_foreach_element(&tb[AP_ASSOC_CTRL]->v.list, xi) {
-			hwaddr_aton(xi->name, macaddr);
-			stax_add_entry(&ap->assoc_ctrllist, macaddr);
-		}
 	}
 
 	if (tb[AP_BTM_RETRY])

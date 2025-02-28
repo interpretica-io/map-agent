@@ -779,26 +779,10 @@ void agent_link_ap_to_cfg(struct agent *a)
 
 static void agent_config_load_post_action(struct agent *a)
 {
-	struct wifi_radio_element *re = NULL;
-
 	agent_link_ap_to_cfg(a);
 
 	if (a->cfg.pcfg)
 		a->pvid = a->cfg.pcfg->pvid;
-
-	/* Update restrict_stalist from assoc_ctrllist */
-	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *p = NULL;
-
-		list_for_each_entry(p, &re->aplist, list) {
-
-			/* Copy restrictions from cfg to runtime */
-			assoc_ctrl_sync_from_config(a, p);
-
-			/* Block STAs in WiFi */
-			assoc_ctrl_apply_restriction(a, p);
-		}
-	}
 }
 
 int agent_config_reload(struct agent *a)
@@ -5196,6 +5180,7 @@ static void refresh_bssinfo(atimer_t *t)
 	struct netif_ap *ap = container_of(t, struct netif_ap, bss_timer);
 	struct agent *a = ap->agent;
 	struct wifi_ap_status ap_status = {};
+	bool bssid_unset = !!hwaddr_is_zero(ap->bssid);
 	int i;
 
 	trace("%s: ap = %s\n", __func__, ap->ifname);
@@ -5210,6 +5195,10 @@ static void refresh_bssinfo(atimer_t *t)
 #endif
 		ap->channel = ap_status.ap.bss.channel;
 		memcpy(ap->bssid, ap_status.ap.bss.bssid, 6);
+		if (bssid_unset && !hwaddr_is_zero(ap->bssid)) {
+			/* bssid got set, update STA restrictions */
+			assoc_ctrl_sync_from_file(a, ap);
+		}
 		memcpy(ap->ssid, ap_status.ap.bss.ssid, 32);
 		/* others.. */
 		if (ap_status.ap.bss.load.utilization != 0xff)
@@ -6720,10 +6709,12 @@ static int agent_ap_add_stations(struct agent *a, struct netif_ap *ap)
 void agent_init_interfaces_post_actions(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
+
 	struct wifi_radio_element *re;
-	struct netif_ap *ap = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
 		list_for_each_entry(ap, &re->aplist, list) {
 			int num_sta = 0;
 
@@ -6777,6 +6768,8 @@ int agent_get_system_info(struct agent *a)
 
 int agent_init_interfaces(struct agent *a)
 {
+	trace("%s: --->\n", __func__);
+
 	struct agent_config *cfg = &a->cfg;
 	struct wifi_radio_element *re;
 	struct netif_apcfg *f;
@@ -6905,7 +6898,14 @@ int agent_init_interfaces(struct agent *a)
 		}
 
 		bss = &fn->bss;
-		memcpy(bss->bssid, fn->bssid, 6);
+		if (memcmp(bss->bssid, fn->bssid, 6)) {
+			memcpy(bss->bssid, fn->bssid, 6);
+			/* New AP or order has changed - read STA restrictions from file */
+			assoc_ctrl_sync_from_file(a, fn);
+		} else {
+			/* No change in AP list, only reapply restrictions in WiFi */
+			assoc_ctrl_apply_restriction(a, fn);
+		}
 		strncpy(bss->ssid, fn->ssid, sizeof(bss->ssid) - 1);
 		bss->enabled = fn->enabled;
 
@@ -7571,9 +7571,6 @@ static void netif_reset(struct netif_ap *ap)
 	/* clear nbrlist */
 	clear_nbrlist(ap);
 
-	/* clear restricted sta list */
-	clear_restrict_stalist(ap);
-
 	/* cancel timers */
 	timer_del(&ap->nbr_timer);
 	timer_del(&ap->bss_timer);
@@ -7588,6 +7585,8 @@ static void netif_reset(struct netif_ap *ap)
 static void netif_free(struct netif_ap *ap)
 {
 	netif_reset(ap);
+	/* clear restricted sta list */
+	clear_restrict_stalist(ap);
 	list_del(&ap->list);
 	free(ap);
 }
