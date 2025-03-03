@@ -488,6 +488,17 @@ uint32_t int_to_band(uint32_t band)
 	return BAND_UNKNOWN;
 }
 
+uint32_t band_to_int(uint32_t band)
+{
+	if (band == BAND_2)
+		return 2;
+	else if (band == BAND_5)
+		return 5;
+	else if (band == BAND_6)
+		return 6;
+	return 0;
+}
+
 uint8_t get_device_num_from_name(char *device)
 {
 	char *p = device;

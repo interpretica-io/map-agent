@@ -853,37 +853,29 @@ out:
 	return ret;
 }
 
-int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
-			   enum wifi_band band, uint8_t *macaddr, bool block_sta)
+int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, struct netif_ap *ap,
+			   uint8_t *macaddr, bool block_sta)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
 	char macstr[18] = {};
-	char bandstr[3] = {};
+	int bandnum = 0;
 	uint32_t id;
 	int ret;
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 
-	switch (band) {
-	case BAND_2:
-		snprintf(bandstr, sizeof(bandstr), "2g");
-		break;
-	case BAND_5:
-		snprintf(bandstr, sizeof(bandstr), "5g");
-		break;
-	case BAND_6:
-		snprintf(bandstr, sizeof(bandstr), "6g");
-		break;
-	default:
-		break;
-	}
+	bandnum = band_to_int(ap->band);
 
 	trace("[%s] sta " MACFMT " %s\n",
-		  ifname, MAC2STR(macaddr), block_sta ? "block" : "unblock");
+		  ap->ifname, MAC2STR(macaddr), block_sta ? "block" : "unblock");
 
 	/* Get id from ap name */
-	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	snprintf(name, sizeof(name), "wifi.ap.%s", ap->ifname);
+#if (EASYMESH_VERSION >= 6)
+	if (ap->is_affiliated_ap)
+		snprintf(name, sizeof(name), "wifi.apmld.%s", ap->mld_ifname);
+#endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
@@ -892,14 +884,14 @@ int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
 	blob_buf_init(&bb, 0);
 	blobmsg_add_string(&bb, "client", macstr);
 	blobmsg_add_u32(&bb, "block", block_sta ? 1 : 0);
-	if (strlen(bandstr))
-		blobmsg_add_string(&bb, "band", bandstr);
+	if (bandnum)
+		blobmsg_add_u32(&bb, "band", bandnum);
 
 	ret = ubus_invoke(ubus_ctx, id, "block_sta", bb.head, NULL, NULL, 1 * 1000);
 	blob_buf_free(&bb);
 
 out:
-	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	trace("[%s] %s ret %d\n", ap->ifname, __func__, ret);
 	return ret;
 }
 
@@ -943,12 +935,12 @@ static void wifi_ubus_restricted_stas_cb(struct ubus_request *req,
 	ctx->status = 0;
 }
 
-int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx, const char *ifname,
-				  enum wifi_band band, uint8_t *stas, int *num)
+int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx,
+				  struct netif_ap *ap, uint8_t *stas, int *num)
 {
 	struct blob_buf bb = {};
 	char name[256] = {};
-	char bandstr[3] = {};
+	char bandnum = 0;
 	struct restricted_stas_ctx ctx = {
 		.stas = stas,
 		.num = 0,
@@ -957,31 +949,23 @@ int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx, const char *ifn
 	uint32_t id;
 	int ret;
 
-	switch (band) {
-	case BAND_2:
-		snprintf(bandstr, sizeof(bandstr), "2g");
-		break;
-	case BAND_5:
-		snprintf(bandstr, sizeof(bandstr), "5g");
-		break;
-	case BAND_6:
-		snprintf(bandstr, sizeof(bandstr), "6g");
-		break;
-	default:
-		break;
-	}
+	bandnum = band_to_int(ap->band);
 
-	trace("[%s] %s %s\n", ifname, __func__, bandstr);
+	trace("[%s] %s %d\n", ap->ifname, __func__, bandnum);
 
 	/* Get id from ap name */
-	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
+	snprintf(name, sizeof(name), "wifi.ap.%s", ap->ifname);
+#if (EASYMESH_VERSION >= 6)
+	if (ap->is_affiliated_ap)
+		snprintf(name, sizeof(name), "wifi.apmld.%s", ap->mld_ifname);
+#endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK)
 		goto out;
 
 	blob_buf_init(&bb, 0);
-	if (strlen(bandstr))
-		blobmsg_add_string(&bb, "band", bandstr);
+	if (bandnum)
+		blobmsg_add_u32(&bb, "band", bandnum);
 
 	ret = ubus_invoke(ubus_ctx, id, "blocked_stas", bb.head,
 			  wifi_ubus_restricted_stas_cb, &ctx, 1 * 1000);
@@ -993,7 +977,7 @@ int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx, const char *ifn
 
 	*num = ctx.num;
 out:
-	trace("[%s] %s ret %d\n", ifname, __func__, ret);
+	trace("[%s] %s ret %d\n", ap->ifname, __func__, ret);
 	return ret;
 }
 

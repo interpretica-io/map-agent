@@ -45,10 +45,10 @@ int wifi_ubus_radio_status(struct ubus_context *ubus_ctx, const char *radio,
 			   struct wifi_radio_status *status);
 int wifi_ubus_disconnect_sta(struct ubus_context *ubus_ctx, const char *ifname,
 			     uint8_t *macaddr, uint16_t reason);
-int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, const char *ifname,
-			   enum wifi_band band, uint8_t *macaddr, bool block_sta);
-int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx, const char *ifname,
-				  enum wifi_band band, uint8_t *stas, int *num);
+int wifi_ubus_restrict_sta(struct ubus_context *ubus_ctx, struct netif_ap *ap,
+			   uint8_t *macaddr, bool block_sta);
+int wifi_ubus_get_restricted_stas(struct ubus_context *ubus_ctx,
+				  struct netif_ap *ap, uint8_t *stas, int *num);
 int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *name, uint8_t *macaddr,
 				uint8_t pref_num, struct nbr *pref, struct wifi_btmreq *req);
 int wifi_ubus_add_vendor_ie(struct ubus_context *ubus_ctx, const char *ifname, int mgmt,

@@ -66,8 +66,7 @@ static int assoc_ctrl_restrict_sta(struct agent *a, uint32_t num_sta,
 		return -1;
 
 	for (i = 0; i < num_sta; i++)
-		ret |= WARN_ON(wifi_restrict_sta(ap->ifname, ap->band,
-					sta_list[i], mode != ASSOC_CTRL_UNBLOCK));
+		ret |= WARN_ON(wifi_restrict_sta(ap, sta_list[i], mode != ASSOC_CTRL_UNBLOCK));
 
 	if (mode == ASSOC_CTRL_TIMED_BLOCK || mode == ASSOC_CTRL_INDEF_BLOCK)
 		/* Disassociate any associated STA(s) specified in the req */
@@ -90,8 +89,7 @@ int assoc_ctrl_reapply(struct netif_ap *ap)
 	}
 
 	for (i = 0; i < num_sta; i++)
-		ret |= wifi_restrict_sta(ap->ifname, ap->band,
-					client_sta[i], s->mode != ASSOC_CTRL_UNBLOCK);
+		ret |= wifi_restrict_sta(ap, client_sta[i], s->mode != ASSOC_CTRL_UNBLOCK);
 
 	return ret;
 }
@@ -111,7 +109,7 @@ static void wifi_sta_restrict_timeout_cb(atimer_t *t)
 	}
 
 	/* Unblock STA */
-	wifi_restrict_sta(ap->ifname, ap->band, s->macaddr, false);
+	wifi_restrict_sta(ap, s->macaddr, false);
 	list_del(&s->list);
 	free(s);
 }
@@ -293,7 +291,7 @@ int assoc_ctrl_apply_restriction(struct agent *a, struct netif_ap *ap)
 		return 0;
 
 	/* Get the list of STAs currently blocked in WiFi */
-	ret = wifi_get_restricted_stas(ap->ifname, ap->band, wifi_res_stas, &num_wifi_res_stas);
+	ret = wifi_get_restricted_stas(ap, wifi_res_stas, &num_wifi_res_stas);
 	if (ret) {
 		err("[%s:%d] Failed to get restricted STAs\n", __func__, __LINE__);
 		return -1;

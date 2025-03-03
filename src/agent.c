@@ -486,7 +486,23 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 	agent_notify_event(a, "map.agent", ev);
 }
 
-// static
+int ubus_call_object_args(struct agent *a, wifi_object_t wobj,
+			  struct blob_buf *bb, const char *method,
+			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+			  void *priv)
+{
+	int ret;
+
+	ret = ubus_invoke(a->ubus_ctx, wobj, method, bb->head,
+				response_cb, priv, 2 * 1000);
+	if (ret) {
+		err("Failed to get '%s' (ret = %d)\n", method, ret);
+		return -1;
+	}
+
+	return 0;
+}
+
 int ubus_call_object(struct agent *a, wifi_object_t wobj,
 		const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
@@ -6587,6 +6603,10 @@ int agent_init_interfaces(struct agent *a)
 			uint8_t stype;
 		} subfr[] = {{0, 0}, {0, 2}, {0, 13}};
 		int num_subfr = ARRAY_SIZE(subfr);
+		struct blob_buf bb = {0};
+#if (EASYMESH_VERSION >= 6)
+		int band = 0;
+#endif
 		int ret;
 		int k;
 
@@ -6628,6 +6648,7 @@ int agent_init_interfaces(struct agent *a)
 			if (mldcred) {
 				snprintf(objname, 31, "wifi.apmld.%s", mldcred->ifname);
 				fn_parser = parse_apmld;
+				band = band_to_int(re->band);
 			}
 		}
 #endif
@@ -6665,23 +6686,18 @@ int agent_init_interfaces(struct agent *a)
 		strncpy(bss->ssid, fn->ssid, sizeof(bss->ssid) - 1);
 		bss->enabled = fn->enabled;
 
-#if 1 /* TODO: remove once support is added from wifi.mld object */
-
-		snprintf(objname, 31, "wifi.ap.%s", f->name);
-		uobj_id = ubus_get_object(a->ubus_ctx, objname);
-		if (uobj_id == WIFI_OBJECT_INVALID) {
-			err("%s not present! skipping '%s' from config\n",
-					objname, f->name);
-			continue;
-		}
-#endif
 
 		for (k = 0; k < num_subfr; k++)
 			wifi_subscribe_frame(f->name, subfr[k].type, subfr[k].stype);
 
-		ubus_call_object(a, uobj_id, "stats", parse_ap_stats, bss);
-		ubus_call_object(a, uobj_id, "dump_beacon", parse_beacon_params, bss);
-		/* TODO: FIXME: we need to read stations here! */
+		blob_buf_init(&bb, 0);
+#if (EASYMESH_VERSION >= 6)
+		if (band)
+			blobmsg_add_u32(&bb, "band", band);
+#endif
+		ubus_call_object_args(a, uobj_id, &bb, "stats", parse_ap_stats, bss);
+		ubus_call_object_args(a, uobj_id, &bb, "dump_beacon", parse_beacon_params, bss);
+		blob_buf_free(&bb);
 	}
 
 	/** if AP is gone from config free it altogether
@@ -6894,6 +6910,10 @@ static void agent_fetch_ap_stats(struct agent *a)
 		list_for_each_entry(ap, &re->aplist, list) {
 			wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
 			char objname[32] = {0};
+			struct blob_buf bb = {0};
+#if (EASYMESH_VERSION >= 6)
+			int band = 0;
+#endif
 
 			bss = agent_get_wifi_bss(a, ap->bssid);
 			if (!bss) {
@@ -6901,12 +6921,32 @@ static void agent_fetch_ap_stats(struct agent *a)
 				continue;
 			}
 
-			snprintf(objname, 31, "wifi.ap.%s", ap->ifname);
+			snprintf(objname, sizeof(objname), "wifi.ap.%s", ap->ifname);
+#if (EASYMESH_VERSION >= 6)
+			if (ap->cfg->mld_id) {
+				struct mld_credential *mldcred;
+
+				mldcred = agent_get_mld_credential_by_id(&a->cfg,
+									 ap->cfg->mld_id);
+				if (mldcred) {
+					snprintf(objname, sizeof(objname), "wifi.apmld.%s", mldcred->ifname);
+					band = band_to_int(re->band);
+				}
+			}
+#endif
+
 			uobj_id = ubus_get_object(a->ubus_ctx, objname);
 			if (uobj_id == WIFI_OBJECT_INVALID)
 				continue;
+			blob_buf_init(&bb, 0);
 
-			ubus_call_object(a, uobj_id, "stats", parse_ap_stats, bss);
+#if (EASYMESH_VERSION >= 6)
+			if (band)
+				blobmsg_add_u32(&bb, "band", band);
+#endif
+
+			ubus_call_object_args(a, uobj_id, &bb, "stats", parse_ap_stats, bss);
+			blob_buf_free(&bb);
 		}
 	}
 }
