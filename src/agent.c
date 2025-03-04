@@ -1381,6 +1381,8 @@ static void wifi_sta_finalize(atimer_t *t)
 				timer_del(&s->sta_timer);
 				timer_del(&s->sta_bcn_req_timer);
 				timer_del(&s->sta_steer_timer);
+				timer_del(&s->sta_finalize_timer);
+				timer_del(&s->sta_steer_deauth_timer);
 				list_del(&s->list);
 				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
 				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
@@ -7333,6 +7335,7 @@ void clear_restrict_stalist(struct netif_ap *p)
 	struct restrict_sta_entry *rs, *tmp;
 
 	list_for_each_entry_safe(rs, tmp, &p->restrict_stalist, list) {
+		timer_del(&rs->restrict_timer);
 		list_del(&rs->list);
 		free(rs);
 	}
@@ -7984,6 +7987,8 @@ void agent_free_radios(struct agent *a)
 	trace("%s: a->num_radios to free = %d\n", __func__, a->num_radios);
 	list_for_each_entry_safe(re, tmp, &a->radiolist, list) {
 		agent_reset_radio(re);
+		timer_del(&re->available_scan_timer);
+		timer_del(&re->bk.steer_timeout);
 		list_del(&re->list);
 		free(re);
 	}
