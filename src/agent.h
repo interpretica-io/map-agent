@@ -809,6 +809,8 @@ struct wifi_radio_element {
 
 	struct agent_wifi_caps sta_caps;
 
+	struct wifi_radio_diagnostic diag;
+
 	/* Scan request data recorded for this device */
 	struct wifi_scan_request_radio scan_req;
 	/* 5 minutes available for scan */

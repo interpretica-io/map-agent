@@ -5123,6 +5123,106 @@ static void refresh_bssinfo(atimer_t *t)
 	timer_set(&ap->bss_timer, BSS_REFRESH_INTERVAL);
 }
 
+static bool radio_diag_valid(struct wifi_radio_diagnostic *diag)
+{
+	if (diag->tx_airtime > diag->cca_time)
+		return false;
+	if (diag->rx_airtime > diag->cca_time)
+		return false;
+	if (diag->obss_airtime > diag->cca_time)
+		return false;
+	if (diag->channel_busy > diag->cca_time)
+		return false;
+	if (!diag->cca_time)
+		return false;
+
+	return true;
+}
+
+static int radio_diag_diff(struct wifi_radio_diagnostic *old,
+			   struct wifi_radio_diagnostic *new,
+			   struct wifi_radio_diagnostic *diff)
+{
+	/* consistency check - just in case HW report some garbage */
+	if (old->cca_time > new->cca_time)
+		return -1;
+	if (old->tx_airtime > new->tx_airtime)
+		return -1;
+	if (old->rx_airtime > new->rx_airtime)
+		return -1;
+	if (old->channel_busy > new->channel_busy)
+		return -1;
+	if (old->obss_airtime > new->obss_airtime)
+		return -1;
+
+	diff->cca_time = new->cca_time - old->cca_time;
+	diff->tx_airtime = new->tx_airtime - old->tx_airtime;
+	diff->rx_airtime = new->rx_airtime - old->rx_airtime;
+	diff->obss_airtime = new->obss_airtime - old->obss_airtime;
+	diff->channel_busy = new->channel_busy - old->channel_busy;
+
+	return 0;
+}
+
+static void parse_radio_diag(struct ubus_request *req, int type,
+			     struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+	static const struct blobmsg_policy radio_diag_attr[] = {
+		[0] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT64 },
+		[1] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT64 },
+		[2] = { .name = "channel_busy", .type = BLOBMSG_TYPE_INT64 },
+		[3] = { .name = "obss_airtime", .type = BLOBMSG_TYPE_INT64 },
+		[4] = { .name = "cca_time", .type = BLOBMSG_TYPE_INT64 },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(radio_diag_attr)];
+	struct wifi_radio_diagnostic cur = {};
+	struct wifi_radio_diagnostic diff = {};
+
+	blobmsg_parse(radio_diag_attr, ARRAY_SIZE(radio_diag_attr), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0])
+		cur.tx_airtime = blobmsg_get_u64(tb[0]);
+	if (tb[1])
+		cur.rx_airtime = blobmsg_get_u64(tb[1]);
+	if (tb[2])
+		cur.channel_busy = blobmsg_get_u64(tb[2]);
+	if (tb[3])
+		cur.obss_airtime = blobmsg_get_u64(tb[3]);
+	if (tb[4])
+		cur.cca_time = blobmsg_get_u64(tb[4]);
+
+	if (!radio_diag_valid(&cur)) {
+		trace("%s %s diag invalid, skip metrics calculation\n", __func__, re->name);
+		return;
+	}
+
+	/* recalc here */
+	if (radio_diag_diff(&re->diag, &cur, &diff)) {
+		trace("%s %s diff invalid, skip metrics calculation\n", __func__, re->name);
+		memcpy(&re->diag, &cur, sizeof(re->diag));
+		return;
+	}
+
+	if (!diff.cca_time)
+		return;
+
+	trace("%s %s diff tx %" PRIu64 " rx %" PRIu64 " busy %" PRIu64 " obss %" PRIu64 " time %" PRIu64 "\n",
+	      __func__, re->name, diff.tx_airtime, diff.rx_airtime, diff.channel_busy, diff.obss_airtime, diff.cca_time);
+
+	/* get percentage of utilization and scale linearly with 255 */
+	re->tx_utilization = (diff.tx_airtime * 255) / diff.cca_time;
+	re->rx_utilization = (diff.rx_airtime * 255) / diff.cca_time;
+	re->total_utilization = (diff.channel_busy * 255) / diff.cca_time;
+	re->other_utilization = (diff.obss_airtime * 255) / diff.cca_time;
+
+	trace("%s %s metrics tx %hhu rx %hhu busy %hhu obss %hhu\n", __func__, re->name,
+	      re->tx_utilization, re->rx_utilization, re->total_utilization, re->other_utilization);
+
+	/* store latest diagnostic data */
+	memcpy(&re->diag, &cur, sizeof(re->diag));
+}
+
 static void parse_radio_stats(struct ubus_request *req, int type,
 			      struct blob_attr *msg)
 {
@@ -5140,6 +5240,8 @@ static void parse_radio_stats(struct ubus_request *req, int type,
 		[9] = { .name = "rx_fcs_error_packets", .type = BLOBMSG_TYPE_INT64 },
 		[10] = { .name = "rx_mac_error_packets", .type = BLOBMSG_TYPE_INT64 },
 		[11] = { .name = "rx_unknown_packets", .type = BLOBMSG_TYPE_INT64 },
+		[12] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE },
+		[13] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
 
@@ -5180,6 +5282,12 @@ static void parse_radio_stats(struct ubus_request *req, int type,
 
 	if (tb[11])
 		re->rx_unknown_packets = blobmsg_get_u64(tb[11]);
+
+	if (tb[12])
+		parse_radio_diag(req, type, tb[12]);
+
+	if (tb[13])
+		re->anpi = wifi_noise_to_anpi((int )blobmsg_get_u32(tb[13]));
 }
 
 static void parse_radio_cac_methods(struct ubus_request *req, int type,
@@ -5279,35 +5387,8 @@ static void parse_radio(struct ubus_request *req, int type,
 			return;
 	}
 
-	if (tb[11]) {
-		struct blob_attr *tb1[4];
-		static const struct blobmsg_policy radio_diag_attr[4] = {
-			[0] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT64 },
-			[1] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT64 },
-			[2] = { .name = "channel_busy", .type = BLOBMSG_TYPE_INT64 },
-			[3] = { .name = "obss_airtime", .type = BLOBMSG_TYPE_INT64 },
-		};
-
-		blobmsg_parse(radio_diag_attr, 4, tb1, blobmsg_data(tb[11]), blob_len(tb[11]));
-
-		/* get percentage of utilization and scale linearly with 255 */
-		if (tb1[0])
-			re->tx_utilization =
-				(int)((float)((float)blobmsg_get_u64(tb1[0]) / (float)1000000) * 255) & 0xff;
-
-		if (tb1[1])
-			re->rx_utilization =
-				(int)((float)((float)blobmsg_get_u64(tb1[1]) / (float)1000000) * 255) & 0xff;
-
-		if (tb1[2])
-			re->total_utilization =
-				(int)((float)((float)blobmsg_get_u64(tb1[2]) / (float)1000000) * 255) & 0xff;
-
-		if (tb1[3])
-			re->other_utilization =
-				(int)((float)((float)blobmsg_get_u64(tb1[3]) / (float)1000000) * 255) & 0xff;
-
-	}
+	if (tb[11])
+		parse_radio_diag(req, type, tb[11]);
 
 	if (tb[12])
 		re->current_bandwidth = blobmsg_get_u32(tb[12]);
