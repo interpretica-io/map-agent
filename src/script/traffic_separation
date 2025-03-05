@@ -259,6 +259,44 @@ EOF
 				}
 			}
 
+			find_vid_interface() {
+				local section="$1"
+				local mapc_vid="$2"
+				local multi_ap_vid=""
+				local prefix=""
+
+				# Check if this section has multi_ap_vid option
+				config_get multi_ap_vid "$section" multi_ap_vid
+
+				# If multi_ap_vid value matches mapcontroller vid
+				if [ -n "$multi_ap_vid" -a "$multi_ap_vid" = "$mapc_vid" ]; then
+					# Try to get device option
+					config_get device "$section" device
+
+					if [ -n "$device" ]; then
+						# ignore if device is a bridge device
+						[ "${device:0:3}" == "br-" ] && return 0
+
+						netif_device="$device"
+					else
+						config_get proto "$section" proto
+						case $proto in
+							6in4|6rd|6to4|map) prefix="$proto" ;;
+							dslite) prefix="ds" ;;
+							gre) prefix="gre4" ;;
+							gretap) prefix="gre4t" ;;
+							grev6) prefix="gre6" ;;
+							grev6tap) prefix="gre6t" ;;
+							*) return 0 ;;
+						esac
+						netif_device="${prefix}-${section}"
+						tunnel_if=1
+					fi
+
+					return 0
+				fi
+			}
+
 			local vid=$1
 			diff=""
 
@@ -287,8 +325,12 @@ EOF
 			}
 			uci -q set network.${name}.local='1'
 
-
 			uci -q delete network.${name}.ports
+
+			# Handle extra network interfaces that should be part of the segregated VLAN
+			local netif_device=""
+			config_foreach find_vid_interface interface $vid
+
 			# support tagging for all map_port
 			for port in $map_ports ; do
 				uci -q get network.${name}.ports | grep -q "${port}" && {
@@ -296,6 +338,15 @@ EOF
 				}
 				uci -q add_list network.${name}.ports="${port}${tag}"
 			done
+
+			# tag devices assigned to netif_device
+			[ -n "$netif_device" ] && {
+				uci -q del_list network.${name}.ports="${netif_device}:*"
+				uci -q add_list network.${name}.ports="${netif_device}:*"
+				uci -q commit network
+				diff="1"
+				return
+			}
 
 			# non-map ports add PVID egress untagged
 			[ "${vid}" = "${PRIMARY_VID}" ] && {
@@ -346,10 +397,11 @@ EOF
 			exit 1
 		}
 
-                logger -t vlan "setup ts vid $vid"
-                _net_setup ${vid}
+		logger -t vlan "setup ts vid $vid"
+		local tunnel_if=0
+		_net_setup ${vid}
 
-		[ -x "/usr/sbin/mapcontroller" -a "$PRIMARY_VID" != "$vid" ] && {
+		[ -x "/usr/sbin/mapcontroller" -a "$PRIMARY_VID" != "$vid" -a $tunnel_if -eq 0 ] && {
 			_dhcp_setup guest${vid}
 			_firewall_setup guest${vid} $vid
 		}
