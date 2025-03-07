@@ -47,25 +47,12 @@ enum tlv_vendor_type_impl {
 	TLV_VENDOR_TYPE_IMPL_UNSPEC = 0,
 	TLV_VENDOR_TYPE_IMPL_PROBE_REQ = 1, /* Probe Requests */
 	TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA = 2, /* Disassociate STA */
-	TLV_VENDOR_TYPE_IMPL_BBSS = 3, /* BBSS */
 };
 
 /* Vendor TLV structure for our implementation */
 struct tlv_vendor_impl {
 	struct tlv_vendor_specific vendor;
 	uint8_t vendor_type; /* Belongs to tlv_vendor_type_impl enumeration */
-} __attribute__((packed));
-
-struct tlv_vendor_bbss {
-	struct tlv_vendor_impl vendor_impl;
-	uint8_t num_radios;
-	struct __attribute__((packed)) radio {
-		uint8_t radio_id[6];
-		uint8_t num_bbss;
-		struct __attribute__((packed)) backhaul_bss {
-			uint8_t bssid[6];
-		} bbss[];
-	} radios[];
 } __attribute__((packed));
 
 struct tlv_vendor_disassociate_sta {
@@ -173,7 +160,6 @@ int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
 #ifdef EASYMESH_VENDOR_EXT
-int agent_gen_vendor_specific_bbbs_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
 		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid, uint8_t rcpi);
 #endif

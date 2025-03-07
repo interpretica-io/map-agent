@@ -1462,12 +1462,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	ret = agent_gen_assoc_client_tlv(a, resp);
 	if (ret)
 		goto error;
-#ifdef EASYMESH_VENDOR_EXT
-	/* Vendor Specific tlv added to get the sta link metrics in host.devices*/
-	ret = agent_gen_vendor_specific_bbbs_tlv(a, resp);
-	if (ret)
-		goto error;
-#endif /*EASYMESH_VENDOR_EXT*/
 
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile > 2) {
