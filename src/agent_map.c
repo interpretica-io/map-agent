@@ -5331,18 +5331,9 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
-	query = (struct tlv_beacon_metrics_query *) tv[BEACON_METRICS_QUERY][0]->data;
+	query = (struct tlv_beacon_metrics_query *)tv[BEACON_METRICS_QUERY][0]->data;
 
-	if (!is_wildcard_bssid(query->bssid)) {
-		trace("[%s:%d] checking bssid specified in query\n",
-				__func__, __LINE__);
-		ap = agent_get_ap(a, query->bssid);
-	} else {
-		trace("[%s:%d] using wildcard bssid\n",
-				__func__, __LINE__);
-		ap = agent_get_ap_with_sta(a, query->sta_macaddr);
-	}
-
+	ap = agent_get_ap_with_sta(a, query->sta_macaddr);
 	if (!ap) {
 		/*
 		 * If the specified STA in the Beacon Metrics Query message
@@ -5366,6 +5357,9 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 				      sta_resp, 1);
 		return -1;
 	}
+
+	if (is_wildcard_bssid(query->bssid))
+		trace("[%s:%d] using wildcard bssid\n", __func__, __LINE__);
 
 	send_1905_acknowledge(agent, rx_cmdu->origin, cmdu_get_mid(rx_cmdu),
 			      sta_resp, 0);
