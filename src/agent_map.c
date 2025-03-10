@@ -4437,7 +4437,6 @@ static int agent_add_sta_bcn_req(struct sta *s, struct netif_ap *ap,
 	uint8_t reporting_detail, uint8_t ssidlen, char *ssid,
 	uint8_t num_element, uint8_t *element)
 {
-	uint8_t len;
 	struct sta_bcn_req *breq;
 
 	trace("agent: %s: --->\n", __func__);
@@ -4459,10 +4458,11 @@ static int agent_add_sta_bcn_req(struct sta *s, struct netif_ap *ap,
 	memcpy(breq->bssid, bssid, 6);
 	breq->reporting_detail = reporting_detail;
 
+	if (ssidlen > sizeof(breq->ssid) - 1)
+		return -1;
+
 	breq->ssid_len = ssidlen;
-	len = (ssidlen > sizeof(breq->ssid) - 1
-			? sizeof(breq->ssid) - 1 : ssidlen);
-	memcpy(breq->ssid, ssid, len);
+	memcpy(breq->ssid, ssid, ssidlen);
 
 	breq->num_element = num_element;
 	memcpy(breq->element, element, num_element);
@@ -4472,76 +4472,94 @@ static int agent_add_sta_bcn_req(struct sta *s, struct netif_ap *ap,
 	return 0;
 }
 
+#define ERR_STA_NOT_ASSOCIATED -2
 static int agent_request_beacon_metrics(struct agent *a,
-	struct netif_ap *ap, uint8_t *sta_addr, uint8_t opclass,
+	uint8_t *sta_addr, uint8_t opclass,
 	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
 	uint8_t ssid_len, char *ssid, uint8_t num_report,
 	uint8_t *report, uint8_t num_element, uint8_t *element)
 {
-	struct sta *s;
-	int remaining = 0;
-	int ret = 0;
-
 	trace("agent: %s: --->\n", __func__);
 
+	struct sta *s;
+	struct netif_ap *ap;
+	int remaining = 0;
+
+	dbg("%s: opclass = %u, channel = %u, num_report = %u\n",
+	    __func__, opclass, channel, num_report);
+
 	s = agent_get_sta(a, sta_addr);
-	if (!s)
-		return -1;
+	if (WARN_ON(!s))
+		return ERR_STA_NOT_ASSOCIATED;
 
-	dbg("%s:%d opclass = %u, channel = %u, num_report = %u\n",
-	    __func__, __LINE__, opclass, channel, num_report);
+	ap = agent_get_ap(a, s->bssid);
+	if (WARN_ON(!ap))
+		return ERR_STA_NOT_ASSOCIATED;
 
-	if (opclass && channel != 255) {
-		/* Single opclass/channel pair, add directly */
-		ret = agent_add_sta_bcn_req(s, ap,
-				opclass, channel, bssid, reporting_detail,
-				ssid_len, ssid, num_element, element);
+	if (channel != 255) {
+		int ret = 0;
 
-		if (ret) {
-			dbg("%s:%d Failed to add beacon request!\n",
-			    __func__, __LINE__);
-			goto out;
+		/* Single channel to measure */
+		if (!opclass) {
+			dbg("%s: opclass not set!\n", __func__);
+			return -1;
 		}
-	} else if (channel == 255 && num_report && report) {
-		/* Split channel report into individual requests */
+
+		/* Single opclass/channel pair, add directly */
+		ret = agent_add_sta_bcn_req(s, ap, opclass, channel,
+					    bssid, reporting_detail,
+					    ssid_len, ssid, num_element, element);
+		if (ret) {
+			dbg("%s: Failed to add beacon request for channel %d!\n",
+			    __func__, channel);
+			return -1;
+		}
+	} else {
+		/* Multiple channel reports - split into individual requests */
 		uint8_t *pos;
-		int i, j;
+		int num_channel_requested = 0;
+		int i;
+
+		if (!report) {
+			dbg("%s: Missing AP Channel Report!\n", __func__);
+			return -1;
+		}
 
 		pos = report;
 		for (i = 0; i < num_report; i++) {
-			struct ap_channel_report *rep =
-					(struct ap_channel_report *) pos;
+			struct ap_channel_report *rep = (struct ap_channel_report *)pos;
+			int j, ret = 0;
 
-			for (j = 0; j < (rep->len - 1); j++) {
+			/* rep->len equals number_of_channels + 1 (for opclass) */
+			for (j = 0; j < (rep->len - 1); j++) { /* for each channel */
 				ret = agent_add_sta_bcn_req(s, ap,
 						rep->opclass, rep->channel[j],
 						bssid, reporting_detail,
 						ssid_len, ssid,
 						num_element, element);
 				if (ret) {
-					dbg("%s:%d Failed to add beacon request!\n",
-					    __func__, __LINE__);
-					goto out;
+					dbg("%s: Failed to add bcn request for channel %d!\n",
+					    __func__, rep->channel[j]);
+					continue;
 				}
+				num_channel_requested++;
 			}
 
 			pos += 1 + rep->len;
 		}
 
-	} else {
-		/* Error condition */
-		dbg("%s:%d Wrong channel/opclass or no channel_report!\n",
-		    __func__, __LINE__);
-		return -1;
+		if (!num_channel_requested) {
+			dbg("%s: No channels requested!\n", __func__);
+			return -1;
+		}
 	}
 
-out:
 	/* Trigger sending beacon metrics request */
 	remaining = timer_remaining_ms(&s->sta_bcn_req_timer);
 	if (remaining == -1 && s->sta_bcn_req_nr > 0)
 		timer_set(&s->sta_bcn_req_timer, 0 * 1000);
 
-	return ret;
+	return 0;
 }
 
 #define BTM_VALIDITY_TM_MSEC 10 * 1000
@@ -5016,9 +5034,9 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	return ret;
 }
 
-int agent_process_beacon_metrics_query_tlv(struct agent *a,
+static int agent_process_beacon_metrics_query_tlv(struct agent *a,
 		struct tlv_beacon_metrics_query *query,
-		struct cmdu_buff *cmdu, struct netif_ap *ap)
+		struct cmdu_buff *cmdu)
 {
 	struct ssid_query *ssidq;
 	char ssid[33] = {0};
@@ -5032,27 +5050,35 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 
 	trace("agent: %s: --->\n", __func__);
 
-	/* Since there's a flexible array member in the middle of
-	 * the structure, one must proceed manually in order to
-	 * properly recover remaining 'query' fields from 'data'.
-	 */
-
-	/* Still possible to use struct ssid_query here */
-	ssidq = (struct ssid_query *) &(query->ssid);
-	if (ssidq->ssidlen && ssidq->ssidlen < 33) {
-		memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
-		ssid[ssidq->ssidlen] = '\0';
+	/* ssid */
+	ssidq = (struct ssid_query *)&(query->ssid);
+	if (ssidq->ssidlen > 32) {
+		dbg("%s: Unexpected ssidlen:%d in bcn metrics query\n",
+		    __func__, ssidq->ssidlen);
+		return -1;
 	}
+	memcpy(ssid, ssidq->ssid, ssidq->ssidlen);
 
-	/* Must use data pointer to get rest of the tlv */
-
-	/* query->num_report */
+	/* Num_Report */
 	data = (uint8_t *)query;
 	offset += offsetof(struct tlv_beacon_metrics_query, ssid) + 1 + ssidq->ssidlen;
 	num_report = data[offset++];
 
-	/* query->report */
-	reports = &data[offset];
+	if (query->channel && query->channel != 255 && num_report > 0) {
+		dbg("%s: Both channel and num_report set!\n",
+		    __func__);
+		return -1;
+	}
+
+	if (query->channel == 255 && !num_report) {
+		dbg("%s: Neither channel nor num_report set!\n",
+		    __func__);
+		return -1;
+	}
+
+	/* Report */
+	if (num_report > 0)
+		reports = &data[offset];
 
 	for (i = 0; i < num_report; i++) {
 		struct ap_channel_report *rep =
@@ -5060,17 +5086,22 @@ int agent_process_beacon_metrics_query_tlv(struct agent *a,
 		offset += 1 + rep->len;
 	}
 
-	/* query->num_element */
+	/* num_element */
 	num_element = data[offset++];
 
-	/* query->element */
-	elements = &data[offset];
+	if (num_element > 0) {
+		/* element */
+		elements = &data[offset];
+	}
 
-	dbg("[%s:%d] num_report = %d, num_element = %d\n",
-			__func__, __LINE__, num_report, num_element);
+	dbg("%s: num_report = %d, num_element = %d\n",
+	    __func__, num_report, num_element);
+
+	if (is_wildcard_bssid(query->bssid))
+		trace("%s: using wildcard bssid\n", __func__);
 
 	/* Send an 802.11 Beacon request to STA */
-	ret = agent_request_beacon_metrics(a, ap, query->sta_macaddr,
+	ret = agent_request_beacon_metrics(a, query->sta_macaddr,
 			query->opclass, query->channel, query->bssid,
 			query->reporting_detail, ssidq->ssidlen, ssid,
 			num_report, reports, num_element, elements);
@@ -5085,7 +5116,8 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	struct tlv *tv[BEACON_METRICS_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_beacon_metrics_query *query;
 	struct sta_error_response sta_resp[1] = {0};
-	struct netif_ap *ap;
+	int sta_count = 0;
+	int ret = 0;
 
 	trace("%s: --->\n", __func__);
 
@@ -5097,8 +5129,8 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 
 	query = (struct tlv_beacon_metrics_query *)tv[BEACON_METRICS_QUERY][0]->data;
 
-	ap = agent_get_ap_with_sta(a, query->sta_macaddr);
-	if (!ap) {
+	ret = agent_process_beacon_metrics_query_tlv(a, query, rx_cmdu);
+	if (ret == ERR_STA_NOT_ASSOCIATED) {
 		/*
 		 * If the specified STA in the Beacon Metrics Query message
 		 * is not associated with any of the BSS operated by the
@@ -5113,22 +5145,17 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 		sta_resp[0].response = ERR_REASON_STA_NOT_ASSOCIATED;
 		memcpy(sta_resp[0].sta_mac, query->sta_macaddr, 6);
 
-		/* If a Multi-AP Agent receives a Beacon Metrics Query message,
-		 * then it shall respond within 1s with a 1905 Ack message.
-		 */
-		send_1905_acknowledge(agent, rx_cmdu->origin,
-				      cmdu_get_mid(rx_cmdu),
-				      sta_resp, 1);
-		return -1;
+		sta_count = 1;
+		ret = -1;
 	}
 
-	if (is_wildcard_bssid(query->bssid))
-		trace("[%s:%d] using wildcard bssid\n", __func__, __LINE__);
-
+	/* If a Multi-AP Agent receives a Beacon Metrics Query message,
+	 * then it shall respond within 1s with a 1905 Ack message.
+	 */
 	send_1905_acknowledge(agent, rx_cmdu->origin, cmdu_get_mid(rx_cmdu),
-			      sta_resp, 0);
+			      sta_resp, sta_count);
 
-	return agent_process_beacon_metrics_query_tlv(a, query, rx_cmdu, ap);
+	return ret;
 }
 
 int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
