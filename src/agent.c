@@ -266,22 +266,6 @@ struct wifi_radio_element *agent_get_radio(struct agent *a, uint8_t *macaddr)
 	return NULL;
 }
 
-struct wifi_bss_element *agent_get_wifi_bss(struct agent *a, uint8_t *bssid)
-{
-	struct wifi_radio_element *re = NULL;
-
-	list_for_each_entry(re, &a->radiolist, list) {
-		int i;
-
-		for (i = 0; i < re->num_bss; i++) {
-			if (hwaddr_equal(re->bsslist[i].bssid, bssid))
-				return &re->bsslist[i];
-		}
-	}
-
-	return NULL;
-}
-
 struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bssid)
 {
 	struct wifi_radio_element *re = NULL;
@@ -6669,21 +6653,7 @@ int agent_init_interfaces(struct agent *a)
 				IFACE_TIMEOUT * 1000);
 		}
 
-		bss = agent_get_wifi_bss(a, fn->bssid);
-		if (!bss) {
-			struct wifi_bss_element *bsslist;
-
-			bsslist = (struct wifi_bss_element *)realloc(re->bsslist,
-					(re->num_bss + 1) * sizeof(struct wifi_bss_element));
-			if (!bsslist)
-				continue;
-
-			re->bsslist = bsslist;
-			re->num_bss++;
-			bss = &re->bsslist[re->num_bss - 1];
-			memset(bss, 0, sizeof(struct wifi_bss_element));
-		}
-
+		bss = &fn->bss;
 		memcpy(bss->bssid, fn->bssid, 6);
 		strncpy(bss->ssid, fn->ssid, sizeof(bss->ssid) - 1);
 		bss->enabled = fn->enabled;
@@ -6917,11 +6887,7 @@ static void agent_fetch_ap_stats(struct agent *a)
 			int band = 0;
 #endif
 
-			bss = agent_get_wifi_bss(a, ap->bssid);
-			if (!bss) {
-				dbg("%s---> No BSS found", __func__);
-				continue;
-			}
+			bss = &ap->bss;
 
 			snprintf(objname, sizeof(objname), "wifi.ap.%s", ap->ifname);
 #if (EASYMESH_VERSION >= 6)
@@ -7221,14 +7187,13 @@ static void agent_metric_report_timer_cb(atimer_t *t)
 		container_of(t, struct agent_config, metric_report_timer);
 	struct agent *a = container_of(cfg, struct agent, cfg);
 	struct cmdu_buff *cmdu;
-	char *ifname = NULL;
 	struct node *n;
 
 	n = agent_find_node(a, a->almac);
 	if (!n)
 		goto refresh_interval;
 
-	cmdu = prepare_ap_metrics_query((void *)a, ifname);
+	cmdu = prepare_ap_metrics_query((void *)a, NULL);
 	if (!cmdu)
 		goto refresh_interval;
 
@@ -7970,9 +7935,6 @@ static void agent_reset_radio(struct wifi_radio_element *re)
 {
 	free_scanlist(re);
 	clear_aplist_in_radio(re);
-	free(re->bsslist);
-	re->bsslist = NULL;
-	re->num_bss = 0;
 	free(re->unassoc_stalist);
 	re->unassoc_stalist = NULL;
 	agent_free_wsc_data(&re->autconfig);

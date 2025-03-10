@@ -512,7 +512,7 @@ int agent_set_channel_preference_to_default(struct wifi_radio_element *radio);
 
 int send_ap_metrics_response(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n);
-struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname);
+struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap);
 
 char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname);
 struct netif_ap *wifi_get_available_ifname_with_ssid(struct agent *a, struct wifi_radio_element *re,

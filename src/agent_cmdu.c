@@ -249,9 +249,10 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			if (!re)
 				continue;
 
-			bss = agent_get_wifi_bss(a, bssid);
-			if (!bss)
+			ap = agent_get_ap(a, bssid);
+			if (ap == NULL || !ap->cfg)
 				continue;
+			bss = &ap->bss;
 
 			/* AP Metrics TLV */
 			ret = agent_gen_ap_metrics(a, frm, re, bss);
@@ -263,9 +264,6 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			if (ret)
 				goto out;
 
-			ap = agent_get_ap(a, bss->bssid);
-			if (ap == NULL || !ap->cfg)
-				continue;
 
 #if (EASYMESH_VERSION >= 6)
 			ret = agent_gen_affiliated_ap_metrics(a, frm, bss);
@@ -378,62 +376,6 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 	return frm;
 out:
 	cmdu_free(frm);
-	return NULL;
-}
-
-struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
-		struct agent *a, char *ifname)
-{
-	uint16_t mid = 0;
-	struct cmdu_buff *frm;
-	struct wifi_radio_element *radio;
-	int i, ret;
-
-	frm = cmdu_alloc_simple(CMDU_ASSOC_STA_LINK_METRICS_RESPONSE, &mid);
-	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-
-	memcpy(frm->origin, a->cntlr_almac, 6);
-
-	radio = agent_get_radio_by_name(a, ifname);
-	if (!radio)
-		goto error;
-
-	for (i = 0; i < radio->num_bss; i++) {
-		struct sta *s = NULL;
-		struct netif_ap *ap;
-		struct wifi_bss_element *bss;
-
-		bss = radio->bsslist + i;
-		ap = agent_get_ap(a, bss->bssid);
-		if (!ap)
-			continue;
-
-		list_for_each_entry(s, &ap->stalist, list) {
-
-			ret = agent_gen_assoc_sta_link_metrics(a, frm,
-					s, bss->bssid);
-			if (ret)
-				goto error;
-
-// #ifdef PROFILE2
-			ret = agent_gen_assoc_sta_ext_link_metric(a, frm,
-					s, bss->bssid);
-			if (ret)
-				goto error;
-// #endif
-		}
-
-	}
-
-	cmdu_put_eom(frm);
-
-	return frm;
-error:
-	cmdu_free(frm);
-
 	return NULL;
 }
 

@@ -2978,21 +2978,20 @@ int handle_higher_layer_query(void *agent, struct cmdu_buff *rx_cmdu,
 }
 
 
-/* ifname: interface name, prepare the query for that specific interface;
- * ifname: NULL, include all the interface.
+/* ap: prepare the query for that specific interface;
+ * ap: NULL, include all the interface.
  */
-struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname)
+struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap)
 {
-	int ret;
 	struct agent *a = (struct agent *)agent;
-	struct wifi_radio_element *radio;
+	struct wifi_radio_element *re;
 	struct wifi_bss_element *bss;
 	struct cmdu_buff *cmdu = NULL;
-	uint16_t mid = 0;
-	int total_bss = 0;
-	int c_index = 0;
-	uint8_t *bsslist = NULL;
 	uint8_t *bsslist_orig = NULL;
+	uint8_t *bsslist = NULL;
+	int total_bss = 0;
+	uint16_t mid = 0;
+	int ret;
 
 	cmdu = cmdu_alloc_simple(CMDU_AP_METRICS_QUERY, &mid);
 	if (!cmdu) {
@@ -3002,58 +3001,52 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, char *ifname)
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
-	if (!ifname || ifname[0] == '\0') {
-		list_for_each_entry(radio, &a->radiolist, list) {
-			int i;
+	if (!ap) {
+		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap;
+			int i = 0;
 
 			/* Radio Identifier TLV */
 			ret = agent_gen_ap_radio_identifier(a,
-					cmdu, radio->macaddr);
+					cmdu, re->macaddr);
 			if (ret)
 				goto error;
 
-			total_bss += radio->num_bss;
-			bsslist_orig = bsslist;
-			bsslist = (uint8_t *)realloc(bsslist,
-					total_bss * 6 * sizeof(uint8_t));
-			if (!bsslist)
-				goto error;
-			bsslist_orig = NULL;
+			list_for_each_entry(ap, &re->aplist, list) {
+				bss = &ap->bss;
 
-			for (i = 0; i < radio->num_bss; i++) {
-				bss = radio->bsslist + i;
-				memcpy(&bsslist[c_index * 6], bss->bssid, 6);
-				c_index++;
+				total_bss++;
+				bsslist_orig = bsslist;
+				bsslist = (uint8_t *)realloc(bsslist,
+						total_bss * 6 * sizeof(uint8_t));
+				if (!bsslist)
+					goto error;
+				bsslist_orig = NULL;
+				memcpy(&bsslist[i * 6], bss->bssid, 6);
+				i++;
 			}
 		}
 	} else {
-		int i;
 
-		radio = agent_get_radio_by_name(a, ifname);
-		if (!radio)
+		re = agent_get_radio_by_band(a, ap->band);
+		if (!re)
 			goto error;
 
 //#ifdef PROFILE2
 		/* Radio Identifier TLV */
 		ret = agent_gen_ap_radio_identifier(a,
-				cmdu, radio->macaddr);
+				cmdu, re->macaddr);
 		if (ret)
 			goto error;
 //#endif
 
-		total_bss += radio->num_bss;
-		bsslist_orig = bsslist;
-		bsslist = (uint8_t *)realloc(bsslist,
-				total_bss * 6 * sizeof(uint8_t));
+		total_bss = 1;
+		bsslist = calloc(total_bss, 6 * sizeof(uint8_t));
 		if (!bsslist)
 			goto error;
-		bsslist_orig = NULL;
 
-		for (i = 0; i < radio->num_bss; i++) {
-			bss = radio->bsslist + i;
-			memcpy(&bsslist[c_index * 6], bss->bssid, 6);
-			c_index++;
-		}
+		bss = &ap->bss;
+		memcpy(&bsslist[0], bss->bssid, 6);
 	}
 
 	if (total_bss <= 0) {
@@ -3301,7 +3294,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 			 (curr_util < rcfg->util_threshold)))
 		goto refresh_interval;
 
-	cmdu = prepare_ap_metrics_query((void *)a, p->ifname);
+	cmdu = prepare_ap_metrics_query((void *)a, p);
 	if (!cmdu)
 		goto refresh_interval;
 

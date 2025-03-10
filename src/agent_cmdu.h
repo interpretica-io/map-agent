@@ -35,8 +35,6 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu, struct node *n);
 struct cmdu_buff *agent_gen_higher_layer_response(struct agent *a,
 		struct cmdu_buff *rx_cmdu);
-struct cmdu_buff *agent_gen_assoc_sta_metric_response_per_intf(
-		struct agent *a, char *ifname);
 struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		struct agent *a, struct cmdu_buff *rec_cmdu, struct node *n);
 struct cmdu_buff *agent_gen_beacon_metrics_query(struct agent *a,

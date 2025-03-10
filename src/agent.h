@@ -174,6 +174,35 @@ struct wifi_assoc_frame {
 	struct list_head list;
 };
 
+struct wifi_bss_element {
+	timestamp_t tsp;
+	uint8_t bssid[6];
+	char ssid[33];
+	bool enabled;
+	uint32_t uptime;
+	uint64_t tx_packets;
+	uint64_t rx_packets;
+	uint64_t tx_ucast_bytes;
+	uint64_t rx_ucast_bytes;
+	uint64_t tx_mcast_bytes;
+	uint64_t rx_mcast_bytes;
+	uint64_t tx_bcast_bytes;
+	uint64_t rx_bcast_bytes;
+	uint8_t is_ac_be;
+	uint8_t is_ac_bk;
+	uint8_t is_ac_vo;
+	uint8_t is_ac_vi;
+	uint8_t est_wmm_be[3];
+	uint8_t est_wmm_bk[3];
+	uint8_t est_wmm_vi[3];
+	uint8_t est_wmm_vo[3];
+#if (EASYMESH_VERSION >= 6)
+	uint8_t eht_oper_caps[10];
+#endif
+	uint32_t num_stations;
+	//struct wifi_sta_element *stalist; /* TODO */
+};
+
 #define STA_PERIODIC_RUN_INTERVAL       1000       /** 1 sec */
 #define STA_NBR_REFRESH_CNT             120        /** x5 = 10 mins in auto */
 #define STA_NBR_LIST_INTERVAL           2000  /** fetch bcn rpt after 2 secs of requesting*/
@@ -320,6 +349,7 @@ struct netif_ap {
 	uint32_t linkid;
 	struct netif_mld *mld;
 #endif
+	struct wifi_bss_element bss;
 
 	struct list_head list;
 };
@@ -531,35 +561,6 @@ struct wifi_sta_element {
 	uint8_t *bcn_reportlist;      /* list of beacon reports */
 };
 
-struct wifi_bss_element {
-	timestamp_t tsp;
-	uint8_t bssid[6];
-	char ssid[33];
-	bool enabled;
-	uint32_t uptime;
-	uint64_t tx_packets;
-	uint64_t rx_packets;
-	uint64_t tx_ucast_bytes;
-	uint64_t rx_ucast_bytes;
-	uint64_t tx_mcast_bytes;
-	uint64_t rx_mcast_bytes;
-	uint64_t tx_bcast_bytes;
-	uint64_t rx_bcast_bytes;
-	uint8_t is_ac_be;
-	uint8_t is_ac_bk;
-	uint8_t is_ac_vo;
-	uint8_t is_ac_vi;
-	uint8_t est_wmm_be[3];
-	uint8_t est_wmm_bk[3];
-	uint8_t est_wmm_vi[3];
-	uint8_t est_wmm_vo[3];
-#if (EASYMESH_VERSION >= 6)
-	uint8_t eht_oper_caps[10];
-#endif
-	uint32_t num_stations;
-	struct wifi_sta_element *stalist;
-};
-
 #define MIN_SCAN_ITV_SEC 3 /* 3 sec */
 
 struct wifi_scanres_neighbor_element {
@@ -725,7 +726,6 @@ struct wifi_radio_element {
 
 	uint32_t num_curr_opclass;
 	uint32_t num_unassoc_sta;
-	uint32_t num_bss;
 	//uint32_t num_scanresult; /* scanresults->entry_num */
 
 	uint64_t tx_bytes;
@@ -748,8 +748,6 @@ struct wifi_radio_element {
 
 	/* Controller requested opclass */
 	struct wifi_radio_opclass req_opclass;
-
-	struct wifi_bss_element *bsslist;
 
 	/* Scan results to be reported to the controller */
 	struct wifi_scanres_element *scanlist;
@@ -1141,8 +1139,6 @@ struct wifi_radio_element *agent_get_radio(struct agent *a, uint8_t *macaddr);
 struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bssid);
 struct wifi_radio_element *agent_get_radio_by_name(struct agent *a,
 		const char *radio);
-
-struct wifi_bss_element *agent_get_wifi_bss(struct agent *a, uint8_t *bssid);
 
 struct netif_ap *netif_alloc_ap(const char *ifname);
 struct netif_ap *agent_get_ap_by_ifname(struct agent *a, const char *ifname);

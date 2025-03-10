@@ -348,7 +348,7 @@ int agent_gen_ap_radio_adv_cap(struct agent *a,
 	if (a->cfg.map_profile == 0x02)
 		data->cap |= RADIO_CAP_COMBINED_P1P2;
 #endif
-	if (!hwaddr_is_zero(radio->bksta.macaddr) && radio->num_bss > 0)
+	if (!hwaddr_is_zero(radio->bksta.macaddr))
 		data->cap |= RADIO_CAP_COMBINED_FHBK;
 
 #if (EASYMESH_VERSION > 2)
@@ -3445,9 +3445,9 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 {
 	struct wifi_radio_element *re = NULL;
 	struct tlv_ap_oper_bss *data;
-	int ret;
 	struct tlv *t;
 	uint8_t *ptr;
+	int ret;
 
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
@@ -3463,8 +3463,8 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 	ptr += 1;
 
 	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap;
 		uint8_t *num_bss;
-		int i;
 
 		/* radio mac */
 		memcpy(ptr, re->macaddr, 6);
@@ -3477,17 +3477,19 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 		ptr += 1;
 		t->len += 1;
 
-		for (i = 0; i < re->num_bss; i++) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct wifi_bss_element *bss = &ap->bss;
+
 			/* only report BSS in PWR_ON or PWR_SAVE mode */
-			if (re->bsslist[i].enabled) {
+			if (bss->enabled) {
 				int len;
 
 				(*num_bss)++;
 
-				len = strlen(re->bsslist[i].ssid);
+				len = strlen(bss->ssid);
 
 				/* iface bssid */
-				memcpy(ptr, re->bsslist[i].bssid, 6);
+				memcpy(ptr, bss->bssid, 6);
 				ptr += 6;
 				t->len += 6;
 
@@ -3497,7 +3499,7 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 				t->len += 1;
 
 				/* ssid */
-				memcpy(ptr, re->bsslist[i].ssid, len);
+				memcpy(ptr, bss->ssid, len);
 				ptr += len;
 				t->len += len;
 			}
@@ -3533,16 +3535,17 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 	data->num_bss = 0;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		int i;
+		struct netif_ap *ap;
 
-		for (i = 0; i < re->num_bss; i++) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct wifi_bss_element *bss = &ap->bss;
 
-			if (!re->bsslist[i].enabled)
+			if (!bss->enabled)
 				continue;
 
 			data->num_bss++;
 			/* bssid */
-			memcpy(&t->data[offset], re->bsslist[i].bssid, 6);
+			memcpy(&t->data[offset], bss->bssid, 6);
 			offset += 6;
 
 #if 1 /* TODO: replace with stalist when ready for use */
@@ -3552,7 +3555,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 				uint8_t *num_sta_ptr;
 				uint16_t num_sta = 0;
 
-				ap = agent_get_ap(a, re->bsslist[i].bssid);
+				ap = agent_get_ap(a, bss->bssid);
 				if (!ap)
 					continue;
 
@@ -3586,22 +3589,22 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 #endif
 #if 0
 			p->bss[idx + i].clients =
-				calloc(re->bsslist[i].num_stations,
+				calloc(bss->num_stations,
 				       sizeof(*p->bss[idx + i].clients));
 			if (!p->bss[idx + i].clients)
 				return NULL;
 
 			p->bss[idx + i].assoc_clients_nr =
-				re->bsslist[i].num_stations;
+				bss->num_stations;
 
 			for (k = 0; k < p->bss[idx + i].assoc_clients_nr; k++) {
 				memcpy(p->bss[idx + i].clients[k].client_addr,
-				       re->bsslist[i].stalist[k].macaddr,
+				       bss->stalist[k].macaddr,
 				       sizeof(p->bss[idx + i].clients[k].client_addr));
 
 				/* Note: cap at 0xFFFF, see above */
 				p->bss[idx + i].clients[k].uptime =
-					re->bsslist[i].stalist[k].conn_time;
+					bss->stalist[k].conn_time;
 			}
 #endif
 		}
@@ -3910,7 +3913,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 	ptr += 1;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		int i;
+		struct netif_ap *ap;
 		uint8_t *num_bss;
 
 		/* radio mac */
@@ -3923,25 +3926,26 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 		*num_bss = 0;
 		ptr += 1;
 		t->len += 1;
-		for (i = 0; i < re->num_bss; i++) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct wifi_bss_element *bss = &ap->bss;
 			uint8_t report = 0x00;
 
 			/* only report BSS in PWR_ON or PWR_SAVE mode that are in fronthaul*/
-			if (re->bsslist[i].enabled) {
+			if (bss->enabled) {
 				int len;
 				struct netif_ap *ap;
 
 				(*num_bss)++;
 
-				len = strlen(re->bsslist[i].ssid);
+				len = strlen(bss->ssid);
 
 				/* iface bssid */
-				memcpy(ptr, re->bsslist[i].bssid, 6);
+				memcpy(ptr, bss->bssid, 6);
 				ptr += 6;
 				t->len += 6;
 
 				/*report bits */
-				ap = agent_get_ap(a, re->bsslist[i].bssid);
+				ap = agent_get_ap(a, bss->bssid);
 				if (!ap || !ap->cfg)
 					continue;
 
@@ -3985,7 +3989,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 				t->len += 1;
 
 				/* ssid */
-				memcpy(ptr, re->bsslist[i].ssid, len);
+				memcpy(ptr, bss->ssid, len);
 				ptr += len;
 				t->len += len;
 			}
@@ -4722,11 +4726,11 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 	int ret;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		int i;
+		struct netif_ap *ap;
 
 		precalc_len += (6 + 1 + 25);
-		for (i = 0; i < re->num_bss; i++) {
-			if (re->bsslist[i].enabled) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (ap->bss.enabled) {
 				precalc_len += (6 + 10 + 16);
 			}
 		}
@@ -4744,7 +4748,7 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 	t->data[offset] = a->num_radios;
 	offset += sizeof(uint8_t);
 	list_for_each_entry(re, &a->radiolist, list) {
-		int i;
+		struct netif_ap *ap;
 		uint8_t *num_bss;
 
 		memcpy(&t->data[offset], re->macaddr, 6);
@@ -4755,8 +4759,8 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 
 		offset += sizeof(uint8_t);
 
-		for (i = 0; i < re->num_bss; i++) {
-			struct wifi_bss_element *bss = &re->bsslist[i];
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct wifi_bss_element *bss = &ap->bss;
 
 			if (bss->enabled) {
 				(*num_bss)++;
