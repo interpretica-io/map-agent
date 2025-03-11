@@ -4483,7 +4483,9 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 	struct sta *s;
 	struct netif_ap *ap;
+	int num_channel_requested = 0;
 	int remaining = 0;
+	int i;
 
 	dbg("%s: opclass = %u, channel = %u, num_report = %u\n",
 	    __func__, opclass, channel, num_report);
@@ -4496,29 +4498,49 @@ static int agent_request_beacon_metrics(struct agent *a,
 	if (WARN_ON(!ap))
 		return ERR_STA_NOT_ASSOCIATED;
 
-	if (channel != 255) {
-		int ret = 0;
+	/* TODO: return if client isn't RRM capable */
 
-		/* Single channel to measure */
-		if (!opclass) {
-			dbg("%s: opclass not set!\n", __func__);
+	switch (channel) {
+	case 0:
+		/* Iterative measurements for all channels in the operating class */
+		struct wifi_radio_element *radio;
+
+		radio = agent_get_radio_by_name(a, ap->radio_name);
+		if (!radio) {
+			dbg("[%s:%d] Did not find radio\n", __func__, __LINE__);
 			return -1;
 		}
 
-		/* Single opclass/channel pair, add directly */
-		ret = agent_add_sta_bcn_req(s, ap, opclass, channel,
-					    bssid, reporting_detail,
-					    ssid_len, ssid, num_element, element);
-		if (ret) {
-			dbg("%s: Failed to add beacon request for channel %d!\n",
-			    __func__, channel);
-			return -1;
+		for (i = 0; i < radio->opclass.entry_num; i++) {
+			struct wifi_radio_opclass_entry *entry;
+			int j;
+
+			entry = &radio->opclass.entry[i];
+			if (entry->id != opclass)
+				continue;
+
+			for (j = 0; j < entry->channel_num; j++) {
+				int ret = 0;
+
+				dbg("%s: adding bcn req for opclass = %u, channel = %u\n",
+				    __func__, opclass, entry->channel[j].channel);
+				ret = agent_add_sta_bcn_req(s, ap,
+						opclass, entry->channel[j].channel,
+						bssid, reporting_detail,
+						ssid_len, ssid,
+						num_element, element);
+				if (ret) {
+					dbg("%s: Failed to add bcn request for channel %d!\n",
+					    __func__, entry->channel[j].channel);
+					continue;
+				}
+				num_channel_requested++;
+			}
 		}
-	} else {
-		/* Multiple channel reports - split into individual requests */
+		break;
+	case 255:
+		/* Iterative measurements for all channels listed in AP Channel Report */
 		uint8_t *pos;
-		int num_channel_requested = 0;
-		int i;
 
 		if (!report) {
 			dbg("%s: Missing AP Channel Report!\n", __func__);
@@ -4532,6 +4554,8 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 			/* rep->len equals number_of_channels + 1 (for opclass) */
 			for (j = 0; j < (rep->len - 1); j++) { /* for each channel */
+				dbg("%s: adding bcn req for opclass = %u, channel = %u\n",
+				    __func__, rep->opclass, rep->channel[j]);
 				ret = agent_add_sta_bcn_req(s, ap,
 						rep->opclass, rep->channel[j],
 						bssid, reporting_detail,
@@ -4547,11 +4571,28 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 			pos += 1 + rep->len;
 		}
+		break;
+	default:
+		/* Single measurement for the channel number provided */
+		int ret = 0;
 
-		if (!num_channel_requested) {
-			dbg("%s: No channels requested!\n", __func__);
+		/* Single opclass/channel pair, add directly */
+		dbg("%s: adding bcn req for opclass = %u, channel = %u\n",
+		    __func__, opclass, channel);
+		ret = agent_add_sta_bcn_req(s, ap, opclass, channel,
+					    bssid, reporting_detail,
+					    ssid_len, ssid, num_element, element);
+		if (ret) {
+			dbg("%s: Failed to add beacon request for channel %d!\n",
+			    __func__, channel);
 			return -1;
 		}
+		num_channel_requested++;
+	}
+
+	if (!num_channel_requested) {
+		dbg("%s: No channels requested!\n", __func__);
+		return -1;
 	}
 
 	/* Trigger sending beacon metrics request */
@@ -5073,6 +5114,11 @@ static int agent_process_beacon_metrics_query_tlv(struct agent *a,
 	if (query->channel == 255 && !num_report) {
 		dbg("%s: Neither channel nor num_report set!\n",
 		    __func__);
+		return -1;
+	}
+
+	if (!query->opclass && query->channel != 255) {
+		dbg("%s: Channel set but no opclass provided!\n", __func__);
 		return -1;
 	}
 
