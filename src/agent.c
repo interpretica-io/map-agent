@@ -1348,64 +1348,6 @@ static void wifi_sta_bcn_req(atimer_t *t)
 		timer_set(&s->sta_bcn_req_timer, 3 * 1000);
 }
 
-static void wifi_sta_finalize(atimer_t *t)
-{
-	struct sta *s = container_of(t, struct sta, sta_finalize_timer);
-	struct sta *p, *tmp;
-	struct netif_ap *vif = s->vif;
-
-	list_for_each_entry_safe(p, tmp, &vif->stalist, list) {
-		if (!memcmp(p->macaddr, s->macaddr, 6)) {
-			if (s->legacy_steered)
-				s->legacy_steered = false;
-
-			if (!s->ref) {
-				dbg("Finalize STA " MACFMT "\n",
-						MAC2STR(s->macaddr));
-				timer_del(&s->sta_timer);
-				timer_del(&s->sta_bcn_req_timer);
-				timer_del(&s->sta_steer_timer);
-				timer_del(&s->sta_finalize_timer);
-				timer_del(&s->sta_steer_deauth_timer);
-				list_del(&s->list);
-				list_flush(&s->pref_nbrlist, struct pref_neighbor, list);
-				list_flush(&s->sta_nbrlist, struct sta_neighbor, list);
-				if (s->assoc_frame) {
-					free(s->assoc_frame->frame);
-					free(s->assoc_frame);
-				}
-#if (EASYMESH_VERSION >= 6)
-				if (s->is_affiliated_sta)
-					wifi_sta_mld_del_sta(vif->agent, s);
-#endif
-				free(s);
-			}
-		}
-	}
-}
-
-static int steer_sta_legacy(struct sta *s)
-{
-	struct netif_ap *vif = s->vif;
-	uint16_t reason = 0;
-
-	if (s->legacy_steered) {
-		dbg("Skip Legacy Steering " MACFMT " again\n",
-				MAC2STR(s->macaddr));
-		return 0;
-	}
-
-	s->legacy_steered = true;
-	dbg("Try to Legacy Steer " MACFMT " ------>\n", MAC2STR(s->macaddr));
-	wifi_disconnect_sta(vif->ifname, s->macaddr, reason);
-	wifiagent_log_steer(vif->agent, s->macaddr, vif->ifname,
-					"steer_legacy", NULL);
-
-	timer_set(&s->sta_finalize_timer,
-			vif->cfg->steer_legacy_reassoc_secs * 1000);
-
-	return 0;
-}
 
 /* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
 void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
@@ -1489,12 +1431,6 @@ static int steer_sta(struct sta *s, struct pref_neighbor *pref_nbr)
 			return ret;
 		}
 	}
-
-	/* fallback to legacy steer ? */
-	if (vif->cfg->fallback_legacy
-			&& !s->legacy_steered
-			&& (s->steer_secs >= vif->cfg->fallback_legacy))
-		return steer_sta_legacy(s);
 
 	return ret;
 }
@@ -1728,10 +1664,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 	//trace("%s: STA = " MACFMT " ref = %d\n", __func__,
 	//					MAC2STR(s->macaddr), s->ref);
 
-	if (s->legacy_steered && s->ref == 2)
-		goto rearm_periodic;
-
-	//err("|%s:%d| vif:%s mac:"MACFMT"\n",
+	//err("|%s:%d| ap:%s mac:"MACFMT"\n",
 	//    __func__, __LINE__,
 	//    vif->ifname,MAC2STR(s->macaddr));
 
@@ -1866,10 +1799,6 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 		if (sptr->vif == ap) {
 			dbg("STA " MACFMT "already in list.\n",
 					MAC2STR(macaddr));
-			if (sptr->legacy_steered) {
-				timer_set(&sptr->sta_finalize_timer,
-						ap->cfg->steer_legacy_retry_secs * 1000);
-			}
 
 			/* In case station is already on stalist, cancel steered station
 			 * deauthentication timer if it is stil runnning.
@@ -1897,7 +1826,6 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 	timer_init(&new->sta_timer, wifi_sta_periodic_run);
 	timer_init(&new->sta_bcn_req_timer, wifi_sta_bcn_req);
 	timer_init(&new->sta_steer_timer, wifi_sta_steer_timeout);
-	timer_init(&new->sta_finalize_timer, wifi_sta_finalize);
 	timer_init(&new->sta_steer_deauth_timer, wifi_sta_steered_deauth);
 	timestamp_update(&new->last_update);
 	INIT_LIST_HEAD(&new->sta_nbrlist);
@@ -7256,7 +7184,6 @@ int wifi_clean_torndown_ifaces(struct agent *a)
 void clear_sta(struct sta *s)
 {
 	dbg("Delete STA " MACFMT "\n", MAC2STR(s->macaddr));
-	timer_del(&s->sta_finalize_timer);
 	timer_del(&s->sta_steer_timer);
 	timer_del(&s->sta_bcn_req_timer);
 	timer_del(&s->sta_timer);
@@ -8047,7 +7974,7 @@ int wifiagent_steer_sta(struct ubus_context *ctx,
 	s->steer_policy &= ~STA_STEER_OPPORTUNITY;
 	if (/* !(s->caps & STA_CAP_11V_BSS_TRANS) || */   /* TODO */
 			!(s->steer_policy & STEER_BTM)) {
-		return steer_sta_legacy(s);
+		return -1;
 	}
 
 	/* Translate internal 'pref_neighbor' to wifi's 'nbr' struct */
@@ -8165,8 +8092,6 @@ int wifiagent_get_status(struct ubus_context *ctx,
 						s->supports_bcnreport);
 				blobmsg_add_u32(&bb, "btmreq_steers",
 						s->steer_btm_cnt);
-				blobmsg_add_u32(&bb, "legacy_steers",
-						s->legacy_steered);
 				aa = blobmsg_open_array(&bb, "neighbor");
 				list_for_each_entry(pn, &s->pref_nbrlist, list) {
 					char pn_bssidstr[18] = {0};

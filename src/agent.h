@@ -479,7 +479,6 @@ struct sta {
 	int rx_airtime;            /** rx airtime in ms */
 	int stale_stats_cnt;       /** number of times same stats obtained */
 #define STEER_BTM	0x10
-#define STEER_LEGACY	0x20
 	int steer_ready;                    /** steer when reached this state */
 	uint32_t steer_policy;              /** steer policies, STA_STEER_* */
 	int steer_btm_cnt;                  /** num times tried to BTM-steer STA */
@@ -489,9 +488,7 @@ struct sta {
 	struct timespec steer_opportunity;  /** steer opportunity time window */
 	atimer_t sta_steer_timer;           /** steer opportunity timer */
 	atimer_t sta_steer_deauth_timer;    /** time to deauth sta left after successful ster */
-	atimer_t sta_finalize_timer;        /** for sta cleanup */
 	int ref;                            /** ref counting purpose */
-	bool legacy_steered;                /** legacy steered */
 	int inform_leaving;                 /** flag indicating leaving BSS */
 	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
 	bool supports_bcnreport;            /** supports 11K beacon reporting */

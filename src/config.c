@@ -1916,10 +1916,7 @@ struct netif_apcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 
 	snprintf(new->name, 16, "%s", ifname);
 	new->enabled = true;
-	new->fallback_legacy = STEER_LEGACY_FALLBACK_INT;
 	new->steer_btm_retry_secs = STEER_BTM_RETRY_INT;
-	new->steer_legacy_reassoc_secs = STEER_LEGACY_REASSOC_INT;
-	new->steer_legacy_retry_secs = STEER_LEGACY_RETRY_INT;
 	new->assoc_control_time = ASSOC_CONTROL_INT;
 	new->band = BAND_UNKNOWN;
 	INIT_LIST_HEAD(&new->steer_policylist);
@@ -2888,9 +2885,6 @@ static int agent_config_get_ap(struct agent_config *a,
 		AP_ASSOC_CTRL,
 		AP_BTM_RETRY,
 		AP_BTM_RETRY_SECS,
-		AP_FLBK_LEGACY,
-		AP_STEER_LEGACY_RASSOC_SECS,
-		AP_STEER_LEGACY_RETRY_SECS,
 		AP_ASSOC_CTRL_SECS,
 		AP_SSID,
 		AP_KEY,
@@ -2913,9 +2907,6 @@ static int agent_config_get_ap(struct agent_config *a,
 		{ .name = "assoc_ctrl", .type = UCI_TYPE_LIST },
 		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
 		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
-		{ .name = "fallback_legacy", .type = UCI_TYPE_STRING },
-		{ .name = "steer_legacy_reassoc_secs", .type = UCI_TYPE_STRING },
-		{ .name = "steer_legacy_retry_secs", .type = UCI_TYPE_STRING },
 		{ .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING },
 		{ .name = "ssid", .type = UCI_TYPE_STRING },
 		{ .name = "key", .type = UCI_TYPE_STRING },
@@ -3022,17 +3013,6 @@ static int agent_config_get_ap(struct agent_config *a,
 
 	if (tb[AP_BTM_RETRY_SECS])
 		ap->steer_btm_retry_secs = atoi(tb[AP_BTM_RETRY_SECS]->v.string);
-
-	if (tb[AP_FLBK_LEGACY])
-		ap->fallback_legacy = atoi(tb[AP_FLBK_LEGACY]->v.string);
-
-	if (tb[AP_STEER_LEGACY_RASSOC_SECS])
-		ap->steer_legacy_reassoc_secs =
-				atoi(tb[AP_STEER_LEGACY_RASSOC_SECS]->v.string);
-
-	if (tb[AP_STEER_LEGACY_RETRY_SECS])
-		ap->steer_legacy_retry_secs =
-				atoi(tb[AP_STEER_LEGACY_RETRY_SECS]->v.string);
 
 	if (tb[AP_ASSOC_CTRL_SECS])
 		ap->assoc_control_time =

@@ -35,9 +35,6 @@ enum steer_action {
 };
 #endif
 
-#define STEER_LEGACY_FALLBACK_INT	0	/* no legacy = 0, else in secs */
-#define STEER_LEGACY_REASSOC_INT	600	/* secs */
-#define STEER_LEGACY_RETRY_INT		21600	/* secs */
 
 #define STEER_BTM_RETRY			0	/* no retry */
 #define STEER_BTM_RETRY_INT		180	/* secs */
@@ -131,17 +128,10 @@ struct netif_apcfg {
 #endif
 	/* int steer_policy; */
 
-	/** legacy steer if BTM request is rejected/unsupported */
-	unsigned int fallback_legacy;       /* secs after which to trigger legacy ap-steering */
 	unsigned int steer_btm_retry;       /* num retries for btm requests */
 	unsigned int steer_btm_retry_secs;  /* btm retry interval in secs */
 
 	unsigned int assoc_control_time;    /* secs to restrict sta from associating */
-
-	/** Monitor interval for STA (re)assoc'ng after legacy steered */
-	unsigned int steer_legacy_reassoc_secs;
-	/** Skip interval for legacy steering STA if it (re)assoc'd within reassoc_secs */
-	unsigned int steer_legacy_retry_secs;
 
 	/** ordered list of policies effective on per-bss interface */
 	struct list_head steer_policylist;
