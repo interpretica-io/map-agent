@@ -1401,6 +1401,8 @@ update_isolate_ebtables() {
 		config_get band $section band
 		config_get ifname $section ifname
 
+		[ "$pvid" = "" -o "$vid" = "" ] && return
+
 		[ $vid -gt 4094 -o $vid -lt 1 ] && vid=$pvid
 		[ "$guest_isolate" = "1" -a "$vid" != "$pvid" ] && action="add"
 		if [ "$brcm_setup" = "1" ]; then
@@ -1410,7 +1412,7 @@ update_isolate_ebtables() {
 			break;
 		fi
 
-		ts_sub "isolate" "$action" "$pvid" "$vid" "$band" "$ifname" "$prefix"
+		ts_sub "isolate_ap" "$action" "$pvid" "$vid" "$band" "$ifname" "$prefix"
 
 	}
 	config_load mapagent
