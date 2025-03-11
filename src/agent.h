@@ -500,8 +500,8 @@ struct sta {
 	int sta_nbr_nr;                     /** number of neighbor BSSs */
 	int sta_bcn_req_nr;                 /** num of bcn requests in queue */
 	struct sta_bcn_req bcn_req_queue[16]; /** beacon request queue */
+	struct agent *agent;
 	struct list_head list;              /** next STA in the list */
-	struct netif_ap *vif;
 	struct wifi_assoc_frame *assoc_frame;
 };
 

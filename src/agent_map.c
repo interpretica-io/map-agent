@@ -808,11 +808,16 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		    return 0;
 
 		s = agent_get_sta(a, p->macaddr);
-		if (s && s->vif) {
-			dbg("%s: disconnecting sta "MACFMT" from %s\n", __func__,
-			     MAC2STR(p->macaddr), s->vif->ifname);
-			wifi_disconnect_sta(s->vif->ifname, p->macaddr,
-				WIFI_REASON_BSS_TRANSITION_DISASSOC);
+		if (s) {
+			struct netif_ap *ap;
+
+			ap = agent_get_ap(a, s->bssid);
+			if (ap) {
+				dbg("%s: disconnecting sta "MACFMT" from %s\n", __func__,
+				    MAC2STR(p->macaddr), ap->ifname);
+				wifi_disconnect_sta(ap->ifname, p->macaddr,
+					WIFI_REASON_BSS_TRANSITION_DISASSOC);
+			}
 		}
 	}
 	return 0;
@@ -1156,18 +1161,26 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 		struct tlv_vendor_disassociate_sta *tlv)
 {
 	struct agent *a = (struct agent *) agent;
+	struct netif_ap *ap;
 	uint16_t reason = 0;
 	struct sta *s;
 
 	s = agent_get_sta(a, tlv->macaddr);
-	if (!s || !s->vif) {
+	if (!s) {
 		warn("%s: STA ("MACFMT") not found\n", __func__,
 			MAC2STR(tlv->macaddr));
 		return -1;
 	}
 
+	ap = agent_get_ap(a, s->bssid);
+	if (!ap) {
+		warn("%s: AP ("MACFMT") not found\n", __func__,
+			MAC2STR(s->bssid));
+		return -1;
+	}
+
 	reason = BUF_GET_BE16(tlv->reason);
-	wifi_ubus_disconnect_sta(a->ubus_ctx, s->vif->ifname,
+	wifi_ubus_disconnect_sta(a->ubus_ctx, ap->ifname,
 				 tlv->macaddr, reason);
 	return 0;
 }
