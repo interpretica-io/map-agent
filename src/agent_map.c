@@ -4170,11 +4170,10 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	int ret = 0;
 	int idx;
 
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
-		return ret;
+		return -1;
 	}
 
 	/* Here we first need to update the channel preference values
@@ -4302,7 +4301,7 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (!ret || !tv[UNASSOC_STA_LINK_METRICS_QUERY][0])
 		return -1;
-
+	ret = 0;
 	query = (struct tlv_unassoc_sta_link_metrics_query *)
 		tv[UNASSOC_STA_LINK_METRICS_QUERY][0]->data;
 
@@ -5015,11 +5014,10 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 
 	UNUSED(a);
 
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
-		return ret;
+		return -1;
 	}
 
 	if (tv[CLIENT_STEERING_REQUEST_STEERING_REQUEST_IDX][0]) {
@@ -5381,8 +5379,7 @@ int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 	int ret = -1, idx;
 	struct tlv *tv[CLIENT_ASSOC_CONTROL_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
@@ -5439,8 +5436,7 @@ int handle_hld_message(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
@@ -6174,8 +6170,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
@@ -6296,8 +6291,7 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	int i;
 
 	trace("%s: --->\n", __func__);
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
-	if (!ret) {
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
