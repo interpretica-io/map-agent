@@ -789,6 +789,9 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_client_assoc_event *p = (struct tlv_client_assoc_event *)
 			tv[TOPOLOGY_NOTIFICATION_CLIENT_ASSOCIATION_EVENT_IDX][0]->data;
 		struct sta *s;
+#ifdef UNASSOC_STA_CONT_MONITOR
+		struct wifi_radio_element *re = NULL;
+#endif
 
 		dbg("%s: got event %d ifname %s for client_addr "MACFMT" bssid "MACFMT"\n",
 		     __func__, p->event, cmdu->dev_ifname, MAC2STR(p->macaddr), MAC2STR(p->bssid));
@@ -817,6 +820,17 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 					WIFI_REASON_BSS_TRANSITION_DISASSOC);
 			}
 		}
+
+#ifdef UNASSOC_STA_CONT_MONITOR
+		/* Add to unassociated clients list and start monitoring */
+		/* Note: start on all radios, as no request for specific opclass */
+		list_for_each_entry(re, &a->radiolist, list) {
+			bool rem;
+
+			radio_monitor_unassoc_sta(re, p->macaddr, &rem);
+		}
+#endif
+
 	}
 	return 0;
 }

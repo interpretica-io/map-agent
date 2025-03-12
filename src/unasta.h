@@ -44,4 +44,6 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 
 int agent_del_unassoc_sta(struct agent *a, uint8_t *macaddr);
 struct wifi_unassoc_sta_element *radio_get_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta);
+struct wifi_unassoc_sta_element *radio_monitor_unassoc_sta(struct wifi_radio_element *re,
+			uint8_t *sta_mac, bool *new_params);
 #endif
