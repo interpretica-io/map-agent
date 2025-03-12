@@ -86,10 +86,110 @@ static bool unassoc_sta_update_params(struct wifi_radio_element *re,
 	return updated;
 }
 
+int radio_free_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta)
+{
+	struct wifi_unassoc_sta_element *s = NULL, *tmp;
+
+	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
+		dbg("%s: Delete unassociated STA " MACFMT " record\n",
+		    __func__, MAC2STR(sta));
+		if (!memcmp(s->macaddr, sta, 6)) {
+			list_del(&s->list);
+			free(s);
+			re->num_unassoc_sta--;
+			return 0;
+		}
+	}
+
+	return -1;
+}
+
+/* Remove unassociated STA monitoring on given radio */
+static int agent_del_unassoc_sta_radio(struct wifi_radio_element *re, uint8_t *macaddr)
+{
+	struct wifi_unassoc_sta_element *usta;
+	int ret = -1;
+
+	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
+		return -1;
+
+	usta = radio_get_unassoc_sta(re, macaddr);
+	if (!usta)
+		return -1;
+
+	/* Remove the STA from the list */
+	if (!radio_free_unassoc_sta(re, macaddr)) {
+		/* Call driver's 'del' api */
+		ret = wifi_monitor_sta_del(usta->mon_ifname, macaddr);
+	}
+
+	return ret;
+}
+
+/* Remove unassociated STA monitoring on all radios */
+int agent_del_unassoc_sta(struct agent *a, uint8_t *macaddr)
+{
+	struct wifi_radio_element *re = NULL;
+	int num_deleted = 0;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (agent_del_unassoc_sta_radio(re, macaddr))
+			continue;
+		num_deleted++;
+	}
+
+	return num_deleted ? 0 : -1;
+}
+
+static struct wifi_unassoc_sta_element *unassoc_sta_get_oldest(struct wifi_radio_element *re)
+{
+	struct wifi_unassoc_sta_element *s = NULL, *oldest = NULL;
+	struct timespec oldest_t = {0};
+
+	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
+		return NULL;
+
+	list_for_each_entry(s, &re->unassocstalist, list) {
+		struct timespec request_t = s->last_request_t;
+
+		if (!unassoc_sta_meas_requested(s)) {
+			/* Not requested yet, substitute with start_time */
+			if (timestamp_is_unset(&s->meas.start_time))
+				continue;
+			request_t = s->meas.start_time;
+		}
+
+		if (timestamp_is_unset(&oldest_t) ||
+		    timestamp_less_than(&request_t, &oldest_t)) {
+			oldest = s;
+			oldest_t = request_t;
+		}
+	}
+
+	return oldest;
+}
+
 struct wifi_unassoc_sta_element *unassoc_sta_add(
 			struct wifi_radio_element *re, uint8_t *macaddr)
 {
 	struct wifi_unassoc_sta_element *usta = NULL;
+
+	if (re->num_unassoc_sta >= MAX_UNASSOC_STA) {
+		struct wifi_unassoc_sta_element *oldest = NULL;
+
+		dbg("%s: max number of unassociated STAs reached\n", __func__);
+		oldest = unassoc_sta_get_oldest(re);
+		if (oldest) {
+			dbg("%s: removing oldest requested unassociated STA "MACFMT"\n",
+			    __func__, MAC2STR(oldest->macaddr));
+			if (agent_del_unassoc_sta_radio(re, oldest->macaddr))
+				return NULL;
+		} else {
+			err("%s: failed to add unassociated sta "MACFMT"\n",
+			    __func__, MAC2STR(macaddr));
+			return NULL;
+		}
+	}
 
 	usta = calloc(1, sizeof(*usta));
 	if (!usta) {
@@ -103,6 +203,7 @@ struct wifi_unassoc_sta_element *unassoc_sta_add(
 
 	memcpy(usta->macaddr, macaddr, sizeof(usta->macaddr));
 	list_add_tail(&usta->list, &re->unassocstalist);
+	re->num_unassoc_sta++;
 
 	return usta;
 }
@@ -111,7 +212,7 @@ struct wifi_unassoc_sta_element *radio_get_unassoc_sta(struct wifi_radio_element
 {
 	struct wifi_unassoc_sta_element *s = NULL;
 
-	if (list_empty(&re->unassocstalist))
+	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
 		return NULL;
 
 	list_for_each_entry(s, &re->unassocstalist, list) {
@@ -137,7 +238,7 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 		return -1;
 	}
 
-	if (list_empty(&re->unassocstalist)) {
+	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0) {
 		dbg("%s: no unassociated STAs under measurement\n", __func__);
 		return -1;
 	}
@@ -367,56 +468,6 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 			timer_set(&re->unassoc_sta_meas_timer, postpone ? UNASSOC_STA_MEAS_TIMER : 0);
 		}
 	}
-
-	return 0;
-}
-
-int radio_free_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta)
-{
-	struct wifi_unassoc_sta_element *s = NULL, *tmp;
-
-	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
-		dbg("%s: Delete unassociated STA " MACFMT "record\n",
-		    __func__, MAC2STR(sta));
-		if (!memcmp(s->macaddr, sta, 6)) {
-			list_del(&s->list);
-			free(s);
-			return 0;
-		}
-	}
-
-	return -1;
-}
-
-int agent_del_unassoc_sta(struct agent *a, uint8_t *bssid, uint8_t *macaddr)
-{
-	struct netif_ap *ap;
-	struct wifi_unassoc_sta_element *usta;
-	struct wifi_radio_element *re;
-
-	ap = agent_get_ap(a, bssid);
-	if (!ap) {
-		dbg("%s: AP not found\n", __func__);
-		return -1;
-	}
-
-	re = agent_get_radio_with_ifname(a, ap->ifname);
-	if (!re) {
-		dbg("%s: Radio not found\n", __func__);
-		return -1;
-	}
-
-	usta = radio_get_unassoc_sta(re, macaddr);
-	if (!usta) {
-		dbg("%s: Unassociated STA " MACFMT " not found\n",
-		    __func__, MAC2STR(macaddr));
-		return -1;
-	}
-
-	/* Remove the STA from the list */
-	if (!radio_free_unassoc_sta(re, macaddr))
-		/* Call driver's 'del' api */
-		wifi_monitor_sta_del(ap->ifname, macaddr);
 
 	return 0;
 }

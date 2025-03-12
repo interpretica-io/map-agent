@@ -1869,7 +1869,7 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 	/* INIT_LIST_HEAD(&new->cntlr_preflist); */
 	list_add(&new->list, &ap->stalist);
 	/* Remove from unassociated list */
-	agent_del_unassoc_sta(a, ap->bssid, new->macaddr);
+	agent_del_unassoc_sta(a, new->macaddr);
 
 	timer_set(&new->sta_timer, 1 * 1000);
 	return new;
@@ -7313,6 +7313,7 @@ void clear_unassocstalist_in_radio(struct wifi_radio_element *re)
 		list_del(&s->list);
 		free(s);
 	}
+	re->num_unassoc_sta = 0;
 }
 
 void clear_unassocstalist(struct agent *a)

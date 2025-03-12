@@ -736,6 +736,8 @@ struct wifi_radio_element {
 	 * their monitor status and current RCPI measurements.
 	 */
 	struct list_head unassocstalist; /* list of wifi_unassoc_sta_element */
+#define MAX_UNASSOC_STA 32 /* max number of unassociated STAs for monitoring */
+	uint8_t num_unassoc_sta;
 
 	/** AP-Autoconfig */
 	enum autocfg_state state;
