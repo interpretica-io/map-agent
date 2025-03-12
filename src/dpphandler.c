@@ -442,7 +442,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 					     (char *)conf->passphrase);
 			bk->cfg->onboarded = true;
 
-			radio = agent_get_radio_by_name(a, bk->ifname);
+			radio = agent_get_radio_by_band(a, bk->cfg->band);
 			if (!radio)
 				continue;
 		}

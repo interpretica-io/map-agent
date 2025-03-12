@@ -5539,11 +5539,11 @@ static void agent_available_scan_timeout(atimer_t *t)
 	re->scan_req = (const struct wifi_scan_request_radio){ 0 };
 }
 
-struct wifi_radio_element *agent_add_radio(struct agent *a, char *ifname)
+struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 {
 	struct wifi_radio_element *re;
 
-	re = agent_get_radio_by_name(a, ifname);
+	re = agent_get_radio_by_name(a, name);
 	if (re)
 		return re;
 
@@ -5555,7 +5555,7 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *ifname)
 	re->agent = a;
 	list_add(&re->list, &a->radiolist);
 	INIT_LIST_HEAD(&re->aplist);
-	strncpy(re->name, ifname, sizeof(re->name));
+	strncpy(re->name, name, sizeof(re->name));
 	timer_init(&re->available_scan_timer,
 				agent_available_scan_timeout);
 	timer_init(&re->preference_report_timer, preference_report_timer_cb);

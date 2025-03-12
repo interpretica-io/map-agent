@@ -4582,7 +4582,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 			offset++;
 
 			/* RUID */
-			re = agent_get_radio_by_name(a, ap->ifname);
+			re = agent_get_radio_by_band(a, ap->band);
 			if (re)
 				memcpy(&t->data[offset], re->macaddr, 6);
 			offset += 6;
@@ -4684,7 +4684,10 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 			struct netif_bk *affsta = bsta->affiliated_bsta[i];
 			struct wifi_radio_element *re;
 
-			re = agent_get_radio_by_name(a, affsta->ifname);
+			if (!affsta->cfg)
+				continue;
+
+			re = agent_get_radio_by_band(a, affsta->cfg->band);
 			if (!re)
 				continue;
 

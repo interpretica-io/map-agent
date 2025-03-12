@@ -390,7 +390,7 @@ int send_unassoc_sta_link_metrics_response(void *agent,
 
 	dbg("%s: --->\n", __func__);
 
-	radio = agent_get_radio_by_name(a, ap->ifname);
+	radio = agent_get_radio_by_band(a, ap->band);
 	if (!radio)
 		return -1;
 
@@ -3269,11 +3269,11 @@ uint8_t rssi_to_rcpi(int rssi)
 		return (rssi + 110) * 2;
 }
 
-static uint8_t calculate_radio_util(struct agent *a, char *ifname)
+static uint8_t calculate_radio_util(struct agent *a, struct netif_ap *ap)
 {
 	struct wifi_radio_element *radio;
 
-	radio = agent_get_radio_by_name(a, ifname);
+	radio = agent_get_radio_by_name(a, ap->radio_name);
 	if (!radio)
 		return 0;
 
@@ -3299,7 +3299,7 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	if (!rcfg)
 		return;
 
-	curr_util = calculate_radio_util(a, p->ifname);
+	curr_util = calculate_radio_util(a, p);
 	prev_util = p->prev_util;
 	if (((prev_util > rcfg->util_threshold) &&
 				(curr_util > rcfg->util_threshold)) ||
@@ -5062,7 +5062,7 @@ static void agent_una_sta_meas_timer_cb(atimer_t *t)
 
 	dbg("agent: %s: --->\n", __func__);
 
-	radio = agent_get_radio_by_name(a, ap->ifname);
+	radio = agent_get_radio_by_band(a, ap->band);
 	if (!radio){
 		dbg("[%s:%d] Did not find radio, re-try\n", __func__, __LINE__);
 		timer_set(&ap->una_sta_meas_timer, UNA_STA_MEAS_TIMER);
