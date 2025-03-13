@@ -32,11 +32,6 @@ static int unassoc_sta_meas_valid(struct wifi_unassoc_sta_element *usta)
 		return false;
 	}
 
-	if (!timestamp_expired(&usta->meas.start_time, UNASSOC_STA_MEAS_TIMER)) {
-		/* Measurement not finished yet */
-		return false;
-	}
-
 	if (!usta->meas.rssi) {
 		/* RSSI is missing in measurement */
 		dbg("%s: RSSI missing in measurement of STA ("MACFMT")\n",
@@ -275,11 +270,11 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 			num_metrics += 1;
 			reset = true;
 		} else {
-			/* Measurement not available or collection too short, retry */
-			dbg("%s: measurement for "MACFMT" too short or missing\n",
+			/* Measurement not available yet, retry */
+			dbg("%s: measurement for "MACFMT" unavailable\n",
 				 __func__, MAC2STR(usta->macaddr));
 			if (usta->meas.num_tries >= UNASSOC_STA_MEAS_MAXTRIES) {
-				dbg("%s: exceeded max number of measurements for " MACFMT "\n",
+				dbg("%s: exceeded max number of tries to get metrics for " MACFMT "\n",
 				    __func__, MAC2STR(usta->macaddr));
 				reset = true;
 			} else {
@@ -321,8 +316,8 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 
 	if (remaining) {
 		dbg("%s: awaiting measurement for %d client(s) - retry in %dsec\n",
-		    __func__, remaining, UNASSOC_STA_MEAS_TIMER / 1000);
-		timer_set(&re->unassoc_sta_meas_timer, UNASSOC_STA_MEAS_TIMER);
+		    __func__, remaining, UNASSOC_STA_MEAS_RETRY_TIME / 1000);
+		timer_set(&re->unassoc_sta_meas_timer, UNASSOC_STA_MEAS_RETRY_TIME);
 	}
 
 	return 0;
@@ -481,24 +476,13 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 	}
 
 	if (num_sta_monitor) {
-		bool postpone = true;
-
 		dbg("%s: %d STAs monitored, %d new/updated\n", __func__,
 			num_sta_monitor, num_sta_new_or_updated);
 
-#ifdef UNASSOC_STA_CONT_MONITOR
-		/* For continuous monitoring: postpone the timer only if
-		 * any sta has been changed or a new sta has been added
-		 */
-		postpone = (num_sta_new_or_updated > 0) ? true : false;
-#endif
-
-		/* Do not update timer if already started on given radio */
+		/* Do not decrease timer if already waiting for retry on given radio */
 		if (!timer_pending(&re->unassoc_sta_meas_timer)) {
-			/* TODO: add UCI config for default timeout */
-			dbg("%s: setting up measurement timer for %d sec\n",
-			    __func__, postpone ? (UNASSOC_STA_MEAS_TIMER / 1000) : 0);
-			timer_set(&re->unassoc_sta_meas_timer, postpone ? UNASSOC_STA_MEAS_TIMER : 0);
+			dbg("%s: getting measurements in 1 sec\n", __func__);
+			timer_set(&re->unassoc_sta_meas_timer, 1);
 		}
 	}
 

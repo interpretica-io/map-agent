@@ -5,9 +5,8 @@
 #include <stdint.h>
 #include <time.h>
 
-/* TODO: Use UCI config instead */
-#define UNASSOC_STA_MEAS_TIMER (10 * 1000)
-#define UNASSOC_STA_MEAS_MAXTRIES 2
+#define UNASSOC_STA_MEAS_RETRY_TIME (3 * 1000) /* 3 sec */
+#define UNASSOC_STA_MEAS_MAXTRIES 5
 
 struct agent;
 struct cmdu_buff;
