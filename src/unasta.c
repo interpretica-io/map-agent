@@ -408,6 +408,33 @@ out:
 	return usta;
 }
 
+static int unassoc_sta_stop_radio_monitoring(struct wifi_radio_element *re)
+{
+	struct wifi_unassoc_sta_element *s = NULL;
+	int num = 0;
+
+	dbg("%s: stop monitoring of all clients on radio " MACFMT "\n",
+	    __func__, MAC2STR(re->macaddr));
+
+	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
+		return -1;
+
+	list_for_each_entry(s, &re->unassocstalist, list) {
+		if (s->is_monitored) {
+			if (!wifi_monitor_sta_del(s->mon_ifname, s->macaddr)) {
+				s->is_monitored = false;
+				num++;
+			}
+		}
+	}
+
+	clear_unassocstalist_in_radio(re);
+
+	dbg("%s: stopped monitoring of %d clients\n", __func__, num);
+
+	return 0;
+}
+
 int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 		struct tlv_unassoc_sta_link_metrics_query *query,
 		struct cmdu_buff *cmdu)
@@ -447,8 +474,19 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 		if (a->cfg.off_channel_monitor == false &&
 			re->current_channel != query->ch[i].channel) {
 			dbg("%s query channel[%d]=%d differs from current (%d)\n",
-				__func__, i, query->ch[i].channel, re->current_channel);
+			    __func__, i, query->ch[i].channel, re->current_channel);
 			continue;
+		}
+
+		/* On channel */
+
+		if (query->ch[i].num_sta == 0) {
+			/* Stop any monitoring on this radio */
+			dbg("%s: num_sta = 0 for channel %d, stop monitring radio " MACFMT "\n",
+			    __func__, query->ch[i].channel, MAC2STR(re->macaddr));
+			unassoc_sta_stop_radio_monitoring(re);
+			timer_del(&re->unassoc_sta_meas_timer);
+			break;
 		}
 
 		for (j = 0; j < query->ch[i].num_sta; j++) {
@@ -458,7 +496,7 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 			if (agent_get_ap_with_sta(a, query->ch[i].sta[j].macaddr)) {
 				/* Do not monitor associated STAs */
 				dbg("%s skip monitoring of associated sta " MACFMT "\n",
-					__func__, MAC2STR(query->ch[i].sta[j].macaddr));
+				    __func__, MAC2STR(query->ch[i].sta[j].macaddr));
 				continue;
 			}
 
@@ -475,8 +513,8 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 	}
 
 	if (num_sta_monitor) {
-		dbg("%s: %d STAs monitored, %d new/updated\n", __func__,
-			num_sta_monitor, num_sta_new_or_updated);
+		dbg("%s: %d STAs monitored, %d new/updated\n",
+		    __func__, num_sta_monitor, num_sta_new_or_updated);
 
 		/* Do not decrease timer if already waiting for retry on given radio */
 		if (!timer_pending(&re->unassoc_sta_meas_timer)) {
