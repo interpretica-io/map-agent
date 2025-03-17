@@ -1503,8 +1503,7 @@ int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
 
 			memcpy(s->macaddr, metrics[i].macaddr, 6);
 			s->channel = metrics[i].meas.channel;
-			BUF_PUT_BE32(s->time_delta, timestamp_diff_ms(now,
-					metrics[i].meas.read_time));
+			BUF_PUT_BE32(s->time_delta, metrics[i].meas.last_seen_ms);
 			s->ul_rcpi = metrics[i].meas.rcpi; // reporting average RCPI
 
 			offset += sizeof(*s);

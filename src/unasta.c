@@ -44,15 +44,27 @@ static int unassoc_sta_meas_valid(struct wifi_unassoc_sta_element *usta)
 
 static int agent_get_monitor_rssi(struct wifi_unassoc_sta_element *usta)
 {
-	struct wifi_monsta monsta = {};
-	int8_t rssi = 0;
-
 	trace("agent: %s: --->\n", __func__);
 
-	if (!wifi_get_monitor_sta(usta->mon_ifname, usta->macaddr, &monsta))
-		rssi = monsta.rssi_avg;
+	struct wifi_monsta monsta = {};
+	int ret = 0;
 
-	return rssi;
+	ret = wifi_get_monitor_sta(usta->mon_ifname, usta->macaddr, &monsta);
+	if (!ret) {
+		dbg("%s: RSSI measured for " MACFMT ": %d, time delta = %d seconds\n",
+		    __func__, MAC2STR(usta->macaddr), monsta.rssi_avg, monsta.last_seen);
+		usta->meas.rssi = monsta.rssi_avg;
+		usta->meas.rcpi = rssi_to_rcpi(monsta.rssi_avg);
+		usta->meas.last_seen_ms = monsta.last_seen * 1000; /* convert to ms */
+	} else {
+		warn("%s: failed to get RSSI for unassociated STA "MACFMT"\n",
+			 __func__, MAC2STR(usta->macaddr));
+		usta->meas.rssi = 0;
+		usta->meas.rcpi = 255;
+		usta->meas.last_seen_ms = 0;
+	}
+
+	return ret;
 }
 
 int radio_free_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta)
@@ -226,7 +238,7 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 
 	list_for_each_entry(usta, &re->unassocstalist, list) {
 		bool reset = false;
-		int8_t rssi = 0;
+		int ret = 0;
 
 		if (!unassoc_sta_meas_requested(usta))
 			/* Not requested yet */
@@ -237,27 +249,15 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 			continue;
 
 		/* Get most recent RSSI from driver */
-		rssi = agent_get_monitor_rssi(usta);
-		if (rssi) {
-			/* RSSI available: update measurement */
-			dbg("%s: RSSI measured for " MACFMT ": %d\n",
-				__func__, MAC2STR(usta->macaddr), rssi);
-			usta->meas.rssi = rssi;
-			usta->meas.rcpi = rssi_to_rcpi(rssi);
-			timestamp_update(&usta->meas.read_time);
-		} else {
+		ret = agent_get_monitor_rssi(usta);
+		if (ret || !usta->meas.rssi) {
 			/* No RSSI: reenable monitoring in driver */
-			usta->meas.rssi = 0;
-			usta->meas.rcpi = 255;
-			timestamp_reset(&usta->meas.read_time);
-			dbg("%s: no RSSI, restart monitoring of unassoc sta "MACFMT"\n",
-				__func__, MAC2STR(usta->macaddr));
 			if (!wifi_monitor_sta_add(usta->mon_ifname, usta->macaddr)) {
 				dbg("%s: restarted monitoring of unassociated STA " MACFMT "\n",
 					__func__, MAC2STR(usta->macaddr));
 				timestamp_update(&usta->meas.start_time);
 			} else {
-				warn("%s: monitoring of unassoc sta "MACFMT" failed!\n",
+				warn("%s: failed to restart monitoring of unassoc sta "MACFMT"!\n",
 					 __func__, MAC2STR(usta->macaddr));
 				timestamp_reset(&usta->meas.start_time);
 				usta->is_monitored = false;

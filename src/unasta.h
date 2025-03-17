@@ -19,8 +19,8 @@ struct wifi_sta_measurement {
 		uint8_t channel;
 		int8_t rssi;
 		uint8_t rcpi;
+		int last_seen_ms;
 		/* of most recent measurement */
-		struct timespec read_time;
 		struct timespec start_time;
 		/* num of failed measurements */
 		int num_tries;
