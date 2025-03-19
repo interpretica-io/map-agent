@@ -7022,7 +7022,7 @@ static void agent_radio_stats_cb(atimer_t *t)
 		if (r_wobj == WIFI_OBJECT_INVALID)
 			continue;
 
-		ubus_call_object(a, r_wobj, "status", parse_radio, re);
+		ubus_call_object(a, r_wobj, "stats", parse_radio_stats, re);
 	}
 
 	timer_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
