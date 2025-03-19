@@ -5855,22 +5855,40 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 	}
 }
 
+static void parse_ap_stats_load(struct blob_attr *msg,
+				struct wifi_bss_element *bss)
+{
+	static const struct blobmsg_policy ap_stats_load[] = {
+		[0] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32},
+		[1] = { .name = "sta_count", .type = BLOBMSG_TYPE_INT32},
+	};
+	struct blob_attr *tb[ARRAY_SIZE(ap_stats_load)];
+
+	blobmsg_parse(ap_stats_load, ARRAY_SIZE(ap_stats_load), tb, blobmsg_data(msg), blob_len(msg));
+
+	if (tb[0])
+		bss->utilization = blobmsg_get_u32(tb[0]);
+	if (tb[1])
+		bss->num_stations = blobmsg_get_u32(tb[1]);
+}
+
 static void parse_ap_stats(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
 	struct wifi_bss_element *bss = (struct wifi_bss_element *)req->priv;
-	struct blob_attr *tb[6];
-	static const struct blobmsg_policy ap_stats_attr[6] = {
+	static const struct blobmsg_policy ap_stats_attr[] = {
 		[0] = { .name = "tx_unicast_packets", .type = BLOBMSG_TYPE_INT64},
 		[1] = { .name = "rx_unicast_packets", .type = BLOBMSG_TYPE_INT64},
 		[2] = { .name = "tx_multicast_packets", .type = BLOBMSG_TYPE_INT64},
 		[3] = { .name = "rx_multicast_packets", .type = BLOBMSG_TYPE_INT64},
 		[4] = { .name = "tx_broadcast_packets", .type = BLOBMSG_TYPE_INT64},
 		[5] = { .name = "rx_broadcast_packets", .type = BLOBMSG_TYPE_INT64},
+		[6] = { .name = "load", .type = BLOBMSG_TYPE_TABLE},
 	};
+	struct blob_attr *tb[ARRAY_SIZE(ap_stats_attr)];
 
 
-	blobmsg_parse(ap_stats_attr, 6, tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_stats_attr, ARRAY_SIZE(ap_stats_attr), tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
 		bss->tx_ucast_bytes = blobmsg_get_u64(tb[0]);
@@ -5889,6 +5907,9 @@ static void parse_ap_stats(struct ubus_request *req, int type,
 
 	if (tb[5])
 		bss->rx_bcast_bytes = blobmsg_get_u64(tb[5]);
+
+	if (tb[6])
+		parse_ap_stats_load(tb[6], bss);
 }
 
 #if (EASYMESH_VERSION >= 6)
@@ -6864,7 +6885,6 @@ static void agent_fetch_ap_stats(struct agent *a)
 			if (band)
 				blobmsg_add_u32(&bb, "band", band);
 #endif
-
 			ubus_call_object_args(a, uobj_id, &bb, "stats", parse_ap_stats, bss);
 			blob_buf_free(&bb);
 		}
@@ -8043,6 +8063,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_add_u32(&bb, "channel", re->current_channel);
 		blobmsg_add_u32(&bb, "bandwidth", re->current_bandwidth);
 		blobmsg_add_u32(&bb, "opclass", re->current_opclass);
+		blobmsg_add_u32(&bb, "anpi", re->anpi);
 		b = blobmsg_open_table(&bb, "autoconfig");
 		blobmsg_add_string(&bb, "state", (re->state ? "ACTIVE":"HEARTBEAT"));
 		c = blobmsg_open_table(&bb, "message_identifier");
@@ -8082,7 +8103,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			blobmsg_add_macaddr(&bb, "bssid", p->bssid);
 			blobmsg_add_string(&bb, "ssid", p->ssid);
 			blobmsg_add_u32(&bb, "channel", p->channel);
-			blobmsg_add_u32(&bb, "load", p->bssload);
+			blobmsg_add_u32(&bb, "load", p->bss.utilization);
 			blobmsg_add_u32(&bb, "num_sta", p->num_sta);
 
 			b = blobmsg_open_array(&bb, "neighbor");

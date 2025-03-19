@@ -200,6 +200,8 @@ struct wifi_bss_element {
 	uint8_t eht_oper_caps[10];
 #endif
 	uint32_t num_stations;
+	uint8_t utilization;
+
 	//struct wifi_sta_element *stalist; /* TODO */
 };
 
