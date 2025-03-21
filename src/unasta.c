@@ -20,6 +20,25 @@ static int timestamp_is_unset(struct timespec *ts)
 	return ts->tv_sec == 0 && ts->tv_nsec == 0;
 }
 
+void clear_unassocstalist_in_radio(struct wifi_radio_element *re)
+{
+	struct wifi_unassoc_sta_element *s = NULL, *tmp;
+
+	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
+		list_del(&s->list);
+		free(s);
+	}
+	re->num_unassoc_sta = 0;
+}
+
+void clear_unassocstalist(struct agent *a)
+{
+	struct wifi_radio_element *re;
+
+	list_for_each_entry(re, &a->radiolist, list)
+		clear_unassocstalist_in_radio(re);
+}
+
 static int unassoc_sta_meas_requested(struct wifi_unassoc_sta_element *usta)
 {
 	return !timestamp_is_unset(&usta->last_request_t);

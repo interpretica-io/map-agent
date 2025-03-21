@@ -36,6 +36,8 @@ struct wifi_unassoc_sta_element {
 	struct list_head list;
 };
 
+void clear_unassocstalist_in_radio(struct wifi_radio_element *re);
+void clear_unassocstalist(struct agent *a);
 int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re);
 int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 		struct tlv_unassoc_sta_link_metrics_query *query,

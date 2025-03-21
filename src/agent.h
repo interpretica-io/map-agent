@@ -1087,8 +1087,6 @@ void agent_free_cntlr_sync(struct agent *a);
 void clear_sta(struct sta *s);
 void clear_aplist_in_radio(struct wifi_radio_element *re);
 void clear_aplist(struct agent *a);
-void clear_unassocstalist_in_radio(struct wifi_radio_element *re);
-void clear_unassocstalist(struct agent *a);
 void clear_bk(struct agent *a, struct netif_bk *bk);
 void clear_bklist(struct agent *a);
 void clear_wdslist(struct agent *a);

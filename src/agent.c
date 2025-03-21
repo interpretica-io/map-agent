@@ -7305,25 +7305,6 @@ void clear_aplist(struct agent *a)
 		clear_aplist_in_radio(re);
 }
 
-void clear_unassocstalist_in_radio(struct wifi_radio_element *re)
-{
-	struct wifi_unassoc_sta_element *s = NULL, *tmp;
-
-	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
-		list_del(&s->list);
-		free(s);
-	}
-	re->num_unassoc_sta = 0;
-}
-
-void clear_unassocstalist(struct agent *a)
-{
-	struct wifi_radio_element *re;
-
-	list_for_each_entry(re, &a->radiolist, list)
-		clear_unassocstalist_in_radio(re);
-}
-
 void clear_bk(struct agent *a, struct netif_bk *bk)
 {
 #if (EASYMESH_VERSION >= 6)
