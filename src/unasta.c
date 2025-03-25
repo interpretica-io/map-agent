@@ -288,7 +288,6 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 #ifndef UNASSOC_STA_CONT_MONITOR
 			wifi_monitor_sta_del(usta->mon_ifname, usta->macaddr);
 			usta->is_monitored = false;
-			strncpy(usta->mon_ifname, "", sizeof(usta->mon_ifname));
 			memset(&usta->meas, 0, sizeof(struct wifi_sta_measurement));
 #endif
 			timestamp_reset(&usta->last_request_t);
