@@ -34,5 +34,7 @@ bool timestamp_greater_than(const struct timespec *lhs, const struct timespec *r
 bool timestamp_greater_or_equal(const struct timespec *lhs, const struct timespec *rhs);
 bool timestamp_less_or_equal(const struct timespec *lhs, const struct timespec *rhs);
 
+char *time_to_timestr(const time_t *t, char *tsp);
+time_t timestr_to_time(const char *tsp);
 
 #endif /* ATIMER_H */
