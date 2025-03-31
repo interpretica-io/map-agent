@@ -3119,8 +3119,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 
 		framestr = (char *)blobmsg_data(bdata[1]);
 
-		len = strlen(framestr);
-		len = (len - 1) / 2;
+		len = strlen(framestr) / 2;
 		frame = calloc(len, sizeof(uint8_t));
 		if (!frame)
 			return;
