@@ -780,6 +780,8 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 
 	}
 
+	set_value_by_string("ieee1905", "ieee1905", "primary_vid", "", UCI_TYPE_STRING);
+
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);

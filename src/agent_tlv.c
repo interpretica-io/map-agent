@@ -2685,7 +2685,7 @@ int agent_clear_traffic_sep(struct agent *a)
 		reload = true;
 
 	uci_clear_traffic_sep(&a->cfg);
-
+	ieee1905_ubus_set_vid(a->ubus_ctx, 0);
 	if (reload) {
 		runCmd("/etc/init.d/network restart");
 		nl_check_vlan(a, true);
