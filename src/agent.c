@@ -6520,15 +6520,26 @@ void agent_init_interfaces_post_actions(struct agent *a)
 	list_for_each_entry(re, &a->radiolist, list) {
 		list_for_each_entry(ap, &re->aplist, list) {
 #if (EASYMESH_VERSION >= 6)
-			struct wifi_mlsta mlsta[128] = {0};
-			int num_mlsta = 128;
+			if (ap->is_affiliated_ap) {
+				struct wifi_mlsta mlsta[128] = {0};
+				int num_mlsta = 128;
 
-			if (wifi_get_mld_stations(ap, mlsta, &num_mlsta))
-				continue;
+				if (wifi_get_mld_stations(ap, mlsta, &num_mlsta))
+					continue;
 
-			for (i = 0; i < num_mlsta; i++) {
-				if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
-					wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
+				for (i = 0; i < num_mlsta; i++) {
+					if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
+						wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
+				}
+			} else {
+				uint8_t sta[128 * 6] = {};
+				int num_sta = 128;
+
+				if (wifi_get_assoclist(ap, sta, &num_sta))
+					continue;
+
+				for (i = 0; i < num_sta; i++)
+					wifi_add_sta(a, ap->ifname, &sta[i * 6]);
 			}
 #else
 			uint8_t sta[128 * 6] = {};
