@@ -1928,7 +1928,8 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 	uint8_t *p;
 	uint8_t *msg_end;
 #ifdef EASYMESH_VENDOR_EXT
-#define ATTR_ENABLED (0x4C) /* IOPSYS m2 vendor extension */
+#define ATTR_ENABLED (0x4C) /* provisioning of disabled APs */
+#define ATTR_BRIDGE (0x4D) /* provisioning of custom bridge */
 	const uint8_t vendor_oui[4] = {0};
 	uint32_t oui = 0;
 
@@ -1983,8 +1984,17 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 					p += 1;
 					attr_len -= 1;
 
-					if (subelem == ATTR_ENABLED)
+					switch (subelem) {
+					case ATTR_ENABLED:
 						memcpy(&exts->enabled, p, len);
+						break;
+					case ATTR_BRIDGE:
+						memcpy(exts->bridge, p, len);
+						break;
+					default:
+						trace("%s: unknown subelem:%u\n", __func__, subelem);
+						break;
+					}
 
 					p += len;
 					attr_len -= len;
@@ -1997,6 +2007,10 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 		p += attr_len;
 	}
 
+#ifdef EASYMESH_VENDOR_EXT
+#undef ATTR_ENABLED
+#undef ATTR_BRIDGE
+#endif
 	return 0;
 }
 

@@ -596,7 +596,10 @@ struct wifi_backhaul_element {
 };
 
 struct wsc_ext {
+#if VENDOR_EXTENSION
 	bool enabled;
+	char bridge[16];
+#endif
 #define VEN_IES_MAX 16
 	uint8_t num_ven_ies;
 	struct wsc_vendor_ie ven_ies[VEN_IES_MAX];

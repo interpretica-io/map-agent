@@ -889,7 +889,10 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	int mfp = 0;
 
 	bridge = cfg->al_bridge;
-
+#ifdef VENDOR_EXTENSION
+	if (strlen(exts->bridge))
+		bridge = exts->bridge;
+#endif
 	/* step past br- prefix if present*/
 	if (!strncmp("br-", bridge, 3))
 		bridge += 3;
