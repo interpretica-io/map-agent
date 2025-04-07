@@ -407,6 +407,7 @@ static void wifiagent_log_steer(struct agent *a,
 	agent_notify_event(a, "map.agent", ev);
 }
 
+#ifdef UBUS_STA_INFO
 static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 {
 	int i;
@@ -442,9 +443,9 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 			s->rx_fail_pkts,
 			s->rtx_pkts);
 
-	//trace("stainfo: %s\n", ev);
 	agent_notify_event(a, "map.agent", ev);
 }
+#endif
 
 void wifiagent_log_cntlrinfo(struct agent *a)
 {
@@ -1283,12 +1284,9 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 
 
 			memcpy(s->bssid, e->bssid, 6);
-
-		/*loud("STA: " MACFMT " (rssi = %d)   " \
-				"Tx-bytes/sec = %u    Rx-bytes/sec = %u\n",
-				MAC2STR(s->macaddr), s->rssi[0],
-				s->tx_thput, s->rx_thput);*/
+#ifdef UBUS_STA_INFO
 			wifiagent_log_stainfo(ap->agent, s);
+#endif
 			return 0;
 		}
 	}
