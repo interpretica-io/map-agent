@@ -638,13 +638,15 @@ void nl_check_vlan(struct agent *a, bool reconf)
 	char *bridge = a->cfg.al_bridge;
 	int ret, i;
 
+	/* re-read configuration */
 	if (reconf) {
-		ts->check_tags = false;
-
 		ts_configure(a);
-		ts_set_system(ts);
+
+		/* check tags after re-loading config */
+		ts->check_tags = true;
 	}
 
+	/* re-apply configuration */
 	if (ts->check_tags) {
 		dbg("Reading bridge %s vlan config\n", bridge);
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
@@ -685,6 +687,11 @@ void nl_check_vlan(struct agent *a, bool reconf)
 			ts_set_iface_vlan(ts, &ts->iface_array[i]); /* uses main-socket DEL/SET link */
 		}
 	}
+
+	/* delete any stale configuration from uci */
+	if (reconf)
+		ts_set_system(ts);
+
 }
 
 
