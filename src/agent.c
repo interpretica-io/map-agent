@@ -3100,10 +3100,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 			[1] = { .name = "raw", .type = BLOBMSG_TYPE_STRING },
 		};
-		char *framestr;
-		uint8_t *frame;
-		int len;
-		uint16_t pvid;
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 		uint8_t macaddr[6] = {0};
 		struct sta *s;
@@ -3115,25 +3111,32 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		if (!bdata[0] || !bdata[1])
 			return;
 
-		framestr = (char *)blobmsg_data(bdata[1]);
+		if (agent_get_bsta_by_ifname(a, ifname)) {
+			char *framestr;
+			uint8_t *frame;
+			uint16_t pvid;
+			int len;
 
-		len = strlen(framestr) / 2;
-		frame = calloc(len, sizeof(uint8_t));
-		if (!frame)
-			return;
+			framestr = (char *)blobmsg_data(bdata[1]);
 
-		if (!strtob(framestr, len, frame)) {
+			len = strlen(framestr) / 2;
+			frame = calloc(len, sizeof(uint8_t));
+			if (!frame)
+				return;
+
+			if (!strtob(framestr, len, frame)) {
+				free(frame);
+				return;
+			}
+
+			pvid = wifi_process_pvid_assoc_frame(a, frame, len);
+			if (pvid) {
+				agent_fill_8021q_setting(a, pvid, 0);
+				agent_apply_traffic_separation(a);
+			}
+
 			free(frame);
-			return;
 		}
-
-		pvid = wifi_process_pvid_assoc_frame(a, frame, len);
-		if (pvid) {
-			agent_fill_8021q_setting(a, pvid, 0);
-			agent_apply_traffic_separation(a);
-		}
-
-		free(frame);
 
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 		hwaddr_aton(blobmsg_get_string(bdata[0]), macaddr);
