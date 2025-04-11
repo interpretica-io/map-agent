@@ -5085,7 +5085,7 @@ static int agent_process_beacon_metrics_query_tlv(struct agent *a,
 	uint8_t num_report = 0;
 	uint8_t *reports;
 	uint8_t num_element = 0;
-	uint8_t *elements;
+	uint8_t *elements = NULL;
 	int i, offset = 0;
 	int ret = 0;
 
