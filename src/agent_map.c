@@ -3615,8 +3615,16 @@ int get_op_class_sec(int op_class)
 {
 	switch (op_class) {
 	case 83:
+	case 116:
+	case 119:
+	case 122:
+	case 126:
 		return 1;
 	case 84:
+	case 117:
+	case 120:
+	case 123:
+	case 127:
 		return -1;
 	default:
 		break;
@@ -3795,6 +3803,8 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	}
 
 	/* Check current mode/standard */
+	if (strstr(ap->standard, "be"))
+		param.eht = true;
 	if (strstr(ap->standard, "ax"))
 		param.he = true;
 	if (strstr(ap->standard, "ac"))
@@ -3802,9 +3812,9 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (strstr(ap->standard, "n"))
 		param.ht = true;
 
-	trace("|%s %d| channel %d bandwidth %d ht/vht/he: %d/%d/%d\n",
-		__func__, __LINE__, channel, param.bandwidth,
-		param.ht, param.vht, param.he);
+	trace("|%s %d| channel %d bandwidth %d sec %d ht/vht/he/eht: %d/%d/%d/%d\n",
+		__func__, __LINE__, channel, param.bandwidth, param.sec_chan_offset,
+		param.ht, param.vht, param.he, param.eht);
 
 	return wifi_chan_switch(ap->ifname, &param);
 }
@@ -3867,11 +3877,6 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *re;
 	struct wifi_radio_opclass opclass = {};
-#ifdef LOCAL_ACS_SERVICE
-	uint8_t bws[] = {80, 20};
-#else
-	uint8_t bws[] = {80, 40, 20};
-#endif
 	uint8_t target_opclass=0;
 	uint8_t target_channel=0;
 	uint8_t radio_id[6] = {0};
@@ -4000,14 +4005,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 #endif
 
 	/* Switch to best channel */
-	for (i = 0; i < ARRAY_SIZE(bws); i++) {
-		ret = wifi_opclass_get_higest_preference(&opclass, bws[i],
-							 &target_opclass,
-							 &target_channel);
-
-		if (!ret)
-			break;
-	}
+	ret = wifi_opclass_get_higest_preference(&opclass, 0,
+						 &target_opclass,
+						 &target_channel);
 
 	trace("[%s]: higest pref opclass %u chan %u ret %d\n",
 	      re->name, target_opclass, target_channel, ret);

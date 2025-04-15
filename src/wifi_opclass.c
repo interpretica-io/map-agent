@@ -198,7 +198,7 @@ static const struct wifi_radio_opclass e4 = {
 				{ .channel = 153, .ctrl_channels = {153}},
 				{ .channel = 157, .ctrl_channels = {157}},
 				{ .channel = 161, .ctrl_channels = {161}},
-				{ .channel = 164, .ctrl_channels = {164}},
+				{ .channel = 165, .ctrl_channels = {165}},
 				{ .channel = 169, .ctrl_channels = {169}},
 				{ .channel = 173, .ctrl_channels = {173}},
 				{ .channel = 177, .ctrl_channels = {177}},
@@ -744,7 +744,11 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 			chan = &entry->channel[j];
 			pref = (chan->preference & CHANNEL_PREF_MASK) >> 4;
 
-			if (pref > preference) {
+			if (!pref)
+				continue;
+
+			if (pref > preference ||
+			    (pref == preference && entry->bandwidth > *bandwidth)) {
 				preference = pref;
 				*opclass_id = entry->id;
 				*bandwidth = entry->bandwidth;

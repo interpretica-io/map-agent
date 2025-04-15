@@ -1457,6 +1457,7 @@ int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 	blobmsg_add_u8(&bb, "ht", param->ht);
 	blobmsg_add_u8(&bb, "vht", param->vht);
 	blobmsg_add_u8(&bb, "he", param->he);
+	blobmsg_add_u8(&bb, "eht", param->eht);
 
 	ret = ubus_invoke(ubus_ctx, id, "chan_switch", bb.head,
 			  NULL, NULL, 2 * 1000);
