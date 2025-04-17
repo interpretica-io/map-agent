@@ -1796,6 +1796,40 @@ static void agent_sta_clean_rssi(struct sta *s)
 	s->num_rssi = 0;
 }
 
+static int agent_modify_assoc_status(struct netif_ap *ap, bool allowed)
+{
+	int ret = 0;
+
+	ret = wifi_set_ap_mbo_association_mode(ap->ifname, !allowed);
+	if (!ret) {
+		ap->cfg->disallow_assoc = !allowed;
+		uci_apply_bss_association_mode(ap->ifname, !allowed);
+	}
+
+	return ret;
+}
+
+static int agent_notify_assoc_status(struct agent *a, uint8_t *bssid, bool allowed)
+{
+	trace("%s: --->\n", __func__);
+
+	struct bss_data {
+		uint8_t bssid[6];
+		uint8_t status;
+	} bss_data;
+	int ret = 0;
+
+	memcpy(bss_data.bssid, bssid, ETH_ALEN);
+	if (allowed)
+		bss_data.status = STA_ASSOC_ALLOWED;
+	else
+		bss_data.status = STA_ASSOC_NOT_ALLOWED;
+
+	ret = send_assoc_status_notification(a, 1, &bss_data);
+
+	return ret;
+}
+
 static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 				unsigned char *macaddr)
 {
@@ -1827,8 +1861,15 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 
 			oldap = agent_get_ap(a, sptr->bssid);
 			if (oldap) {
-				if (oldap->num_sta > 0)
+				if (oldap->num_sta > 0) {
 					oldap->num_sta--;
+					if (oldap->num_sta == oldap->max_sta - 1) {
+						/* Set association mode in driver and update config */
+						agent_modify_assoc_status(ap, true);
+						/* Notify ctrl that adding STA is allowed again */
+						agent_notify_assoc_status(a, oldap->bssid, true);
+					}
+				}
 			}
 			clear_sta(sptr);
 		}
@@ -1868,6 +1909,13 @@ static struct sta *wifi_add_sta(struct agent *a, const char *ifname,
 	list_add(&new->list, &ap->stalist);
 	/* Remove from unassociated list */
 	agent_del_unassoc_sta(a, new->macaddr);
+
+	if (ap->max_sta && ap->num_sta >= ap->max_sta) {
+		/* Set association mode in driver and update config */
+		agent_modify_assoc_status(ap, false);
+		/* Notify ctrl that adding more STA is disallowed */
+		agent_notify_assoc_status(a, ap->bssid, false);
+	}
 
 	timer_set(&new->sta_timer, 1 * 1000);
 	return new;
@@ -1986,8 +2034,15 @@ static int wifi_del_sta(struct agent *a, const char *ifname,
 		if (!memcmp(s->macaddr, macaddr, 6)) {
 			dbg("Delete STA " MACFMT "record\n",
 						MAC2STR(macaddr));
-			if (ap->num_sta > 0)
-				 ap->num_sta--;
+			if (ap->num_sta > 0) {
+				ap->num_sta--;
+				if (ap->num_sta == ap->max_sta - 1) {
+					/* Set association mode in driver and update config */
+					agent_modify_assoc_status(ap, true);
+					/* Notify ctrl that adding STA is allowed again */
+					agent_notify_assoc_status(a, ap->bssid, true);
+				}
+			}
 			clear_sta(s);
 			return 0;
 		}
@@ -3288,7 +3343,7 @@ static void agent_init_ifaces_assoc_mode(struct agent *a)
 					WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION);
 			}
 
-			wifi_set_backhaul_bss_association_mode(ap->ifname,
+			wifi_set_ap_mbo_association_mode(ap->ifname,
 							ap->cfg->disallow_assoc);
 		}
 	}
@@ -3299,7 +3354,7 @@ static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
 	struct netif_ap *ap = agent_get_ap_by_ifname(a, ifname);
 
 	if (ap) {
-		wifi_set_backhaul_bss_association_mode(ifname,
+		wifi_set_ap_mbo_association_mode(ifname,
 						       ap->cfg->disallow_assoc);
 	}
 }
@@ -5082,10 +5137,10 @@ static void refresh_bssinfo(atimer_t *t)
 	struct netif_ap *ap = container_of(t, struct netif_ap, bss_timer);
 	struct agent *a = ap->agent;
 	struct wifi_ap_status ap_status = {};
-
 	int i;
 
-	dbg("%s: ap = %s\n", __func__, ap->ifname);
+	trace("%s: ap = %s\n", __func__, ap->ifname);
+
 	if (!wifi_ap_status(ap->ifname, &ap_status)) {
 #if (EASYMESH_VERSION >= 6)
 		struct wifi_mlsta mlsta[128] = {0};
@@ -5100,11 +5155,12 @@ static void refresh_bssinfo(atimer_t *t)
 		/* others.. */
 		if (ap_status.ap.bss.load.utilization != 0xff)
 			ap->bssload = ap_status.ap.bss.load.utilization;
+		ap->max_sta = ap_status.ap.assoclist_max;
 
-		dbg("ap: %s   bssid: " MACFMT
-				"  channel: %d   bssload: %d\n",
-				ap->ifname, MAC2STR(ap->bssid),
-				ap->channel, ap->bssload);
+		dbg("%s: ap: %s  max_sta: %d  bssid: " MACFMT
+		    "  channel: %d  bssload: %d\n",
+			__func__, ap->ifname, ap->max_sta,
+			MAC2STR(ap->bssid), ap->channel, ap->bssload);
 #if (EASYMESH_VERSION >= 6)
 		if (!wifi_get_mld_stations(ap, mlsta, &num_mlsta)) {
 			for (i = 0; i < num_mlsta; i++) {
@@ -5712,6 +5768,7 @@ struct netif_ap *netif_alloc_ap(const char *ifname)
 
 	timer_init(&n->nbr_timer, refresh_neighbor_list);
 	timer_init(&n->bss_timer, refresh_bssinfo);
+	timer_set(&n->bss_timer, BSS_REFRESH_INTERVAL);
 
 	return n;
 }
@@ -6061,6 +6118,7 @@ static void parse_apmld(struct ubus_request *req, int type,
 		[3] = { .name = "mode", .type = BLOBMSG_TYPE_STRING },
 		[4] = { .name = "links", .type = BLOBMSG_TYPE_ARRAY },
 		[5] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+		[6] = { .name = "max_stations", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct netif_ap *ap = (struct netif_ap *)req->priv;
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
@@ -6072,7 +6130,7 @@ static void parse_apmld(struct ubus_request *req, int type,
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5]) {
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5] || !tb[6]) {
 		err("|%s:%d| missing some mandatory field!\n", __func__, __LINE__);
 		return;
 	}
@@ -6166,6 +6224,9 @@ static void parse_apmld(struct ubus_request *req, int type,
 		}
 
 	}
+
+	if (tb[6])
+		ap->max_sta = blobmsg_get_u32(tb[6]);
 }
 
 static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
@@ -6334,6 +6395,7 @@ static void parse_ap(struct ubus_request *req, int type,
 		[12] = { .name = "linkid", .type = BLOBMSG_TYPE_INT32 },
 #endif
 		[13] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
+		[14] = { .name = "max_stations", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
 
@@ -6394,6 +6456,9 @@ static void parse_ap(struct ubus_request *req, int type,
 		else
 			ap->band = BAND_UNKNOWN;
 	}
+
+	if (tb[14])
+		ap->max_sta = blobmsg_get_u32(tb[14]);
 
 }
 
@@ -6519,21 +6584,24 @@ void agent_init_interfaces_post_actions(struct agent *a)
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		list_for_each_entry(ap, &re->aplist, list) {
+			int num_sta = ap->max_sta ? ap->max_sta : 128;
+
 #if (EASYMESH_VERSION >= 6)
 			if (ap->is_affiliated_ap) {
 				struct wifi_mlsta mlsta[128] = {0};
-				int num_mlsta = 128;
 
-				if (wifi_get_mld_stations(ap, mlsta, &num_mlsta))
+				if (wifi_get_mld_stations(ap, mlsta, &num_sta))
 					continue;
 
-				for (i = 0; i < num_mlsta; i++) {
+				for (i = 0; i < num_sta; i++) {
 					if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
 						wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
 				}
 			} else {
+#else
+			if (1) {
+#endif
 				uint8_t sta[128 * 6] = {};
-				int num_sta = 128;
 
 				if (wifi_get_assoclist(ap, sta, &num_sta))
 					continue;
@@ -6541,18 +6609,15 @@ void agent_init_interfaces_post_actions(struct agent *a)
 				for (i = 0; i < num_sta; i++)
 					wifi_add_sta(a, ap->ifname, &sta[i * 6]);
 			}
-#else
-			uint8_t sta[128 * 6] = {};
-			int num_sta = 128;
 
-			if (wifi_get_assoclist(ap, sta, &num_sta))
-				continue;
-
-			for (i = 0; i < num_sta; i++)
-				wifi_add_sta(a, ap->ifname, &sta[i * 6]);
-#endif
 			/* Block STas in WiFi if wifi is restarted at run-time */
 			assoc_ctrl_apply_restriction(a, ap);
+
+			/* Notify ctrl once upon start if adding STA is allowed */
+			if (ap->max_sta && !ap->sent_assocnotif) {
+				agent_notify_assoc_status(a, ap->bssid, num_sta >= ap->max_sta ? false : true);
+				ap->sent_assocnotif = true;
+			}
 		}
 
 		/* request scan results from the driver, etc */
@@ -6681,6 +6746,7 @@ int agent_init_interfaces(struct agent *a)
 				fn->cfg = f;
 				fn->agent = a;
 				strncpy(fn->radio_name, re->name, IFNAMSIZ-1);
+				fn->sent_assocnotif = false;
 
 				list_add(&fn->list, &re->aplist);
 			} else
@@ -6722,7 +6788,6 @@ int agent_init_interfaces(struct agent *a)
 		memcpy(bss->bssid, fn->bssid, 6);
 		strncpy(bss->ssid, fn->ssid, sizeof(bss->ssid) - 1);
 		bss->enabled = fn->enabled;
-
 
 		for (k = 0; k < num_subfr; k++)
 			wifi_subscribe_frame(f->name, subfr[k].type, subfr[k].stype);
@@ -7347,6 +7412,7 @@ void clear_stalist(struct netif_ap *p)
 			p->num_sta--;
 		clear_sta(s);
 	}
+	agent_modify_assoc_status(p, true);
 }
 
 void clear_nbrlist(struct netif_ap *p)

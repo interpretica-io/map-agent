@@ -328,7 +328,9 @@ struct netif_ap {
 	struct list_head restrict_stalist;  /* list of restrict_sta_entry */
 	struct list_head nbrlist;
 	int nbr_nr;
+	uint16_t max_sta; /* max number of stations: 0 - unlimited */
 	uint16_t num_sta;
+	bool sent_assocnotif;
 	struct list_head stalist;
 	struct agent *agent;
 

@@ -389,7 +389,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 			  __func__, disallow ? "Disallow" : "Allow",
 			  MAC2STR(data->bssid), ap->ifname);
 
-		if (!wifi_set_backhaul_bss_association_mode(ap->ifname, disallow)) {
+		if (!wifi_set_ap_mbo_association_mode(ap->ifname, disallow)) {
 			ap->cfg->disallow_assoc = disallow;
 			uci_apply_bss_association_mode(ap->ifname, disallow);
 		}

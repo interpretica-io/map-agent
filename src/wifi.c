@@ -428,7 +428,7 @@ int wifi_ap_stats(const char *ifname, struct wifi_ap_stats *stats)
 	return ret;
 }
 
-int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow)
+int wifi_set_ap_mbo_association_mode(const char *ifname, bool disallow)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;

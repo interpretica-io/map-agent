@@ -1219,19 +1219,20 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 				   struct blob_attr *msg)
 {
 	struct ap_status_ctx *ctx = req->priv;
-        static const struct blobmsg_policy ap_status_policy[] = {
-                [0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
-                [1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
-                [2] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
-                [3] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32 },
-                [4] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
-                [5] = { .name = "standard", .type = BLOBMSG_TYPE_STRING },
-                [6] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
-                [7] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
-                [8] = { .name = "num_stations", .type = BLOBMSG_TYPE_INT32 },
-                [9] = { .name = "enabled", .type = BLOBMSG_TYPE_BOOL },
-		[10] = { .name = "encryption", .type = BLOBMSG_TYPE_STRING },
-		[11] = { .name = "hidden", .type = BLOBMSG_TYPE_INT32 },
+	static const struct blobmsg_policy ap_status_policy[] = {
+			    [0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+			    [1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+			    [2] = { .name = "ssid", .type = BLOBMSG_TYPE_STRING },
+			    [3] = { .name = "utilization", .type = BLOBMSG_TYPE_INT32 },
+			    [4] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
+			    [5] = { .name = "standard", .type = BLOBMSG_TYPE_STRING },
+			    [6] = { .name = "bandwidth", .type = BLOBMSG_TYPE_INT32 },
+			    [7] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
+			    [8] = { .name = "num_stations", .type = BLOBMSG_TYPE_INT32 },
+			    [9] = { .name = "enabled", .type = BLOBMSG_TYPE_BOOL },
+			   [10] = { .name = "encryption", .type = BLOBMSG_TYPE_STRING },
+			   [11] = { .name = "hidden", .type = BLOBMSG_TYPE_INT32 },
+			   [12] = { .name = "max_stations", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_status_policy)];
 	struct wifi_ap *ap;
@@ -1239,8 +1240,8 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 	blobmsg_parse(ap_status_policy, ARRAY_SIZE(ap_status_policy),
 		      tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5] ||
-	    !tb[6] || !tb[7] || !tb[8] || !tb[9] || !tb[10] || !tb[11]) {
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] ||
+	    !tb[8] || !tb[9] || !tb[12]) {
 		ctx->status = -1;
 		return;
 	}
@@ -1253,11 +1254,12 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 		return;
 	}
 	strncpy((char *) &ap->bss.ssid[0], blobmsg_get_string(tb[2]), sizeof(ap->bss.ssid));
-
 	ap->bss.load.utilization = blobmsg_get_u32(tb[3]);
-	ap->bss.load.sta_count = blobmsg_get_u32(tb[8]);
 
+	ap->bss.load.sta_count = blobmsg_get_u32(tb[8]);
 	ap->enabled = blobmsg_get_u32(tb[9]);
+
+	ap->assoclist_max = blobmsg_get_u32(tb[12]);
 
 	ctx->status = 0;
 }

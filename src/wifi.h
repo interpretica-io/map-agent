@@ -134,7 +134,7 @@ int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr);
 int wifi_sta_info(const char *ifname, struct wifi_sta *sta);
 int wifi_bsta_disconnect(struct netif_bk *bk, uint32_t reason);
 
-int wifi_set_backhaul_bss_association_mode(const char *ifname, bool disallow);
+int wifi_set_ap_mbo_association_mode(const char *ifname, bool disallow);
 
 /* WiFi send managment action frame*/
 int wifi_send_action(const char *ifname, uint8_t *dst_mac,

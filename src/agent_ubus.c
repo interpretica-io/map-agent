@@ -1299,7 +1299,7 @@ static int assoc_notify(struct ubus_context *ctx, struct ubus_object *obj,
 		 * '0x00' or '0x01'
 		 */
 		status = blobmsg_get_u32(tb1[1]);
-		if (!((status == 0x00) || (status == 0x01)))
+		if (!((status == STA_ASSOC_NOT_ALLOWED) || (status == STA_ASSOC_ALLOWED)))
 			continue;
 
 		tmp = realloc(bss_data, (num_data + 1) * sizeof(*bss_data));
