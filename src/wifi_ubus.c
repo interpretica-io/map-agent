@@ -449,7 +449,7 @@ static void wifi_ubus_monitor_get_cb(struct ubus_request *req,
 		[3] = { .name = "rssi", .type = BLOBMSG_TYPE_ARRAY },
 	};
 	struct blob_attr *attr_data[ARRAY_SIZE(attr_policy)];
-	static struct blobmsg_policy rssi_policy[] = {
+	static const struct blobmsg_policy rssi_policy[] = {
 		{ .type = BLOBMSG_TYPE_INT32 },
 		{ .type = BLOBMSG_TYPE_INT32 },
 		{ .type = BLOBMSG_TYPE_INT32 },
@@ -1614,7 +1614,7 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 	 * Channel List.
 	 */
 	if (param->num_report && param->channel == 255) {
-		void *aa, *t, *b;
+		void *aa;
 
 		dbg("|%s:%d| adding AP Channel Reports\n",
 				__func__, __LINE__);
@@ -1624,6 +1624,7 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 		for (i = 0; i < param->num_report; i++) {
 			struct ap_channel_report *rep =
 					(struct ap_channel_report *) pos;
+			void *t, *b;
 
 			t = blobmsg_open_table(&bb, "");
 			blobmsg_add_u32(&bb, "opclass", rep->opclass);
@@ -1854,7 +1855,6 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 	};
 	struct blob_attr *tb[ARRAY_SIZE(get_stations_policy)];
 	char sta_addr_str[18] = {};
-	struct wifi_sta *sta;
 	struct blob_attr *cur;
 	int num, rem;
 
@@ -1873,6 +1873,7 @@ static void wifi_ubus_get_stas_cb(struct ubus_request *req,
 	}
 
 	blobmsg_for_each_attr(cur, tb[0], rem) {
+		struct wifi_sta *sta;
 		int ret;
 
 		if (WARN_ON(num >= ctx->max))

@@ -85,12 +85,13 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	struct wifi_radio_opclass *opclass;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;
-	void *a, *aa, *aaa, *t, *tt;
+	void *a, *aaa, *tt;
 	struct blob_buf bb = {};
 
 	blob_buf_init(&bb, 0);
 	a = blobmsg_open_array(&bb, "radios");
 	list_for_each_entry(re, &agent->radiolist, list) {
+		void *aa, *t;
 		int i;
 
 		opclass = &re->opclass;
@@ -336,7 +337,6 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 	uint8_t radio_mac[6] = {0};
 	int bss_num = ARRAY_SIZE(bss);
 	struct blob_buf bb = {};
-	char *radio;
 	int bandwidth;
 	void *t, *a, *b;
 
@@ -344,6 +344,8 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		      blob_data(msg), blob_len(msg));
 
 	if (tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]) {
+		char *radio;
+
 		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
 		re = agent_get_radio_by_name(agent, radio);
 		if (!re) {
@@ -446,7 +448,6 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 	char mac_str[18] = {};
 	uint8_t radio_mac[6] = {0};
 	struct blob_buf bb = {};
-	char *radio;
 	void *a, *b;
 	int i;
 
@@ -454,6 +455,8 @@ static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
 		      tb, blob_data(msg), blob_len(msg));
 
 	if (tb[DBG_SCAN_CACHE_DUMP_RADIO_NAME]) {
+		char *radio;
+
 		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
 		re = agent_get_radio_by_name(agent, radio);
 		if (!re) {
@@ -658,7 +661,7 @@ static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *
 	struct nbr nbr[64] = {};
 	int num_nbr = ARRAY_SIZE(nbr);
 	const char *ifname;
-	void *a, *t;
+	void *a;
 	int ret, i;
 
 	blobmsg_parse(dbg_wifi_list_neighbor_params, _DBG_WIFI_LIST_NEIGHBOR_MAX, tb,
@@ -677,6 +680,7 @@ static int dbg_wifi_list_neighbor(struct ubus_context *ctx, struct ubus_object *
 	a = blobmsg_open_array(&bb, "neighbors");
 	for (i = 0; i < num_nbr; i++) {
 		char bssid_str[18] = {};
+		void *t;
 
 		hwaddr_ntoa(nbr[i].bssid, bssid_str);
 		t = blobmsg_open_table(&bb, "");
@@ -872,9 +876,10 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 
 void agent_remove_dbg_object(struct agent *a, const char *objname)
 {
-	uint32_t obj_id = OBJECT_INVALID;
 
 	if (a->ubus_ctx && a->obj_dbg.id != OBJECT_INVALID) {
+		uint32_t obj_id = OBJECT_INVALID;
+
 		obj_id = ubus_get_object(a->ubus_ctx, objname);
 		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != a->obj_dbg.id))
 			err("Unexpected object ID!\n");

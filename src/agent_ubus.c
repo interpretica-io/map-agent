@@ -748,18 +748,13 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 		struct blob_attr *msg)
 {
 	unsigned char sta_macaddr[6] = {0};
-	unsigned char bss_macaddr[6] = {0};
 	struct pref_neighbor preflist[STEER_PREFLIST_MAX_NUM] = {0};
 	struct blob_attr *tb[_STEER_MAX];
-	struct blob_attr *attr;
 	char ifname[16] = {0};
-	char type[12] = {0};
 	int steer_type = STA_STEER_MANDATE; /* default is mandate */
 	unsigned int optime = 0;
 	char sta[18] = {0};
-	char bss[18] = {0};
 	int prefcnt = 0;
-	int rem;
 
 	blobmsg_parse(steer_params, _STEER_MAX, tb, blob_data(msg),
 			blob_len(msg));
@@ -781,6 +776,8 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	if (tb[STEER_TYPE]) {
+		char type[12] = {0};
+
 		snprintf(type, 12, "%s", (char *)blobmsg_data(tb[STEER_TYPE]));
 		if (!strncasecmp(type, "opportunity", 11))
 			steer_type = STA_STEER_OPPORTUNITY;
@@ -796,7 +793,13 @@ static int steer(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	if (tb[STEER_TO_BSS]) {
+		struct blob_attr *attr;
+		char bss[18] = {0};
+		int rem;
+
 		blobmsg_for_each_attr(attr, tb[STEER_TO_BSS], rem) {
+			unsigned char bss_macaddr[6] = {0};
+
 			if (blobmsg_type(attr) != BLOBMSG_TYPE_STRING)
 				continue;
 
@@ -987,7 +990,7 @@ static int agent_backhaul_blacklist(struct ubus_context *ctx, struct ubus_object
 	struct blob_buf bb;
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct netif_bk *bk;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	void *t;
 
 	memset(&bb, 0, sizeof(bb));
@@ -1481,9 +1484,10 @@ int agent_publish_object(struct agent *a, const char *objname)
 
 void agent_remove_object(struct agent *a, const char *objname)
 {
-	uint32_t obj_id = OBJECT_INVALID;
 
 	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID) {
+		uint32_t obj_id = OBJECT_INVALID;
+
 		obj_id = ubus_get_object(a->ubus_ctx, objname);
 		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != a->obj.id))
 			err("Unexpected object ID!\n");
@@ -1512,7 +1516,6 @@ void agent_notify_iface_event(struct agent *a, void *ev_ifname,
 		void *ev_type, void *ev_data)
 {
 	struct blob_buf b;
-	void *t;
 
 	memset(&b, 0, sizeof(struct blob_buf));
 	blob_buf_init(&b, 0);
@@ -1524,6 +1527,8 @@ void agent_notify_iface_event(struct agent *a, void *ev_ifname,
 		blobmsg_add_string(&b, "event", ev_type);
 
 	if (ev_data) {
+		void *t;
+
 		t = blobmsg_open_table(&b, "data");
 		blobmsg_add_json_from_string(&b, (char *)ev_data);
 		blobmsg_close_table(&b, t);

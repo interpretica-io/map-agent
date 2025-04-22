@@ -6,6 +6,16 @@ CFLAGS += -I/usr/include/libnl3
 
 CFLAGS += -DVENDOR_EXTENSION
 
+ifeq (,$(findstring EASYMESH_VERSION,$(CFLAGS)))
+$(info EASYMESH_VERSION is not set. Build for 6)
+EASYMESH_VERSION=6
+CFLAGS+=-DEASYMESH_VERSION=6
+else
+EASYMESH_VERSION=$(patsubst -DEASYMESH_VERSION=%,%,$(filter -DEASYMESH_VERSION=%,$(CFLAGS)))
+$(info EASYMESH_VERSION passed is $(EASYMESH_VERSION))
+endif
+
+
 OBJS = \
 	utils/debug.o \
 	utils/liblist.o \

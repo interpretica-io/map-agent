@@ -89,7 +89,7 @@ int qos_del_dscp_rule(void *agent,
 	return -1;
 }
 
-enum dscp_pcp_conv_result dscp_pcp2qosmap(uint8_t dscp_pcp[64],
+enum dscp_pcp_conv_result dscp_pcp2qosmap(const uint8_t dscp_pcp[64],
                                           uint8_t qos_map[58],
                                           size_t *qos_map_len)
 {
@@ -275,7 +275,7 @@ int qos_apply_dscp_rules(void *agent)
 	}
 
 	dbg("%s: applying DSCP rules...\n", __func__);
-	i = 0;
+	i = 0; /* cppcheck-suppress redundantAssignment */
 	list_for_each_entry(r, &a->qos_rules, list) {
 		uint8_t qos_map[58];
 		size_t  qos_map_len;

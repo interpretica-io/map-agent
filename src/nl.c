@@ -220,7 +220,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	struct bridge_vlan_info add_vinfo[MAX_VIDS] = {0};
 	struct bridge_vlan_info del_vinfo[MAX_VIDS] = {0};
 	int n_del, n_add;
-	int i, ret;
+	int ret;
 
 	ifi.ifi_index = tsif->ifi_index;
 	if (ifi.ifi_index <= 0) {
@@ -249,6 +249,8 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 			n_del++;
 		}
 	} else {
+		int i;
+
 		/* APVLAN (wdsX.X.X or wlanX.staY) and backhaul STA - trunk between bridges/devices */
 		for (i = 0; i < ts->num_vids; i++) {
 			add_vinfo[i].vid = ts->all_vids[i];
@@ -287,7 +289,6 @@ static void ts_set_system(struct ts_context *ts)
 {
 	char buf[16] = {0};
 	char cmd[128] = {0};
-	uint16_t vid;
 	int i;
 
 	if (ts->primary_vid == 0)
@@ -296,6 +297,8 @@ static void ts_set_system(struct ts_context *ts)
 	strncpy(cmd, "/lib/wifi/multiap ts keep", sizeof(cmd) - 1);
 
 	for (i = 0; i < ts->num_vids; i++) {
+		uint16_t vid;
+
 		vid = ts->all_vids[i];
 		warn("/lib/wifi/multiap ts create %u\n",vid);
 		Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts create %u", vid);
@@ -636,7 +639,6 @@ void nl_check_vlan(struct agent *a, bool reconf)
 {
 	struct ts_context *ts = &a->ts;
 	char *bridge = a->cfg.al_bridge;
-	int ret, i;
 
 	/* re-read configuration */
 	if (reconf) {
@@ -648,6 +650,8 @@ void nl_check_vlan(struct agent *a, bool reconf)
 
 	/* re-apply configuration */
 	if (ts->check_tags) {
+		int i;
+
 		dbg("Reading bridge %s vlan config\n", bridge);
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 			int j;
@@ -673,6 +677,8 @@ void nl_check_vlan(struct agent *a, bool reconf)
 			 * bsta bridging is done by dynamically by other entities.
 			 */
 			if (ts->iface_array[i].ifi_index <= 0 && !tsif->is_bsta) {
+				int ret;
+
 				ret = br_addif(bridge, tsif->name);
 				dbg("(re)added %s interface to %s with status %d\n",
 					tsif->name, bridge, ret);

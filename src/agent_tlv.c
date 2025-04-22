@@ -528,7 +528,7 @@ static inline void put_duration_data(uint8_t *buf, uint32_t val)
 
 static int agent_num_dfs_radios(struct agent *a)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	int num = 0;
 
 	list_for_each_entry(re, &a->radiolist, list) {
@@ -543,7 +543,7 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass *opclass;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct tlv_cac_cap *data;
 	int offset = 0;
 	struct tlv *t;
@@ -581,13 +581,13 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 		for (i = 0; i < 4; i++) {
 			struct cac_cap_cac *c =
 				(struct cac_cap_cac *)&t->data[offset];
-			int num_opclass = 0;
 			int j;
 
 			if ((re->cac_methods & (1U << i)) == 0)
 				continue;
 
 			for (cac = 0; cac < ARRAY_SIZE(cac_time); cac++) {
+				int num_opclass = 0;
 
 				c = (struct cac_cap_cac *)&t->data[offset];
 				num_opclass = 0;
@@ -914,7 +914,7 @@ int agent_gen_radio_oper_restrict(struct agent *a, struct cmdu_buff *frm,
 
 int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	uint8_t *num_radios_ptr;
 	uint8_t num_radios = 0;
 	int ret, offset = 0;
@@ -1035,7 +1035,7 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 	struct wifi_radio_opclass_channel *chan;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass *opclass;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	int ret, offset = 0;
 	struct tlv *t;
@@ -1093,6 +1093,7 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 	num_ptr = &t->data[offset];
 	t->data[offset++] = num;
 
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		opclass = &re->opclass;
 
@@ -1129,6 +1130,7 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 	num_ptr = &t->data[offset];
 	t->data[offset++] = 0;
 
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		opclass = &re->opclass;
 
@@ -1424,7 +1426,7 @@ int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 		struct cmdu_buff *frm, uint8_t opclass,
 		uint8_t num_metrics, struct unassoc_sta_metric *metrics)
 {
-	int ret, i, j, num_sta;
+	int ret, i, j;
 	struct tlv *t;
 	struct tlv_unassoc_sta_link_metrics_query *data;
 
@@ -1440,6 +1442,8 @@ int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 	data->num_channel = num_metrics;
 
 	for (i = 0; i < num_metrics; i++) {
+		int num_sta;
+
 		t->len += 2; /* two bytes: channel & num_sta */
 
 		data->ch[i].channel = metrics[i].channel;
@@ -2640,11 +2644,11 @@ int agent_clear_traffic_sep(struct agent *a)
 {
 	bool reload = false;
 	struct netif_apcfg *acfg = NULL;
-	uint16_t vid;
 
 	list_for_each_entry(acfg, &a->cfg.aplist, list) {
 		char fmt[68] = {0};
 		int band = 0;
+		uint16_t vid;
 
 		snprintf(fmt, sizeof(fmt), "ts cleanup %u", acfg->vid);
 		agent_exec_platform_scripts(fmt);
@@ -3459,7 +3463,7 @@ int agent_gen_ap_oper_bss_tlv(struct agent *a,
 	ptr += 1;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 		uint8_t *num_bss;
 
 		/* radio mac */
@@ -3909,7 +3913,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 	ptr += 1;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 		uint8_t *num_bss;
 
 		/* radio mac */
@@ -3929,7 +3933,6 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 			/* only report BSS in PWR_ON or PWR_SAVE mode that are in fronthaul*/
 			if (bss->enabled) {
 				int len;
-				struct netif_ap *ap;
 
 				(*num_bss)++;
 
@@ -3941,8 +3944,7 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 				t->len += 6;
 
 				/*report bits */
-				ap = agent_get_ap(a, bss->bssid);
-				if (!ap || !ap->cfg)
+				if (!ap->cfg)
 					continue;
 
 				/* Here the in use flag is 0 and not in use flag is 1*
@@ -4725,7 +4727,7 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 	int ret;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		precalc_len += (6 + 1 + 25);
 		list_for_each_entry(ap, &re->aplist, list) {
@@ -4747,7 +4749,7 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 	t->data[offset] = a->num_radios;
 	offset += sizeof(uint8_t);
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 		uint8_t *num_bss;
 
 		memcpy(&t->data[offset], re->macaddr, 6);

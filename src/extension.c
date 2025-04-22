@@ -144,12 +144,13 @@ int cmdu_set_extension_mask(void *plugin, ...)
 {
 	cmdu_extend_mask_t mask = {0};
 	struct plugin *p = plugin;
-	unsigned int l;
 	va_list args;
-	uint16_t v;
 
 	va_start(args, plugin);
 	do {
+		unsigned int l;
+		uint16_t v;
+
 		v = (uint16_t)va_arg(args, int);
 		if (v > MAP_CMDU_TYPE_MAX )
 			break;

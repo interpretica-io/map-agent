@@ -311,8 +311,6 @@ err_list_join_uniq:
 /* daemonize process */
 void do_daemonize(const char *pidfile)
 {
-	char buf[128] = {0};
-	int flags;
 	int f;
 
 	info("daemonizing ...\n");
@@ -326,6 +324,9 @@ void do_daemonize(const char *pidfile)
 
 	f = open(pidfile, O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
 	if (f >= 0) {
+		char buf[128] = {0};
+		int flags;
+
 		flags = fcntl(f, F_GETFD);
 		if (flags != -1) {
 			flags |= FD_CLOEXEC;
@@ -501,7 +502,7 @@ uint32_t band_to_int(uint32_t band)
 
 uint8_t get_device_num_from_name(char *device)
 {
-	char *p = device;
+	char *p;
 
 	/* Workaround for radio0_band0, radio0_band1, radio0_band2 */
 	p = strstr(device, "band");
@@ -545,11 +546,10 @@ bool is_local_cntlr_running(void)
 int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen)
 {
 	struct stat sb;
-	ssize_t rem, res;
+	ssize_t rem;
 	uint8_t *pos;
 	int ret;
 	int fp;
-
 
 	*olen = 0;
 	ret = stat(filename, &sb);
@@ -570,6 +570,8 @@ int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen)
 	rem = *olen;
 	pos = *out;
 	while (rem != 0) {
+		ssize_t res;
+
 		res = read(fp, pos, rem);
 		if (res == -1)
 			continue;
@@ -584,9 +586,7 @@ int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen)
 
 int writeto_configfile(const char *filename, void *in, size_t len)
 {
-	ssize_t rem;
 	int fp;
-
 
 	fp = open(filename, O_WRONLY | O_CREAT | O_TRUNC, 0664);
 	if (fp < 0)
@@ -598,6 +598,8 @@ int writeto_configfile(const char *filename, void *in, size_t len)
 	}
 
 	while (len != 0) {
+		ssize_t rem;
+
 		rem = write(fp, in, len);
 		if (rem == -1)
 			continue;
@@ -679,12 +681,10 @@ int get_ethportslist(int *num, char ifs[][16])
 				blobmsg_for_each_attr(port, tb2[0], rem) {
 					char *ifname = blobmsg_data(port);
 
-					if (!ifname || (ifname[0] == '.' &&
-					    (ifname[1] == '\0' ||
-					    (ifname[1] == '.' &&
-					    ifname[2] == '\0')))) {
+					if (!ifname ||
+						  !strcmp(ifname, ".") ||
+						  !strcmp(ifname, ".."))
 						continue;
-					}
 
 					strncpy(ifs[*num], ifname, 15);
 					ifs[*num][15] = '\0';
@@ -705,15 +705,13 @@ int get_ethportslist(int *num, char ifs[][16])
 			if (tb2[0]) {
 				char *ifname = blobmsg_data(tb2[0]);
 
-				if (ifname || (ifname[0] != '.' &&
-				    (ifname[1] != '\0' ||
-				    (ifname[1] != '.' &&
-				    ifname[2] != '\0')))) {
+				if (ifname &&
+						strcmp(ifname, ".") &&
+						strcmp(ifname, "..")) {
 					strncpy(ifs[*num], ifname, 15);
 					ifs[*num][15] = '\0';
 					*num += 1;
 				}
-
 			}
 		}
 

@@ -292,7 +292,7 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		     * reconnect over existing backhaul */
 		    timer_remaining_ms(&a->bh_lost_timer) == -1 &&
 		    timer_remaining_ms(&a->bh_reconf_timer) == -1) {
-			struct wifi_radio_element *re;
+			struct wifi_radio_element *re = NULL;
 
 			list_for_each_entry(re, &a->radiolist, list) {
 				struct netif_bk *bk = &re->bk;
@@ -481,7 +481,7 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, disable_unconnected_bstas_scheduler);
 	struct netif_bk *best = NULL;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_bk *bk = &re->bk;
@@ -637,7 +637,7 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 
 bool agent_is_bsta_connected(struct agent *a)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (!re->has_bsta)

@@ -67,10 +67,11 @@ static void generate_agent_caps_ht(struct wifi_caps_ht *in, struct tlv_ap_ht_cap
 static uint8_t caps_vht_he_max_nss(uint16_t mcs_set)
 {
 	uint8_t max_nss = 0;
-	uint16_t data;
 	int i;
 
 	for (i = 0; i < 8; i++) {
+		uint16_t data;
+
 		data = mcs_set >> i*2;
 		data &= 0x3;
 

@@ -65,7 +65,7 @@ cd ieee1905
 exec_cmd ./gitlab-ci/install-dependencies.sh
 exec_cmd ./gitlab-ci/setup.sh
 cd src
-CFLAGS+="-DHAS_WIFI -DDYNAMIC_CNTLR_SYNC_CONFIG -DHAS_UBUS -DEXTENSION_ALLOWED" make
+CFLAGS+="-DHAS_WIFI -DDYNAMIC_CNTLR_SYNC_CONFIG -DHAS_UBUS -DEXTENSION_ALLOWED -DEASYMESH_VERSION=6" make
 mkdir -p /usr/include /usr/lib/ieee1905
 exec_cmd cp -a cmdu.h /usr/include/
 exec_cmd cp -a cmdu_ackq.h /usr/include/

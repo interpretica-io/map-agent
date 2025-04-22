@@ -1,22 +1,22 @@
 include:
   - project: 'iopsys/gitlab-ci-pipeline'
     file: '/static-code-analysis.yml'
-    ref: '0.31'
+    ref: '1.2'
 
 stages:
     - static_code_analysis
     - compile_test
 
 variables:
+  COMMON_IMAGE: "dev.iopsys.eu:5050/iopsys/gitlab-ci-pipeline/code-analysis:1.2"
   DEBUG: 'TRUE'
-  SOURCE_FOLDER: "."
-  CPD_OPTIONS: " --minimum-tokens 500 --language c --exclude ./test/cmocka --files"
-  RUN_CPPCHECK: "cppcheck --enable=all --error-exitcode=1 --check-config --force --suppress=missingIncludeSystem ."
-  CPPCHECK_OPTIONS: " --enable=all --error-exitcode=1 --check-config --force --suppress=missingIncludeSystem --suppress=ConfigurationNotChecked"
+  SOURCE_FOLDER: "src"
+  CPD_OPTIONS: " --minimum-tokens 500"
+  CPPCHECK_OPTIONS: " --enable=all --inline-suppr --error-exitcode=1 --suppress=missingInclude --suppress=unknownMacro --suppress=unusedFunction --suppress=cert-MSC24-C --suppress=cert-API01-C --suppress=cert-STR03-C --suppress=cert-INT31-c --suppress=cert-EXP05-C"
 
 run_compile_test:
     stage: compile_test
-    image: dev.iopsys.eu:5050/iopsys/gitlab-ci-pipeline/code-analysis:0.31
+    image: ${COMMON_IMAGE}
     allow_failure: false
     script:
         - "./gitlab-ci/install-dependencies.sh"
