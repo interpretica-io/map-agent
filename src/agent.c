@@ -6105,6 +6105,8 @@ static int parse_affiliated_ap(struct ubus_request *req, int type,
 	if (tb[10])
 		ap->num_sta = blobmsg_get_u32(tb[10]);
 
+	if (tb[11])
+		ap->max_sta = blobmsg_get_u32(tb[11]);
 	return 0;
 }
 
@@ -6118,7 +6120,6 @@ static void parse_apmld(struct ubus_request *req, int type,
 		[3] = { .name = "mode", .type = BLOBMSG_TYPE_STRING },
 		[4] = { .name = "links", .type = BLOBMSG_TYPE_ARRAY },
 		[5] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
-		[6] = { .name = "max_stations", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct netif_ap *ap = (struct netif_ap *)req->priv;
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
@@ -6130,7 +6131,7 @@ static void parse_apmld(struct ubus_request *req, int type,
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5] || !tb[6]) {
+	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5]) {
 		err("|%s:%d| missing some mandatory field!\n", __func__, __LINE__);
 		return;
 	}
@@ -6224,9 +6225,6 @@ static void parse_apmld(struct ubus_request *req, int type,
 		}
 
 	}
-
-	if (tb[6])
-		ap->max_sta = blobmsg_get_u32(tb[6]);
 }
 
 static void parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
