@@ -720,7 +720,7 @@ _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 				    int req_bandwidth,
 				    uint8_t *opclass_id,
 				    uint8_t *channel,
-				    uint8_t *bandwidth)
+				    uint16_t *bandwidth)
 {
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;
@@ -811,13 +811,14 @@ int wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass, int b
 				       uint8_t *opclass_id, uint8_t *channel)
 {
 	struct wifi_radio_opclass_channel *best;
-	uint8_t bw;
+	uint16_t bw;
 
 	best = _wifi_opclass_get_higest_preference(opclass, bandwidth, opclass_id, channel, &bw);
 	if (!best)
 		return -1;
 
 	switch (bw) {
+	case 320:
 	case 160:
 	case 80:
 		*channel = wifi_get_best_ctrl_channel(opclass, best->ctrl_channels, ARRAY_SIZE(best->ctrl_channels));

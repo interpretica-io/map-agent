@@ -3704,6 +3704,8 @@ int get_op_class_bw(int op_class)
 	case 129:
 	case 134:
 		return 160;
+	case 137:
+		return 320;
 	default:
 		return 0;
 	}
@@ -3773,6 +3775,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	struct chan_switch_param param = {};
 	struct netif_ap *ap = NULL;
 	int found = 0;
+	int ret;
 
 	trace("%s: --->\n", __func__);
 
@@ -3815,11 +3818,16 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	if (strstr(ap->standard, "n"))
 		param.ht = true;
 
-	trace("|%s %d| channel %d bandwidth %d sec %d ht/vht/he/eht: %d/%d/%d/%d\n",
-		__func__, __LINE__, channel, param.bandwidth, param.sec_chan_offset,
-		param.ht, param.vht, param.he, param.eht);
+	if (!strlen(ap->standard))
+		param.auto_ht = true;
 
-	return wifi_chan_switch(ap->ifname, &param);
+	ret = wifi_chan_switch(ap->ifname, &param);
+
+	info("|%s %d| channel %d bandwidth %d sec %d ht/vht/he/eht: %d/%d/%d/%d auto-ht %d ret %d\n",
+		__func__, __LINE__, channel, param.bandwidth, param.sec_chan_offset,
+		param.ht, param.vht, param.he, param.eht, param.auto_ht, ret);
+
+	return ret;
 }
 
 int agent_config_channel_preference(struct agent *a,
