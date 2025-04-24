@@ -3188,6 +3188,11 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			if (pvid) {
 				agent_fill_8021q_setting(a, pvid, 0);
 				agent_apply_traffic_separation(a);
+			} else if (pvid == 0 && a->pvid) {
+				/* traffic separation has been disabled
+				 * unset if it was previously set
+				 */
+				agent_clear_traffic_sep(a);
 			}
 
 			free(frame);
