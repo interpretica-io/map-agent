@@ -2165,6 +2165,17 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 		freq = blobmsg_get_u32(data[0]);
 		bw = blobmsg_get_u32(data[1]);
 		chan = f2c(freq);
+	} else {
+		return;
+	}
+
+	if (!chan || !bw) {
+		struct wifi_radio_status radio_status = {};
+
+		if (!wifi_radio_status(radio->name, &radio_status)) {
+			chan = radio_status.channel;
+			bw = radio_status.bandwidth;
+		}
 	}
 
 	if (!chan || !bw)
