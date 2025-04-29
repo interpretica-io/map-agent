@@ -13,6 +13,9 @@ int wifi_add_neighbor(const char *ifname, struct nbr *nbr)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_add_neighbor(ctx, ifname, nbr);
 
 	ubus_free(ctx);
@@ -24,6 +27,9 @@ int wifi_get_neighbor_list(const char *ifname, struct nbr *nbrs, int *nr)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_list_neighbor(ctx, ifname, nbrs, nr);
 
 	ubus_free(ctx);
@@ -34,6 +40,9 @@ int wifi_del_neighbor(const char *ifname, unsigned char *bssid)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_del_neighbor(ctx, ifname, bssid);
 
@@ -47,6 +56,9 @@ int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_start_cac(ctx, name, channel, bw, method);
 
 	ubus_free(ctx);
@@ -57,6 +69,9 @@ int wifi_stop_cac(const char *name, int channel, enum wifi_bw bw)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_stop_cac(ctx, name, channel, bw);
 
@@ -71,6 +86,9 @@ int wifi_scan(const char *name, struct scan_param_ex *param,
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_scan(ctx, name, param,
 			     num_opclass, opclass,
 			     num_channel, channel);
@@ -84,6 +102,9 @@ int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_radio_scanresults(ctx, name, bsss, num);
 
 	ubus_free(ctx);
@@ -95,6 +116,9 @@ int wifi_set_4addr(const char *ifname, bool enable)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_set_4addr(ctx, ifname, enable);
 
 	ubus_free(ctx);
@@ -105,6 +129,9 @@ int wifi_get_4addr(struct netif_bk *bk, bool *enabled)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_get_4addr(ctx, bk, enabled);
 
@@ -122,6 +149,9 @@ int wifi_ap_set_state(const char *ifname, bool up)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_ap_set_state(ctx, ifname, up);
 
 	ubus_free(ctx);
@@ -132,6 +162,9 @@ int wifi_monitor_sta(const char *ifname, uint8_t *sta, struct wifi_monsta_config
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_monitor_add_del(ctx, ifname, sta, cfg->enable);
 
@@ -162,6 +195,9 @@ int wifi_get_monitor_sta(const char *ifname, uint8_t *sta, struct wifi_monsta *m
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_monitor_get(ctx, ifname, sta, mon);
 
 	ubus_free(ctx);
@@ -172,6 +208,9 @@ int wifi_chan_switch(const char *ifname, struct chan_switch_param *param)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_chan_switch(ctx, ifname, param);
 
@@ -184,6 +223,9 @@ int wifi_restrict_sta(struct netif_ap *ap, uint8_t *sta, bool block_sta)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_restrict_sta(ctx, ap, sta, block_sta);
 
 	ubus_free(ctx);
@@ -194,6 +236,9 @@ int wifi_get_restricted_stas(struct netif_ap *ap, uint8_t *stas, int *num)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_get_restricted_stas(ctx, ap, stas, num);
 
@@ -206,6 +251,9 @@ int wifi_ap_status(const char *ifname, struct wifi_ap_status *ap_status)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_ap_status(ctx, ifname, ap_status);
 
 	ubus_free(ctx);
@@ -216,6 +264,9 @@ int wifi_bsta_status(const char *ifname, struct wifi_bsta_status *bsta_status)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_bsta_status(ctx, ifname, bsta_status);
 
@@ -229,6 +280,9 @@ int wifi_set_qos_map(const char *ifname, uint8_t *qos_map, size_t qos_map_len)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_set_qos_map(ctx, ifname, qos_map, qos_map_len);
 
 	ubus_free(ctx);
@@ -239,6 +293,9 @@ int wifi_send_qos_map_conf(const char *ifname, uint8_t *macaddr)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_send_qos_map_conf(ctx, ifname, macaddr);
 
@@ -252,6 +309,9 @@ int wifi_get_assoclist(struct netif_ap *ap, uint8_t *stas, int *num_stas)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_get_assoclist(ctx, ap, stas, num_stas);
 
 	ubus_free(ctx);
@@ -263,6 +323,9 @@ int wifi_disconnect_sta(const char *ifname, uint8_t *sta, uint16_t reason)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_disconnect_sta(ctx, ifname, sta, reason);
 
 	ubus_free(ctx);
@@ -273,6 +336,9 @@ int wifi_radio_status(const char *name, struct wifi_radio_status *status)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_radio_status(ctx, name, status);
 
@@ -286,6 +352,9 @@ int wifi_req_btm(const char *ifname, uint8_t *sta, uint8_t pref_num, struct nbr 
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_req_btm(ctx, ifname, sta, pref_num, pref, req);
 
 	ubus_free(ctx);
@@ -298,6 +367,9 @@ int wifi_req_neighbor(const char *ifname, uint8_t *sta,
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_req_neighbor(ctx, ifname, sta, param);
 
 	ubus_free(ctx);
@@ -309,6 +381,9 @@ int wifi_add_vendor_ie(const char *ifname, int mgmt, char *oui, char *data)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_add_vendor_ie(ctx, ifname, mgmt, oui, data);
 
 	ubus_free(ctx);
@@ -319,6 +394,9 @@ int wifi_del_vendor_ie(const char *ifname, int mgmt, char *oui, char *data)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_del_vendor_ie(ctx, ifname, mgmt, oui, data);
 
@@ -332,6 +410,9 @@ int wifi_opclass_preferences(const char *radio,
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_opclass_preferences(ctx, radio, opclass);
 
 	ubus_free(ctx);
@@ -343,6 +424,9 @@ int wifi_get_stations(struct netif_ap *ap, struct wifi_sta *sta, int *num)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_get_stations(ctx, ap, sta, num);
 
 	ubus_free(ctx);
@@ -353,6 +437,9 @@ int wifi_get_station(struct netif_ap *ap, uint8_t *sta_addr, struct wifi_sta *st
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_get_station(ctx, ap, sta_addr, sta);
 
@@ -366,6 +453,9 @@ int wifi_get_mld_stations(struct netif_ap *ap, struct wifi_mlsta *link, int *num
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_get_mld_stations(ctx, ap, link, num);
 
 	ubus_free(ctx);
@@ -376,6 +466,9 @@ int wifi_get_mld_station(struct netif_ap *ap, uint8_t *mld_addr, uint8_t *link_a
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_get_mld_station(ctx, ap, mld_addr, link_addr, link);
 
@@ -389,6 +482,9 @@ int wifi_bsta_disconnect(struct netif_bk *bk, uint32_t reason)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_bsta_disconnect(ctx, bk, reason);
 
 	ubus_free(ctx);
@@ -399,6 +495,9 @@ int wifi_subscribe_frame(const char *ifname, uint8_t type, uint8_t stype)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_subscribe_frame(ctx, ifname, type, stype);
 
@@ -411,6 +510,9 @@ int wifi_unsubscribe_frame(const char *ifname, uint8_t type, uint8_t stype)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_unsubscribe_frame(ctx, ifname, type, stype);
 
 	ubus_free(ctx);
@@ -421,6 +523,9 @@ int wifi_ap_stats(const char *ifname, struct wifi_ap_stats *stats)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_ap_stats(ctx, ifname, stats);
 
@@ -433,6 +538,9 @@ int wifi_set_ap_mbo_association_mode(const char *ifname, bool disallow)
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
 
+	if (!ctx)
+		return -1;
+
 	ret = wifi_ubus_ap_mbo_disallow_assoc(ctx, ifname, disallow);
 
 	ubus_free(ctx);
@@ -444,6 +552,9 @@ int wifi_send_action(const char *ifname, uint8_t *dst_mac,
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
+
+	if (!ctx)
+		return -1;
 
 	ret = wifi_ubus_send_action(ctx, ifname, dst_mac, src_mac, wait, freq, bytes, len);
 
