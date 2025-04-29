@@ -4179,7 +4179,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	strncpy(path, blobmsg_data(tb[1]), sizeof(path) - 1);
 	id = (uint32_t) blobmsg_get_u32(tb[0]);
 	dbg("|%s:%d| path = [%s] id = [%d] [%u]\n", __func__, __LINE__, path, id, id);
-	if (!strncmp(path, map_plugin, strlen(map_plugin))) {
+	if (!strncmp(path, map_plugin, strlen(map_plugin)) && a->subscribed == false) {
 		/* TODO: how to handle failure? */
 		agent_subscribe_for_cmdus(a);
 	}
