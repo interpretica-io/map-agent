@@ -41,35 +41,6 @@ const char *objname;
 #define APCONF_MAX_RETRIES 		5
 #define APCONF_INTERVAL 		2
 
-#ifdef PERSIST_CONTROLLER
-static bool is_local_cntlr_available(void)
-{
-	struct stat sb1, sb2, sb3;
-	int ret;
-
-	ret = stat("/usr/sbin/mapcontroller", &sb1) ||
-		stat("/etc/init.d/mapcontroller", &sb2) ||
-		stat("/etc/config/mapcontroller", &sb3);
-	if (ret)
-		return false;
-
-	if (S_ISREG(sb1.st_mode) && S_ISREG(sb2.st_mode) && S_ISREG(sb3.st_mode))
-		return true;
-
-	return false;
-}
-
-static bool is_local_cntlr_running(void)
-{
-	char pid[8] = {0};
-
-	chrCmd(pid, sizeof(pid), "pidof mapcontroller");
-	if (strlen(pid))
-		return true;
-
-	return false;
-}
-#endif
 
 /**
  * disconnect & disable bstas
