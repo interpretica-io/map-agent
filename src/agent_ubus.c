@@ -41,7 +41,7 @@
 #include "utils/utils.h"
 #include "easymesh.h"
 
-#define OBJECT_INVALID	((uint32_t)-1)
+#define OBJECT_INVALID	(0xFFFFFFFF)
 
 #define MULTICAST_ADDR_STR "01:80:c2:00:00:13"
 
@@ -414,7 +414,7 @@ static int bcn_metrics_query(struct ubus_context *ctx, struct ubus_object *obj,
 		strncpy(bssid, blobmsg_data(tb[BCN_METRICS_BSSID]),
 				sizeof(bssid) - 1);
 	else
-		strncpy(bssid, "ff:ff:ff:ff:ff:ff", sizeof(bssid));
+		strcpy(bssid, "ff:ff:ff:ff:ff:ff");
 
 	if (!hwaddr_aton(agent, agent_mac)
 			|| !hwaddr_aton(sta, sta_mac)
@@ -716,7 +716,7 @@ static int topology_query(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[__TOPOLOGY_QUERY_MAX];
-	char agent[18] = { 0 };
+	char agent_macstr[19] = { 0 };
 	uint8_t agent_mac[6] = { 0 };
 	struct cmdu_buff *cmdu;
 
@@ -724,12 +724,12 @@ static int topology_query(struct ubus_context *ctx, struct ubus_object *obj,
 			blob_data(msg), blob_len(msg));
 
 	if (tb[TOPOLOGY_QUERY_AGENT]) {
-		strncpy(agent, blobmsg_data(tb[TOPOLOGY_QUERY_AGENT]),
-				sizeof(agent) - 1);
+		strncpy(agent_macstr, blobmsg_data(tb[TOPOLOGY_QUERY_AGENT]),
+				sizeof(agent_macstr) - 1);
 	} else {
-		strncpy(agent, MULTICAST_ADDR_STR, sizeof(agent));
+		strncpy(agent_macstr, MULTICAST_ADDR_STR, sizeof(agent_macstr) - 1);
 	}
-	if (!hwaddr_aton(agent, agent_mac))
+	if (!hwaddr_aton(agent_macstr, agent_mac))
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	cmdu = agent_gen_topology_query(a, agent_mac);
@@ -1499,7 +1499,7 @@ void agent_remove_object(struct agent *a, const char *objname)
 	}
 }
 
-void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
+void agent_notify_event(struct agent *a, const void *ev_type, void *ev_data)
 {
 	struct blob_buf b;
 
@@ -1508,7 +1508,7 @@ void agent_notify_event(struct agent *a, void *ev_type, void *ev_data)
 	if (ev_data)
 		blobmsg_add_json_from_string(&b, (char *)ev_data);
 
-	ubus_send_event(a->ubus_ctx, (char *)ev_type, b.head);
+	ubus_send_event(a->ubus_ctx, (const char *)ev_type, b.head);
 	blob_buf_free(&b);
 }
 

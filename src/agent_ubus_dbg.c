@@ -32,7 +32,7 @@
 #include "wifi_scanresults.h"
 
 
-#define OBJECT_INVALID	((uint32_t)-1)
+#define OBJECT_INVALID	(0xFFFFFFFF)
 
 #ifndef MAP_AGENT_DISABLE_UBUS_DBG
 

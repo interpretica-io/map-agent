@@ -431,7 +431,7 @@ int json_get_bool(struct json_object *object, const char *key)
 
 uint8_t wifi_band_to_ieee1905band(uint8_t band)
 {
-	uint8_t ieee1905band = -1;
+	uint8_t ieee1905band = 255;
 
 	switch (band) {
 	case BAND_2:
@@ -503,6 +503,8 @@ uint32_t band_to_int(uint32_t band)
 uint8_t get_device_num_from_name(char *device)
 {
 	char *p;
+	char *endptr = NULL;
+	int ret;
 
 	/* Workaround for radio0_band0, radio0_band1, radio0_band2 */
 	p = strstr(device, "band");
@@ -512,7 +514,14 @@ uint8_t get_device_num_from_name(char *device)
 	while (*p && !isdigit(*p))
 		p++;
 
-	return atoi(p);
+	errno = 0;
+	ret = strtol(p, &endptr, 10);
+	if (errno || *endptr != '\0') {
+		fprintf(stderr, "Invalid device name %s\n", device);
+		return 0;
+	}
+
+	return ret;
 }
 
 bool is_local_cntlr_available(void)

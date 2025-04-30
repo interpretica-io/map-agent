@@ -188,6 +188,7 @@ static void send_apconf_cb(atimer_t *t)
 	struct ethport *ap = container_of(t, struct ethport,
 			send_apconf);
 	char mid[16] = {0};
+	char *endptr = NULL;
 
 	fprintf(stderr, "|%s:%d| sending query num %d for ifname:%s alid:%s \n", __func__, __LINE__, (ap->num_mid+1), ap->ifname, ap->ctx->alidstr);
 	runCmd("[ -n \"$(ubus list ieee1905.al.%s)\" ] || ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", ap->ifname, ap->ifname);
@@ -198,7 +199,12 @@ ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, 
 	chrCmd(mid, 16, "ubus call ieee1905.al.%s cmdu '{\"dst\":\"01:80:C2:00:00:13\", \"type\":7, \"mid\":0, \"data\":\"010006%12s0d0001000e00010080000201018100020100b3000102000000\"}' | grep mid | cut -d' ' -f2", ap->ifname, ap->ctx->alidstr);
 	runCmd("ubus list ieee1905.al.%s", ap->ifname);
 	fprintf(stderr, "mid = %s\n", mid);
-	ap->mid[ap->num_mid] = (uint16_t) atoi(mid);
+	errno = 0;
+	ap->mid[ap->num_mid] = (uint16_t) strtol(mid, &endptr, 16);
+	if (errno || *endptr != '\0') {
+		fprintf(stderr, "Invalid mid value: %s\n", mid);
+		ap->mid[ap->num_mid] = 0;
+	}
 	fprintf(stderr, "mid[%d] = %d\n", ap->num_mid, ap->mid[ap->num_mid]);
 	if (ap->num_mid < 31)
 		ap->num_mid++;
@@ -985,7 +991,7 @@ int read_queries(struct dynbh_ctx *priv)
 	size_t len = 0;
 	ssize_t read;
 
-	fp = fopen("/var/run/multiap/map.connected.ports", "r");
+	fp = fopen("/var/run/multiap/map.connected.ports", "r"); /* cppcheck-suppress cert-MSC24-C */
 	if (!fp)
 		return -1;
 

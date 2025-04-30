@@ -54,7 +54,7 @@ void start_logging(void)
 					close(rfd);
 				}
 			} else {
-				outfile = fopen(outfile_path, "w+");
+				outfile = fopen(outfile_path, "w+"); /* cppcheck-suppress cert-MSC24-C */
 			}
 		} else {
 			outfile = stderr;

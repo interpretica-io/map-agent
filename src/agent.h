@@ -272,7 +272,7 @@ struct restrict_sta_entry {
 
 typedef uint32_t wifi_object_t;
 
-#define WIFI_OBJECT_INVALID	((uint32_t)-1)
+#define WIFI_OBJECT_INVALID	(0xFFFFFFFF)
 
 #if (EASYMESH_VERSION >= 6)
 /* multi-link device */
@@ -1019,7 +1019,7 @@ uint8_t agent_steer_next_dialog_token(struct agent *a);
 
 extern void run_agent(void);
 
-int agent_exec_platform_scripts(char *arg);
+int agent_exec_platform_scripts(const char *arg);
 struct node *agent_find_node(struct agent *c, uint8_t *almac);
 struct node *agent_alloc_node(struct agent *a, uint8_t *almac);
 struct node *agent_add_node(struct agent *a, uint8_t *almac);

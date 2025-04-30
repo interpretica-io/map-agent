@@ -12,7 +12,7 @@ variables:
   DEBUG: 'TRUE'
   SOURCE_FOLDER: "src"
   CPD_OPTIONS: " --minimum-tokens 500"
-  CPPCHECK_OPTIONS: " --enable=all --inline-suppr --error-exitcode=1 --suppress=missingInclude --suppress=unknownMacro --suppress=unusedFunction --suppress=cert-MSC24-C --suppress=cert-API01-C --suppress=cert-STR03-C --suppress=cert-INT31-c --suppress=cert-EXP05-C"
+  CPPCHECK_OPTIONS: " --enable=all --inline-suppr --error-exitcode=1 --suppress=missingInclude --suppress=unknownMacro --suppress=unusedFunction --suppress=cert-API01-C"
 
 run_compile_test:
     stage: compile_test

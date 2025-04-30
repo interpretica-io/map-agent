@@ -69,7 +69,7 @@
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 				struct uci_section *s, const char *optname,
-				int add, void *val, int len);
+				int add, const void *val, int len);
 
 int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
 		struct uci_section *s, const char *option,
@@ -1986,7 +1986,7 @@ struct dpp_chirp *create_dpp_chirp_config(struct agent_config *cfg,
 
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 				struct uci_section *s, const char *optname,
-				int add, void *val, int len)
+				int add, const void *val, int len)
 {
 	struct uci_ptr ptr;
 
@@ -2001,10 +2001,10 @@ static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 	ptr.value = (char *)val;
 
 	if (add) {
-		dbg("config: add list option: %s\n", (char *)val);
+		dbg("config: add list option: %s\n", (const char *)val);
 		uci_add_list(ctx, &ptr);
 	} else {
-		dbg("config: del list option: %s\n", (char *)val);
+		dbg("config: del list option: %s\n", (const char *)val);
 		uci_del_list(ctx, &ptr);
 	}
 	uci_commit(ctx, &p, false);
@@ -2082,7 +2082,7 @@ int config_update2(const char *confname, struct agent_config *cfg,
 		const char *match_option_value,
 		const char *option,
 		int add,
-		void *value, int len)
+		const void *value, int len)
 {
 	struct uci_context *ctx = NULL;
 	struct uci_package *pkg = NULL;

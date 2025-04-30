@@ -128,7 +128,7 @@ static void bsta_steer_cb(atimer_t *t)
 	}
 }
 
-int agent_exec_platform_scripts(char *arg)
+int agent_exec_platform_scripts(const char *arg)
 {
 	char buf[16] = {0};
 

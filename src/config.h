@@ -348,7 +348,7 @@ int config_update2(const char *confname, struct agent_config *cfg,
 		const char *section_type,
 		const char *match_option,
 		const char *match_option_value,
-		const char *option, int add, void *value, int len);
+		const char *option, int add, const void *value, int len);
 
 int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 		const char *ssid, const char *key);

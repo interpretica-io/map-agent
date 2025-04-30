@@ -1253,7 +1253,7 @@ static void wifi_ubus_ap_status_cb(struct ubus_request *req,
 		ctx->status = -1;
 		return;
 	}
-	strncpy((char *) &ap->bss.ssid[0], blobmsg_get_string(tb[2]), sizeof(ap->bss.ssid));
+	strncpy((char *) &ap->bss.ssid[0], blobmsg_get_string(tb[2]), sizeof(ap->bss.ssid) - 1);
 	ap->bss.load.utilization = blobmsg_get_u32(tb[3]);
 
 	ap->bss.load.sta_count = blobmsg_get_u32(tb[8]);
@@ -1354,7 +1354,7 @@ static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
 
 		bss = &ctx->bss[num];
 
-		strncpy((char *) bss->ssid, blobmsg_get_string(bss_tb[0]), sizeof(bss->ssid));
+		strncpy((char *) bss->ssid, blobmsg_get_string(bss_tb[0]), sizeof(bss->ssid) - 1);
 		hwaddr_aton(blobmsg_get_string(bss_tb[1]), bss->bssid);
 		bss->channel = blobmsg_get_u32(bss_tb[2]);
 
@@ -2425,7 +2425,7 @@ static void wifi_ubus_bsta_status_cb(struct ubus_request *req,
 		}
 	}
 	if (tb[5])
-		strncpy((char *) &status->ssid[0], blobmsg_get_string(tb[5]), sizeof(status->ssid));
+		strncpy((char *) &status->ssid[0], blobmsg_get_string(tb[5]), sizeof(status->ssid) - 1);
 	if (tb[7])
 		status->frequency = blobmsg_get_u32(tb[7]);
 
