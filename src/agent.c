@@ -6589,43 +6589,57 @@ int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 	return ret;
 }
 
+static int agent_ap_add_stations(struct agent *a, struct netif_ap *ap)
+{
+	int num_sta = ap->max_sta ? ap->max_sta : 128;
+	int i;
+
+#if (EASYMESH_VERSION >= 6)
+	if (ap->is_affiliated_ap) {
+		struct wifi_mlsta mlsta[128] = {0};
+
+		if (wifi_get_mld_stations(ap, mlsta, &num_sta)) {
+			dbg("%s: failed to get mld stations\n", __func__);
+			return 0;
+		}
+
+		for (i = 0; i < num_sta; i++) {
+			if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
+				wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
+		}
+	} else {
+#else
+	if (1) {
+#endif
+		uint8_t sta[128 * 6] = {};
+
+		if (wifi_get_assoclist(ap, sta, &num_sta)) {
+			dbg("%s: failed to get assoclist\n", __func__);
+			return 0;
+		}
+
+		for (i = 0; i < num_sta; i++)
+			wifi_add_sta(a, ap->ifname, &sta[i * 6]);
+	}
+
+	return num_sta;
+}
+
 void agent_init_interfaces_post_actions(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 	struct wifi_radio_element *re;
 	struct netif_ap *ap = NULL;
-	int i;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		list_for_each_entry(ap, &re->aplist, list) {
-			int num_sta = ap->max_sta ? ap->max_sta : 128;
-
-#if (EASYMESH_VERSION >= 6)
-			if (ap->is_affiliated_ap) {
-				struct wifi_mlsta mlsta[128] = {0};
-
-				if (wifi_get_mld_stations(ap, mlsta, &num_sta))
-					continue;
-
-				for (i = 0; i < num_sta; i++) {
-					if (!memcmp(mlsta[i].sta->bssid, ap->bssid, 6))
-						wifi_add_sta(a, ap->ifname, mlsta[i].sta->macaddr);
-				}
-			} else {
-#else
-			if (1) {
-#endif
-				uint8_t sta[128 * 6] = {};
-
-				if (wifi_get_assoclist(ap, sta, &num_sta))
-					continue;
-
-				for (i = 0; i < num_sta; i++)
-					wifi_add_sta(a, ap->ifname, &sta[i * 6]);
-			}
+			int num_sta = 0;
 
 			/* Block STas in WiFi if wifi is restarted at run-time */
 			assoc_ctrl_apply_restriction(a, ap);
+
+			/* Add stations to the interface */
+			num_sta = agent_ap_add_stations(a, ap);
 
 			/* Notify ctrl once upon start if adding STA is allowed */
 			if (ap->max_sta && !ap->sent_assocnotif) {
