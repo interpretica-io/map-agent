@@ -944,8 +944,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 		if (re->cac_request.report_failed) {
 			memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 			offset += 6;
-			t->data[offset++] = re->cac_request.report_failed_channel;
 			t->data[offset++] = re->cac_request.report_failed_opclass;
+			t->data[offset++] = re->cac_request.report_failed_channel;
 
 			t->data[offset++] = re->cac_request.report_failed_status;
 			t->data[offset++] = 0;
@@ -962,8 +962,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 		if (WARN_ON(!channel)) {
 			memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 			offset += 6;
-			t->data[offset++] = re->cac_request.channel;
 			t->data[offset++] = re->cac_request.opclass;
+			t->data[offset++] = re->cac_request.channel;
 
 			t->data[offset++] = CAC_COMP_REPORT_STATUS_NON_CONFORMANT;
 			t->data[offset++] = 0;
@@ -987,8 +987,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE:
 			memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 			offset += 6;
-			t->data[offset++] = re->cac_request.channel;
 			t->data[offset++] = re->cac_request.opclass;
+			t->data[offset++] = re->cac_request.channel;
 
 			t->data[offset++] = CAC_COMP_REPORT_STATUS_SUCCESSFUL;
 			t->data[offset++] = 0;
@@ -1000,8 +1000,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP:
 			memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 			offset += 6;
-			t->data[offset++] = re->cac_request.channel;
 			t->data[offset++] = re->cac_request.opclass;
+			t->data[offset++] = re->cac_request.channel;
 
 			t->data[offset++] = CAC_COMP_REPORT_STATUS_RADAR_DETECTED;
 
