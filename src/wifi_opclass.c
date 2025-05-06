@@ -586,6 +586,27 @@ bool wifi_opclass_expired(struct wifi_radio_opclass *opclass, uint32_t seconds)
 	return false;
 }
 
+static bool wifi_opclass_entry_changed(struct wifi_radio_opclass_entry *a,
+				       struct wifi_radio_opclass_entry *b)
+{
+	return memcmp(a, b, sizeof(*a));
+}
+
+bool wifi_opclass_changed(struct wifi_radio_opclass *a, struct wifi_radio_opclass *b)
+{
+	int i;
+
+	if (a->entry_num != b->entry_num)
+		return true;
+
+	for (i = 0; i < a->entry_num; i++) {
+		if (wifi_opclass_entry_changed(&a->entry[i], &b->entry[i]))
+			return true;
+	}
+
+	return false;
+}
+
 void wifi_opclass_reset(struct wifi_radio_opclass *opclass)
 {
 	opclass->entry_num = 0;

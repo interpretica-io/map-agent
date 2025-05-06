@@ -5723,10 +5723,6 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	struct cmdu_buff *cmdu;
 	int ret;
 
-	/* Don't call lower layer so often */
-	if (!wifi_opclass_expired(&re->opclass, 5))
-		return 0;
-
 	if (WARN_ON(wifi_opclass_preferences(re->name, &opclass))) {
 		return -1;
 	}
@@ -5735,12 +5731,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 		return 0;
 	}
 
-	/* Compare with old results */
-	if (re->opclass.entry_num != opclass.entry_num)
-		send_pref_report = 1;
-	else if (!re->opclass.entry_num)
-		send_pref_report = 1;
-	else if (memcmp(&re->opclass, &opclass, sizeof(opclass)))
+	if (wifi_opclass_changed(&re->opclass, &opclass))
 		send_pref_report = 1;
 
 	/* Setup new results */

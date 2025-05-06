@@ -62,6 +62,7 @@ int wifi_opclass_add_channel(struct wifi_radio_opclass_entry *entry, struct wifi
 int wifi_opclass_add_entry(struct wifi_radio_opclass *opclass, struct wifi_radio_opclass_entry *new);
 
 bool wifi_opclass_expired(struct wifi_radio_opclass *opclass, uint32_t seconds);
+bool wifi_opclass_changed(struct wifi_radio_opclass *a, struct wifi_radio_opclass *b);
 void wifi_opclass_reset(struct wifi_radio_opclass *opclass);
 void wifi_opclass_dump(struct wifi_radio_opclass *opclass);
 
