@@ -1047,9 +1047,6 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 
 	/* Define the cmdu */
 	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
-
-	cmdu_set_mid(cmdu_data, req->mid);
-
 	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
 
 	/* Define the TLVs */
