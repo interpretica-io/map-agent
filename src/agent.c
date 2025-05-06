@@ -8752,18 +8752,9 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *re,
 	if (!cmdu_data)
 		return -1;
 
-	/* Status will be SUCCESS once results available */
-	if (req && req->status == CH_SCAN_STATUS_SCAN_NOT_COMPLETED) {
-		/* Replace old request data with the new one */
-		re->scan_req = *req;
-		/* Reset the timer of available time (5min) */
-		timer_set(&re->available_scan_timer, 300000);
-	}
-
 	/* Send the response cmdu */
 	agent_send_cmdu(a, cmdu_data);
 	cmdu_free(cmdu_data);
-
 	return ret;
 }
 
