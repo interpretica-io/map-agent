@@ -837,13 +837,11 @@ int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
 	}
 
 	if (re) {
-		re->scan_state = SCAN_REQUESTED;
 		return wifi_scan(re->name, &param, num_opclass, opclass,
-						num_channel, channel);
+				 num_channel, channel);
 	}
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		re->scan_state = SCAN_REQUESTED;
 		res |= wifi_scan(re->name, &param, num_opclass, opclass,
 						num_channel, channel);
 	}
@@ -7015,13 +7013,19 @@ static void agent_boot_scan_cb(atimer_t *t)
 		return;
 
 	list_for_each_entry(re, &a->radiolist, list) {
+		int ret;
+
 		if (!re->enabled) {
 			radio_missing = true;
 			continue;
 		}
 
-		if (re->scan_state != SCAN_DONE)
-			wifi_radio_scan_req_all(a);
+		if (re->scan_state == SCAN_DONE)
+			continue;
+
+		ret = wifi_radio_scan_req_all(a);
+		if (!ret)
+			re->scan_state = SCAN_REQUESTED;
 	}
 
 	if (a->boot_scan_tries++ < BOOT_UP_SCAN_MAX_TRY
