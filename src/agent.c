@@ -8725,108 +8725,6 @@ struct cmdu_buff *agent_prepare_scan_cmdu(struct agent *a, struct tlv *tsp)
 	return cmdu_data;
 }
 
-/* Splits Channel Scan Report TLVs into fragment CMDUs.
- * Sends fragmet CMDUs to controller.
- */
-static int agent_send_ch_scan_rsp_frag(struct agent *a, struct cmdu_buff *cmdu)
-{
-	trace("agent: %s: --->\n", __func__);
-
-	struct tlv_policy d_policy_scan[] = {
-		[0] = {
-			.type = MAP_TLV_CHANNEL_SCAN_RES,
-			.present = TLV_PRESENT_MORE,
-			.minlen = 9
-		}
-	};
-	/* Timestamp TLV */
-	struct tlv *tv[CHAN_SCAN_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	struct tlv *tv_scan[256] = {0};	/* Channel Scan Results TLVs */
-	int i;
-	int num_tlv = 256, num_tlv_copied = 0;
-	int ret = 0;
-	struct cmdu_buff *frag_cmdu = NULL;
-
-	if (cmdu->datalen < CH_SCAN_RESP_CMDU_MAX_LEN)
-		/* No fragmentation required, just send the CMDU as is */
-		return agent_send_cmdu(a, cmdu);
-
-	/* If the number of neighbors detected during a channel scan would
-	 * mean that the channel scan report message would not fit within
-	 * one 1905 CMDU, the Multi-AP Agent shall split the channel scan
-	 * report across multiple Channel Scan Result TLVs by splitting
-	 * the information related to sets of neighbor BSSs into separate
-	 * Channel Scan Result TLVs and setting the NumberofNeighbors field
-	 * to the number of neighbors contained in the corresponding TLV.
-	 */
-
-	/* Note: assuming neighbors are already evenly split between TLVs */
-
-	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), a->cfg.map_profile);
-	if (!ret) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		return -1;
-	}
-
-	if (!tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]) {
-		dbg("%s: Missing TIMESTAMP_TLV!\n", __func__);
-		return -1;
-	}
-
-	ret = cmdu_parse_tlv_single(cmdu, tv_scan, d_policy_scan, &num_tlv);
-	if (ret) {
-		dbg("%s: cmdu_parse_tlv_single failed,  err = (%d) '%s'\n",
-		    __func__, map_error, map_strerror(map_error));
-		return -1;
-	}
-
-	if (!tv_scan[0]) {
-		dbg("%s: Missing CHANNEL SCAN RESULT_TLV!\n", __func__);
-		return -1;
-	}
-
-	tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]->len =
-		tlv_length(tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]); // FIXME
-	frag_cmdu = agent_prepare_scan_cmdu(a, tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]);
-	if (WARN_ON(!frag_cmdu))
-		return -1;
-
-	for (i = 0; i < num_tlv; i++) {
-		uint16_t tlv_len = tlv_length(tv_scan[i]);
-
-		if (tlv_total_length(tv_scan[i]) > frag_cmdu->end - frag_cmdu->tail) {
-			/* No space left for current TLV in CMDU buffer */
-			cmdu_put_eom(frag_cmdu);
-			agent_send_cmdu(a, frag_cmdu);
-			cmdu_free(frag_cmdu);
-
-			num_tlv_copied = 0;
-
-			/* Create next fragment and put next TLVs into it */
-			frag_cmdu = agent_prepare_scan_cmdu(a, tv[CHAN_SCAN_REPORT_TIMESTAMP_IDX][0]);
-		}
-
-		/* Add TLV to CMDU & continue */
-		tv_scan[i]->len = tlv_len; // FIXME: assign len smwhr else
-		if (cmdu_copy_tlvs(frag_cmdu, &tv_scan[i], 1)) {
-			dbg("%s:%d copy TLVs failed, end = %p, tail = %p, len = %d\n",
-			    __func__, __LINE__,
-			    frag_cmdu->end, frag_cmdu->tail, tv_scan[i]->len);
-			return -1;
-		}
-		num_tlv_copied++;
-	}
-
-	if (num_tlv_copied) { /* avoid sending timestamp alone */
-		cmdu_put_eom(frag_cmdu);
-		agent_send_cmdu(a, frag_cmdu);
-	}
-
-	cmdu_free(frag_cmdu);
-
-	return 0;
-}
 
 int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *re,
 		struct wifi_scan_request_radio *req)
@@ -8859,8 +8757,7 @@ int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *re,
 	}
 
 	/* Send the response cmdu */
-	ret = agent_send_ch_scan_rsp_frag(a, cmdu_data);
-
+	agent_send_cmdu(a, cmdu_data);
 	cmdu_free(cmdu_data);
 
 	return ret;
