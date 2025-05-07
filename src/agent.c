@@ -899,15 +899,20 @@ int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
 		/* num_channel == 0 indicates that the Multi-AP Agent is
 		 * requested to scan on all channels in the Operating Class.
 		 */
-		if (req->opclass[i].num_channel == 0) {
-			ch_idx = ARRAY_SIZE(channels);
+		if (req->opclass[i].num_channel == 0 && ch_idx < ARRAY_SIZE(channels)) {
+			int idx = ARRAY_SIZE(channels) - ch_idx;
+
 			wifi_opclass_get_supported_ctrl_channels(
-						&re->opclass,
-						req->opclass[i].classid,
-						channels,
-						&ch_idx);
+				&re->opclass,
+				req->opclass[i].classid,
+				&channels[ch_idx],
+				&idx);
+
+			ch_idx += idx;
 		}
 	}
+
+	ch_idx = remove_uint8_duplicates(channels, ch_idx);
 
 	/* Pass all the opclasses & channels from the request */
 	if (op_idx > 0 || ch_idx > 0)

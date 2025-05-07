@@ -1181,6 +1181,34 @@ bool wifi_opclass_is_channel_supported(struct wifi_radio_opclass_channel *chan)
 	return true;
 }
 
+int wifi_opclass_get_supported_channels(struct wifi_radio_opclass *opclass,
+			       uint8_t id,
+			       uint8_t channels[],
+			       int *num_channels)
+{
+	struct wifi_radio_opclass_entry *entry;
+	int i;
+
+	if (WARN_ON(!opclass))
+		return -1;
+
+	entry = wifi_opclass_find_entry(opclass, id);
+	if (WARN_ON(!entry))
+		return -1;
+
+	if (WARN_ON(entry->channel_num > *num_channels))
+		return -1;
+
+	*num_channels = 0;
+
+	for (i = 0; i < entry->channel_num; i++) {
+		channels[*num_channels] = entry->channel[i].channel;
+		(*num_channels)++;
+	}
+
+	return 0;
+}
+
 int wifi_opclass_get_supported_ctrl_channels(struct wifi_radio_opclass *opclass,
 			       uint8_t id,
 			       uint8_t ctrl_channels[],

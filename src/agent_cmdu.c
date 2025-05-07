@@ -893,7 +893,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	if (req_opc->num_channel == 0) {
 		/* Report all supported channels in Operating Class */
 		num_chan = ARRAY_SIZE(channels);
-		ret = wifi_opclass_get_supported_ctrl_channels(&re->opclass,
+		ret = wifi_opclass_get_supported_channels(&re->opclass,
 					req_opc->classid,
 					channels,
 					&num_chan);
@@ -957,14 +957,23 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 			}
 
 			for (j = 0; j < op->num_channels; j++) {
+				uint8_t st = status;
+
 				ch = op->channel_scanlist + j;
 
 				if (ch->channel != channels[ci])
 					continue;
 
+				if (!wifi_opclass_id_channel_supported(&re->opclass,
+								       op->opclass,
+								       ch->channel)) {
+					/* override status for not supported channels */
+					st = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED;
+				}
+
 				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
 						re->macaddr,
-						op->opclass, ch, status);
+						op->opclass, ch, st);
 				if (ret)
 					return ret;
 

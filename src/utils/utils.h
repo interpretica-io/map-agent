@@ -180,6 +180,8 @@ uint8_t *blobattrtob(struct blob_attr *attr, uint8_t *out, int size);
 
 int get_ethportslist(int *num, char ifs[][16]);
 
+int remove_uint8_duplicates(uint8_t *arr, int length);
+
 #define TS_VID_INVALID 0x0FFF
 bool is_vid_valid(unsigned int vid);
 

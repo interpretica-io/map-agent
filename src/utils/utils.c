@@ -732,3 +732,27 @@ out:
 	blob_buf_free(&bb);
 	return -1;
 }
+
+
+/* remove duplicates from a uint8_t array and return the new length */
+int remove_uint8_duplicates(uint8_t *arr, int length)
+{
+	int i;
+
+	for (i = 0; i < length; i++) {
+		int j;
+
+		for (j = i + 1; j < length; ) {
+			if (arr[i] == arr[j]) {
+				int k;
+
+				for (k = j; k < length - 1; k++)
+					arr[k] = arr[k + 1];
+				length--;
+			} else
+				j++;
+		}
+	}
+
+	return length;
+}
