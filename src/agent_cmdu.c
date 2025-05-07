@@ -929,17 +929,18 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 
 			for (j = 0; j < op->num_channels; j++) {
 				int k;
+
 				ch = op->channel_scanlist + j;
-				trace("scan opclass %d channel %d num_neighbors %d\n",
-				    op->opclass, ch->channel, ch->num_neighbors);
+				trace("%s: scan opclass %d channel %d num_neighbors %d\n",
+				      __func__, op->opclass, ch->channel, ch->num_neighbors);
 				for (k = 0; k < ch->num_neighbors; k++) {
 					struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + k;
-					trace("trace \tneigh " MACFMT " ssid %s\n", MAC2STR(nbr->bssid), nbr->ssid);
+					trace("\t %s: neigh " MACFMT " ssid %s\n", __func__, MAC2STR(nbr->bssid), nbr->ssid);
 				}
 			}
 
 			if (req_opc->classid != op->opclass) {
-				trace("skip opclass %d\n", op->opclass);
+				trace("%s: skip opclass %d\n", __func__, op->opclass);
 				continue;
 			}
 

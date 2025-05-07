@@ -5648,7 +5648,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
 		if (a->cfg.scan_on_boot_only
 				&& ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN) {
-			dbg("[Scan Status] radio %s: BOOT SCAN ONLY\n\n",
+			dbg("%s: [Scan Status] radio %s: BOOT SCAN ONLY\n\n", __func__,
 			    re->name);
 
 			/* Special status in 'boot only' mode for 'fresh scan' */
@@ -5661,7 +5661,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		/* Check all requested opc/chan pairs supported by radio */
 		else if (!scan_supported(a, scan_req, re)) {
 			/* Scan not supported for some opc/channel pairs */
-			dbg("[Status code] SCAN NOT SUPPORTED\n\n");
+			dbg("%s: [Status code] SCAN NOT SUPPORTED\n\n", __func__);
 
 			//TODO: separate status for individual opc/ch pairs
 
@@ -5670,13 +5670,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		/* Scan too soon */
 		else if (!timestamp_expired(&re->last_scan_tsp,
 						MIN_SCAN_ITV_SEC * 1000)) {
-			dbg("[Status code] SCAN TOO SOON\n\n");
+			dbg("%s: [Status code] SCAN TOO SOON\n\n", __func__);
 
 			scan_req->status = CH_SCAN_STATUS_TOO_SOON;
 		}
 		/* Ongoing scan in progress */
 		else if (re->scan_state == SCAN_SCANNING) {
-			dbg("[Status code] ONGOING SCAN NOT COMPLETED\n\n");
+			dbg("%s: [Status code] ONGOING SCAN NOT COMPLETED\n\n", __func__);
 
 			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 		} else
@@ -5699,13 +5699,13 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		/* Mark radio unscanned prior to a new scan (only) */
 		re->scan_state = SCAN_NONE;
 
-		trace("Trying to issue channel scan on the request of mid: %d\n",
+		trace("%s: Trying to issue channel scan on the request of mid: %d\n", __func__,
 			  scan_req->mid);
 
 		/* Issue channel scan & check return code */
 		ret = issue_channel_scan(a, re, scan_req);
 		if (ret) {
-			dbg("[Status code] RADIO BUSY\n\n");
+			dbg("%s: [Status code] RADIO BUSY\n\n", __func__);
 
 			/* Send the 'busy' response */
 			scan_req->status = CH_SCAN_STATUS_TOO_BUSY;
@@ -5716,11 +5716,11 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			continue;
 		}
 
-		trace("Scan started successfully.\n");
+		trace("%s: Scan started successfully.\n", __func__);
 		re->scan_state = SCAN_REQUESTED;
 
 		/* Wait (up to 5min) for the results */
-		timer_set(&re->available_scan_timer, 300000);
+		timer_set(&re->available_scan_timer, 300 * 1000);
 
 		/* Store the request data */
 		re->scan_req = *scan_req;

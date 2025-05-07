@@ -954,8 +954,10 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct blob_buf bb;
 	struct agent *a = container_of(obj, struct agent, obj);
+	struct wifi_radio_element *re = NULL;
 	void *t;
 	struct timespec now = {0};
+	void *b;
 
 	timestamp_update(&now);
 
@@ -977,6 +979,20 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 #endif /* AGENT_ISLAND_PREVENTION */
 	blobmsg_add_u32(&bb, "disable_unconnected_bstas_scheduler", timer_remaining_ms(&a->disable_unconnected_bstas_scheduler));
 	blobmsg_add_u32(&bb, "onboarding_scheduler", timer_remaining_ms(&a->onboarding_scheduler));
+	b = blobmsg_open_array(&bb, "scan");
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		void *tt;
+
+		tt = blobmsg_open_table(&bb, "");
+		blobmsg_add_string(&bb, "name", re->name);
+		blobmsg_add_u32(&bb, "timeout", timer_remaining_ms(&re->available_scan_timer));
+		blobmsg_add_u32(&bb, "state", re->scan_state);
+		blobmsg_close_table(&bb, tt);
+	}
+
+	blobmsg_close_array(&bb, b);
+	blobmsg_close_table(&bb, t);
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
