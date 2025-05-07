@@ -1378,7 +1378,7 @@ static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
 			bss->curr_bw = BW20;
 			break;
 		}
-		bss->rssi = blobmsg_get_u32(bss_tb[4]);
+		bss->rssi = (int32_t)blobmsg_get_u32(bss_tb[4]);
 		bss->load.sta_count = blobmsg_get_u32(bss_tb[5]);
 		bss->load.utilization = blobmsg_get_u32(bss_tb[6]);
 
