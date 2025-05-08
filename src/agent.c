@@ -877,19 +877,21 @@ int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
 			if (ch_idx >= ARRAY_SIZE(channels))
 				break;
 
-			if (req->opclass[i].channel[j] > 0)
+			if (req->opclass[i].channel[j] > 0) {
 				channels[ch_idx++] =
 					req->opclass[i].channel[j];
+			}
 		}
 
 		/* Channels listed explicitly */
 		if (req->opclass[i].num_channel)
 			continue;
 
-		if (req->opclass[i].classid == 0)
+		if (req->opclass[i].classid == 0) {
 			/* only channels provided, skip opclass */
 			// TODO: revisit
 			continue;
+		}
 
 		if (op_idx >= ARRAY_SIZE(opclasses))
 			break;
@@ -919,7 +921,7 @@ int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
 		ret = wifi_radio_scan_req(a, re, NULL, op_idx, opclasses,
 					  ch_idx, channels);
 	else
-		ret = wifi_radio_scan_req_all(a);
+		dbg("%s: no opclass/channel to scan\n", __func__);
 
 	return ret;
 }

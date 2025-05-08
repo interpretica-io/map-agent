@@ -5621,8 +5621,17 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		scan_req = &ch_scan_req.radio[i];
 
 		re = agent_get_radio(a, scan_req->radio);
-		if (!re)
+		if (!re) {
+			dbg("%s: radio not found:"MACFMT"\n",
+				__func__, MAC2STR(scan_req->radio));
 			continue;
+		}
+
+		if (scan_req->num_opclass <= 0) {
+			dbg("%s: no opclass provided, dropping scan req for radio:"MACFMT"\n",
+			    __func__, MAC2STR(scan_req->radio));
+			continue;
+		}
 
 		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
 		if (a->cfg.scan_on_boot_only
