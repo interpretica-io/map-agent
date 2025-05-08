@@ -1052,6 +1052,8 @@ extern int wifiagent_get_info(struct ubus_context *ctx,
 					struct ubus_request_data *req);
 int wifiagent_get_bk_info(struct ubus_context *ctx,
 					struct ubus_request_data *req);
+int wifiagent_initiate_wpspbc(struct ubus_context *ctx, struct ubus_object *obj,
+					struct ubus_request_data *req);
 #ifdef NOTIFY_EVENTS
 extern void wifiagent_notify_event(struct agent *a, void *ev_type,
 		void *ev_data);

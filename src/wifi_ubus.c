@@ -2557,6 +2557,34 @@ out:
 	return ret;
 }
 
+int wifi_ubus_initiate_wpspbc(struct ubus_context *ubus_ctx, const char *ifname, bool is_bsta)
+{
+	struct blob_buf bb = {};
+	uint32_t obj_id;
+	int ret;
+	const char *role = is_bsta ? "bsta" : "registrar";
+
+	ret = ubus_lookup_id(ubus_ctx, "wifi.wps", &obj_id);
+	if (ret != UBUS_STATUS_OK) {
+		trace("[%s] WiFi WPS object not found on ubus\n", __func__);
+		return -1;
+	}
+
+	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "ifname", ifname);
+	blobmsg_add_string(&bb, "role", role);
+
+	ret = ubus_invoke(ubus_ctx, obj_id, "start", bb.head, NULL, NULL, 2 * 1000);
+	blob_buf_free(&bb);
+
+	if (ret != 0) {
+		trace("[%s] WPS start failed on %s (ret=%d)\n", __func__, ifname, ret);
+	} else {
+		trace("[%s] WPS started via ubus on %s\n", __func__, ifname);
+	}
+
+	return ret;
+}
 
 #if (EASYMESH_VERSION > 2)
 int wifi_ubus_set_qos_map(struct ubus_context *ubus_ctx, const char *ifname,

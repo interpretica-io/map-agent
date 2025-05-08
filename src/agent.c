@@ -8612,6 +8612,54 @@ out:
 	return UBUS_STATUS_UNKNOWN_ERROR;
 }
 
+int wifiagent_initiate_wpspbc(struct ubus_context *ctx, struct ubus_object *obj,
+                struct ubus_request_data *req)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct wifi_radio_element *re;
+	struct netif_ap *ap;
+	struct netif_bk *bk;
+	int triggered = 0;
+
+	bool active_backhaul = agent_has_active_backhaul(a);
+	bool backhaul_onboarded = agent_is_bsta_onboarded(a);
+
+	if (!active_backhaul && !backhaul_onboarded) {
+		list_for_each_entry(re, &a->radiolist, list) {
+			if (!re->has_bsta)
+				continue;
+
+			bk = &re->bk;
+			if (bk->cfg && bk->cfg->enabled) {
+				trace("|%s: %d|: Triggering WPS on bSTA: %s\n",
+						__func__, __LINE__, bk->ifname);
+				wifi_initiate_wpspbc(bk->ifname, true);
+				bk->wps_active = true;
+				triggered++;
+			}
+		}
+	}
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		list_for_each_entry(ap, &re->aplist, list) {
+			if (ap->cfg && ap->cfg->enabled && ap->cfg->multi_ap == 2) {
+				trace("|%s: %d|: Triggering WPS on AP: %s\n",
+						__func__, __LINE__, ap->ifname);
+				wifi_initiate_wpspbc(ap->ifname, false);
+				triggered++;
+			}
+		}
+	}
+
+	if (triggered == 0) {
+		trace("%s: No valid interfaces to trigger WPS\n", __func__);
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_switch_according_to_pref(struct agent *a)
 {
 	uint32_t channel = 0;

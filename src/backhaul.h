@@ -32,6 +32,7 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk);
 void agent_check_bsta_connections(struct agent *a);
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk);
 bool agent_is_bsta_connected(struct agent *a);
+bool agent_is_bsta_onboarded(struct agent *a);
 bool agent_is_backhaul_type_eth(void);
 bool agent_has_active_backhaul(struct agent *a);
 char *agent_get_backhaul_ifname(struct agent *a, char *ifname);

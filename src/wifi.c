@@ -562,6 +562,20 @@ int wifi_send_action(const char *ifname, uint8_t *dst_mac,
 	return ret;
 }
 
+int wifi_initiate_wpspbc(const char *ifname, bool is_bsta)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	if (!ctx)
+		return -1;
+
+	ret = wifi_ubus_initiate_wpspbc(ctx, ifname, is_bsta);
+
+	ubus_free(ctx);
+	return ret;
+}
+
 int c2f_band(int chan, enum wifi_band band)
 {
 

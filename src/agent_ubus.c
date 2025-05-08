@@ -1154,6 +1154,14 @@ static int agent_bk_info(struct ubus_context *ctx, struct ubus_object *obj,
 	return wifiagent_get_bk_info(ctx, req);
 }
 
+static int agent_wpspbc(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	return wifiagent_initiate_wpspbc(ctx, obj, req);
+}
+
+
 #if 0
 static int agent_config_ap(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
@@ -1420,6 +1428,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("info", agent_info),
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),
+		UBUS_METHOD_NOARG("WPSPBC", agent_wpspbc),
 #ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 		UBUS_METHOD_NOARG("sync", sync_dyn_controller_config),
 #endif

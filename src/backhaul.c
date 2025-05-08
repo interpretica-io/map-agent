@@ -656,6 +656,26 @@ bool agent_is_bsta_connected(struct agent *a)
 	return false;
 }
 
+bool agent_is_bsta_onboarded(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->has_bsta)
+			continue;
+
+		if (re->bk.cfg && re->bk.cfg->onboarded)
+			return true;
+	}
+
+#if (EASYMESH_VERSION >= 6)
+	if (a->has_bstamld && a->bstamld.bk.cfg && a->bstamld.bk.cfg->onboarded) {
+		return true;
+	}
+#endif
+	return false;
+}
+
 bool agent_is_backhaul_type_eth(void)
 {
 	struct blob_buf bk = {0};

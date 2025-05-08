@@ -140,6 +140,8 @@ int wifi_set_ap_mbo_association_mode(const char *ifname, bool disallow);
 int wifi_send_action(const char *ifname, uint8_t *dst_mac,
 				uint8_t *src_mac, uint32_t wait, uint32_t freq, const uint8_t *bytes, int len);
 
+/* WiFi WPS APIs */
+int wifi_initiate_wpspbc(const char *ifname, bool is_bsta);
 
 int c2f(int chan);
 int f2c(int freq);
