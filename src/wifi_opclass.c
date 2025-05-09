@@ -589,7 +589,7 @@ bool wifi_opclass_expired(struct wifi_radio_opclass *opclass, uint32_t seconds)
 static bool wifi_opclass_entry_changed(struct wifi_radio_opclass_entry *a,
 				       struct wifi_radio_opclass_entry *b)
 {
-	return memcmp(a, b, sizeof(*a));
+	return memcmp((void *) a, (void *) b, sizeof(*a));
 }
 
 bool wifi_opclass_changed(struct wifi_radio_opclass *a, struct wifi_radio_opclass *b)
