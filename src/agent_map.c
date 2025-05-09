@@ -5627,6 +5627,18 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			continue;
 		}
 
+		if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
+			dbg("%s: return scan cache for radio:%s\n", __func__, re->name);
+			if (a->cfg.scan_on_boot_only &&
+			    re->scan_state != SCAN_DONE) {
+				/* Some boot scan results missing yet */
+				scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
+			} else
+				scan_req->status = CH_SCAN_STATUS_SUCCESS;
+			ret = agent_send_ch_scan_response(a, re, scan_req);
+			continue;
+		}
+
 		if (scan_req->num_opclass <= 0) {
 			dbg("%s: no opclass provided, dropping scan req for radio:"MACFMT"\n",
 			    __func__, MAC2STR(scan_req->radio));
@@ -5644,12 +5656,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 		/* Do not 'Perform Fresh Scan' */
 		else if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
-			if (a->cfg.scan_on_boot_only
-					&& re->scan_state != SCAN_DONE)
-				/* Some boot scan results missing yet */
-				scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-			else
-				scan_req->status = CH_SCAN_STATUS_SUCCESS;
+
 		}
 		/* Check all requested opc/chan pairs supported by radio */
 		else if (!scan_supported(a, scan_req, re)) {

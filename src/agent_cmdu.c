@@ -806,13 +806,8 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 {
 	trace("%s --->\n", __func__);
 
-	int i, j, ret;
 	struct wifi_scanres_element *sl;
-	struct wifi_scanres_opclass_element *op;
-	struct wifi_scanres_channel_element *ch;
-	int num_tlv = 0;
-	int num_bw_20 = 0;
-	bool results_missing = false;
+	int i, ret;
 
 	if (!a || !cmdu || !re)
 		return -1;
@@ -828,45 +823,37 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	if (WARN_ON(!sl))
 		return -1;
 
-	do {
-		/* do: second iteration to send empty TLVs for all supported opc/ch
-		 * pairs in case there were no nbrs cached on any opc/ch pair.
-		 */
-		for (i = 0; i < sl->num_opclass; i++) {
-			op = sl->opclass_scanlist + i;
+	for (i = 0; i < sl->num_opclass; i++) {
+		struct wifi_scanres_opclass_element *op;
+		int j;
 
-			if (op->bandwidth != 20) /* caps */
+		op = sl->opclass_scanlist + i;
+
+		if (op->bandwidth != 20) /* caps */
+			continue;
+
+		for (j = 0; j < op->num_channels; j++) {
+			struct wifi_scanres_channel_element *ch;
+
+			ch = op->channel_scanlist + j;
+
+			if (!wifi_opclass_id_channel_supported(&re->opclass,
+							       op->opclass,
+							       ch->channel)) {
+				/* skip channel(s) not supported */
 				continue;
-			else
-				num_bw_20++;
-
-			for (j = 0; j < op->num_channels; j++) {
-				ch = op->channel_scanlist + j;
-
-				if (!ch->num_neighbors && !results_missing)
-					/* report only non-empty results */
-					continue;
-
-				ret = agent_gen_ch_scan_response_tlv(a, cmdu,
-							re->macaddr, op->opclass,
-							ch, status);
-
-				if (ret)
-					return ret;
-
-				dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-				    __func__, __LINE__);
-				num_tlv++;
 			}
-		}
 
-		if (!num_tlv) {
-			dbg("|%s:%d| No Scan Results found.\n",
-			    __func__, __LINE__);
-			/* do send empty TLVs for all supported opc/ch pairs */
-			results_missing = true;
+			ret = agent_gen_ch_scan_response_tlv(a, cmdu,
+						re->macaddr, op->opclass,
+						ch, status);
+			if (ret)
+				return ret;
+
+			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
+				__func__, __LINE__);
 		}
-	} while (!num_tlv && num_bw_20);
+	}
 
 	return 0;
 }
