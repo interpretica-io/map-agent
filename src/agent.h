@@ -576,6 +576,7 @@ struct wifi_scanres_channel_element {
 	uint8_t channel;
 	uint8_t utilization;
 	uint8_t anpi;
+	uint32_t scan_duration;
 	uint32_t num_neighbors;
 	struct wifi_scanres_neighbor_element *nbrlist;  /* scanned AP list */
 };

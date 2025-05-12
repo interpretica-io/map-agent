@@ -111,6 +111,21 @@ int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num)
 	return ret;
 }
 
+int wifi_get_channels_info(const char *name, struct chan_entry *ch_entry, int *num)
+{
+	struct ubus_context *ctx = ubus_connect(NULL);
+	int ret;
+
+	if (!ctx)
+		return -1;
+
+	ret = wifi_ubus_channels_info(ctx, name, ch_entry, num);
+
+	ubus_free(ctx);
+	return ret;
+}
+
+
 int wifi_set_4addr(const char *ifname, bool enable)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);

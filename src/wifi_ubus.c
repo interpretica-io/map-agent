@@ -1428,6 +1428,135 @@ out:
 	return ret;
 }
 
+
+struct radio_chinfo_ctx {
+	const char *radio;
+	struct chan_entry *ch;
+	int num;
+	int max;
+	int status;
+};
+
+static void wifi_ubus_channels_info_cb(struct ubus_request *req,
+					   int type,
+					   struct blob_attr *msg)
+{
+	struct radio_chinfo_ctx *ctx = req->priv;
+        static const struct blobmsg_policy radio_chinfo_policy[] = {
+                [0] = { .name = "channels", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(radio_chinfo_policy)];
+	struct chan_entry *ch;
+	struct blob_attr *cur;
+	int rem, num;
+
+	blobmsg_parse(radio_chinfo_policy, ARRAY_SIZE(radio_chinfo_policy),
+		      tb, blob_data(msg), blob_len(msg));
+
+	num = 0;
+	ctx->num = 0;
+
+	if (!tb[0]) {
+		ctx->status = -1;
+		return;
+	}
+
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+                static const struct blobmsg_policy ch_policy[] = {
+                        [0] = { .name = "channel", .type = BLOBMSG_TYPE_INT32 },
+                        [1] = { .name = "freq", .type = BLOBMSG_TYPE_INT32 },
+                        [2] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
+                        [3] = { .name = "diagnostics", .type = BLOBMSG_TYPE_TABLE }
+                };
+                struct blob_attr *ch_tb[ARRAY_SIZE(ch_policy)];
+
+		if (WARN_ON(num >= ctx->max))
+			break;
+
+		blobmsg_parse(ch_policy, ARRAY_SIZE(ch_policy), ch_tb,
+			blobmsg_data(cur), blobmsg_data_len(cur));
+
+		if (!ch_tb[0] || !ch_tb[1] || !ch_tb[2] || !ch_tb[3])
+			continue;
+
+		ch = &ctx->ch[num];
+
+		ch->channel = blobmsg_get_u32(ch_tb[0]);
+		ch->freq = blobmsg_get_u32(ch_tb[1]);
+		ch->noise = (int32_t)blobmsg_get_u32(ch_tb[2]);
+
+		{
+			static const struct blobmsg_policy diag_policy[] = {
+				[0] = { .name = "channel_busy", .type = BLOBMSG_TYPE_INT64 },
+				[1] = { .name = "tx_airtime", .type = BLOBMSG_TYPE_INT64 },
+				[2] = { .name = "rx_airtime", .type = BLOBMSG_TYPE_INT64 },
+				[3] = { .name = "obss_airtime", .type = BLOBMSG_TYPE_INT64 },
+				[4] = { .name = "cca_time", .type = BLOBMSG_TYPE_INT64 },
+				[5] = { .name = "false_cca_count", .type = BLOBMSG_TYPE_INT64 }
+			};
+			struct blob_attr *diag_tb[ARRAY_SIZE(diag_policy)];
+
+			blobmsg_parse(diag_policy, ARRAY_SIZE(diag_policy), diag_tb,
+				blobmsg_data(ch_tb[3]), blobmsg_data_len(ch_tb[3]));
+
+			if (!diag_tb[0] || !diag_tb[1] || !diag_tb[2] || !diag_tb[3] || !diag_tb[4] || !diag_tb[5])
+				continue;
+
+			ch->survey.channel_busy = blobmsg_get_u64(diag_tb[0]);
+			ch->survey.tx_airtime = blobmsg_get_u64(diag_tb[1]);
+			ch->survey.rx_airtime = blobmsg_get_u64(diag_tb[2]);
+			ch->survey.obss_airtime = blobmsg_get_u64(diag_tb[3]);
+			ch->survey.cca_time = blobmsg_get_u64(diag_tb[4]);
+			ch->survey.false_cca_count = blobmsg_get_u64(diag_tb[5]);
+		}
+		num++;
+	}
+
+	ctx->num = num;
+	ctx->status = 0;
+}
+
+
+
+int wifi_ubus_channels_info(struct ubus_context *ubus_ctx, const char *radio,
+				struct chan_entry *ch, int *num)
+{
+	struct radio_chinfo_ctx ctx = {
+		.radio = radio,
+		.ch = ch,
+		.num = 0,
+		.max = *num,
+		.status = -1,
+	};
+	struct blob_buf bb = {};
+	char name[256] = {};
+	uint32_t id;
+	int ret;
+
+	trace("[%s] %s\n", radio, __func__);
+
+	/* Get id from radio name */
+	snprintf(name, sizeof(name), "wifi.radio.%s", radio);
+	ret = ubus_lookup_id(ubus_ctx, name, &id);
+	if (ret != UBUS_STATUS_OK)
+		goto out;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ubus_ctx, id, "channels_info", bb.head,
+			  wifi_ubus_channels_info_cb, &ctx,
+			  2 * 1000);
+	blob_buf_free(&bb);
+
+	if (ctx.status)
+		ret = ctx.status;
+
+	*num = ctx.num;
+
+out:
+	trace("[%s] %s ret %d num %d max %d\n", radio, __func__, ret, *num, ctx.max);
+	return ret;
+}
+
 int wifi_ubus_chan_switch(struct ubus_context *ubus_ctx, const char *ifname,
 			  struct chan_switch_param *param)
 {

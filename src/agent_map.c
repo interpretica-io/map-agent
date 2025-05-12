@@ -5654,10 +5654,6 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 			/* Special status in 'boot only' mode for 'fresh scan' */
 			scan_req->status = CH_SCAN_STATUS_BOOT_SCAN_ONLY;
 		}
-		/* Do not 'Perform Fresh Scan' */
-		else if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
-
-		}
 		/* Check all requested opc/chan pairs supported by radio */
 		else if (!scan_supported(a, scan_req, re)) {
 			/* Scan not supported for some opc/channel pairs */

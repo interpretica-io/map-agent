@@ -3225,10 +3225,6 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
 	int reserve_len = CH_SCAN_RESP_TLV_MAX_LEN;
-	/* TODO/FIXME
-	 * add the total scan duration for active scan
-	 */
-	uint32_t scan_duration = 0;
 	uint32_t num_nbr = 0;
 
 	trace("\t %s:INFO: radio " MACFMT ", opclass %d, channel %d\n", __func__,
@@ -3254,7 +3250,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		/* Check if nbr data will fit within TLV limits */
 		if ((offset + 18 + strlen(nbr->ssid) + strlen(bw_str)) >= reserve_len) {
 			/* Always add scan duration and scan type to TLV */
-			BUF_PUT_BE32(t->data[offset], scan_duration);
+			BUF_PUT_BE32(t->data[offset], ch->scan_duration);
 			offset += 4;
 			t->data[offset++] = SCAN_RESULT_SCAN_TYPE;
 
@@ -3307,7 +3303,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		num_nbr++;
 	}
 
-	BUF_PUT_BE32(t->data[offset], scan_duration);	/* scan duration */
+	BUF_PUT_BE32(t->data[offset], ch->scan_duration);	/* scan duration */
 	offset += 4;
 	t->data[offset++] = SCAN_RESULT_SCAN_TYPE;	/* scan type */
 

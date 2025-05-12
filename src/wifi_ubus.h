@@ -62,6 +62,9 @@ int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname, struc
 int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
 				struct wifi_bss *bss, int *num);
 
+int wifi_ubus_channels_info(struct ubus_context *ubus_ctx, const char *radio,
+				struct chan_entry *ch_entry, int *num);
+
 int wifi_ubus_monitor_add_del(struct ubus_context *ubus_ctx, const char *ifname,
 			      uint8_t *macaddr, bool add);
 int wifi_ubus_monitor_add(struct ubus_context *ubus_ctx, const char *ifname, uint8_t *macaddr);

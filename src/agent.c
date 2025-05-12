@@ -6481,8 +6481,9 @@ static void parse_ap(struct ubus_request *req, int type,
 
 }
 
-static int agent_radio_update_scanresults_element(struct wifi_radio_element *re, struct wifi_bss *bsss,
-		uint32_t classid)
+static int agent_radio_update_scanresults_element(struct wifi_radio_element *re,
+						  struct wifi_bss *bsss,
+						  uint32_t classid)
 {
 	struct wifi_scanres_channel_element *scanres_el;
 	int idx;
@@ -6532,13 +6533,32 @@ static int agent_radio_update_scanresults_element(struct wifi_radio_element *re,
 	return 0;
 }
 
+/* scan_duration expected as ms */
+static int agent_scanres_update_scan_duration(struct wifi_radio_element *re,
+					      uint8_t classid, uint8_t channel,
+					      uint64_t scan_duration)
+{
+	struct wifi_scanres_channel_element *scanres_el;
+
+	scanres_el = wifi_get_scanres_ch_element(re, classid, channel);
+	if (!scanres_el)
+		return -1;
+
+	scanres_el->scan_duration = scan_duration;
+	return 0;
+}
+
 static int agent_radio_update_scanlist(struct agent *a,
-		struct wifi_radio_element *re, struct wifi_bss *bsss, int bss_num)
+				       struct wifi_radio_element *re,
+				       struct wifi_bss *bsss, int bss_num,
+				       struct chan_entry *ch_entry,
+				       int ch_entry_num)
 {
 	int i;
 
 	trace("%s: update results for [%s]\n", __func__, re->name);
 
+	/* add neighbors */
 	for (i = 0; i < bss_num; i++) {
 		uint8_t classid = wifi_opclass_find_id_from_channel(
 					&re->opclass,
@@ -6556,40 +6576,69 @@ static int agent_radio_update_scanlist(struct agent *a,
 		}
 	}
 
+	/* add scan duration */
+	for (i = 0; i < ch_entry_num; i++) {
+		uint8_t classid = wifi_opclass_find_id_from_channel(
+					&re->opclass,
+					ch_entry[i].channel,
+					20); /* caps */
+
+		/* TODO: current method is not an accurate measurement of
+		 * scan duration for current channel */
+		if (ch_entry[i].channel == re->current_channel)
+			continue;
+
+		agent_scanres_update_scan_duration(re, classid,
+						   ch_entry[i].channel,
+						   ch_entry[i].survey.cca_time / 1000);
+		/* duplicate scan duration for opclass 125 channel overlap */
+		if (classid == OPCLASS_124) {
+			agent_scanres_update_scan_duration(re, OPCLASS_125,
+							    ch_entry[i].channel,
+							    ch_entry[i].survey.cca_time / 1000);
+		}
+	}
+
 	return 0;
 }
 
 int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
 {
 	struct wifi_bss bss[128];
+	struct chan_entry ch_entry[128];
 	int bss_num = ARRAY_SIZE(bss);
+	int ch_entry_num = ARRAY_SIZE(ch_entry);
 	int ret;
 
 	if (!re || !strlen(re->name))
 		return -1;
 
-	trace("[%s] radio scanresults\n", re->name);
+	trace("%s: radio %s scanresults\n", __func__, re->name);
 
 	/* Get scan results from the driver */
 	ret = wifi_get_scan_results(re->name, bss, &bss_num);
 
 	if (ret) {
-		dbg("[%s] failed to get scanresults\n", re->name);
+		dbg("%s: failed to get radio %s scanresults\n", __func__, re->name);
 		return -1;
 	}
 
 	/* Update scan cache */
 	ret = wifi_scanresults_add(&re->scanresults, &re->opclass, bss, bss_num);
 	if (ret) {
-		dbg("[%s] failed to update scan cache\n", re->name);
+		dbg("%s: failed to update scan cache for radio %s\n", __func__, re->name);
 		return -1;
+	}
+	ret = wifi_get_channels_info(re->name, ch_entry, &ch_entry_num);
+	if (ret) {
+		ch_entry_num = 0;
+		dbg("%s: failed to fetch channels info for radio %s\n", __func__, re->name);
 	}
 
 	/* TODO: update scanlist using fresh results from the cache */
-
 	/* Empty scanlist & add most recent results for reporting */
 	free_scanlist_neighbors(re);
-	ret = agent_radio_update_scanlist(a, re, bss, bss_num);
+	ret = agent_radio_update_scanlist(a, re, bss, bss_num, ch_entry, ch_entry_num);
 
 	return ret;
 }
