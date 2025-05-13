@@ -1805,6 +1805,15 @@ static int agent_modify_assoc_status(struct netif_ap *ap, bool allowed)
 {
 	int ret = 0;
 
+	if (!ap) {
+		trace("%s: ap is NULL\n", __func__);
+		return -EINVAL;
+	}
+	if (!ap->cfg) {
+		trace("%s: ap has NULL cfg\n", __func__);
+		return -EINVAL;
+	}
+
 	ret = wifi_set_ap_mbo_association_mode(ap->ifname, !allowed);
 	if (!ret) {
 		ap->cfg->disallow_assoc = !allowed;
@@ -7109,7 +7118,7 @@ static void agent_fetch_ap_stats(struct agent *a)
 
 			snprintf(objname, sizeof(objname), "wifi.ap.%s", ap->ifname);
 #if (EASYMESH_VERSION >= 6)
-			if (ap->cfg->mld_id) {
+			if (ap->cfg && ap->cfg->mld_id) {
 				struct mld_credential *mldcred;
 
 				mldcred = agent_get_mld_credential_by_id(&a->cfg,

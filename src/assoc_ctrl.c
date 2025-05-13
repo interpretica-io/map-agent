@@ -243,6 +243,11 @@ int assoc_ctrl_sync_from_config(struct agent *a, struct netif_ap *ap)
 	int num_sta = 0;
 	int ret = 0;
 
+	if (!ap || !ap->cfg) {
+		trace("%s: ap has NULL cfg\n", __func__);
+		return -EINVAL;
+	}
+
 	/* 1. Add STAs missing in runtime list */
 	list_for_each_entry(x, &ap->cfg->assoc_ctrllist, list) {
 		memcpy(stalist[num_sta++], x->macaddr, 6);
