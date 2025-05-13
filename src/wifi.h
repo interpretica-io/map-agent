@@ -49,10 +49,17 @@ struct wifi_radio_status {
 	uint32_t bandwidth;
 };
 
+enum nbr_param_bcn_mode {
+	NBR_PARAM_BCN_ACTIVE  = 1 << 0,
+	NBR_PARAM_BCN_PASSIVE = 1 << 1,
+	NBR_PARAM_BCN_TABLE   = 1 << 2,
+};
+
 struct wifi_request_neighbor_param {
 	uint8_t opclass;
 	uint8_t channel;
 	uint8_t *bssid;
+	uint8_t rrm_mode;
 	uint8_t reporting_detail;
 	uint8_t ssid_len;
 	char *ssid;

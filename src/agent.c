@@ -1287,8 +1287,24 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 			s->rx_fail_pkts = e->stats.rx_fail_pkts;
 			s->rtx_pkts = e->stats.tx_retry_pkts;
 
-
 			memcpy(s->bssid, e->bssid, 6);
+
+			if (!!(e->caps.valid & WIFI_CAP_RM_VALID)) {
+				if (wifi_cap_isset(e->cbitmap, WIFI_CAP_RM_BCN_ACTIVE)) {
+					s->rrm_mode |= NBR_PARAM_BCN_ACTIVE;
+					s->supports_bcnreport = true;
+				}
+
+				if (wifi_cap_isset(e->cbitmap, WIFI_CAP_RM_BCN_PASSIVE)) {
+					s->rrm_mode |= NBR_PARAM_BCN_PASSIVE;
+					s->supports_bcnreport = true;
+				}
+
+				if (wifi_cap_isset(e->cbitmap, WIFI_CAP_RM_BCN_TABLE)) {
+					s->rrm_mode |= NBR_PARAM_BCN_TABLE;
+					s->supports_bcnreport = true;
+				}
+			}
 #ifdef UBUS_STA_INFO
 			wifiagent_log_stainfo(ap->agent, s);
 #endif
@@ -1301,7 +1317,8 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 
 static int agent_req_beacon_metrics(struct agent *a,
 	struct netif_ap *ap, uint8_t *sta_addr, uint8_t opclass,
-	uint8_t channel, uint8_t *bssid, uint8_t reporting_detail,
+	uint8_t channel, uint8_t *bssid,
+	uint8_t rrm_mode, uint8_t reporting_detail,
 	uint8_t ssid_len, char *ssid, uint8_t num_report,
 	uint8_t *report, uint8_t num_element, uint8_t *element)
 {
@@ -1322,6 +1339,7 @@ static int agent_req_beacon_metrics(struct agent *a,
 	param.report = report;
 	param.num_element = num_element;
 	param.element = element;
+	param.rrm_mode = rrm_mode;
 
 	return wifi_req_neighbor(ap->ifname, sta_addr, &param);
 }
@@ -1346,6 +1364,7 @@ static void wifi_sta_bcn_req(atimer_t *t)
 
 	agent_req_beacon_metrics(a, breq->ap, s->macaddr,
 			breq->opclass, breq->channel, breq->bssid,
+			s->rrm_mode,
 			breq->reporting_detail,
 			breq->ssid_len, breq->ssid, 0, NULL,
 			breq->num_element, breq->element);

@@ -494,6 +494,7 @@ struct sta {
 	int inform_leaving;                 /** flag indicating leaving BSS */
 	bool wait_for_cntlr_nbr;            /** awaiting pref nbr from cntlr */
 	bool supports_bcnreport;            /** supports 11K beacon reporting */
+	uint8_t rrm_mode;                   /** bitmap for ACTIVE/PASSIVE/TABLE */
 	atimer_t sta_timer;                 /** periodic run */
 	atimer_t sta_bcn_req_timer;         /** enqueue bcn requests */
 	struct list_head sta_nbrlist;       /** neighbor BSSs as seen by this STA */

@@ -1718,10 +1718,16 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 		blobmsg_add_string(&bb, "bssid", bssid_macstr);
 	}
 
-	/* TODO: revisit */
-	/* Set mode to PASSIVE/100ms explicitly */
+	/* Start with passive mode by default */
 	blobmsg_add_string(&bb, "mode", "passive");
 	blobmsg_add_u32(&bb, "duration", 100);
+	if (!(param->rrm_mode & NBR_PARAM_BCN_PASSIVE)) {
+		/* passive not supported, check for active but keep passive otherwise */
+		if (param->rrm_mode & NBR_PARAM_BCN_ACTIVE) {
+			blobmsg_add_string(&bb, "mode", "active");
+			blobmsg_add_u32(&bb, "duration", 20);
+		}
+	}
 
 	if (param->reporting_detail)
 		blobmsg_add_u32(&bb, "reporting_detail", param->reporting_detail);
