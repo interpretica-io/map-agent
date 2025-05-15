@@ -1243,8 +1243,8 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 			agent_sta_add_rssi(s, (int8_t)e->rssi_avg);
 
 			s->connected_ms = e->conn_time * 1000;
-			s->tx_rate = e->tx_rate.rate;
-			s->rx_rate = e->rx_rate.rate;
+			s->tx_rate = e->tx_rate.rate * 1000;
+			s->rx_rate = e->rx_rate.rate * 1000;
 
 			s->rx_airtime = e->tx_airtime / 1000;
 			s->tx_airtime = e->rx_airtime / 1000;

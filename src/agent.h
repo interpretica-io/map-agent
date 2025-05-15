@@ -464,8 +464,8 @@ struct sta {
 	uint8_t num_rssi;               /** number of RSSI samples */
 	uint64_t connected_ms;          /** number of msecs connected */
 	struct timespec last_update;
-	uint32_t tx_rate;
-	uint32_t rx_rate;
+	uint32_t tx_rate;		/** tx-rate in kbps */
+	uint32_t rx_rate;		/** rx-rate in kbps */
 	uint64_t tx_bytes;
 	uint64_t rx_bytes;
 	uint64_t tx_pkts;
