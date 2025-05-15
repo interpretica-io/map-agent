@@ -1085,7 +1085,7 @@ int wifi_opclass_id_num_channels_supported(struct wifi_radio_opclass *opclass, u
 bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel)
 {
 	struct wifi_radio_opclass_entry *entry;
-        struct wifi_radio_opclass_channel *chan;
+	struct wifi_radio_opclass_channel *chan;
 	uint8_t pref;
 
 	entry = wifi_opclass_find_entry(opclass, id);

@@ -829,7 +829,8 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 		list_for_each_entry(re, &a->radiolist, list) {
 			bool rem;
 
-			radio_monitor_unassoc_sta(re, p->macaddr, &rem);
+			radio_monitor_unassoc_sta(re, p->macaddr,
+					re->current_opclass, re->current_channel, &rem);
 		}
 #endif
 
