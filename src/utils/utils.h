@@ -35,7 +35,6 @@ int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw);
 
 /* bytes from-to hexstring helper functions */
 int hex2byte(const char *hex);
-unsigned char *strtob(char *str, int len, unsigned char *bytes);
 
 /* utility wrappers over json-c functions */
 int json_get_bool(struct json_object *object, const char *key);

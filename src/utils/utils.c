@@ -69,25 +69,6 @@ int hex2byte(const char *hex)
 	return (a << 4) | b;
 }
 
-/* convert hex string to byte array */
-unsigned char *strtob(char *str, int len, unsigned char *bytes)
-{
-	size_t i;
-
-	for (i = 0; i < len; i++) {
-		int a;
-
-		a = hex2byte(str);
-		if (a < 0)
-			return NULL;
-
-		str += 2;
-		bytes[i] = a;
-	}
-
-	return bytes;
-}
-
 /* Convert "00:11:22:33:44:55" --> \x001122334455 */
 unsigned char *hwaddr_aton(const char *macstr, unsigned char *mac)
 {
