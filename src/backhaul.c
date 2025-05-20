@@ -445,7 +445,7 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 		return -1;
 
 
-	if (!agent_bsta_steer_is_active_all(a)) {
+	if (!agent_is_backhaul_type_eth() && !agent_bsta_steer_is_active_all(a)) {
 		char fmt[128] = {0};
 
 		snprintf(fmt, sizeof(fmt), "bsta_scan %s", bk->ifname);
