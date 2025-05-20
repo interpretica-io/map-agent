@@ -559,7 +559,7 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 			return -1;
 		} else if (ap->active_uplink || ap->loop) {
 			fprintf(stderr, "Interface %s already known to be connected to a controller - no action\n", ifname);
-			return -1;
+			goto out;
 		} else {
 			fprintf(stderr, "Interface %s is not known to have a controller\n", ifname);
 		}
