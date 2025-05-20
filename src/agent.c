@@ -2265,9 +2265,6 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 	struct wifi_radio_element *radio;
 	char *ifname, *event;
 
-	if (!a->cfg.ap_follow_sta_dfs)
-		return;
-
 	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1] || !tb[2])
 		return;
@@ -2277,6 +2274,13 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 
 	radio = agent_get_radio_with_ifname(a, ifname);
 	if (!radio)
+		return;
+
+	/* Update preferences - send CMDU when changed */
+	if (!strcmp(event, "cac-start") || !strcmp(event, "cac-end"))
+		wifi_radio_update_opclass_preferences(a, radio, 1);
+
+	if (!a->cfg.ap_follow_sta_dfs)
 		return;
 
 	if (!strcmp(event, "cac-end")) {
