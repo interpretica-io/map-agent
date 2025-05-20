@@ -5,7 +5,7 @@
 
 #include "dynbh.h"
 
-
+#if PERSIST_CONTROLLER
 int set_value_by_string(const char *package, const char *section,
 		const char *key, const char *value, enum uci_option_type type)
 {
@@ -101,3 +101,4 @@ int dbh_config_load(struct dynbh_ctx *cfg)
 	uci_free_context(ctx);
 	return 0;
 }
+#endif

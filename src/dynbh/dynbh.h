@@ -9,7 +9,7 @@
 
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
-#ifndef CONTROLLER_DISCOVERY_PERSISTENCY
+#ifdef PERSIST_CONTROLLER
 enum cntlr_discovery_mode {
 	DYNAMIC_CNTLR_MODE_AUTO,
 	DYNAMIC_CNTLR_MODE_DISABLED,
@@ -46,12 +46,10 @@ struct dynbh_ctx {
 	void *subscriber;
 	struct ubus_event_handler evh;
 	int queued_searches;
-	//struct list_head searches; /* currently active autoconfig search queries */
-	//struct list_head loops;
 	struct list_head ethportlist; /*  */
 	atimer_t heartbeat;
 	struct ubus_object obj;
-#ifndef CONTROLLER_DISCOVERY_PERSISTENCY
+#ifdef PERSIST_CONTROLLER
 	enum cntlr_discovery_mode discovery_mode;
 #endif
 
@@ -65,8 +63,8 @@ struct ethport *ethport_by_ifname(struct dynbh_ctx *p,
 		const char *ifname);
 struct ethport *loop_by_ifname(struct dynbh_ctx *p, char *ifname);
 struct ethport *ethport_by_mid(struct dynbh_ctx *p, uint16_t mid);
-
-
+void dynbh_handle_port_up(struct ethport *ap);
+void dynbh_handle_port_down(struct dynbh_ctx *priv, struct ethport *port);
 void free_ethport_search(struct ethport *ap);
 
 #endif

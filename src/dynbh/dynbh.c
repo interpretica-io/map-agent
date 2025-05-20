@@ -18,6 +18,7 @@
 #include <string.h>
 #include <timer.h>
 #include <ubusmsg.h>
+#include <linux/if.h>
 
 #include "dbh_config.h"
 #include "dbh_nl.h"
@@ -285,120 +286,91 @@ out:
 	return false;
 }
 
-struct ethport *alloc_ethport_search(struct dynbh_ctx *priv,
-		char *ifname)
+void dynbh_handle_port_down(struct dynbh_ctx *priv, struct ethport *port)
 {
-	struct ethport *ap;
+	timer_del(&port->send_apconf);
+	timer_del(&port->bridge_add);
+	port->connected = false;
+	port->loop = false;
 
-	ap = calloc(1, sizeof(struct ethport));
-	if (!ap)
-		return NULL;
+	if (!if_isbridge_interface(port->ifname))
+		addif(port);
 
-	strncpy(ap->ifname, ifname, sizeof(ap->ifname) - 1);
-	timer_init(&ap->send_apconf, send_apconf_cb);
-	timer_init(&ap->bridge_add, bridge_readd);
-#ifdef PERSIST_CONTROLLER
-	timer_init(&ap->send_dhcp_discovery, send_dhcp_discovery_cb);
-#endif
-	list_add_tail(&ap->list, &priv->ethportlist);
-	ap->ctx = priv;
-	return ap;
-}
+	if (port->active_uplink) {
+		struct ethport *p = NULL;
+		bool found = false;
 
-void free_ethport_search(struct ethport *ap)
-{
-	timer_del(&ap->send_apconf);
-	timer_del(&ap->bridge_add);
-	list_del(&ap->list);
-	free(ap);
-}
+		port->active_uplink = false;
 
+		list_for_each_entry(p, &priv->ethportlist, list) {
+			if (!p->loop)
+				continue;
 
-/* network.device event handler */
-static void netdev_event_handler(void *agent, struct blob_attr *msg)
-{
-	char ifname[16] = {0}, link[8] = {0};
-	struct dynbh_ctx *a = (struct dynbh_ctx *) agent;
-	struct blob_attr *tb[2];
-	static const struct blobmsg_policy ev_attr[2] = {
-		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "link", .type = BLOBMSG_TYPE_STRING },
-	};
-	bool up, down;
-
-	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1]) /* only need ifname and link status */
-		return;
-
-	strncpy(ifname, blobmsg_data(tb[0]), sizeof(ifname) - 1);
-	strncpy(link, blobmsg_data(tb[1]), sizeof(link) - 1);
-
-	up = !strcmp(link, "up");
-	down = !strcmp(link, "down");
-
-	if (up) {
-		struct ethport *ap;
-
-		ap = ethport_by_ifname(a, ifname);
-		if (!ap) {
-			return;
+			addif(p);
+			runCmd("/lib/wifi/multiap set_uplink eth %s", p->ifname);
+			p->loop = false;
+			p->active_uplink = true;
+			found = true;
 		}
 
-		ap->connected = true;
-
-		/* immediately send apconf search */
-		ap->retries = 1;
-		ap->num_mid = 0;
-#ifdef PERSIST_CONTROLLER
-		ap->dhcp_retries = 0;
-#endif
-		timer_set(&ap->send_apconf, 0);
-		/* re-add iface to bridge in 1s if no answer */
-		timer_set(&ap->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
-
-		/* remove iface from brdige */
-		delif(ap);
-	} else if (down) {
-		struct ethport *ethport;
-
-		ethport = ethport_by_ifname(a, ifname);
-		if (!ethport)
-			return;
-
-		timer_del(&ethport->send_apconf);
-		timer_del(&ethport->bridge_add);
-		ethport->connected = false;
-		ethport->loop = false;
-
-		if (!if_isbridge_interface(ifname))
-			addif(ethport);
-
-		if (ethport->active_uplink) {
-			struct ethport *ap = NULL;
-			bool found = false;
-
-			ethport->active_uplink = false;
-
-			list_for_each_entry(ap, &a->ethportlist, list) {
-				if (!ap->loop)
-					continue;
-
-				addif(ap);
-				runCmd("/lib/wifi/multiap set_uplink eth %s", ap->ifname);
-				ap->loop = false;
-				ap->active_uplink = true;
-				found = true;
-			}
-
-			if (!found) {
-				link_down();
-				runCmd("/lib/wifi/multiap unset_uplink eth");
-			}
+		if (!found) {
+			link_down();
+			runCmd("/lib/wifi/multiap unset_uplink eth");
 		}
 	}
 }
 
+void dynbh_handle_port_up(struct ethport *p)
+{
+	p->connected = true;
+
+	/* immediately send apconf search */
+	p->retries = 1;
+	p->num_mid = 0;
+#ifdef PERSIST_CONTROLLER
+	p->dhcp_retries = 0;
+#endif
+	timer_set(&p->send_apconf, 0);
+	/* re-add iface to bridge in 10s if no answer */
+	timer_set(&p->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
+
+	/* remove iface from brdige */
+	delif(p);
+}
+
+struct ethport *alloc_ethport_search(struct dynbh_ctx *priv,
+		char *ifname)
+{
+	struct ethport *p;
+	uint8_t operstate;
+
+	p = calloc(1, sizeof(struct ethport));
+	if (!p)
+		return NULL;
+
+	p->ctx = priv;
+	strncpy(p->ifname, ifname, sizeof(p->ifname) - 1);
+	timer_init(&p->send_apconf, send_apconf_cb);
+	timer_init(&p->bridge_add, bridge_readd);
+#ifdef PERSIST_CONTROLLER
+	timer_init(&p->send_dhcp_discovery, send_dhcp_discovery_cb);
+#endif
+	list_add_tail(&p->list, &priv->ethportlist);
+
+	if_getoperstate(ifname, &operstate);
+	if (operstate == IF_OPER_UP)
+		dynbh_handle_port_up(p);
+
+	return p;
+}
+
+void free_ethport_search(struct ethport *p)
+{
+	timer_del(&p->send_apconf);
+	timer_del(&p->bridge_add);
+	list_del(&p->list);
+	free(p);
+}
 
 #ifdef PERSIST_CONTROLLER
 /* { "map.agent": {"event":"configuration","data":{"action":"reload","status":"success"}} }
@@ -453,6 +425,7 @@ static void mapagent_event_handler(void *agent, struct blob_attr *msg)
 }
 #endif
 
+#ifdef PERSIST_CONTROLLER
 static void agent_event_handler(struct ubus_context *ctx,
 		struct ubus_event_handler *ev,
 		const char *type, struct blob_attr *msg)
@@ -464,10 +437,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 		const char *ev_type;
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
 	} evs[] = {
-		{ "network.device", netdev_event_handler },
-#ifdef PERSIST_CONTROLLER
 		{ "map.agent", mapagent_event_handler },
-#endif
 	};
 
 
@@ -486,6 +456,7 @@ static void agent_event_handler(struct ubus_context *ctx,
 
 	free(str);
 }
+#endif
 
 static char *agent_get_backhaul_ifname(char *ifname)
 {
@@ -984,46 +955,6 @@ void remove_newline(char *buf)
                 buf[len] = 0;
 }
 
-int read_queries(struct dynbh_ctx *priv)
-{
-	FILE *fp;
-	char *ifname = NULL;
-	size_t len = 0;
-	ssize_t read;
-
-	fp = fopen("/var/run/multiap/map.connected.ports", "r"); /* cppcheck-suppress cert-MSC24-C */
-	if (!fp)
-		return -1;
-
-	while ((read = getline(&ifname, &len, fp)) != -1) {
-		struct ethport *ap;
-
-		remove_newline(ifname);
-
-		//fprintf(stderr, "Retrieved ifname of length %lu:\n", read);
-		fprintf(stderr, "|%s:%d| %s\n", __func__, __LINE__, ifname);
-
-		ap = ethport_by_ifname(priv, ifname);
-		if (!ap) {
-			continue;
-		}
-
-		ap->connected = true;
-		ap->retries = 1;
-		/* immediately send apconf search */
-		timer_set(&ap->send_apconf, 0);
-		/* re-add iface to bridge in 1s if no answer */
-		timer_set(&ap->bridge_add,
-				(APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
-
-		/* remove iface from brdige */
-		delif(ap);
-	}
-
-	fclose(fp);
-	free(ifname);
-	return 0;
-}
 
 static int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
 			struct ubus_request_data *req, const char *method,
@@ -1145,26 +1076,24 @@ int main(int argc, char **argv)
 	INIT_LIST_HEAD(&priv->ethportlist);
 
 	ubus_add_uloop(priv->ctx);
+#if PERSIST_CONTROLLER
 	dbh_config_load(priv);
+	priv->evh.cb = agent_event_handler;
+	ubus_register_event_handler(priv->ctx, &priv->evh, "map.agent");
+#endif
 	priv->oid = 0xdeadbeaf;
+
+	chrCmd(priv->alidstr, 16, "uci get ieee1905.ieee1905.macaddress | tr -d :");
+	chrCmd(priv->al_bridge, 16, "uci get mapagent.agent.al_bridge");
 
 	get_ethportslist(&num, ifs);
 	for (i = 0; i < num; i++)
 		alloc_ethport_search(priv, ifs[i]);
 
-	priv->evh.cb = agent_event_handler;
-	ubus_register_event_handler(priv->ctx, &priv->evh, "network.device");
-#ifdef PERSIST_CONTROLLER
-	ubus_register_event_handler(priv->ctx, &priv->evh, "map.agent");
-#endif
-
-	chrCmd(priv->alidstr, 16, "uci get ieee1905.ieee1905.macaddress | tr -d :");
-	chrCmd(priv->al_bridge, 16, "uci get mapagent.agent.al_bridge");
 
 	ret = dynbh_subscribe_for_cmdus(priv);
 	if (!ret) {
 		i1905_register_nlevents(priv);
-		read_queries(priv);
 		cntlr_publish_object(priv, "dynbh");
 		uloop_run();
 	}

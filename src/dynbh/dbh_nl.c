@@ -29,6 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <linux/if.h>
 
 #include "dynbh.h"
 
@@ -149,7 +150,7 @@ static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 	uint8_t macaddr[6] = {0};
 	char ifname[16] = {0};
 	int br_ifindex = 0;
-	uint8_t operstate, state = 0;
+	uint8_t operstate;
 
 	fprintf(stderr, "%s: ------------->\n", __func__);
 
@@ -164,30 +165,10 @@ static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 	nla_memcpy(macaddr, nla[IFLA_ADDRESS], sizeof(macaddr));
 	nla_memcpy(&operstate, nla[IFLA_OPERSTATE], 1);
 
-#if 0
-	if (strstr(ifname, "br-lan")) {
-		if_get_bridge_interface_port("br-lan", &state);
-		fprintf(stderr, "%s: %s operstate:%u, state:%u\n", __func__, ifname, operstate, state);
-	}
-#endif
-	if (!strstr(ifname, "eth"))
-		return NL_SKIP;
-
-
-	fprintf(stderr, "%s: %s operstate:%u, state:%u\n", __func__, ifname, operstate, state);
-
 	ap = ethport_by_ifname(priv, ifname);
-	if (!ap || ap->active_uplink || !ap->loop) {
-		/*  */
-		/* if link is in propagating state AND is not link_trigger */
-			/* then; trigger loop_detection */
-				/* toggle link_trigger = true */
-				/* return NL_OK */
-		/* else */
-			/* toggle link_trigger = false */
-			/* return NL_SKIP; */
+	if (!ap)
 		return NL_SKIP;
-	}
+
 
 	if (!!(ifi->ifi_flags & IFF_RUNNING)) {
 		fprintf(stderr, "%s: %s is UP RUNNING\n", __func__, ifname);
@@ -204,19 +185,19 @@ static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 		return NL_SKIP;
 	}
 
-	fprintf(stderr, "%s: %s : %s (" MACFMT ", %d), master = %d, fam = %d, flags = 0x%x\n",
-	    __func__, (add ? "NEWLINK" : "DELLINK"),
-	    ifname, MAC2STR(macaddr), ifi->ifi_index,
-	    br_ifindex, ifi->ifi_family,
-	    ifi->ifi_flags);
+	fprintf(stderr, "%s: %s : %s (" MACFMT ", %d), master = %d, fam = %d, flags = 0x%x operstate:0x%x\n",
+	        __func__, (add ? "NEWLINK" : "DELLINK"), ifname,
+		MAC2STR(macaddr), ifi->ifi_index, br_ifindex, ifi->ifi_family,
+		ifi->ifi_flags, operstate);
 
-
-	if (add && br_ifindex > 0 && ifi->ifi_family == AF_BRIDGE) {
-		fprintf(stderr, "%s: %s <----------\n", __func__, ifname);
-		delif(ap);
-		return NL_OK;
+	if (br_ifindex > 0 && ifi->ifi_family == AF_BRIDGE &&
+	    !ap->connected && operstate == IF_OPER_UP) {
+		/* port got connected */
+		dynbh_handle_port_up(ap);
+	} else if (ap->connected && operstate != IF_OPER_UP) {
+		/* port got disconnected */
+		dynbh_handle_port_down(priv, ap);
 	}
-
 	return NL_OK;
 }
 
@@ -225,11 +206,14 @@ static int i1905_nlevents_cb(struct nl_msg *msg, void *arg)
 	struct nlmsghdr *hdr = nlmsg_hdr(msg);
 	struct dynbh_ctx *priv = arg;
 	int ret = NL_SKIP;
+	bool add = false;
 
 	switch (hdr->nlmsg_type) {
 	case RTM_NEWLINK:
-		fprintf(stderr, "newlink!\n");
-		ret = i1905_handle_nlevents_link(priv, hdr, true);
+		add = true;
+	//case RTM_DELLINK:
+		fprintf(stderr, "%s!\n", (add ? "newlink":"dellink"));
+		ret = i1905_handle_nlevents_link(priv, hdr, add);
 		break;
 	default:
 		break;
@@ -322,4 +306,3 @@ void i1905_unregister_nlevents(struct dynbh_ctx *priv)
 		rtnl_event.sock = NULL;
 	}
 }
-
