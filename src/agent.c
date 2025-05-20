@@ -2426,7 +2426,7 @@ static void check_protocol(const char *framestr, uint8_t *protocol)
 	int len;
 
 	len = strlen(framestr);
-	len = (len - 1)/2;
+	len = len / 2;
 	frame = calloc(len, sizeof(uint8_t));
 	if (!frame)
 		return;
@@ -3158,7 +3158,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		framestr = (char *)blobmsg_data(data[1]);
 
 		len = strlen(framestr);
-		len = (len - 1) / 2;
+		len = len / 2;
 		frame = calloc(len, sizeof(uint8_t));
 		if (!frame)
 			return;
@@ -5986,8 +5986,8 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 			int i, slen, esp_len;
 			int ac;		/* Access Category */
 
-			slen = strlen(iestr);
-			ie = calloc(slen/2, sizeof(uint8_t));
+			slen = strlen(iestr) / 2;
+			ie = calloc(slen, sizeof(uint8_t));
 			if (!ie) {
 				free(iestr);
 				return;
@@ -6037,8 +6037,8 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 			uint8_t *ie;
 			int slen, len;
 
-			slen = strlen(iestr);
-			ie = calloc(slen / 2, sizeof(uint8_t));
+			slen = strlen(iestr) / 2;
+			ie = calloc(slen, sizeof(uint8_t));
 			if (!ie) {
 				free(iestr);
 				return;

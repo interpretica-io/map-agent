@@ -76,9 +76,9 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 	dbg("|%s:%d| type = %u data = %s\n", __func__, __LINE__,
 			cmdu_type, data);
 
-	b_len = (strlen(data)/2) - 3;
+	b_len = strlen(data) / 2;
 
-	tlv = (uint8_t *) calloc(1, b_len);
+	tlv = (uint8_t *)calloc(1, b_len);
 	if (!tlv) {
 		err("%s: No memory\n", __func__);
 		ctx->status = -1;
@@ -87,6 +87,7 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 
 	strtob(data, b_len, tlv);
 
+	b_len = b_len - 3;
 	*buff = cmdu_alloc_custom(cmdu_type, &mid, NULL, origin,
 			tlv, b_len);
 	free(tlv);

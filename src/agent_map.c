@@ -6220,7 +6220,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 		return -1;
 
 	len = strlen(framestr);
-	len = (len - 1) / 2;
+	len = len / 2;
 	frame = calloc(len, sizeof(uint8_t));
 	if (!frame)
 		return -1;
