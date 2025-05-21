@@ -220,6 +220,19 @@ static const struct blobmsg_policy set_bh_params[__SET_BH_MAX] = {
 	[SET_BH_FORCE_DISASSOC] = { .name = "force_disassoc", .type = BLOBMSG_TYPE_INT32 },
 };
 
+enum {
+	LOG_ATTR_FEATURE,
+	LOG_ATTR_LEVEL,
+	__LOG_ATTR_MAX,
+};
+
+static const struct blobmsg_policy
+		log_cmd_params[__LOG_ATTR_MAX] = {
+	[LOG_ATTR_FEATURE] = { .name = "feature",
+		.type = BLOBMSG_TYPE_STRING },
+	[LOG_ATTR_LEVEL] = { .name = "level",
+		.type = BLOBMSG_TYPE_INT32 },
+};
 
 static int steer_policy(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
@@ -1435,6 +1448,91 @@ static int dbg_dpp_enrollee_uri(struct ubus_context *ctx, struct ubus_object *ob
 #endif
 #endif /*EASYMESH_VERSION > 2*/
 
+static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req, const char *method,
+		struct blob_attr *msg)
+{
+	struct agent *a = container_of(obj, struct agent, obj);
+	struct blob_attr *tb[__LOG_ATTR_MAX];
+	struct blob_buf bb = {};
+	int ret = UBUS_STATUS_OK;
+
+	blobmsg_parse(log_cmd_params, __LOG_ATTR_MAX, tb,
+			blob_data(msg), blob_len(msg));
+
+	memset(&bb, 0, sizeof(bb));
+	blob_buf_init(&bb, 0);
+
+	/* show current log settings */
+	if (!tb[LOG_ATTR_FEATURE] && !tb[LOG_ATTR_LEVEL]) {
+		void *tt;
+		void *arr;
+		int i;
+
+		tt = blobmsg_open_table(&bb, "");
+		blobmsg_add_u32(&bb, "level", a->lopts.level);
+		arr = blobmsg_open_array(&bb, "feature");
+
+		for (i = 0; i < LOG_DEFAULT; i++) {
+			if (!(a->lopts.features & BIT(i)))
+				continue;
+			blobmsg_add_string(&bb, "", logfeature_to_string(i));
+		}
+
+		blobmsg_close_array(&bb, arr);
+		blobmsg_close_table(&bb, tt);
+
+		goto send;
+	}
+
+	if (tb[LOG_ATTR_LEVEL]) {
+		uint32_t loglevel = blobmsg_get_u32(tb[LOG_ATTR_LEVEL]);
+
+		if (loglevel <= LOGLEVEL_MAX)
+			a->lopts.level = loglevel;
+		else {
+			ret = UBUS_STATUS_INVALID_ARGUMENT;
+			goto out;
+		}
+	}
+
+	if (tb[LOG_ATTR_FEATURE]) {
+		const char *fstr = blobmsg_data(tb[LOG_ATTR_FEATURE]);
+		uint32_t feature_orig = a->lopts.features;
+		uint32_t feature = feature_orig;
+		char *str, *s, *tmp;
+
+		str = strdup(fstr);
+		foreach_token_r(s, str, tmp, ", ") {
+			if (s[0] == '+') {
+				feature |= logfeature_to_enum(s+1);
+			} else if (s[0] == '-') {
+				feature &= ~logfeature_to_enum(s+1);
+			} else if (s[0] == '*' || !strncmp(s, "all", 3)) {
+				feature |= LOG_FEATURE_ALL;
+			} else {
+				ret = UBUS_STATUS_UNKNOWN_ERROR;
+				break;
+			}
+		}
+
+		free(str);
+		a->lopts.features = ret ? feature_orig : feature;
+	}
+
+	if (!ret && (tb[LOG_ATTR_LEVEL] || tb[LOG_ATTR_FEATURE]))
+		restart_logging(&a->lopts);
+
+	blobmsg_add_string(&bb, "status", !ret ? "ok" : "fail");
+
+send:
+	ubus_send_reply(ctx, req, bb.head);
+out:
+	blob_buf_free(&bb);
+
+	return ret;
+}
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1476,6 +1574,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
 #endif
 #endif
+		UBUS_METHOD("log", log_cmd, log_cmd_params),
 	};
 
 	int num_methods = ARRAY_SIZE(m);
