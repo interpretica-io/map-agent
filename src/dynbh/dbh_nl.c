@@ -85,68 +85,13 @@ static struct event_socket rtnl_event = {
 	.sock_bufsize = 0x20000,
 };
 
-#if 0
-static int if_openlink(const char *ifname, struct nl_sock **s, struct rtnl_link **l)
-{
-        struct rtnl_link *link;
-        struct nl_sock *sk;
-        int ret = 0;
-
-        sk = nl_socket_alloc();
-        if (sk == NULL) {
-                ret = -errno;
-                return ret;
-        }
-
-        nl_connect(sk, NETLINK_ROUTE);
-        if (rtnl_link_get_kernel(sk, 0, ifname, &link) < 0) {
-                ret = -1;
-                goto out;
-        }
-
-        *l = link;
-        *s = sk;
-        return 0;
-
-out:
-        nl_socket_free(sk);
-        return ret;
-}
-
-static int if_closelink(struct nl_sock *s, struct rtnl_link *l)
-{
-        rtnl_link_put(l);
-        nl_socket_free(s);
-
-        return 0;
-}
-
-static int if_get_bridge_interface_port(char *ifname, uint8_t *state)
-{
-	struct nl_sock *s;
-	struct rtnl_link *l;
-
-	if_openlink(ifname, &s, &l);
-	if (!s || !l) {
-		fprintf(stderr, "fail due to init of s & l\n");
-		return -1;
-	}
-
-	fprintf(stderr, "%s ifname", ifname);
-
-	*state = rtnl_link_bridge_get_port_state(l);
-
-	if_closelink(s, l);
-	return 0;
-}
-#endif
 
 static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 				      struct nlmsghdr *hdr, bool add)
 {
 	struct ifinfomsg *ifi = nlmsg_data(hdr);
 	struct nlattr *nla[__IFLA_MAX];
-	struct ethport *ap;
+	struct ethport *port;
 	uint8_t macaddr[6] = {0};
 	char ifname[16] = {0};
 	int br_ifindex = 0;
@@ -165,8 +110,8 @@ static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 	nla_memcpy(macaddr, nla[IFLA_ADDRESS], sizeof(macaddr));
 	nla_memcpy(&operstate, nla[IFLA_OPERSTATE], 1);
 
-	ap = ethport_by_ifname(priv, ifname);
-	if (!ap)
+	port = ethport_by_ifname(priv, ifname);
+	if (!port)
 		return NL_SKIP;
 
 
@@ -191,12 +136,12 @@ static int i1905_handle_nlevents_link(struct dynbh_ctx *priv,
 		ifi->ifi_flags, operstate);
 
 	if (br_ifindex > 0 && ifi->ifi_family == AF_BRIDGE &&
-	    !ap->connected && operstate == IF_OPER_UP) {
+	    !port->connected && operstate == IF_OPER_UP) {
 		/* port got connected */
-		dynbh_handle_port_up(ap);
-	} else if (ap->connected && operstate != IF_OPER_UP) {
+		dynbh_handle_port_up(port);
+	} else if (port->connected && operstate != IF_OPER_UP) {
 		/* port got disconnected */
-		dynbh_handle_port_down(priv, ap);
+		dynbh_handle_port_down(priv, port);
 	}
 	return NL_OK;
 }

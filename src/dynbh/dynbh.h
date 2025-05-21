@@ -55,16 +55,17 @@ struct dynbh_ctx {
 
 };
 
-void delif(struct ethport *ap);
-void addif(struct ethport *ap);
+void delif(struct ethport *port);
+void addif(struct ethport *port);
 
 
 struct ethport *ethport_by_ifname(struct dynbh_ctx *p,
 		const char *ifname);
-struct ethport *loop_by_ifname(struct dynbh_ctx *p, char *ifname);
 struct ethport *ethport_by_mid(struct dynbh_ctx *p, uint16_t mid);
-void dynbh_handle_port_up(struct ethport *ap);
+
+void dynbh_handle_port_up(struct ethport *port);
 void dynbh_handle_port_down(struct dynbh_ctx *priv, struct ethport *port);
-void free_ethport_search(struct ethport *ap);
+
+void free_ethport_search(struct ethport *port);
 
 #endif
