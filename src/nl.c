@@ -27,9 +27,6 @@
 struct nl_msg;
 
 
-#define dbg(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */
-#define warn(...) fprintf(stderr, __VA_ARGS__) /* Flawfinder: ignore */
-
 static bool ts_is_our_vid(struct ts_context *ts, uint16_t vid)
 {
 	int i;

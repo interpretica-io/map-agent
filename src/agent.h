@@ -25,6 +25,7 @@
 #include <wifidefs.h>
 
 #include "utils/allmac.h"
+#include "utils/debug.h"
 #include "config.h"
 #include "nl.h"
 #include "wifi.h"
@@ -838,6 +839,7 @@ struct wifi_sta_steer_list {
 
 /** struct agent - wifi agent */
 struct agent {
+	struct log_options lopts;
 	uint64_t uptime; /* uptime in seconds */
 	int debug;
 	uint8_t almac[6];
@@ -1019,7 +1021,7 @@ int agent_config_reload(struct agent *a);
 
 uint8_t agent_steer_next_dialog_token(struct agent *a);
 
-extern void run_agent(void);
+extern void run_agent(void *opts);
 
 int agent_exec_platform_scripts(const char *arg);
 struct node *agent_find_node(struct agent *c, uint8_t *almac);

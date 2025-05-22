@@ -31,7 +31,6 @@
 #endif
 
 const char *PROG_NAME = "dynbhd";
-int verbose = 2;
 bool syslogging;
 bool usefifo;
 const char *outfile_path;

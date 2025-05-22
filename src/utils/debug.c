@@ -8,6 +8,7 @@
  */
 
 #include "debug.h"
+#include "utils.h"
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -18,47 +19,121 @@
 #include <unistd.h>
 
 
-static int ffd;
-extern const char *outfile_path;
-const char *testfile_path = "/var/run/multiap/agent.test.log";
+static int loglevel;
+static bool syslogging;
+static uint32_t features;
+static int ffd = -1;
+static int ofd = -1;
+static const char *logfile;
 static FILE *outfile;
+static bool logfile_isfifo;
 extern const char *PROG_NAME;
-extern int verbose;
-extern bool syslogging;
-extern bool usefifo;
 static const int syslog_level[] = { LOG_ERR, LOG_WARNING, LOG_INFO, LOG_DEBUG };
 
-void start_logging(void)
+uint32_t logfeature_to_enum(const char *s)
 {
+	if (!strncmp(s, "timer", 5))
+		return BIT(LOG_TIMER);
+
+	if (!strncmp(s, "steer", 5))
+		return BIT(LOG_STEER);
+
+	if (!strncmp(s, "bsteer", 6))
+		return BIT(LOG_BSTEER);
+
+	if (!strncmp(s, "apconfig", 8))
+		return BIT(LOG_APCFG);
+
+	if (!strncmp(s, "sta", 3))
+		return BIT(LOG_STA);
+
+	if (!strncmp(s, "dyncntlr", 8))
+		return BIT(LOG_DCNTLR);
+
+	if (!strncmp(s, "dpp", 3))
+		return BIT(LOG_DPP);
+
+	if (!strncmp(s, "ts", 2))
+		return BIT(LOG_TS);
+
+	if (!strncmp(s, "qos", 3))
+		return BIT(LOG_QOS);
+
+	if (!strncmp(s, "misc", 4))
+		return BIT(LOG_MISC);
+
+	if (!strncmp(s, "channel", 7))
+		return BIT(LOG_CHANNEL);
+
+	if (!strncmp(s, "default", 7))
+		return BIT(LOG_DEFAULT);
+
+	if (!strncmp(s, "all", 3))
+		return LOG_FEATURE_ALL;
+
+	return 0;
+}
+
+const char *logfeature_to_string(uint32_t e)
+{
+	switch (e) {
+	case LOG_TIMER:   return "timer";
+	case LOG_STEER:   return "steer";
+	case LOG_BSTEER:  return "bsteer";
+	case LOG_APCFG:   return "apconfig";
+	case LOG_STA:     return "sta";
+	case LOG_DPP:     return "dpp";
+	case LOG_DCNTLR:  return "dyncntlr";
+	case LOG_TS:      return "ts";
+	case LOG_QOS:     return "qos";
+	case LOG_MISC:    return "misc";
+	case LOG_CHANNEL: return "channel";
+	case LOG_DEFAULT: return "default";
+	}
+
+	return "";
+}
+
+void restart_logging(void *args)
+{
+	struct log_options *lopts = (struct log_options *)args;
+
+	syslogging = lopts->syslogging;
+	logfile = lopts->logfile;
+	logfile_isfifo = lopts->logfile_isfifo;
+	loglevel = lopts->level;
+	features = lopts->features;
+
 	if (syslogging)
-		openlog(PROG_NAME, 0, LOG_DAEMON);
+		openlog(PROG_NAME, LOG_CONS | LOG_NDELAY | LOG_PID, LOG_DAEMON);
 
-	if (!outfile) {
-		if (outfile_path) {
-			if (usefifo) {
-				struct stat st;
-				int rfd;
+	syslog(syslog_level[loglevel > 3 ? 3 : loglevel],
+	       "Set log features = 0x%08x, level = %d", features, loglevel);
 
-				if (stat(outfile_path, &st))
-					unlink(outfile_path);
+	if (!logfile) {
+		outfile = stderr;
+		ofd = fileno(stderr);
+		return;
+	}
 
-				mkfifo(outfile_path, 0600);
-				if (stat(outfile_path, &st) == -1 ||
-						!S_ISFIFO(st.st_mode))
-					return;
-				rfd = open(outfile_path,
-						O_RDONLY | O_NONBLOCK);
-				if (rfd) {
-					ffd = open(outfile_path,
-							O_WRONLY | O_NONBLOCK);
-					close(rfd);
-				}
-			} else {
-				outfile = fopen(outfile_path, "w+"); /* cppcheck-suppress cert-MSC24-C */
-			}
-		} else {
-			outfile = stderr;
+	if (logfile_isfifo) {
+		struct stat st;
+		int rfd;
+
+		if (stat(logfile, &st))
+			unlink(logfile);
+
+		mkfifo(logfile, 0600);
+		if (stat(logfile, &st) == -1 || !S_ISFIFO(st.st_mode))
+			return;
+
+		rfd = open(logfile, O_RDONLY | O_NONBLOCK);
+		if (rfd) {
+			ffd = open(logfile, O_WRONLY | O_NONBLOCK);
+			close(rfd);
 		}
+	} else {
+		ofd = open(logfile, O_CREAT | O_WRONLY | O_APPEND | O_NONBLOCK);
 	}
 }
 
@@ -70,65 +145,58 @@ void stop_logging(void)
 	if (outfile)
 		fclose(outfile);
 
+	if (ofd > 0) {
+		close(ofd);
+		ofd = -1;
+	}
+
 	if (ffd) {
 		close(ffd);
-		unlink(outfile_path);
+		unlink(logfile);
 	}
 }
 
-void log_message(int level, const char *fmt, ...)
+static void log_timestamp(int fd)
+{
+	time_t now = time(NULL);
+	struct tm *tm_now = localtime(&now);
+	const char *tm_fmt = "[%d-%02d-%02d %02d:%02d:%02d] ";
+
+	dprintf(fd, tm_fmt,
+		tm_now->tm_year + 1900,
+		tm_now->tm_mon + 1,
+		tm_now->tm_mday,
+		tm_now->tm_hour,
+		tm_now->tm_min,
+		tm_now->tm_sec);
+}
+
+void log_message(int feature, int level, const char *fmt, ...)
 {
 	va_list args;
+	int fd = -1;
 
-	if (level > verbose) {
-		if (usefifo && ffd) {
-			time_t now = time(NULL);
-			struct tm *tm_now = localtime(&now);
-			const char *tm_fmt = "[%d-%02d-%02d %02d:%02d:%02d] ";
-
-			va_start(args, fmt);
-			dprintf(ffd, tm_fmt,
-				tm_now->tm_year + 1900,
-				tm_now->tm_mon + 1,
-				tm_now->tm_mday,
-				tm_now->tm_hour,
-				tm_now->tm_min,
-				tm_now->tm_sec);
-			vdprintf(ffd, fmt, args);
-			va_end(args);
-		}
-		return;
-	}
-
-	int len = 0;
-	char *fmtptr = NULL;
-
-	va_start(args, fmt);
-	len = vsnprintf(fmtptr, 0, fmt, args);	/* Flawfinder: ignore */
-	va_end(args);
-	if (len < 0 || len > 1023)
+	if (!(BIT(feature) & features))
 		return;
 
-	char fmtstr[len + 1];
+	if (level > loglevel)
+		return;
 
 	va_start(args, fmt);
-	len = vsnprintf(fmtstr, len + 1, fmt, args);	/* Flawfinder: ignore */
-	if (len < 0 || len > 1023)
-		goto out;
+	if (syslogging && level >= 0)
+		vsyslog(syslog_level[(loglevel > 3) ? 3 : loglevel], fmt, args);
 
-	if (syslogging && level >= 0) {
-		unsigned int max_level = sizeof(syslog_level) / sizeof(int) - 1;
+	if (logfile_isfifo && ffd > 0)
+		fd = ffd;
+	else if (ofd >= 0)
+		fd = ofd;
 
-		vsyslog(syslog_level[(level <= max_level) ? level : max_level],
-				fmtstr, args);
+	if (fd != -1) {
+		log_timestamp(fd);
+		dprintf(fd, "[%d]: ", getpid());
+		vdprintf(fd, fmt, args);
 	}
 
-	if (outfile)
-		vfprintf(outfile, fmtstr, args);	/* Flawfinder: ignore */
-
-	if (usefifo && ffd)
-		vdprintf(ffd, fmtstr, args);
-out:
 	va_end(args);
 }
 

@@ -7969,8 +7969,9 @@ static void agent_ackq_delete_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
 	cmdu_free(cmdu);
 }
 
-void run_agent(void)
+void run_agent(void *opts)
 {
+	struct log_options *lopts = (struct log_options *)opts;
 	struct agent *w;
 	struct ubus_context *ctx;
 	sigset_t base_mask;
@@ -7984,9 +7985,11 @@ void run_agent(void)
 	w = calloc(1, sizeof(*w));
 	if (!w)
 		return;
-
 	this_agent = w;
-	dbg("Starting wifi_agent... (&agent = %p)\n", w);
+
+	memcpy(&w->lopts, lopts, sizeof(*lopts));
+	restart_logging(&w->lopts);
+	agnt_info(LOG_MISC, "Starting wifi_agent... (&agent = %p)\n", w);
 
 	agent_init_defaults(w);
 
@@ -7999,6 +8002,7 @@ void run_agent(void)
 	if (!ctx) {
 		err("Failed to connect to ubus\n");
 		free(w);
+		stop_logging();
 		return;
 	}
 
@@ -8177,6 +8181,7 @@ void run_agent(void)
 out_ubus:
 	ubus_free(ctx);
 	free(w);
+	stop_logging();
 }
 
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc)

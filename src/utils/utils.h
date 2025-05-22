@@ -29,6 +29,9 @@ struct json_object;
 
 #define BIT1(m, x)      ((x >> m) & 0x0001)
 
+#define foreach_token_r(t, tokens, saveptr, delim)	\
+	for ((t = strtok_r(tokens, delim, &saveptr)); t; (t = strtok_r(NULL, delim, &saveptr)))
+
 unsigned char *hwaddr_aton(const char *macstr, unsigned char *mac);
 char *hwaddr_ntoa(const unsigned char *mac, char *macstr);
 int hwaddr_from_ip(char *ifname, char *ipstr, unsigned char *hw);

@@ -2210,7 +2210,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 {
 	enum {
 		A_ENABLED,
-		A_DEBUG,
 		A_PROFILE,
 		A_BRCM_SETUP,
 		/*A_CONFIGURED,*/
@@ -2242,7 +2241,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
-		{ .name = "debug", .type = UCI_TYPE_STRING },
 		{ .name = "profile", .type = UCI_TYPE_STRING },
 		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
 		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
@@ -2278,12 +2276,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_ENABLED])
 		a->enabled = atoi(tb[A_ENABLED]->v.string) == 1 ? true : false;
-
-	if (tb[A_DEBUG]) {
-		a->debug_level = atoi(tb[A_DEBUG]->v.string);
-		if (verbose < a->debug_level)
-			verbose = a->debug_level;
-	}
 
 	if (tb[A_PROFILE])
 		a->map_profile = atoi(tb[A_PROFILE]->v.string);

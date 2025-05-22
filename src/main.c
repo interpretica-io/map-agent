@@ -19,17 +19,14 @@
 #include "utils/debug.h"
 #include "utils/utils.h"
 
-extern void run_agent(void);
+extern void run_agent(void *opts);
 
 const char *PROG_NAME = "mapagent";
-int verbose = 2;
-bool syslogging;
 bool usefifo;
-int trace_alloc;
 const char *ubus_socket;
-const char *outfile_path;
 const char *pidfile;
 bool daemonize = true;
+bool syslogging;
 
 void usage(char *prog)
 {
@@ -50,17 +47,25 @@ void usage(char *prog)
 int main(int argc, char **argv)
 {
 	int ch;
+	struct log_options lopts = {
+		.logfile = NULL,
+		.logfile_isfifo = false,
+		.syslogging = false,
+		.level = DEFAULT_LOGLEVEL,
+		.features = LOG_FEATURE_ALL,
+	};
 
-	while ((ch = getopt(argc, argv, "hlfcdvms:o:p:")) != -1) {
+	while ((ch = getopt(argc, argv, "hlfdvs:o:p:")) != -1) {
 		switch (ch) {
 		case 's':
 			ubus_socket = optarg;
 			break;
 		case 'v':
-			verbose++;
+			if (lopts.level < LOGLEVEL_MAX)
+				lopts.level++;
 			break;
 		case 'l':
-			syslogging = true;
+			lopts.syslogging = true;
 			break;
 		case 'd':
 			daemonize = false;
@@ -69,13 +74,10 @@ int main(int argc, char **argv)
 			pidfile = optarg;
 			break;
 		case 'o':
-			outfile_path = optarg;
-			break;
-		case 'm':
-			trace_alloc = 1;
+			lopts.logfile = optarg;
 			break;
 		case 'f':
-			usefifo = true;
+			lopts.logfile_isfifo = true;
 			break;
 		case 'h':
 			usage(argv[0]);
@@ -85,15 +87,13 @@ int main(int argc, char **argv)
 		}
 	}
 
-	if (daemonize && !outfile_path)
-		syslogging = true;
+	if (daemonize && !lopts.logfile)
+		lopts.syslogging = true;
 
 	if (daemonize)
 		do_daemonize(pidfile);
 
-	start_logging();
-	run_agent();
-	stop_logging();
+	run_agent(&lopts);
 
 	return 0;
 }

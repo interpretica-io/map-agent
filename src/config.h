@@ -52,9 +52,6 @@ enum steer_action {
 #define IFNAMSIZ 16
 #endif
 
-/* defined in main.c */
-extern int verbose;
-
 struct wsc_ext;
 struct wifi_radio_element;
 
@@ -250,7 +247,6 @@ struct agent_extension_config {
 
 struct agent_config {
 	bool enabled;
-	int debug_level;
 	enum runfreq runfreq;
 	struct list_head radiolist;
 	struct list_head aplist;  /* list of netif_apcfg */
