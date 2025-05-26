@@ -8,7 +8,6 @@
 #include <easy/utils.h>
 #include <easy/if_utils.h>
 #include <linux/if_bridge.h>
-#include <net/if.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <wifidefs.h>
@@ -17,7 +16,7 @@ struct agent;
 struct nl_sock;
 
 struct ts_iface {
-	char name[IFNAMSIZ];
+	char name[16];
 	uint16_t vid;
 	int ifi_index;
 	struct bridge_vlan_info cur_vinfo[MAX_VIDS];

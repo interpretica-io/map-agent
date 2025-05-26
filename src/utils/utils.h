@@ -187,6 +187,8 @@ int remove_uint8_duplicates(uint8_t *arr, int length);
 #define TS_VID_INVALID 0x0FFF
 bool is_vid_valid(unsigned int vid);
 
+uint8_t rssi_to_rcpi(int rssi);
+
 #define blobmsg_add_macaddr(b, f, v)	\
 do {					\
 	char _vstr[18] = {0};		\

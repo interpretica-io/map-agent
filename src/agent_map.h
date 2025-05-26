@@ -521,7 +521,6 @@ struct netif_ap *wifi_get_first_available_ifname(struct agent *a, struct wifi_ra
 
 
 uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu);
-int agent_send_cmdu_ubus(struct agent *a, struct cmdu_buff *cmdu);
 int send_channel_sel_response(void *agent, struct cmdu_buff *cmdu,
 		struct channel_response *rec_cmdu, uint32_t channel_response_nr);
 int agent_fill_radio_max_preference(void *agent,

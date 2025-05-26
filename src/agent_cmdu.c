@@ -39,13 +39,12 @@
 
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
-		struct wifi_radio_element *radio, uint8_t profile)
+		uint8_t ieee1905band, uint8_t profile)
 {
-	struct cmdu_buff *frm = NULL;
-	int ret = 0;
-	uint8_t band = 0;
-	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+	struct cmdu_buff *frm = NULL;
+	uint16_t mid = 0;
+	int ret = 0;
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH, &mid);
 	if (!frm) {
@@ -63,10 +62,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	if (ret)
 		goto out;
 
-	band = wifi_band_to_ieee1905band(radio->band);
-	trace("radio band = %d, band = %d\n", radio->band, band);
-
-	ret = agent_gen_autoconf_freq_band(a, frm, band);
+	ret = agent_gen_autoconf_freq_band(a, frm, ieee1905band);
 	if (ret)
 		goto out;
 
@@ -102,7 +98,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	memcpy(frm->origin, origin, 6);
 	cmdu_put_eom(frm);
 
-	dbg("%s:%d: radio = %s\n", __func__, __LINE__, radio->name);
+	dbg("%s:%d: band = 0x%x\n", __func__, __LINE__, ieee1905band);
 	return frm;
 out:
 	cmdu_free(frm);
@@ -1736,7 +1732,8 @@ error:
 	return NULL;
 }
 
-struct cmdu_buff *agent_gen_topology_discovery(struct agent *a)
+struct cmdu_buff *agent_gen_topology_discovery(struct agent *a, uint8_t *almac,
+					       uint8_t *macaddr)
 {
 	struct cmdu_buff *frm = NULL;
 	uint16_t mid = 0;
@@ -1749,11 +1746,11 @@ struct cmdu_buff *agent_gen_topology_discovery(struct agent *a)
 		return NULL;
 	}
 
-	ret = agent_gen_al_mac(a, frm, a->almac);
+	ret = agent_gen_al_mac(a, frm, almac);
 	if (ret)
 		goto out;
 
-	ret = agent_gen_mac(a, frm, a->almac);
+	ret = agent_gen_mac(a, frm, macaddr);
 	if (ret)
 		goto out;
 

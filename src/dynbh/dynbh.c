@@ -1,7 +1,7 @@
+#ifdef DYNBH
 #include "dynbh.h"
 
 #include <1905_tlvs.h>
-#include <cmdu.h>
 #include <easy/if_utils.h>
 #include <easy/utils.h>
 #include <easymesh.h>
@@ -20,477 +20,420 @@
 #include <ubusmsg.h>
 #include <linux/if.h>
 
-#include "dbh_config.h"
-#include "dbh_nl.h"
+#include "agent.h"
+#include "agent_cmdu.h"
+#include "agent_map.h"
+#include "agent_ubus.h"
+#include "agent_tlv.h"
+#include "backhaul.h"
+#include "1905_ubus.h"
+#ifdef PERSIST_CONTROLLER
+#include "dynbh_config.h"
+#endif
+#include "dynbh_nl.h"
+#include "dynbh_ubus.h"
 #include "../utils/utils.h"
 
-#define DBH_MAX_ETHPORTS 16
 
 #ifndef BIT
 #define BIT(n)	(1U << (n))
 #endif
 
-const char *PROG_NAME = "dynbhd";
-bool syslogging;
-bool usefifo;
-const char *outfile_path;
-const char *objname;
-
-#define map_plugin			IEEE1905_OBJECT_MULTIAP
-#define HEARTBEAT_PROBE_TIMEOUT 	30
+#define HEARTBEAT_PROBE_TIMEOUT 	60
 #define APCONF_MAX_RETRIES 		5
 #define APCONF_INTERVAL 		2
 
+static struct ethport *dynbh_get_ethport_by_mid(struct dynbh_ctx *ctx, uint16_t mid);
 
-/**
- * disconnect & disable bstas
- * create /var/run/multiap/map.agent.bsta_global_disable
- * write active iface to /var/run/multiap/ file
- */
-static void link_up(struct ethport *port)
+bool dynbh_is_enabled(struct agent *a)
 {
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api up %s", port->ifname);
-	runCmd("/lib/wifi/multiap set_uplink eth %s", port->ifname);
+	return a->cfg.cscfg->local == false;
 }
 
-/**
- * remove /var/run/multiap/map.agent.bsta_global_disable
- * enable all bstas
- */
-static void link_down(void)
+static bool is_loop(struct ethport *port)
 {
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api down");
+	return (port->state == PORT_STATE_LOOP);
 }
 
+static bool is_uplink(struct ethport *port)
+{
+	return (port->state == PORT_STATE_UPLINK);
+}
+
+static bool is_connected(struct ethport *port)
+{
+	return (port->operstate == IF_OPER_UP);
+}
+
+const char *port_state_to_str(enum dynbh_port_state state)
+{
+	switch (state) {
+	case PORT_STATE_DISCOVERY:
+		return "discovery";
+	case PORT_STATE_UPLINK:
+		return "uplink";
+	case PORT_STATE_LAN:
+		return "lan";
+	case PORT_STATE_LOOP:
+		return "loop";
 #ifdef PERSIST_CONTROLLER
-static void controller_discovery_persist(void)
-{
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api persist_cntlr");
-}
-
-static void controller_discovery_disable(void)
-{
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	runCmd("/lib/wifi/dynbhd/api disable_cntlr");
-}
-
-static int controller_discovery_dhcp(void)
-{
-	char rc[2] = {0};
-
-	fprintf(stderr, "|%s:%d|\n", __func__, __LINE__);
-	chrCmd(rc, 2, "/lib/wifi/dynbhd/api dhcp_discovery");
-
-	return atoi(rc);
-}
+	case PORT_STATE_DHCP_SERVER:
+		return "dhcp_server";
 #endif
-
-void delif(struct ethport *port)
-{
-	runCmd("/lib/wifi/dynbhd/api bridge_delif %s", port->ifname);
-	runCmd("ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", port->ifname);
-	fprintf(stderr, "brctl delif %s %s\n", port->ctx->al_bridge, port->ifname);
+	default:
+		break;
+	}
+	return "unknown";
 }
 
-void addif(struct ethport *port)
+const char *dynbh_mode_to_str(enum cntlr_discovery_mode mode)
 {
+	switch (mode) {
+	case DYNAMIC_CNTLR_MODE_AUTO:
+		return "auto";
+	case DYNAMIC_CNTLR_MODE_DISABLED:
+		return "disabled";
+	case DYNAMIC_CNTLR_MODE_CONTROLLER:
+		return "controller";
+	default:
+		break;
+	}
+	return "unknown";
+}
+
+enum cntlr_discovery_mode dynbh_str_to_mode(const char *mode)
+{
+	if (!strncmp(mode, "auto", 4))
+		return DYNAMIC_CNTLR_MODE_AUTO;
+	else if (!strncmp(mode, "disabled", 8))
+		return DYNAMIC_CNTLR_MODE_DISABLED;
+	else if (!strncmp(mode, "controller", 10))
+		return DYNAMIC_CNTLR_MODE_CONTROLLER;
+	return DYNAMIC_CNTLR_MODE_UNKNOWN;
+}
+
+static void dynbh_send_topo_discovery(struct agent *a, struct ethport *port)
+{
+	struct cmdu_buff *cmdu;
+
+	cmdu = agent_gen_topology_discovery(a, a->almac, port->macaddr);
+	if (cmdu) {
+		uint16_t mid = 0;
+
+		ieee1905_ubus_send_al_cmdu(a->ubus_ctx, cmdu, &mid,
+					   port->ifname, a->pvid);
+		cmdu_free(cmdu);
+	}
+}
+
+static void dynbh_start_discovery(struct agent *a, struct ethport *port)
+{
+	agnt_dbg(LOG_DYNBH, "%s: ===> port:%s\n", __func__, port->ifname);
+
+	if (!is_uplink(port)) {
+		br_delif(a->cfg.al_bridge, port->ifname);
+		port->state = PORT_STATE_DISCOVERY;
+	}
+
+	i1905_addif(a, port);
+	dynbh_send_topo_discovery(a, port);
+}
+
+static void dynbh_stop_discovery(struct agent *a, struct ethport *port)
+{
+	agnt_dbg(LOG_DYNBH, "%s: ===> port:%s\n", __func__, port->ifname);
+
 	if (if_isbridge_interface(port->ifname))
 		return;
 
-	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", port->ifname);
-	runCmd("/lib/wifi/dynbhd/api bridge_addif %s", port->ifname);  /* add back to bridge */
-	fprintf(stderr, "cmd: brctl addif %s %s\n", port->ctx->al_bridge, port->ifname); /* add back to bridge */
-}
-
-struct ethport *ethport_by_ifname(struct dynbh_ctx *p,
-		const char *ifname)
-{
-	struct ethport *port = NULL;
-
-	list_for_each_entry(port, &p->ethportlist, list) {
-		if (!strncmp(port->ifname, ifname, 16))
-			return port;
-	}
-
-	return NULL;
-}
-
-struct ethport *ethport_by_mid(struct dynbh_ctx *p, uint16_t mid)
-{
-	struct ethport *port = NULL;
-
-	fprintf(stderr, "%s %d mid %d\n", __func__, __LINE__, mid);
-
-	list_for_each_entry(port, &p->ethportlist, list) {
-		int i;
-
-		for (i = 0; i < port->num_mid; i++) {
-			fprintf(stderr, "%s %d mid[%d] %d\n", __func__, __LINE__, i, port->mid[i]);
-
-			if (port->mid[i] == mid)
-				return port;
-		}
-	}
-
-	return NULL;
-}
-
-/* if link times out, no loop was found */
-static void bridge_readd(atimer_t *t)
-{
-	struct ethport *port = container_of(t, struct ethport,
-			bridge_add);
-	int timeout = 5 * port->retries;
-
-	if (port->active_uplink)
-		link_down();
-
-	fprintf(stderr, "|%s:%d| link timed out for iface:%s mid:%d, %d, add back to bridge\n", __func__, __LINE__, port->ifname, port->mid[0], port->mid[1]);
-	port->loop = false;
-	port->active_uplink = false;
-	addif(port);
-
-	port->num_mid = 0;
-
-	if (timeout > HEARTBEAT_PROBE_TIMEOUT)
-		timeout = HEARTBEAT_PROBE_TIMEOUT;
-
-	fprintf(stderr, "|%s:%d| timeout = %d\n", __func__, __LINE__, timeout);
-
-	port->retries++;
-	timer_set(&port->send_apconf, timeout * 1000);
-	timer_set(&port->bridge_add,
-		  ((APCONF_MAX_RETRIES * APCONF_INTERVAL) + timeout) * 1000);
+	i1905_delif(a, port);
 #ifdef PERSIST_CONTROLLER
-	if (port->ctx->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO) {
-		int t;
-		time_t now;
+	if_setaddr(port->ifname, "0.0.0.0");
+#endif
+	br_addif(a->cfg.al_bridge, port->ifname);
+	dynbh_send_topo_discovery(a, port);
+}
 
-		/* Schedule DHCP Discovery after random time chosen
-		 * from a 3s time window to reduce chance of different devices
-		 * starting own controller at the same time.
-		 * This corner case is only hit if the discovery sequence is
-		 * started at the same time.
-		 */
-		srand(time(&now));
-		t = rand() % 3000;
-		timer_set(&port->send_dhcp_discovery, t);
+static void dynbh_unset_eth_uplink(struct agent *a)
+{
+	agnt_dbg(LOG_DYNBH, "%s: ===>\n", __func__);
+	agent_exec_platform_scripts("unset_uplink eth");
+#ifdef AGENT_ISLAND_PREVENTION
+	if (a->cfg.island_prevention)
+		wifiagent_toggle_fh(a, false, "all", true);
+#endif
+	dynbh_bsta_scan_on_enabled(a);
+}
+
+static void dynbh_set_eth_uplink(struct agent *a, struct ethport *port)
+{
+	char fmt[64] = {0};
+
+	agnt_info(LOG_DYNBH, "%s: port:%s is uplink\n", __func__, port->ifname);
+
+	agent_exec_platform_scripts("bstas_down");
+
+	snprintf(fmt, sizeof(fmt), "set_uplink eth %s " MACFMT, port->ifname, MAC2STR(port->macaddr)); /* Flawfinder: ignore */
+	agent_exec_platform_scripts(fmt);
+
+#ifdef AGENT_ISLAND_PREVENTION
+	if (a->cfg.island_prevention)
+		wifiagent_toggle_fh(a, true, "all", true);
+#endif
+	agnt_dbg(LOG_DYNBH, "%s: Scheduling next ACS in 1 second\n", __func__);
+	timer_set(&a->autocfg_dispatcher, 1 * 1000);
+	timestamp_update(&a->eth_connect_t);
+	port->state = PORT_STATE_UPLINK;
+}
+
+static void dynbh_set_loop(struct agent *a, struct ethport *port)
+{
+	if (if_isbridge_interface(port->ifname))
+		br_delif(a->cfg.al_bridge, port->ifname);
+
+	i1905_delif(a, port);
+	port->state = PORT_STATE_LOOP;
+}
+
+
+#ifdef PERSIST_CONTROLLER
+static void controller_discovery_persist(struct agent *a)
+{
+	agent_exec_platform_scripts("persist_cntlr");
+	dynbh_config_set_controller_select(DYNAMIC_CNTLR_MODE_CONTROLLER, true, true);
+
+	agent_config_reload(a);
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	if (is_local_cntlr_available()
+	    && !is_local_cntlr_running()
+	    && a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER) {
+		agent_reload_local_cntlr(a, true);
 	}
+#endif
 #endif
 }
 
-/* callback to send ap autoconfig search */
-static void send_apconf_cb(atimer_t *t)
+static void controller_discovery_disable(struct agent *a)
 {
-	struct ethport *port = container_of(t, struct ethport, send_apconf);
-	char mid[16] = {0};
+	dynbh_config_set_controller_select(DYNAMIC_CNTLR_MODE_DISABLED, false, false);
+	agent_config_reload(a);
+}
 
-	fprintf(stderr, "|%s:%d| sending query num %d for ifname:%s alid:%s \n", __func__, __LINE__, (port->num_mid+1), port->ifname, port->ctx->alidstr);
-	runCmd("[ -n \"$(ubus list ieee1905.al.%s)\" ] || ubus call ieee1905 add_interface '{\"ifname\":\"%s\"}'", port->ifname, port->ifname);
+static void controller_discovery_send_dhcp(const char *ifname)
+{
+	char fmt[64] = {0};
 
-/*
-ubus call ieee1905 cmdu '{"ifname":"eth0", "dst":"01:80:C2:00:00:13", "type":7, "mid":0, "data":"010006A6CEDA6DAF8412s0d0001000e00010080000201018100020100b3000102000000"}'
-*/
-	chrCmd(mid, 16, "ubus call ieee1905.al.%s cmdu '{\"dst\":\"01:80:C2:00:00:13\", \"type\":7, \"mid\":0, \"data\":\"010006%12s0d0001000e00010080000201018100020100b3000102000000\"}' | grep mid | cut -d' ' -f2", port->ifname, port->ctx->alidstr);
-	runCmd("ubus list ieee1905.al.%s", port->ifname);
-	fprintf(stderr, "mid = %s\n", mid);
-	errno = 0;
-	port->mid[port->num_mid] = (uint16_t) strtoul(mid, NULL, 10);
-	if (errno) {
-		fprintf(stderr, "Invalid mid value: %s\n", mid);
-		port->mid[port->num_mid] = 0;
-	}
-	fprintf(stderr, "mid[%d] = %u\n", port->num_mid, port->mid[port->num_mid]);
+	snprintf(fmt, sizeof(fmt), "dhcp_discovery %s", ifname);
+	agent_exec_platform_scripts(fmt);
+}
+#endif
+
+static uint16_t ethport_send_autoconf_search(struct agent *a, struct ethport *port)
+{
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+
+	agnt_dbg(LOG_DYNBH, "%s: sending autoconf search (num:%d) for port:%s\n",
+		 __func__, (port->num_mid+1), port->ifname);
+	i1905_addif(a, port);
+
+	cmdu = agent_gen_ap_autoconfig_search(a, 0x01, 0x03);
+	ieee1905_ubus_send_al_cmdu(a->ubus_ctx, cmdu, &mid, port->ifname, a->pvid);
+
+	port->mid[port->num_mid] = mid;
 	if (port->num_mid < 31)
 		port->num_mid++;
 
-	if (port->num_mid < APCONF_MAX_RETRIES)
-		timer_set(&port->send_apconf, 2000);
+	return mid;
 }
 
 #ifdef PERSIST_CONTROLLER
-/* callback to do DHCP discovery */
-static void send_dhcp_discovery_cb(atimer_t *t)
+static bool has_dhcp_ip4(struct agent *a, const char *ifname)
 {
-	struct ethport *port = container_of(t, struct ethport,
-					  send_dhcp_discovery);
-	int rc;
+	struct ip_address ips[32] = {0};
+        int num_ipaddrs = 32;
+        int ret, i;
 
-	port->dhcp_retries++;
-
-	if (port->ctx->discovery_mode != DYNAMIC_CNTLR_MODE_AUTO)
-		return;
-
-
-	/* send DHCP discovery periodically before determining
-	 * the dynamic controller role
-	 * if DHCP lease is acquired, assign persistent controller mode
-	 * if DHCP is not acquired after 3 tries, then assume link is not
-	 * uplink and take no action
-	 */
-
-	fprintf(stderr, "%s: sending dhcp discovery num:%d\n", __func__, port->dhcp_retries);
-
-	rc = controller_discovery_dhcp();
-	if (rc) {
-		if (port->dhcp_retries < 3)
-			timer_set(&port->send_dhcp_discovery, 1 * 1000);
-	} else {
-		controller_discovery_persist();
-		port->ctx->discovery_mode = DYNAMIC_CNTLR_MODE_CONTROLLER;
-	}
-}
-#endif
-
-
-/* check for eth uplink existence */
-static bool is_backhaul_type_eth(void)
-{
-	struct blob_buf bk = { 0 };
-	char *type;
-	struct blob_attr *tb[4];
-	static const struct blobmsg_policy bk_attr[4] = {
-		[0] = { .name = "type", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "backhaul_device_id", .type = BLOBMSG_TYPE_TABLE },
-		[3] = { .name = "backhaul_device_macaddr", .type = BLOBMSG_TYPE_TABLE },
-	};
-
-	blob_buf_init(&bk, 0);
-
-	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		fprintf(stderr, "Failed to parse %s\n", MAP_UPLINK_PATH);
-		goto out;
+        ret = if_getaddrs(ifname, ips, &num_ipaddrs);
+        if (ret || num_ipaddrs <= 0)
+		return false;
+	for (i = 0; i < num_ipaddrs; i++) {
+		if (ips[i].family == AF_INET)
+			return true;
 	}
 
-	blobmsg_parse(bk_attr, 4, tb, blob_data(bk.head), blob_len(bk.head));
-
-	if (!tb[0])
-		goto out;
-
-	type = blobmsg_data(tb[0]);
-
-	fprintf(stderr, "---- type = %s ------\n", type);
-
-	blob_buf_free(&bk);
-
-	return !strncmp(type, "eth", 4);
-out:
-	blob_buf_free(&bk);
 	return false;
 }
 
-void dynbh_handle_port_down(struct dynbh_ctx *priv, struct ethport *port)
+/* callback to do DHCP discovery */
+static int ethport_send_dhcp_discovery(struct agent *a, struct ethport *port)
 {
-	timer_del(&port->send_apconf);
-	timer_del(&port->bridge_add);
-	port->connected = false;
-	port->loop = false;
+	int rc = 0;
+
+	if (agent_is_bsta_connected(a)) {
+		controller_discovery_disable(a);
+		return -1;
+	}
+
+	agnt_dbg(LOG_DYNBH, "%s: sending dhcp discovery for port:%s\n",
+		 __func__, port->ifname);
+	controller_discovery_send_dhcp(port->ifname);
+	return rc;
+}
+
+static void ethport_set_dhcp_server(struct agent *a, struct ethport *port)
+{
+	port->state = PORT_STATE_DHCP_SERVER;
+
+	agnt_info(LOG_DYNBH, "%s: port:%s has dhcp server but no controller\n",
+		 __func__, port->ifname);
+
+	i1905_delif(a, port);
+	if_setaddr(port->ifname, "0.0.0.0");
+	br_addif(a->cfg.al_bridge, port->ifname);
+	controller_discovery_persist(a);
+}
+#endif
+
+static void ethport_set_lan(struct agent *a, struct ethport *port)
+{
+	if (is_uplink(port))
+		dynbh_unset_eth_uplink(a);
+	port->state = PORT_STATE_LAN;
+
+	agnt_info(LOG_DYNBH, "%s: port:%s is lan\n", __func__, port->ifname);
+
+	dynbh_stop_discovery(a, port);
+
+	port->num_mid = 0;
+	port->discovery_attempts++;
+}
+
+/* callback to send ap autoconfig search */
+static void ethport_discovery_cb(atimer_t *t)
+{
+	struct ethport *port = container_of(t, struct ethport, port_discovery);
+	struct agent *a = container_of(port->ctx, struct agent, dbh);
+	float timeout = 15 * port->discovery_attempts;
+
+	if (timeout > HEARTBEAT_PROBE_TIMEOUT) {
+		/* trigger keep-alive heartbeat at least once per minute */
+		timeout = HEARTBEAT_PROBE_TIMEOUT;
+	}
+
+	if (port->num_mid < APCONF_MAX_RETRIES) {
+		/* trigger autoconf search to detect controller */
+		ethport_send_autoconf_search(a, port);
+
+		timeout = APCONF_INTERVAL;
+#ifdef PERSIST_CONTROLLER
+		if (port->state == PORT_STATE_DISCOVERY)
+			ethport_send_dhcp_discovery(a, port);
+#endif
+	}
+#ifdef PERSIST_CONTROLLER
+	else if (a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO &&
+		 has_dhcp_ip4(a, port->ifname)) {
+		ethport_set_dhcp_server(a, port);
+		controller_discovery_send_dhcp(a->cfg.al_bridge);
+	}
+#endif
+	else {
+		/* port did not have controller (or DHCP server) */
+		if (port->state == PORT_STATE_DISCOVERY)
+			ethport_set_lan(a, port);
+		else {
+			port->num_mid = 0;
+			port->discovery_attempts++;
+		}
+	}
+
+	timer_set(&port->port_discovery, timeout * 1000);
+}
+
+void dynbh_port_disconnected(struct agent *a, struct ethport *port)
+{
+	struct dynbh_ctx *priv = &a->dbh;
+
+	agnt_dbg(LOG_DYNBH, "%s: port:%s disconnected (is_uplink:%d)\n", __func__,
+		 port->ifname, is_uplink(port));
+
+	timer_del(&port->port_discovery);
 
 	if (!if_isbridge_interface(port->ifname))
-		addif(port);
+		dynbh_stop_discovery(a, port);
 
-	if (port->active_uplink) {
+	if (is_uplink(port)) {
 		struct ethport *p = NULL;
 		bool found = false;
 
-		port->active_uplink = false;
-
 		list_for_each_entry(p, &priv->ethportlist, list) {
-			if (!p->loop)
+			if (!is_loop(p))
 				continue;
 
-			addif(p);
-			runCmd("/lib/wifi/multiap set_uplink eth %s", p->ifname);
-			p->loop = false;
-			p->active_uplink = true;
+			dynbh_set_eth_uplink(a, p);
+			dynbh_stop_discovery(a, p);
 			found = true;
 		}
 
-		if (!found) {
-			link_down();
-			runCmd("/lib/wifi/multiap unset_uplink eth");
-		}
+		if (!found)
+			dynbh_unset_eth_uplink(a);
 	}
+	port->state = PORT_STATE_UNKNOWN;
 }
 
-void dynbh_handle_port_up(struct ethport *port)
+void dynbh_port_connected(struct agent *a, struct ethport *port)
 {
-	port->connected = true;
+	agnt_trace(LOG_DYNBH, "%s: ===>\n", __func__);
 
-	/* immediately send apconf search */
-	port->retries = 1;
+	port->discovery_attempts = 1;
 	port->num_mid = 0;
-#ifdef PERSIST_CONTROLLER
-	port->dhcp_retries = 0;
-#endif
-	timer_set(&port->send_apconf, 0);
-	/* re-add iface to bridge in 10s if no answer */
-	timer_set(&port->bridge_add, (APCONF_MAX_RETRIES * APCONF_INTERVAL) * 1000);
+	/* immediately send apconf search */
+	timer_set(&port->port_discovery, 0);
 
-	/* remove iface from brdige */
-	delif(port);
+	dynbh_start_discovery(a, port);
 }
 
-struct ethport *alloc_ethport_search(struct dynbh_ctx *priv,
-		char *ifname)
+static void dynbh_cntlr_found(struct agent *a, struct cmdu_buff *cmdu,
+			      struct ethport *port)
 {
-	struct ethport *port;
-	uint8_t operstate;
+	int timeout = HEARTBEAT_PROBE_TIMEOUT;
+	const char *ifname = port->ifname;
 
-	port = calloc(1, sizeof(struct ethport));
-	if (!port)
-		return NULL;
+	if (is_uplink(port) || is_loop(port)) {
+		agnt_trace(LOG_DYNBH, "port %s already known to be connected"\
+				      "to a controller\n", ifname);
+		goto out;
+	} else
+		agnt_info(LOG_DYNBH, "port %s is not known to have a controller\n",
+			  ifname);
 
-	port->ctx = priv;
-	strncpy(port->ifname, ifname, sizeof(port->ifname) - 1);
-	timer_init(&port->send_apconf, send_apconf_cb);
-	timer_init(&port->bridge_add, bridge_readd);
+	if (!agent_is_backhaul_type_eth()) {
+		/* if there is no active eth backhaul use this link as backhaul */
+		dynbh_set_eth_uplink(a, port);
+		dynbh_stop_discovery(a, port);
 #ifdef PERSIST_CONTROLLER
-	timer_init(&port->send_dhcp_discovery, send_dhcp_discovery_cb);
-#endif
-	list_add_tail(&port->list, &priv->ethportlist);
-
-	if_getoperstate(ifname, &operstate);
-	if (operstate == IF_OPER_UP)
-		dynbh_handle_port_up(port);
-
-	return port;
-}
-
-void free_ethport_search(struct ethport *port)
-{
-	timer_del(&port->send_apconf);
-	timer_del(&port->bridge_add);
-	list_del(&port->list);
-	free(port);
-}
-
-#ifdef PERSIST_CONTROLLER
-/* { "map.agent": {"event":"configuration","data":{"action":"reload","status":"success"}} }
- */
-/* mapagent event handler */
-static void mapagent_event_handler(void *agent, struct blob_attr *msg)
-{
-	char event[32] = {0};
-	struct dynbh_ctx *a = (struct dynbh_ctx *) agent;
-	struct blob_attr *tb[2];
-	static const struct blobmsg_policy ev_attr[2] = {
-		[0] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
-	};
-
-	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1])
-		return;
-
-	strncpy(event, blobmsg_data(tb[0]), sizeof(event) - 1);
-	if (!strncmp(event, "configuration", sizeof(event))) {
-		struct blob_attr *tb2[2];
-		char action[16] = {0};
-		static const struct blobmsg_policy conf_attrs[2] = {
-			[0] = { .name = "action", .type = BLOBMSG_TYPE_STRING },
-			[1] = { .name = "status", .type = BLOBMSG_TYPE_STRING },
-		};
-
-		blobmsg_parse(conf_attrs, 2, tb2,
-			      blobmsg_data(tb[1]), blobmsg_data_len(tb[1]));
-
-		if (!tb2[0] || !tb2[1]) {
-			fprintf(stderr, "|%s:%d| event parse error.\n", __func__, __LINE__);
-			return;
+		if (a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO) {
+			if_setaddr(port->ifname, "0.0.0.0");
+			controller_discovery_disable(a);
+			controller_discovery_send_dhcp(a->cfg.al_bridge);
 		}
-
-		strncpy(action, blobmsg_data(tb2[0]), sizeof(action) - 1);
-		if (!strncmp(action, "reload", sizeof(action))) {
-			if (is_local_cntlr_available()
-			    && !is_local_cntlr_running()
-			    && a->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER) {
-				set_value_by_string("mapcontroller",
-						    "controller", "enabled",
-						    "1", UCI_TYPE_STRING);
-				runCmd("/etc/init.d/mapcontroller reload");
-			}
-		}
-	}
-}
 #endif
-
-#ifdef PERSIST_CONTROLLER
-static void agent_event_handler(struct ubus_context *ctx,
-		struct ubus_event_handler *ev,
-		const char *type, struct blob_attr *msg)
-{
-	int i;
-	char *str;
-	struct dynbh_ctx *a = container_of(ev, struct dynbh_ctx, evh);
-	struct wifi_ev_handler {
-		const char *ev_type;
-		void (*handler)(void *ctx, struct blob_attr *ev_data);
-	} evs[] = {
-		{ "map.agent", mapagent_event_handler },
-	};
-
-
-	str = blobmsg_format_json(msg, true);
-	if (!str)
-		return;
-
-	fprintf(stderr, "[ &agent = %p ] Received [event = %s]  [val = %s]\n",
-			a, type, str);
-	for (i = 0; i < ARRAY_SIZE(evs); i++) {
-		if (!strcmp(type, evs[i].ev_type)) {
-			evs[i].handler(a, msg);
-			break;
-		}
+	} else {
+		agnt_info(LOG_DYNBH, "%s: active controller additionally found on port:%s, keep out of bridge to prevent a loop\n",
+			  __func__, port->ifname);
+		dynbh_set_loop(a, port);
 	}
 
-	free(str);
-}
-#endif
-
-static char *agent_get_backhaul_ifname(char *ifname)
-{
-	struct blob_buf bk = { 0 };
-	struct blob_attr *tb[1];
-	static const struct blobmsg_policy bk_attr[1] = {
-		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-	};
-
-	blob_buf_init(&bk, 0);
-
-        if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		fprintf(stderr, "Failed to parse %s\n", MAP_UPLINK_PATH);
-		goto out;
-        }
-
-	blobmsg_parse(bk_attr, 1, tb, blob_data(bk.head), blob_len(bk.head));
-
-	if (!tb[0])
-		goto out;
-
-	strncpy(ifname, blobmsg_data(tb[0]), 15);
-	ifname[15] = '\0';
-
-	blob_buf_free(&bk);
-	return ifname;
 out:
-	blob_buf_free(&bk);
-	return NULL;
+	port->discovery_attempts = port->num_mid = 0;
+	port->discovery_attempts++;
+	timer_set(&port->port_discovery, timeout * 1000);
 }
 
-static int handle_autoconfig_response(const char *ifname, uint8_t *src,
-				      uint8_t *from, uint16_t mid,
-				      struct cmdu_buff *rxdata, size_t rxlen,
-				      void *priv, void *cookie)
+int dynbh_handle_autoconfig_response(struct agent *a, struct cmdu_buff *cmdu)
 {
-	struct dynbh_ctx *p = (struct dynbh_ctx *) priv;
-	char almac_str[18] = {0};
-	struct ethport *port;
 	struct tlv_policy a_policy[] = {
 		[0] = {
 			.type = TLV_TYPE_SUPPORTED_ROLE,
@@ -510,112 +453,55 @@ static int handle_autoconfig_response(const char *ifname, uint8_t *src,
 		}
 	};
 	struct tlv *tv[4][TLV_MAXNUM] = {0};
-	bool has_cntlr = false;
-	int timeout = HEARTBEAT_PROBE_TIMEOUT;
+	char *ifname = cmdu->dev_ifname;
+	struct dynbh_ctx *priv = &a->dbh;
+	struct ethport *port;
+	uint16_t mid;
 	int ret;
 
-	fprintf(stderr, "mapclient: %s ===>\n", __func__);
-
-	ret = cmdu_parse_tlvs(rxdata, tv, a_policy, 4);
-	if (ret) {
-		fprintf(stderr, "%s: parse_tlv failed\n", __func__);
-		return -1;
-	}
-
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[3][0]) {
-		fprintf(stderr, "malformed data %d %d %d %d\n", !!tv[0][0], !!tv[1][0], !!tv[2][0], !!tv[3][0]);
-		return -1;
-	}
-
-	if (tv[1][0]->data[0] > 0) {
-		int i;
-
-		for (i = 0; i < tv[1][0]->data[0]; i++) {
-			if (tv[1][0]->data[(i+1)] ==
-					SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-				has_cntlr = true;
-				break;
-			}
-		}
-	}
-	if (!has_cntlr) {
-		fprintf(stderr, "Response did not support controller!\n");
-		return -1;
-	}
-
-
-	port = ethport_by_mid(p, mid);
+	mid = cmdu_get_mid(cmdu);
+	port = dynbh_get_ethport_by_mid(priv, mid);
 	if (!port) {
-		fprintf(stderr, "No matching mid found\n");
+		agnt_trace(LOG_DYNBH, "%s: no port with mid:%u found\n",
+			   __func__, mid);
 
-		port = ethport_by_ifname(p, ifname);
+		port = dynbh_get_ethport(priv, ifname);
 		if (!port) {
-			fprintf(stderr, "No interface matching %s found - no action\n", ifname);
+			agnt_trace(LOG_DYNBH, "%s: no port with ifname:%s found\n",
+				   __func__, ifname);
 			return -1;
-		} else if (port->active_uplink || port->loop) {
-			fprintf(stderr, "Interface %s already known to be connected to a controller - no action\n", ifname);
-			goto out;
-		} else {
-			fprintf(stderr, "Interface %s is not known to have a controller\n", ifname);
 		}
 	}
 
-	memcpy(port->backhaul_mac, src, 6);
-	memcpy(port->backhaul_device_id, from, 6);
-
-	if (!is_backhaul_type_eth()) {
-		/* if there is no active eth backhaul use this link as backhaul */
-		port->active_uplink = true;
-		port->loop = false;
-		link_up(port);
-		fprintf(stderr, "|%s:%d| Interface %s is active uplink\n", __func__, __LINE__, port->ifname);
-		addif(port);
-#ifdef PERSIST_CONTROLLER
-		if (port->ctx->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO) {
-			controller_discovery_disable();
-			port->ctx->discovery_mode = DYNAMIC_CNTLR_MODE_DISABLED;
-		}
-#endif
-		goto out;
-	} else if (port->active_uplink) {
-		char ul_ifname[16] = {0};
-
-		if (agent_get_backhaul_ifname(ul_ifname)) {
-			if (strncmp(ul_ifname, port->ifname, 16))
-				link_up(port);
-		} else
-			link_up(port);
-
-		fprintf(stderr, "|%s:%d| Interface %s is already known as active uplink\n", __func__, __LINE__, port->ifname);
-		goto out;
+	if (!is_connected(port)) {
+		agnt_info(LOG_DYNBH, "%s: port %s not yet known to be connected\n",
+			  __func__, port->ifname);
 	}
 
-	fprintf(stderr, "|%s:%d| active controller (%s) found for iface:%s mid:%d, keep out of bridge\n",
-			__func__, __LINE__, almac_str, port->ifname, mid);
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 4);
+	if (ret) {
+		agnt_err(LOG_DYNBH, "%s: parse_tlv failed\n", __func__);
+		return -1;
+	}
 
-	if (if_isbridge_interface(port->ifname))
-		runCmd("/lib/wifi/dynbhd/api bridge_delif %s", port->ifname);  /* add back to bridge */
+	if (!tv[1][0]) {
+		agnt_dbg(LOG_DYNBH, "%s: supported service tlv not included\n",
+			 __func__);
+		return -1;
+	}
 
-	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", port->ifname);
+	if (!agent_tlv_supported_service_is_controller(tv[1][0])) {
+		agnt_trace(LOG_DYNBH, "%s: Response did not support controller!\n",
+			   __func__);
+		return -1;
+	}
 
-	port->loop = true;
-out:
-	port->retries = port->num_mid = 0;
-	port->retries++;
-	timer_set(&port->send_apconf, timeout * 1000);
-	timer_set(&port->bridge_add,
-			((APCONF_INTERVAL * APCONF_MAX_RETRIES) + timeout) * 1000);
+	dynbh_cntlr_found(a, cmdu, port);
 	return 0;
 }
 
-static int handle_autoconfig_search(const char *ifname, uint8_t *src,
-				      uint8_t *from, uint16_t mid,
-				      struct cmdu_buff *rxdata, size_t rxlen,
-				      void *priv, void *cookie)
+int dynbh_handle_autoconfig_search(struct agent *a, struct cmdu_buff *cmdu)
 {
-	struct dynbh_ctx *p = (struct dynbh_ctx *) priv;
-	char almac_str[18] = {0};
-	struct ethport *port;
 	struct tlv_policy a_policy[] = {
 		[0] = { .type = TLV_TYPE_AL_MAC_ADDRESS_TYPE,
 			.present = TLV_PRESENT_ONE,
@@ -643,460 +529,154 @@ static int handle_autoconfig_search(const char *ifname, uint8_t *src,
 		},
 	};
 	struct tlv *tv[6][TLV_MAXNUM] = {0};
-	bool has_cntlr = false;
-	int timeout = HEARTBEAT_PROBE_TIMEOUT;
+	char *ifname = cmdu->dev_ifname;
+	struct dynbh_ctx *priv = &a->dbh;
+	struct ethport *port;
+	uint16_t mid;
 	int ret;
 
-	fprintf(stderr, "mapclient: %s ===>\n", __func__);
+	mid = cmdu_get_mid(cmdu);
+	port = dynbh_get_ethport_by_mid(priv, mid);
+	if (!port) {
+		agnt_trace(LOG_DYNBH, "%s: no port with mid:%u found\n",
+			   __func__, mid);
 
-	ret = cmdu_parse_tlvs(rxdata, tv, a_policy, 6);
+		port = dynbh_get_ethport(priv, ifname);
+		if (!port) {
+			agnt_trace(LOG_DYNBH, "%s: no port with ifname:%s found\n",
+				   __func__, ifname);
+			return -1;
+		}
+	}
+
+	if (!is_connected(port)) {
+		agnt_info(LOG_DYNBH, "%s: port %s not yet known to be connected\n",
+			  __func__, port->ifname);
+	}
+
+	ret = cmdu_parse_tlvs(cmdu, tv, a_policy, 6);
 	if (ret) {
-		fprintf(stderr, "%s: parse_tlv failed\n", __func__);
+		agnt_err(LOG_DYNBH, "%s: parse_tlv failed\n", __func__);
 		return -1;
 	}
 
-	if (!tv[0][0] || !tv[1][0] || !tv[2][0] || !tv[5][0]) {
-		fprintf(stderr, "malformed data %d %d %d %d\n", !!tv[0][0], !!tv[1][0], !!tv[2][0], !!tv[3][0]);
+	if (!tv[3][0]) {
+		agnt_dbg(LOG_DYNBH, "%s: supported service tlv not included\n",
+			 __func__);
 		return -1;
 	}
 
-	if (tv[3][0]->data[0] > 0) {
+	if (!agent_tlv_supported_service_is_controller(tv[3][0])) {
+		agnt_trace(LOG_DYNBH, "Response did not support controller!\n");
+		return -1;
+	}
+
+	dynbh_cntlr_found(a, cmdu, port);
+	return 0;
+}
+
+
+struct ethport *dynbh_get_ethport(struct dynbh_ctx *ctx,
+		const char *ifname)
+{
+	struct ethport *port = NULL;
+
+	list_for_each_entry(port, &ctx->ethportlist, list) {
+		if (!strncmp(port->ifname, ifname, sizeof(port->ifname)))
+			return port;
+	}
+
+	return NULL;
+}
+
+static struct ethport *dynbh_get_ethport_by_mid(struct dynbh_ctx *ctx, uint16_t mid)
+{
+	struct ethport *port = NULL;
+
+	list_for_each_entry(port, &ctx->ethportlist, list) {
 		int i;
 
-		for (i = 0; i < tv[3][0]->data[0]; i++) {
-			if (tv[3][0]->data[(i+1)] ==
-					SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-				has_cntlr = true;
-				break;
-			}
+		for (i = 0; i < port->num_mid; i++) {
+			if (port->mid[i] == mid)
+				return port;
 		}
 	}
-	if (!has_cntlr) {
-		fprintf(stderr, "Search did not support controller!\n");
-		return -1;
-	}
 
-
-	port = ethport_by_ifname(p, ifname);
-	if (!port) {
-		fprintf(stderr, "No interface matching %s found - no action\n", ifname);
-		return -1;
-	} else if (port->active_uplink || port->loop) {
-		fprintf(stderr, "Interface %s already known to be connected to a controller - no action\n", ifname);
-		return -1;
-	} else {
-		fprintf(stderr, "Interface %s is not known to have a controller\n", ifname);
-	}
-
-	memcpy(port->backhaul_mac, src, 6);
-	memcpy(port->backhaul_device_id, from, 6);
-
-	if (!is_backhaul_type_eth()) {
-		/* if there is no active eth backhaul use this link as backhaul */
-		port->active_uplink = true;
-		port->loop = false;
-		link_up(port);
-		fprintf(stderr, "|%s:%d| Interface %s is active uplink\n", __func__, __LINE__, port->ifname);
-		addif(port);
-#ifdef PERSIST_CONTROLLER
-		if (port->ctx->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO) {
-			controller_discovery_disable();
-			port->ctx->discovery_mode = DYNAMIC_CNTLR_MODE_DISABLED;
-		}
-#endif
-		goto out;
-	} else if (port->active_uplink) {
-		char ul_ifname[16] = {0};
-
-		if (agent_get_backhaul_ifname(ul_ifname)) {
-			if (strncmp(ul_ifname, port->ifname, 16))
-				link_up(port);
-		} else
-			link_up(port);
-
-		fprintf(stderr, "|%s:%d| Interface %s is already known as active uplink\n", __func__, __LINE__, port->ifname);
-		goto out;
-	}
-
-	fprintf(stderr, "|%s:%d| active controller (%s) found for iface:%s mid:%d, keep out of bridge\n",
-			__func__, __LINE__, almac_str, port->ifname, mid);
-
-	if (if_isbridge_interface(port->ifname))
-		runCmd("/lib/wifi/dynbhd/api bridge_delif %s", port->ifname);  /* add back to bridge */
-
-	runCmd("ubus call ieee1905 del_interface '{\"ifname\":\"%s\"}'", port->ifname);
-
-	port->loop = true;
-out:
-	port->retries = port->num_mid = 0;
-	port->retries++;
-	timer_set(&port->send_apconf, timeout * 1000);
-	timer_set(&port->bridge_add,
-			((APCONF_INTERVAL * APCONF_MAX_RETRIES) + timeout) * 1000);
-	return 0;
+	return NULL;
 }
 
-static int handle_1905_ack(const char *ifname, uint8_t *src,
-			   uint8_t *from, uint16_t mid,
-			   struct cmdu_buff *rxdata, size_t rxlen, void *priv,
-			   void *cookie)
+static struct ethport *dynbh_alloc_ethport(struct agent *a,
+					   struct dynbh_ctx *priv,
+					   char *ifname)
 {
-	fprintf(stderr, "mapclient: %s ===>\n", __func__);
-	return 0;
-}
-
-typedef int (*cmdu_handler_t)(const char *ifname, uint8_t *src, uint8_t *from,
-			      uint16_t mid, struct cmdu_buff *rxdata,
-			      size_t rxlen, void *priv, void *cookie);
-
-
-static const cmdu_handler_t i1905ftable[] = {
-	[0x00] = NULL,
-	[0x01] = NULL,
-	[0x02] = NULL,
-	[0x03] = NULL,
-	[0x04] = NULL,
-	[0x05] = NULL,
-	[0x06] = NULL,
-	[0x07] = handle_autoconfig_search,
-	[0x08] = handle_autoconfig_response,
-	[0x09] = NULL,
-	[0x0a] = NULL,
-};
-
-#define CMDU_TYPE_MAP_START	0x8000
-#define CMDU_TYPE_MAP_END	0x8001
-
-static const cmdu_handler_t mapclient_ftable[] = {
-	[0x00] = handle_1905_ack,
-};
-
-
-static int mapclient_handle_cmdu_notification(struct blob_attr *msg, struct dynbh_ctx *priv)
-{
-	static const struct blobmsg_policy cmdu_attrs[6] = {
-		[0] = { .name = "type", .type = BLOBMSG_TYPE_INT16 },
-		[1] = { .name = "mid", .type = BLOBMSG_TYPE_INT16 },
-		[2] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[3] = { .name = "source", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "origin", .type = BLOBMSG_TYPE_STRING },
-		[5] = { .name = "cmdu", .type = BLOBMSG_TYPE_STRING },
-	};
-	char in_ifname[16] = {0};
-	struct blob_attr *tb[6];
-	char src[18] = { 0 }, src_origin[18] = { 0 };
-	uint8_t *tlv = NULL;
-	char *tlvstr = NULL;
-	uint16_t type;
-	uint8_t srcmac[6], origin[6];
-	uint16_t mid = 0;
-	int len = 0;
-	struct cmdu_buff *cmdu;
-	int ret = 0;
-	int idx;
-	const cmdu_handler_t *f;
-
-	blobmsg_parse(cmdu_attrs, 6, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1])
-		return -1;
-
-	if (tb[0]) {
-		int t;
-
-		t = blobmsg_get_u16(tb[0]);
-		if (t < 0)
-			return -1;
-
-		type = (uint16_t)t;
-	}
-
-	if (tb[1])
-		mid = (uint16_t)blobmsg_get_u16(tb[1]);
-
-
-	if (tb[2])
-		strncpy(in_ifname, blobmsg_data(tb[2]), 15);
-
-	if (tb[3]) {
-		strncpy(src, blobmsg_data(tb[3]), 17);
-		hwaddr_aton(src, srcmac);
-	}
-
-	if (tb[4]) {
-		strncpy(src_origin, blobmsg_data(tb[4]), 17);
-		hwaddr_aton(src_origin, origin);
-	}
-
-
-	if (tb[5]) {
-		len = blobmsg_data_len(tb[5]) - 16;
-
-		tlvstr = calloc(1, len + 1);
-
-		if (!tlvstr)
-			return -1;
-
-		strncpy(tlvstr, (blobmsg_data(tb[5]) + 16), len);
-		len = (len - 1) / 2;
-		tlv = calloc(1, len);
-		if (!tlv) {
-			free(tlvstr);
-			return -1;
-		}
-
-		strtob(tlvstr, len, tlv);
-		free(tlvstr);
-	}
-
-	cmdu = cmdu_alloc_custom(type, &mid, in_ifname, srcmac, tlv, len);
-	if (!cmdu) {
-		fprintf(stderr, "%s: cmdu_alloc_custom() failed!\n", __func__);
-		if (tlv)
-			free(tlv);
-		return -1;
-	}
-	memcpy(cmdu->origin, origin, 6);
-	fprintf(stderr, "%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
-
-
-	if (type >= CMDU_TYPE_MAP_START) {
-		idx = type - CMDU_TYPE_MAP_START;
-		f = mapclient_ftable;
-		if (ARRAY_SIZE(mapclient_ftable) < idx)
-			goto error;
-	} else {
-		idx = type;
-		f = i1905ftable;
-		if (ARRAY_SIZE(i1905ftable) < idx)
-			goto error;
-	}
-
-	if (f[idx]) {
-		ret = f[idx](in_ifname, srcmac, origin, mid, cmdu, len, priv, NULL);
-	}
-
-
-
-error:
-	if (tlv)
-		free(tlv);
-	cmdu_free(cmdu);
-	return ret;
-}
-
-int dynbh_map_sub_cb(void *bus, void *priv, void *data)
-{
-	struct blob_attr *msg = (struct blob_attr *)data;
-	char *str;
-
-
-	str = blobmsg_format_json(msg, true);
-	fprintf(stderr, "Received notification '%s'\n", str);
-	free(str);
-
-	mapclient_handle_cmdu_notification(msg, priv);
-
-	return 0;
-}
-
-int dynbh_map_del_cb(void *bus, void *priv, void *data)
-{
-	uint32_t *obj = (uint32_t *)data;
-
-	fprintf(stderr, "Object 0x%x no longer present\n", *obj);
-	return 0;
-}
-
-static int dynbh_subscribe_for_cmdus(struct dynbh_ctx *priv)
-{
-	mapmodule_cmdu_mask_t cmdu_mask = {0};
-	int ret;
-	uint32_t map_id;
-
-
-	map_prepare_cmdu_mask(cmdu_mask,
-			      CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH,
-			      CMDU_TYPE_AP_AUTOCONFIGURATION_RESPONSE,
-			      -1);
-
-	ret = ubus_lookup_id(priv->ctx, map_plugin, &map_id);
-	if (ret) {
-		fprintf(stderr, "%s: %s\n", map_plugin, ubus_strerror(ret));
-		return -1;
-	}
-
-	priv->map_oid = map_id;
-	ret = map_subscribe(priv->ctx,
-			    &priv->map_oid,
-			    "dynbhd", &cmdu_mask, priv,
-			    dynbh_map_sub_cb,
-			    dynbh_map_del_cb,
-			    &priv->subscriber);
-	if (ret) {
-		fprintf(stderr, "dynbh: Failed to 'register' with %s (err = %s)\n",
-			map_plugin, ubus_strerror(ret));
-	}
-
-	return ret;
-}
-
-void remove_newline(char *buf)
-{
-        int len;
-
-        len = strlen(buf) - 1;
-        if (buf[len] == '\n')
-                buf[len] = 0;
-}
-
-
-static int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
-			struct ubus_request_data *req, const char *method,
-			struct blob_attr *msg)
-{
-	struct dynbh_ctx *c = container_of(obj, struct dynbh_ctx, obj);
-	struct blob_buf bb;
 	struct ethport *port;
-	void *a;
 
-	memset(&bb, 0, sizeof(bb));
-	blob_buf_init(&bb, 0);
+	port = calloc(1, sizeof(struct ethport));
+	if (!port)
+		return NULL;
 
-	a = blobmsg_open_array(&bb, "ports");
-	list_for_each_entry(port, &c->ethportlist, list) {
-		void *t;
+	port->state = PORT_STATE_UNKNOWN;
+	port->ctx = priv;
+	strncpy(port->ifname, ifname, sizeof(port->ifname) - 1);
 
-		t = blobmsg_open_table(&bb, "");
-		blobmsg_add_string(&bb, "ifname", port->ifname);
-		blobmsg_add_u8(&bb, "connected", port->connected);
-		blobmsg_add_u8(&bb, "active_uplink", port->active_uplink);
-		blobmsg_add_u8(&bb, "loop", port->loop);
+	timer_init(&port->port_discovery, ethport_discovery_cb);
+	if_gethwaddr(port->ifname, port->macaddr);
+	list_add_tail(&port->list, &priv->ethportlist);
 
-		blobmsg_close_table(&bb, t);
-	}
-
-	blobmsg_close_array(&bb, a);
-
-	ubus_send_reply(ctx, req, bb.head);
-	blob_buf_free(&bb);
-	return UBUS_STATUS_OK;
+	if_getoperstate(ifname, &port->operstate);
+	if (is_connected(port))
+		dynbh_port_connected(a, port);
+	return port;
 }
 
+int (* const dbh_ftable[])(struct agent *a, struct cmdu_buff *cmdu) = {
+	[0x00] = NULL,
+	[0x07] = dynbh_handle_autoconfig_search,
+	[0x08] = dynbh_handle_autoconfig_response,
+	[LAST_1905_CMDU] = NULL,
 
+};
 
-int cntlr_publish_object(struct dynbh_ctx *c, const char *objname)
+static void port_free(struct ethport *port)
 {
-	struct ubus_object *obj;
-	struct ubus_object_type *obj_type;
-	struct ubus_method *obj_methods;
-	struct ubus_method m[] = {
-		UBUS_METHOD_NOARG("status", dynbhd_status),
-	};
-	int num_methods = ARRAY_SIZE(m);
-	int ret;
-
-	obj = &c->obj;
-	memset(obj, 0, sizeof(*obj));
-
-	obj_type = calloc(1, sizeof(struct ubus_object_type));
-	if (!obj_type)
-		return -1;
-
-	obj_methods = calloc(num_methods, sizeof(struct ubus_method));
-	if (!obj_methods) {
-		free(obj_type);
-		return -1;
-	}
-
-	obj->name = objname;
-	memcpy(obj_methods, m, num_methods * sizeof(struct ubus_method));
-	obj->methods = obj_methods;
-	obj->n_methods = num_methods;
-
-	obj_type->name = obj->name;
-	obj_type->n_methods = obj->n_methods;
-	obj_type->methods = obj->methods;
-	obj->type = obj_type;
-
-	ret = ubus_add_object(c->ctx, obj);
-	if (ret) {
-		fprintf(stderr, "Failed to add '%s' err = %s\n",
-				objname, ubus_strerror(ret));
-		free(obj_methods);
-		free(obj_type);
-		return ret;
-	}
-
-	fprintf(stderr, "Published '%s' object\n", objname);
-
-	return 0;
+	timer_del(&port->port_discovery);
+	free(port);
 }
 
-int main(int argc, char **argv)
+void dynbh_free(struct agent *a)
 {
-	const char *ubus_socket = NULL;
-	struct dynbh_ctx *priv;
-	char ifs[DBH_MAX_ETHPORTS][16] = {0};
+	struct ethport *port = NULL, *tmp;
+	struct dynbh_ctx *ctx = &a->dbh;
+
+	list_for_each_entry_safe(port, tmp, &ctx->ethportlist, list) {
+		list_del(&port->list);
+		port_free(port);
+	}
+}
+
+void dynbh_init(struct agent *a)
+{
+	struct dynbh_ctx *ctx = &a->dbh;
+	char bh_ifname[16] = {0};
+	char ifs[16][16] = {0};
 	int num = 0;
-	int ret;
-	int ch;
 	int i;
 
-	while ((ch = getopt(argc, argv, "s:o:")) != -1) {
-		switch (ch) {
-		case 's':
-			ubus_socket = optarg;
-			break;
-		case 'o':
-			objname = optarg;
-			break;
-		default:
-			break;
-		}
-	}
-
-	priv = calloc(1, sizeof(*priv));
-	if (!priv)
-		return -1;
-
-	uloop_init();
-	priv->ctx = ubus_connect(ubus_socket);
-	if (!priv->ctx) {
-		fprintf(stderr, "Failed to connect to ubus\n");
-		free(priv);
-		return -1;
-	}
-
-	INIT_LIST_HEAD(&priv->ethportlist);
-
-	ubus_add_uloop(priv->ctx);
-#if PERSIST_CONTROLLER
-	dbh_config_load(priv);
-	priv->evh.cb = agent_event_handler;
-	ubus_register_event_handler(priv->ctx, &priv->evh, "map.agent");
-#endif
-	priv->oid = 0xdeadbeaf;
-
-	chrCmd(priv->alidstr, 16, "uci get ieee1905.ieee1905.macaddress | tr -d :");
-	chrCmd(priv->al_bridge, 16, "uci get mapagent.agent.al_bridge");
+	INIT_LIST_HEAD(&ctx->ethportlist);
 
 	get_ethportslist(&num, ifs);
 	for (i = 0; i < num; i++)
-		alloc_ethport_search(priv, ifs[i]);
+		dynbh_alloc_ethport(a, ctx, ifs[i]);
 
+	if (agent_get_backhaul_ifname(a, bh_ifname)) {
+		struct ethport *port;
 
-	ret = dynbh_subscribe_for_cmdus(priv);
-	if (!ret) {
-		i1905_register_nlevents(priv);
-		cntlr_publish_object(priv, "dynbh");
-		uloop_run();
+		port = dynbh_get_ethport(ctx, bh_ifname);
+		if (port && is_connected(port)) {
+			controller_discovery_disable(a);
+			dynbh_set_eth_uplink(a, port);
+		} else if (port)
+			dynbh_unset_eth_uplink(a);
 	}
-
-	map_unsubscribe(priv->ctx, priv->subscriber);
-	ubus_free(priv->ctx);
-	uloop_done();
-	free(priv);
-
-	return 0;
 }
+#endif

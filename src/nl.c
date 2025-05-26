@@ -23,6 +23,7 @@
 #include "agent.h"
 #include "config.h"
 #include "utils/utils.h"
+#include "dynbh/dynbh_nl.h"
 
 struct nl_msg;
 
@@ -468,43 +469,45 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 	a->ts.check_tags = false;
 
 	switch (nlh->nlmsg_type) {
-	case RTM_GETLINK:
 	case RTM_NEWLINK:
-	//case RTM_DELLINK:
-		{
-			struct ifinfomsg *ifi;
-			char ifname[16] = {0};
+#ifdef DYNBH
+		dynbh_handle_nlevents_link(a, nlh, true);
+#endif
+	case RTM_GETLINK:
+	{
+		struct ifinfomsg *ifi;
+		char ifname[16] = {0};
 
-			ifi = NLMSG_DATA(nlh);
+		ifi = NLMSG_DATA(nlh);
 
-			if (if_indextoname(ifi->ifi_index, ifname) == NULL)
-				break;
+		if (if_indextoname(ifi->ifi_index, ifname) == NULL)
+			break;
 
-			fprintf(stderr, "ifname = %s  ifindex = %d family = %u status = %s  action = %s\n",
-			       ifname,
-			       ifi->ifi_index,
-			       ifi->ifi_family,
-			       !!(ifi->ifi_flags & IFF_UP) ? "up" : "down",
-			       nlh->nlmsg_type == RTM_GETLINK ? "RTM_GETLINK" :
-			       nlh->nlmsg_type == RTM_NEWLINK ? "RTM_NEWLINK" :
-			       "RTM_DELLINK");
+		fprintf(stderr, "ifname = %s  ifindex = %d family = %u status = %s  action = %s\n",
+			ifname,
+			ifi->ifi_index,
+			ifi->ifi_family,
+			!!(ifi->ifi_flags & IFF_UP) ? "up" : "down",
+			nlh->nlmsg_type == RTM_GETLINK ? "RTM_GETLINK" :
+			nlh->nlmsg_type == RTM_NEWLINK ? "RTM_NEWLINK" :
+			"RTM_DELLINK");
 
 /*
-			if (!(ifi->ifi_flags & IFF_UP))
-				break;
-*/
-			ts_check_ifi(a, ifi, ifname);
-
-			if (!a->cfg.brcm_setup)
-				break;
-
-			if (strstr(ifname, "wds"))
-				nl_wds_checkadd_to_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
-			else if (!strncmp(ifname, a->cfg.al_bridge, IFNAMSIZ))
-				nl_wds_start_all(a);
-
+		if (!(ifi->ifi_flags & IFF_UP))
 			break;
-		}
+*/
+		ts_check_ifi(a, ifi, ifname);
+
+		if (!a->cfg.brcm_setup)
+			break;
+
+		if (strstr(ifname, "wds"))
+			nl_wds_checkadd_to_bridge(a, ifname, !(ifi->ifi_flags & IFF_UP));
+		else if (!strncmp(ifname, a->cfg.al_bridge, IFNAMSIZ))
+			nl_wds_start_all(a);
+
+		break;
+	}
 	default:
 		break;
 

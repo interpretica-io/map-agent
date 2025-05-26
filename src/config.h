@@ -19,7 +19,9 @@
 #include <easy/if_utils.h>
 #include <wifidefs.h>
 #include <timer_impl.h>
-
+#ifdef PERSIST_CONTROLLER
+#include "dynbh/dynbh.h"
+#endif
 struct tlv_default_8021q_settings;
 struct tlv_traffic_sep_policy;
 struct wps_credential;
@@ -178,11 +180,15 @@ struct policy_cfg {
 
 struct ctrl_select_cfg {
 	bool local;			/* true - own MAP Controller treated as the main or primary. */
-	bool auto_detect;	/* Set to true if alid of controller is not explicitly provided by config. */
 	uint16_t probe_int;	/* Time interval in seconds between controller discovery by the MAP Agent. */
 	uint8_t retry_int;	/* Num of discovery retries before taking next action. */
 #ifdef AGENT_DYNAMIC_CNTRL
 	bool autostart;		/* true - agent will try to start own controller after not finding one. */
+#endif
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	enum cntlr_discovery_mode discovery_mode;
+#endif
 #endif
 	uint8_t alid[6];	/* 1905 ALID of the device that will have the MAP Controller service */
 };
@@ -267,7 +273,9 @@ struct agent_config {
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];
 	char netdev[IFNAMSIZ];
+#ifdef AGENT_ISLAND_PREVENTION
 	bool island_prevention;
+#endif
 	bool eth_onboards_wifi_bhs;
 	bool ap_follow_sta_dfs;
 	bool guest_isolation;

@@ -1283,6 +1283,20 @@ int agent_gen_al_mac(struct agent *a, struct cmdu_buff *frm, uint8_t *macaddr)
 	return 0;
 }
 
+bool agent_tlv_supported_service_is_controller(struct tlv *tlv)
+{
+	struct tlv_supported_service *services = (struct tlv_supported_service *) tlv;
+	int i;
+
+	if (services->num_services == 0)
+		return false;
+
+	for (i = 0; i < services->num_services; i++) {
+		if (services->services[(i+1)] == SUPPORTED_SERVICE_MULTIAP_CONTROLLER)
+			return true;
+	}
+	return false;
+}
 
 int agent_gen_supported_service(struct agent *a, struct cmdu_buff *frm)
 {

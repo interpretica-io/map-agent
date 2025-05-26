@@ -59,11 +59,14 @@ uint32_t logfeature_to_enum(const char *s)
 	if (!strncmp(s, "qos", 3))
 		return BIT(LOG_QOS);
 
-	if (!strncmp(s, "misc", 4))
-		return BIT(LOG_MISC);
-
 	if (!strncmp(s, "channel", 7))
 		return BIT(LOG_CHANNEL);
+#ifdef DYNBH
+	if (!strncmp(s, "dynbh", 7))
+		return BIT(LOG_DYNBH);
+#endif
+	if (!strncmp(s, "misc", 4))
+		return BIT(LOG_MISC);
 
 	if (!strncmp(s, "default", 7))
 		return BIT(LOG_DEFAULT);
@@ -86,8 +89,11 @@ const char *logfeature_to_string(uint32_t e)
 	case LOG_DCNTLR:  return "dyncntlr";
 	case LOG_TS:      return "ts";
 	case LOG_QOS:     return "qos";
-	case LOG_MISC:    return "misc";
 	case LOG_CHANNEL: return "channel";
+#ifdef DYNBH
+	case LOG_DYNBH:   return "dynbh";
+#endif
+	case LOG_MISC:    return "misc";
 	case LOG_DEFAULT: return "default";
 	}
 

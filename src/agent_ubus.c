@@ -37,6 +37,9 @@
 #include "assoc_ctrl.h"
 #include "backhaul.h"
 #include "config.h"
+#ifdef DYNBH
+#include "dynbh/dynbh_ubus.h"
+#endif
 #include "utils/debug.h"
 #include "utils/utils.h"
 #include "easymesh.h"
@@ -351,6 +354,7 @@ static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
 		      struct ubus_request_data *req, const char *method,
 		      struct blob_attr *msg)
 {
+	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[_TOGGLE_FH_MAX];
 	char ifname[16] = {0};
 	int enable = 0;
@@ -377,7 +381,7 @@ static int toggle_fh(struct ubus_context *ctx, struct ubus_object *obj,
 		/* toggle all interfaces */
 		strncpy(ifname, "all", sizeof(ifname) - 1);
 
-	if (wifiagent_toggle_fh(obj, isl_prev, ifname, enable) != 0)
+	if (wifiagent_toggle_fh(a, isl_prev, ifname, enable) != 0)
 		return UBUS_STATUS_UNKNOWN_ERROR;
 
 	return UBUS_STATUS_OK;
@@ -1566,6 +1570,9 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("dpp_enrollee_uri", dbg_dpp_enrollee_uri),
 #endif
 #endif
+#ifdef DYNBH
+		UBUS_METHOD_NOARG("dynbh", dynbhd_status),
+#endif
 		UBUS_METHOD("log", log_cmd, log_cmd_params),
 	};
 
@@ -1613,19 +1620,19 @@ int agent_publish_object(struct agent *a, const char *objname)
 	return ret;
 }
 
-void agent_remove_object(struct agent *a, const char *objname)
+void agent_remove_object(struct agent *a, struct ubus_object *obj)
 {
 
-	if (a->ubus_ctx && a->obj.id != OBJECT_INVALID) {
+	if (a->ubus_ctx && obj->id != OBJECT_INVALID) {
 		uint32_t obj_id = OBJECT_INVALID;
 
-		obj_id = ubus_get_object(a->ubus_ctx, objname);
-		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != a->obj.id))
+		obj_id = ubus_get_object(a->ubus_ctx, obj->name);
+		if (WARN_ON(obj_id == OBJECT_INVALID || obj_id != obj->id))
 			err("Unexpected object ID!\n");
 		else {
-			ubus_remove_object(a->ubus_ctx, &a->obj);
-			free(a->obj.type);
-			free((void *) a->obj.methods);
+			ubus_remove_object(a->ubus_ctx, obj);
+			free(obj->type);
+			free((void *) obj->methods);
 		}
 	}
 }

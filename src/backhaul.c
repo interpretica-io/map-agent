@@ -542,7 +542,7 @@ void agent_check_bsta_connections(struct agent *a)
 #endif
 		uobjid = ubus_get_object(a->ubus_ctx, objname);
 
-		ubus_call_object(a, uobjid, "status", cb, bk);
+		ubus_call_object(a->ubus_ctx, uobjid, "status", cb, bk);
 	}
 
 	/* reloading is costly - only do it once after all parsing is done */
@@ -790,5 +790,5 @@ void agent_update_active_uplink(struct agent *a, struct netif_bk *bk)
 
 	trace("cntlrinfo: %s\n", ev);
 	agent_notify_event(a, "map.agent", ev);
-	runCmd("/lib/wifi/multiap set_uplink wifi %s", ifname);
+	runCmd("/lib/wifi/multiap set_uplink wifi %s " MACFMT, ifname, MAC2STR(bk->macaddr));
 }

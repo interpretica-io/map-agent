@@ -70,15 +70,20 @@ setup_conf() {
 	map_genconf
 }
 
-bsta_disable() {
-	local ifname=$1
-
-	[ -n "$ifname" ] || return
+bsta_updown() {
+	local ifname="$1"
+	local action="$2"
+	local enabled="$3"
 
 	network_id=$(get_network_id $ifname)
-	wpa_cli -i "$ifname" disconnect > /dev/console
-	wpa_cli -i "$ifname" disable_network $network_id > /dev/console
-	wpa_cli -i "$ifname" save_config > /dev/console
+	if [ "$action" = "down" ]; then
+		wpa_cli -i "$ifname" disconnect > /dev/null 2>&1
+		wpa_cli -i "$ifname" disable_network $network_id  > /dev/null 2>&1
+	elif [ "$action" = "up" ]; then
+		[ "$enabled" -eq 0 ] && return
+		wpa_cli -i "$ifname" reconnect > /dev/null 2>&1
+		wpa_cli -i "$ifname" enable_network $network_id  > /dev/null 2>&1
+	fi
 }
 
 sync_credentials() {
@@ -521,7 +526,7 @@ bsta_steer_with_disassoc() {
 		json_cleanup
 		echo $bk_ifname
 	) 200>/var/lock/map.backhaul.lock
-	bsta_disable $bk_ifname
+	bsta_updown "$bk_ifname" down
 	bsta_steer $ifname $bssid
 }
 
@@ -1423,14 +1428,11 @@ update_isolate_ebtables() {
 }
 
 set_uplink() {
-	local island_prevention="$(uci -q get mapagent.agent.island_prevention)"
 	local type=$1
 	local ifname=$2
-	local hwaddr
+	local hwaddr=$3
 
 	[ ! -d /var/run/multiap ] && mkdir -p /var/run/multiap
-
-	hwaddr="$(ifconfig $ifname | grep -i hwaddr | awk '{print $5}' | awk '{print tolower($0)}')"
 
 	json_init
 	json_add_string "type" "$type"
@@ -1442,9 +1444,6 @@ set_uplink() {
 	) 200>/var/lock/map.backhaul.lock
 	json_cleanup
 
-	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
-		ubus call map.agent toggle_fh '{"enable":true, "prevent_island":true, "ifname":"all"}'
-	fi
 	update_acs
 	update_isolate_ebtables
 }
@@ -1462,11 +1461,6 @@ unset_uplink() {
 		[ "$type" = "$bk_type" ] && rm -f "$MAPFILE" > /dev/null 2>&1
 	) 200>/var/lock/map.backhaul.lock
 
-	island_prevention="$(uci -q get mapagent.agent.island_prevention)"
-
-	if [ "$island_prevention" = "1" -a "$type" = "eth" ]; then
-		ubus call map.agent toggle_fh '{"enable":false, "prevent_island":true, "ifname":"all"}'
-	fi
 	update_acs
 	#update_isolate_ebtables
 }
@@ -1541,6 +1535,74 @@ reset() {
 }
 
 
+bstas_down() {
+	update_bstas() {
+		local section="$1"
+		config_get ifname "$section" ifname
+		config_get enabled "$section" enabled 0
+		bsta_updown "$ifname" "down" $enabled
+	}
+	rm -f "$MAPFILE"
+	config_load "mapagent"
+	config_foreach update_bstas bsta
+}
+
+persist_cntlr() {
+	local mode=$(uci -q get mapagent.@controller_select[0].id)
+	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+
+	agent_update_acs() {
+		local section=$1
+
+		config_get device ${section} device
+		config_get type ${section} type
+		config_get ifname ${section} ifname
+
+		[ "$type" != "fronthaul" ] && return
+
+		nvram unset ${ifname}_mode > /dev/null 2>&1
+
+	}
+
+	agent_disable_bsta() {
+		local section=$1
+
+		uci set mapagent.${section}.enabled="0"
+	}
+
+	wireless_disable_bsta() {
+		local section=$1
+
+		config_get mode ${section} mode
+		config_get ifname ${section} ifname
+
+		[ "$mode" != "sta" ] && return
+
+		uci set wireless.${section}.disabled="1"
+		wpa_cli -i $ifname disable 0
+	}
+
+	[ "$mode" == "auto" ] || return
+
+	config_load "mapagent"
+	config_foreach agent_disable_bsta bsta
+	[ "$brcm_setup" = "1" ] && config_foreach agent_update_acs ap
+
+	config_load "wireless"
+	config_foreach wireless_disable_bsta wifi-iface
+	uci commit wireless
+}
+
+
+dhcp_discovery() {
+	local ifname="$1"
+	local al_bridge=$(uci -q get mapagent.agent.al_bridge)
+
+	[ "$ifname" = "" -o -z $ifname ] && ifname="$al_bridge"
+
+	udhcpc -qn -t 1 -T1 -i $ifname & > /dev/null 2>&1
+}
+
 func=$1
 shift
 
@@ -1583,6 +1645,9 @@ case "$func" in
 	set_ap_psk) set_ap_psk $@;;
 	config_reorder) config_reorder $@;;
 	reset) reset $@;;
+	bstas_down) bstas_down $@;;
+	persist_cntlr) persist_cntlr $@;;
+	dhcp_discovery) dhcp_discovery $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

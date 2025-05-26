@@ -2239,7 +2239,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
+#ifdef AGENT_ISLAND_PREVENTION
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
+#endif
 		{ .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
 		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
 		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
@@ -2314,10 +2316,12 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	else
 		a->dyn_cntlr_sync = true;
 
+#ifdef AGENT_ISLAND_PREVENTION
 	if (tb[A_ISL_PREV])
 		a->island_prevention = !!atoi(tb[A_ISL_PREV]->v.string);
 	else
 		a->island_prevention = true;
+#endif
 
 	if (tb[A_ETH_ONBOARD])
 		a->eth_onboards_wifi_bhs = !!atoi(tb[A_ETH_ONBOARD]->v.string);
@@ -2392,7 +2396,11 @@ static int agent_config_get_controller_select(struct agent_config *a,
 {
 	enum {
 		CTRL_SELECT_LOCAL,
-		CTRL_SELECT_ID,
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+		CTRL_SELECT_MODE,
+#endif
+#endif
 		CTRL_SELECT_PROBE_INT,
 		CTRL_SELECT_RETRY_INT,
 #ifdef AGENT_DYNAMIC_CNTRL
@@ -2403,7 +2411,11 @@ static int agent_config_get_controller_select(struct agent_config *a,
 
 	const struct uci_parse_option opts[] = {
 		{ .name = "local", .type = UCI_TYPE_STRING },
-		{ .name = "id", .type = UCI_TYPE_STRING },
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+		{ .name = "mode", .type = UCI_TYPE_STRING },
+#endif
+#endif
 		{ .name = "probe_int", .type = UCI_TYPE_STRING },
 		{ .name = "retry_int", .type = UCI_TYPE_STRING },
 #ifdef AGENT_DYNAMIC_CNTRL
@@ -2426,14 +2438,22 @@ static int agent_config_get_controller_select(struct agent_config *a,
 		return -1;
 	}
 	cscfg->local = atoi(tb[CTRL_SELECT_LOCAL]->v.string);
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	cscfg->discovery_mode = DYNAMIC_CNTLR_MODE_AUTO;
+	if (tb[CTRL_SELECT_MODE]) {
+		const char *mode = tb[CTRL_SELECT_MODE]->v.string;
 
-	if (tb[CTRL_SELECT_ID]) {
-		cscfg->auto_detect = true;
-		if (strncmp(tb[CTRL_SELECT_ID]->v.string, "auto", 4)) {
-			cscfg->auto_detect = false;
-			hwaddr_aton(tb[CTRL_SELECT_ID]->v.string, cscfg->alid);
+		if (!strncmp(mode, "auto", 4)) {
+			cscfg->discovery_mode = DYNAMIC_CNTLR_MODE_AUTO;
+		} else if (!strncmp(mode, "disabled", 4)) {
+			cscfg->discovery_mode = DYNAMIC_CNTLR_MODE_DISABLED;
+		} else if (!strncmp(mode, "controller", 4)) {
+			cscfg->discovery_mode = DYNAMIC_CNTLR_MODE_CONTROLLER;
 		}
 	}
+#endif
+#endif
 	if (tb[CTRL_SELECT_PROBE_INT])
 		cscfg->probe_int = atoi(tb[CTRL_SELECT_PROBE_INT]->v.string);
 	if (tb[CTRL_SELECT_RETRY_INT])
@@ -4040,7 +4060,6 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 
 	if (a->cfg.cscfg) {
 		a->cntlr_select.local = a->cfg.cscfg->local;
-		a->cntlr_select.auto_detect = a->cfg.cscfg->auto_detect;
 		a->cntlr_select.probe_int = a->cfg.cscfg->probe_int;
 		a->cntlr_select.retry_int = a->cfg.cscfg->retry_int;
 #ifdef AGENT_DYNAMIC_CNTRL

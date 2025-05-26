@@ -12,12 +12,14 @@
 
 #include <stdint.h>
 #include <1905_tlvs.h>
+#include <stdbool.h>
 
 struct agent;
 struct cmdu_buff;
 struct sta;
 struct sta_channel_report;
 struct sta_mld;
+struct tlv;
 struct tlv_bbss_config;
 struct tlv_channel_scan_report_policy;
 struct tlv_default_8021q_settings;
@@ -34,17 +36,10 @@ struct wifi_radio_element;
 struct wifi_scanres_channel_element;
 
 
-#define VENDOR_SPECIFIC_TYPE_DEPTH 0x0a
-
 #define TIMESTAMP_TLV_MAX_LEN 128
 #define CH_SCAN_RESP_TLV_MAX_LEN (1400 - (TIMESTAMP_TLV_MAX_LEN) - 128)
 
-#define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
-
-int get_radio_index(struct agent *a, uint8_t *mac);
-int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
-int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
-uint8_t rssi_to_rcpi(int rssi);
+bool agent_tlv_supported_service_is_controller(struct tlv *tlv);
 int agent_gen_ap_ht_caps(struct agent *a, struct cmdu_buff *cmdu,
 			 struct wifi_radio_element *re);
 int agent_gen_ap_he_caps(struct agent *a, struct cmdu_buff *cmdu,

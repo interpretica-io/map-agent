@@ -1,8 +1,10 @@
 #ifndef DYNBH_H
 #define DYNBH_H
 
+#ifdef DYNBH
 #include <libubox/list.h>
 #include <libubus.h>
+#include <cmdu.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <timer_impl.h>
@@ -14,58 +16,63 @@ enum cntlr_discovery_mode {
 	DYNAMIC_CNTLR_MODE_AUTO,
 	DYNAMIC_CNTLR_MODE_DISABLED,
 	DYNAMIC_CNTLR_MODE_CONTROLLER,
+	DYNAMIC_CNTLR_MODE_UNKNOWN,
 };
 #endif
 
+enum dynbh_port_state {
+	PORT_STATE_DISCOVERY,
+	PORT_STATE_UPLINK,
+	PORT_STATE_LAN,
+	PORT_STATE_LOOP,
+#ifdef PERSIST_CONTROLLER
+	PORT_STATE_DHCP_SERVER,
+#endif
+	PORT_STATE_UNKNOWN,
+};
 
 struct ethport {
-	bool connected;
-	bool loop;
-	bool active_uplink;
 	char ifname[16];
-	uint8_t backhaul_mac[6];
-	uint8_t backhaul_device_id[6];
+	uint8_t macaddr[6];
+	uint8_t operstate;
+	enum dynbh_port_state state;
 	uint8_t num_mid;
 	uint16_t mid[32];
-	atimer_t bridge_add;
-	atimer_t send_apconf;
-	int retries;
-	atimer_t send_dhcp_discovery;
-	int dhcp_retries;
+	atimer_t port_discovery;
+	int discovery_attempts;
 	struct list_head list;
 	struct dynbh_ctx *ctx;
 };
 
 struct dynbh_ctx {
-	char alidstr[16]; /* 6 octet macaddr without separators */
-	char al_bridge[16];
-	uint16_t cmdu_mask;
-	struct ubus_context *ctx;
 	uint32_t oid;
 	uint32_t map_oid;
 	void *subscriber;
-	struct ubus_event_handler evh;
 	int queued_searches;
-	struct list_head ethportlist; /*  */
-	atimer_t heartbeat;
+	struct list_head ethportlist;
 	struct ubus_object obj;
-#ifdef PERSIST_CONTROLLER
-	enum cntlr_discovery_mode discovery_mode;
-#endif
-
 };
 
-void delif(struct ethport *port);
-void addif(struct ethport *port);
+struct agent;
 
+extern int (* const dbh_ftable[])(struct agent *a, struct cmdu_buff *cmdu);
 
-struct ethport *ethport_by_ifname(struct dynbh_ctx *p,
-		const char *ifname);
-struct ethport *ethport_by_mid(struct dynbh_ctx *p, uint16_t mid);
+bool dynbh_is_enabled(struct agent *a);
 
-void dynbh_handle_port_up(struct ethport *port);
-void dynbh_handle_port_down(struct dynbh_ctx *priv, struct ethport *port);
+const char *port_state_to_str(enum dynbh_port_state state);
+#ifdef PERSIST_CONTROLLER
+const char *dynbh_mode_to_str(enum cntlr_discovery_mode mode);
+enum cntlr_discovery_mode dynbh_str_to_mode(const char *mode);
+#endif
 
-void free_ethport_search(struct ethport *port);
+int dynbh_publish_object(struct agent *a, const char *objname);
 
+struct ethport *dynbh_get_ethport(struct dynbh_ctx *p, const char *ifname);
+
+void dynbh_port_connected(struct agent *a, struct ethport *port);
+void dynbh_port_disconnected(struct agent *a, struct ethport *port);
+
+void dynbh_free(struct agent *a);
+void dynbh_init(struct agent *a);
+#endif
 #endif

@@ -39,6 +39,9 @@ enum {
 	LOG_QOS,	/* QoS and Service Prioritization */
 	LOG_MISC,	/* Misc logs to aid debugging */
 	LOG_CHANNEL,	/* Channel preferences */
+#ifdef DYNBH
+	LOG_DYNBH,	/* Dynamic Ethernet backhaul management */
+#endif
 	LOG_DEFAULT,	/* uncategorized messages */
 };
 

@@ -30,7 +30,7 @@ struct wifi_scan_request_radio;
 #define CH_SCAN_RESP_CMDU_MAX_LEN 1400
 
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
-		struct wifi_radio_element *radio, uint8_t profile);
+		uint8_t ieee1905band, uint8_t profile);
 struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu, struct node *n);
 struct cmdu_buff *agent_gen_higher_layer_response(struct agent *a,
@@ -62,7 +62,7 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu);
 struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_buff *cmdu);
-struct cmdu_buff *agent_gen_topology_notification (struct agent *agent,
+struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 		struct sta *s, uint8_t *bssid, uint8_t assoc_event);
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 		struct wifi_radio_element *radio);
@@ -98,7 +98,8 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 		struct wifi_radio_element *radio, uint32_t channel,
 		uint32_t bandwidth, bool all);
-struct cmdu_buff *agent_gen_topology_discovery(struct agent *a);
+struct cmdu_buff *agent_gen_topology_discovery(struct agent *a, uint8_t *almac,
+					       uint8_t *macaddr);
 struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 		uint8_t *sta, int status_code, int reason_code);
 

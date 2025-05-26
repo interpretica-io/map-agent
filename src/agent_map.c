@@ -1427,11 +1427,9 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	struct wifi_radio_element *re = NULL;
 	struct tlv *tv[AP_AUTOCONFIGURATION_RESP_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
-	bool cntlr = false;
 	uint8_t band;
 	bool found = false;
 	int ret;
-	int i;
 #if (EASYMESH_VERSION > 2)
 	bool hash_validity;
 	uint8_t hashlen;
@@ -1473,21 +1471,10 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 	}
 
-	if (tv[AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX][0]) {
-		for (i = 0; i < tv[AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX][0]->data[0];
-				i++) {
-			if (tv[AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX][0]->data[(i+1)] ==
-					SUPPORTED_SERVICE_MULTIAP_CONTROLLER) {
-				cntlr = true;
-				break;
-			}
-		}
-	}
-	if (!cntlr) {
+	if (!agent_tlv_supported_service_is_controller(tv[AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX][0])) {
 		dbg("autoconfig response does not support controller!\n");
 		return -1;
 	}
-
 
 	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
@@ -3057,18 +3044,6 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	return 0;
-}
-
-uint8_t rssi_to_rcpi(int rssi)
-{
-	if (!rssi)
-		return 255;
-	else if (rssi < -110)
-		return 0;
-	else if (rssi > 0)
-		return 220;
-	else
-		return (rssi + 110) * 2;
 }
 
 static uint8_t calculate_radio_util(struct agent *a, struct netif_ap *ap)
@@ -6683,6 +6658,12 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (ret == 0)
 		cmdu_free((struct cmdu_buff *) cookie);
 
+	cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
+	if (!cmdu) {
+		dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
+		return -1;
+	}
+
 	if (cmdutype >= CMDU_TYPE_MAP_START) {
 		idx = cmdutype - CMDU_TYPE_MAP_START;
 		f = agent_mapftable;
@@ -6690,6 +6671,11 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	} else {
 		idx = cmdutype;
 		f = i1905ftable;
+#ifdef DYNBH
+		/* dynamic backhaul logic must always receive frame */
+		if (dynbh_is_enabled(a) && dbh_ftable[idx])
+			dbh_ftable[idx](a, cmdu);
+#endif
 	}
 
 	n = agent_find_node(a, origin);
@@ -6701,17 +6687,10 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	}
 
 	if (f[idx]) {
-		dbg("mid pointer prev = %u src = "MACFMT"\n", mid, MAC2STR(src));
-		cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
-		if (cmdu) {
-			memcpy(cmdu->origin, origin, 6);
-			dbg("mid pointer post = %u src = "MACFMT"\n", mid, MAC2STR(cmdu->origin));
-			dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
-			ret = f[idx](a, cmdu, n);
-			cmdu_free(cmdu);
-		} else {
-			dbg("agent: %s: cmdu_alloc_custom() failed!\n", __func__);
-		}
+		memcpy(cmdu->origin, origin, 6);
+		dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
+		ret = f[idx](a, cmdu, n);
+		cmdu_free(cmdu);
 	}
 
 	return ret;

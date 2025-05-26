@@ -231,9 +231,9 @@ out:
 	return -1;
 }
 
-int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
-			    struct cmdu_buff *cmdu, uint16_t *msgid,
-			    uint16_t vid)
+static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
+			       struct cmdu_buff *cmdu, const char *objname,
+			       uint16_t *msgid, uint16_t vid)
 {
 	struct blob_buf bb = {};
 	char dst_addr[18] = {};
@@ -244,7 +244,7 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	};
 	int ret = 0;
 
-	ret = ubus_lookup_id(ubus_ctx, "ieee1905", &id);
+	ret = ubus_lookup_id(ubus_ctx, objname, &id);
 	if (ret != UBUS_STATUS_OK)
 		return -1;
 
@@ -264,7 +264,7 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 	if (vid)
 		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
 
-	trace("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
+	err("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
 	      __func__, __LINE__, cmdu_get_type(cmdu), dst_addr,
 	      cmdu_get_mid(cmdu), cmdu->datalen, cmdu->dev_ifname, vid);
 	if (cmdu->datalen) {
@@ -283,7 +283,7 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 		tlv_str[len-1] = '\0';
 
 		blobmsg_add_string(&bb, "data", tlv_str);
-		trace("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
+		err("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
 		free(tlv_str);
 	}
 
@@ -294,18 +294,36 @@ int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
 		ret = ctx.status;
 
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
+		err("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
 					__func__, __LINE__, ret);
 		goto out;
 	}
 
 	*msgid = ctx.mid;
-	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
+	err("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
 
 out:
 	blob_buf_free(&bb);
-	trace("%s ret %d\n", __func__, ret);
+	err("%s ret %d\n", __func__, ret);
 	return ret;
+}
+
+/* send CMDU using an ieee1905.al.X object */
+int ieee1905_ubus_send_al_cmdu(struct ubus_context *ubus_ctx,
+			       struct cmdu_buff *cmdu, uint16_t *msgid,
+			       char *ifname, uint16_t vid)
+{
+	char objname[32] = {0};
+
+	snprintf(objname, 31, "ieee1905.al.%s", ifname);
+	return ieee1905_send_cmdu(ubus_ctx, cmdu, objname, msgid, vid);
+}
+
+int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
+			    struct cmdu_buff *cmdu, uint16_t *msgid,
+			    uint16_t vid)
+{
+	return ieee1905_send_cmdu(ubus_ctx, cmdu, "ieee1905", msgid, vid);
 }
 
 int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx,

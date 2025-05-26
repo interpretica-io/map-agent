@@ -1,10 +1,10 @@
 CC ?= gcc
-EXECS = mapagent dynbh/dynbhd
+EXECS = mapagent #dynbh/dynbhd
 CFLAGS+=-I. -Iutils -D_GNU_SOURCE -DCONFIG_ALL_RADIOS #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
 CFLAGS += -I/usr/include/libnl3
 
-CFLAGS += -DVENDOR_EXTENSION
+CFLAGS += -DVENDOR_EXTENSION -DPERSIST_CONTROLLER
 
 ifeq (,$(findstring EASYMESH_VERSION,$(CFLAGS)))
 $(info EASYMESH_VERSION is not set. Build for 6)
@@ -50,7 +50,13 @@ AGENT_OBJS = \
 	dpphandler.o \
 	qos.o \
 	scan.o \
-	unasta.o
+	unasta.o \
+	unasta.o \
+	dynbh/dynbh.o \
+	dynbh/dynbh_nl.o \
+	dynbh/dynbh_config.o \
+	dynbh/dynbh_ubus.o
+
 
 ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
 AGENT_OBJS += extension.o
@@ -85,8 +91,8 @@ all: $(EXECS) extensions
 mapagent: $(OBJS) $(AGENT_OBJS)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
-dynbh/dynbhd: $(OBJS) dynbh/dynbh.o dynbh/dbh_nl.o dynbh/dbh_config.o
-	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+#dynbh/dynbhd: $(OBJS) dynbh/dynbh.o dynbh/dbh_nl.o dynbh/dbh_config.o
+#	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 extensions:
 	@echo "$(plugin_subdirs)"

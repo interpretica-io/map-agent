@@ -24,11 +24,13 @@
 #include <stdbool.h>
 #include <wifidefs.h>
 
+
 #include "utils/allmac.h"
 #include "utils/debug.h"
 #include "utils/libcrypto.h"
 #include "autoconfig.h"
 #include "config.h"
+#include "dynbh/dynbh.h"
 #include "nl.h"
 #include "scan.h"
 #include "wifi.h"
@@ -37,6 +39,7 @@
 
 struct blob_attr;
 
+#define map_plugin	"ieee1905.map"
 
 #ifdef VENDOR_EXTENSION
 struct registered_plugin {
@@ -828,7 +831,6 @@ struct agent {
 	/* controller selection configuration */
 	struct {
 		bool local;
-		bool auto_detect;
 		uint16_t probe_int;
 		uint8_t retry_int;
 #ifdef AGENT_DYNAMIC_CNTRL
@@ -896,7 +898,10 @@ struct agent {
 #if (EASYMESH_VERSION > 2)
 	atimer_t dpp_legacy_timeout;
 #endif
+#ifdef DYNBH
 	/* dynamic backhaul */
+	struct dynbh_ctx dbh;
+#endif
 	atimer_t dynbh_scheduler;
 	bool dynbh_upgrade_ongoing; /* when true upgrade attempt ongoing */
 	int dynbh_attempts; /* number of upgrade attempts since connection */
@@ -976,8 +981,8 @@ extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 int agent_assoc_control_sta(uint8_t *bssid, uint8_t mode, int tmo,
 		int num_sta, uint8_t stalist[][6]);
 
-extern int wifiagent_toggle_fh(struct ubus_object *obj, bool isl_prev,
-		char *fh_ifname, int enable);
+int wifiagent_toggle_fh(struct agent *a, bool isl_prev,
+			const char *ifname, int enable);
 bool agent_has_downstream(struct agent *a);
 
 extern int wifiagent_get_status(struct ubus_context *ctx,
@@ -1007,7 +1012,11 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
-int ubus_call_object(struct agent *a, wifi_object_t wobj, const char *method,
+int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
+			  struct blob_buf *bb, const char *method,
+			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+			  void *priv);
+int ubus_call_object(struct ubus_context *ctx, wifi_object_t wobj, const char *method,
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
 int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
 			       const char *ssid, int num_opclass,
@@ -1017,7 +1026,10 @@ int wifi_radio_scan_req_all(struct agent *a);
 
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 void reschedule_nbrlist_update(struct netif_ap *ap);
+
+void agent_reload_local_cntlr(struct agent *a, bool on);
 void agent_disable_local_cntlr(struct agent *a);
+
 void agent_schedule_fh_disable(struct agent *a);
 void wifiagent_log_cntlrinfo(struct agent *a);
 

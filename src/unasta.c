@@ -12,6 +12,7 @@
 #include "agent_cmdu.h"
 #include "agent_tlv.h"
 #include "utils/debug.h"
+#include "utils/utils.h"
 
 #include "wifi.h"
 

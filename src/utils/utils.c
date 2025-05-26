@@ -737,3 +737,15 @@ int remove_uint8_duplicates(uint8_t *arr, int length)
 
 	return length;
 }
+
+uint8_t rssi_to_rcpi(int rssi)
+{
+	if (!rssi)
+		return 255;
+	else if (rssi < -110)
+		return 0;
+	else if (rssi > 0)
+		return 220;
+	else
+		return (rssi + 110) * 2;
+}
