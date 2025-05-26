@@ -3429,9 +3429,11 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("%s: --->\n", __func__);
 	struct agent *a = (struct agent *)agent;
 	struct cmdu_buff *cmdu;
+	uint16_t mid;
 	int ret;
 
-	cmdu = agent_gen_channel_preference_report(a, rx_cmdu);
+	mid = cmdu_get_mid(rx_cmdu);
+	cmdu = agent_gen_channel_preference_report(a, mid, rx_cmdu->origin, NULL);
 	if (!cmdu)
 		return -1;
 
@@ -5648,6 +5650,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	struct wifi_radio_opclass opclass = {};
 	int send_pref_report = 0;
 	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
 	int ret;
 
 	if (WARN_ON(wifi_opclass_preferences(re->name, &opclass))) {
@@ -5672,8 +5675,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	if (!send_pref_report)
 		return 0;
 
-	/* TODO send this for single radio element */
-	cmdu = agent_gen_channel_preference_report(a, NULL);
+	cmdu = agent_gen_channel_preference_report(a, mid, a->cntlr_almac, re->macaddr);
 	if (WARN_ON(!cmdu))
 		return 0;
 

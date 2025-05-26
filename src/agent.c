@@ -3700,9 +3700,21 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		timer_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
 	} else if (!strcmp(event, "radar")) {
+		struct wifi_radio_element *re;
 		struct cmdu_buff *cmdu;
+		uint16_t mid = 0;
 
-		cmdu = agent_gen_channel_preference_report(a, NULL);
+		re = agent_get_radio_with_ifname(a, ifname);
+		if (!re) {
+#if (EASYMESH_VERSION >= 6)
+			/* Fallback to 5GHz */
+			re = agent_get_radio_by_band(a, BAND_5);
+			if (!re)
+#endif
+				return;
+		}
+
+		cmdu = agent_gen_channel_preference_report(a, mid, a->cntlr_almac, re->macaddr);
 		if (cmdu) {
 			agent_send_cmdu(a, cmdu);
 			cmdu_free(cmdu);
@@ -4082,8 +4094,9 @@ static void preference_report_timer_cb(atimer_t *t)
 
 	struct wifi_radio_element *re = container_of(t, struct wifi_radio_element, preference_report_timer);
 	struct cmdu_buff *cmdu;
+	uint32_t mid = 0;
 
-	cmdu = agent_gen_channel_preference_report(re->agent, NULL);
+	cmdu = agent_gen_channel_preference_report(re->agent, mid, re->agent->cntlr_almac, re->macaddr);
 	if (cmdu) {
 		agent_send_cmdu(re->agent, cmdu);
 		cmdu_free(cmdu);

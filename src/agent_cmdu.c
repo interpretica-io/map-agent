@@ -1541,15 +1541,13 @@ out:
 }
 
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
-		struct cmdu_buff *rx_cmdu)
+						      uint16_t mid,
+						      uint8_t *origin,
+						      uint8_t *radioid)
 {
 	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *frm, *ext;
-	uint16_t mid = 0;
 	int ret;
-
-	if (rx_cmdu)
-		mid = cmdu_get_mid(rx_cmdu);
 
 	frm = cmdu_alloc_simple(CMDU_CHANNEL_PREFERENCE_REPORT, &mid);
 	if (!frm) {
@@ -1567,12 +1565,15 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 		frm = ext;
 	}
 
-	if (rx_cmdu)
-		memcpy(frm->origin, rx_cmdu->origin, 6);
+	if (origin)
+		memcpy(frm->origin, origin, 6);
 	else
 		memcpy(frm->origin, a->cntlr_almac, 6);
 
 	list_for_each_entry(re, &a->radiolist, list) {
+		if (radioid && memcmp(re->macaddr, radioid, 6))
+			continue;
+
 		/* Channel Preference TLV */
 		ret = agent_gen_channel_pref(a, frm, re);
 		if (ret)
@@ -1594,12 +1595,12 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 
 //#ifdef PROFILE2
 	/* CAC Completion Report TLV */
-	ret = agent_gen_cac_complete_report(a, frm);
+	ret = agent_gen_cac_complete_report(a, frm, radioid);
 	if (ret)
 		goto error;
 
 	/* CAC Status Report TLV */
-	ret = agent_gen_cac_status_report(a, frm);
+	ret = agent_gen_cac_status_report(a, frm, radioid);
 	if (ret)
 		goto error;
 //#endif

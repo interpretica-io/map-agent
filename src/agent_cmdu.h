@@ -83,7 +83,9 @@ struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
 					    uint8_t *bssid, uint16_t reason);
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
-		struct cmdu_buff *rx_cmdu);
+						      uint16_t mid,
+						      uint8_t *origin,
+						      uint8_t *radioid);
 struct cmdu_buff *agent_gen_association_status_notify(struct agent *a,
 		int num_data, void *data);
 struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
