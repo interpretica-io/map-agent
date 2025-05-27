@@ -2683,7 +2683,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				free(ext);
 			agent_free_wsc_vendor_ies(&exts);
 			radio->state = AUTOCFG_HEARTBEAT;
-			goto teardown;
+			goto exit;
 		}
 
 
