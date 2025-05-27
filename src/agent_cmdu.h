@@ -100,14 +100,6 @@ struct cmdu_buff *agent_gen_topology_discovery(struct agent *a);
 struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 		uint8_t *sta, int status_code, int reason_code);
 
-#ifdef EASYMESH_VENDOR_EXT
-struct cmdu_buff *agent_gen_vendor_specific_probe_req(
-	struct agent *a,
-	uint8_t *sta_mac,
-	uint8_t *bssid,
-	uint8_t rcpi);
-#endif
-
 #if (EASYMESH_VERSION > 2)
 struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a);
 struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a);

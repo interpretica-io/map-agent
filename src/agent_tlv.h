@@ -41,36 +41,6 @@ struct wifi_scanres_channel_element;
 
 #define BUF_PUT_BE64(b, v)      buf_put_be64((uint8_t *)&(b), v)
 
-#ifdef EASYMESH_VENDOR_EXT
-
-/* Vendor TLV types supported by our implementation */
-enum tlv_vendor_type_impl {
-	TLV_VENDOR_TYPE_IMPL_UNSPEC = 0,
-	TLV_VENDOR_TYPE_IMPL_PROBE_REQ = 1, /* Probe Requests */
-	TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA = 2, /* Disassociate STA */
-};
-
-/* Vendor TLV structure for our implementation */
-struct tlv_vendor_impl {
-	struct tlv_vendor_specific vendor;
-	uint8_t vendor_type; /* Belongs to tlv_vendor_type_impl enumeration */
-} __attribute__((packed));
-
-struct tlv_vendor_disassociate_sta {
-	struct tlv_vendor_impl vendor_impl;
-	uint8_t macaddr[6];
-	uint16_t reason;
-} __attribute__((packed));
-
-struct tlv_vendor_probe_req {
-	struct tlv_vendor_impl vendor_impl;
-	uint8_t macaddr[6];
-	uint8_t bssid[6];
-	uint8_t rcpi;
-} __attribute__((packed));
-
-#endif
-
 int get_radio_index(struct agent *a, uint8_t *mac);
 int get_bss_index(struct wifi_radio_element *radio, uint8_t *bssid);
 int get_radio_and_bss_index(struct agent *a, uint8_t *bssid, int *radio_index);
@@ -161,10 +131,7 @@ int agent_gen_tunnel_msg_type(struct agent *a,
 int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
 		int frame_len, uint8_t *frame_body);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
-#ifdef EASYMESH_VENDOR_EXT
-int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid, uint8_t rcpi);
-#endif
+
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);
 int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 		uint8_t *radio_mac, uint8_t opclass_id,
@@ -259,11 +226,6 @@ int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
 				     struct sta *s);
 int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 					struct sta_mld *s);
-#endif
-
-#ifdef EASYMESH_VENDOR_EXT
-int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-	struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid, uint8_t rcpi);
 #endif
 
 #endif /* MAPAGENT_TLV_H */

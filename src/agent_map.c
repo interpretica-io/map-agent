@@ -69,6 +69,7 @@
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
 #include "wifi_ubus.h"
+#include "vendor.h"
 
 struct timespec;
 
@@ -1171,87 +1172,12 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 	return 0;
 }
 
-#ifdef EASYMESH_VENDOR_EXT
-int handle_vendor_specific_disassociate_sta(void *agent,
-		struct tlv_vendor_disassociate_sta *tlv)
-{
-	struct agent *a = (struct agent *) agent;
-	struct netif_ap *ap;
-	uint16_t reason = 0;
-	struct sta *s;
-
-	s = agent_get_sta(a, tlv->macaddr);
-	if (!s) {
-		warn("%s: STA ("MACFMT") not found\n", __func__,
-			MAC2STR(tlv->macaddr));
-		return -1;
-	}
-
-	ap = agent_get_ap(a, s->bssid);
-	if (!ap) {
-		warn("%s: AP ("MACFMT") not found\n", __func__,
-			MAC2STR(s->bssid));
-		return -1;
-	}
-
-	reason = BUF_GET_BE16(tlv->reason);
-	wifi_ubus_disconnect_sta(a->ubus_ctx, ap->ifname,
-				 tlv->macaddr, reason);
-	return 0;
-}
-#endif
-
 int handle_vendor_specific(void *agent, struct cmdu_buff *rx_cmdu,
 			   struct node *n)
 {
 	trace("%s: --->\n", __func__);
 #ifdef EASYMESH_VENDOR_EXT
-	struct tlv *tv[1][TLV_MAXNUM] = {0};
-	struct tlv_vendor_specific *tlv;
-	struct tlv_vendor_impl *tlv_impl;
-	const uint8_t vendor_oui[4] = {0};
-	uint32_t oui = 0;
-
-	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: Invalid Vendor Specific CMDU, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
-		return -1;
-	}
-
-	tlv = (struct tlv_vendor_specific *)tv[0][0]->data;
-
-	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
-#ifdef EASYMESH_VENDOR_EXT_OUI
-	oui = EASYMESH_VENDOR_EXT_OUI;
-	BUF_PUT_BE24(vendor_oui, oui);
-#endif
-
-	if (memcmp(vendor_oui, tlv->oui, 3)) {
-		warn("%s: unknown vendor TLV\n", __func__);
-		return -1;
-	}
-
-	if (tv[0][0]->len < sizeof(struct tlv_vendor_impl)) {
-		warn("%s: invalid length of vendor TLV\n", __func__);
-		return -1;
-	}
-
-	tlv_impl = (struct tlv_vendor_impl *)tv[0][0]->data;
-
-	switch (tlv_impl->vendor_type) {
-		case TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA:
-			if (tv[0][0]->len < sizeof(struct tlv_vendor_disassociate_sta)) {
-				warn("%s: invalid length of vendor Disassociate STA TLV\n",
-				     __func__);
-				return -1;
-			}
-			return handle_vendor_specific_disassociate_sta(agent,
-				(struct tlv_vendor_disassociate_sta *)tlv_impl);
-		default:
-			warn("%s: unknown type of vendor TLV\n", __func__);
-			break;
-	}
-
+	return handle_vendor_extension(agent, rx_cmdu, n);
 #endif
 	return -1;
 }

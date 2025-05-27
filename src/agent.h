@@ -35,10 +35,6 @@
 struct blob_attr;
 
 
-#ifndef EASYMESH_VENDOR_EXT_OUI_DEFAULT
-#define EASYMESH_VENDOR_EXT_OUI_DEFAULT		0xB456FA  /* IOPSYS OUI */
-#endif
-
 #ifdef VENDOR_EXTENSION
 struct registered_plugin {
 	void *plugin;

@@ -53,6 +53,10 @@ ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
 AGENT_OBJS += extension.o
 endif
 
+ifneq (,$(findstring EASYMESH_VENDOR_EXT,$(CFLAGS)))
+AGENT_OBJS += vendor.o
+endif
+
 LIBS = -lubus -lubox -ljson-c -lblobmsg_json -luci -leasy
 LIBS += -I/usr/include/libnl3 -lnl-3 -lnl-route-3
 LIBS += -rdynamic -ldl

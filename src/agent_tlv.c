@@ -2998,53 +2998,6 @@ struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8
 	return NULL;
 }
 
-#ifdef EASYMESH_VENDOR_EXT
-int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
-		struct cmdu_buff *frm, uint8_t *sta_mac, uint8_t *bssid,
-		uint8_t rcpi)
-{
-	struct tlv *t;
-	struct tlv_vendor_probe_req *data;
-	int ret;
-	const uint8_t vendor_oui[4] = {0};
-#ifdef EASYMESH_VENDOR_EXT_OUI
-	uint32_t oui = 0;
-#endif
-
-	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
-#ifdef EASYMESH_VENDOR_EXT_OUI
-	oui = EASYMESH_VENDOR_EXT_OUI;
-	BUF_PUT_BE24(vendor_oui, oui);
-#endif
-
-	/* prepare TLVs */
-	t = cmdu_reserve_tlv(frm, 40);
-	if (!t) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return -1;
-	}
-
-	t->type = TLV_TYPE_VENDOR_SPECIFIC;
-	t->len = sizeof(struct tlv_vendor_probe_req);
-	data = (struct tlv_vendor_probe_req *)t->data;
-
-	memcpy(data->vendor_impl.vendor.oui, vendor_oui, 3);
-	data->vendor_impl.vendor_type = TLV_VENDOR_TYPE_IMPL_PROBE_REQ;
-	memcpy(data->macaddr, sta_mac, 6);
-	memcpy(data->bssid, bssid, 6);
-	data->rcpi = rcpi;
-
-	ret = cmdu_put_tlv(frm, t);
-	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
-		return -1;
-	}
-
-	return 0;
-}
-
-#endif /*EASYMESH_VENDOR_EXT*/
-
 char *get_timestamp_old(time_t *t, char **tbuf)
 {
 	char tmpbuf[64] = {0};

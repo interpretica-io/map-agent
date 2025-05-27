@@ -2284,37 +2284,3 @@ out:
 }
 #endif // EASYMESH_VERSION >= 6
 
-#ifdef EASYMESH_VENDOR_EXT
-
-struct cmdu_buff *agent_gen_vendor_specific_probe_req(
-	struct agent *a,
-	uint8_t *sta_mac,
-	uint8_t *bssid,
-	uint8_t rcpi)
-{
-	uint16_t mid = 0;
-	int ret;
-	struct cmdu_buff *frm;
-
-	frm = cmdu_alloc_simple(CMDU_TYPE_VENDOR_SPECIFIC, &mid);
-	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-
-	memcpy(frm->origin, a->cntlr_almac, 6);
-
-	ret = agent_gen_vendor_specific_probe_req_tlv(a, frm, sta_mac, bssid,
-		rcpi);
-	if (ret != 0)
-		goto error;
-
-	cmdu_put_eom(frm);
-	return frm;
-
-error:
-	cmdu_free(frm);
-	return NULL;
-}
-
-#endif

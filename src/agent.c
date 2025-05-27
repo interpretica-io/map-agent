@@ -69,6 +69,7 @@
 #include "utils/utils.h"
 #include "wifi.h"
 #include "wifi_caps.h"
+#include "vendor.h"
 
 struct json_object;
 
