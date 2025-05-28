@@ -1677,6 +1677,49 @@ static void mlsta_update_sta_mld(struct agent *a, struct netif_ap *ap,
 }
 #endif
 
+static int report_assoc_sta_metrics(struct agent *a, struct sta *s, bool notify_evt)
+{
+	struct netif_ap *ap = NULL;
+	struct cmdu_buff *cmdu;
+
+	ap = agent_get_ap(a, s->bssid);
+	if (!ap || !ap->cfg)
+		return -1;
+
+	cmdu = agent_gen_assoc_sta_metric_responsex(a, a->cntlr_almac, s, ap);
+	if (!cmdu)
+		return -1;
+
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+
+	if (notify_evt) {
+		struct agent_config_radio *rcfg;
+		uint8_t curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
+		char ev_data[512] = {0};
+
+		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
+		if (!rcfg)
+			return -1;
+
+		snprintf(ev_data, sizeof(ev_data),
+			"{\"macaddr\":\""MACFMT"\""
+			",\"report_rcpi_threshold\":%d"
+			",\"rcpi\":%d}",
+			MAC2STR(s->macaddr),
+			rcfg->report_rcpi_threshold, curr_rcpi);
+
+		if (curr_rcpi < rcfg->report_rcpi_threshold)
+			agent_notify_iface_event(a, ap->ifname,
+					"sta_low_rcpi", ev_data);
+		else
+			agent_notify_iface_event(a, ap->ifname,
+					"sta_high_rcpi", ev_data);
+	}
+
+	return 0;
+}
+
 #define STA_STALE_STATS_CNT_MAX 60
 static void wifi_sta_periodic_run(atimer_t *t)
 {
@@ -1778,7 +1821,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 
 		if ((prev_rcpi <= trigger && curr_rcpi > trigger) ||
 		    (prev_rcpi >= trigger && curr_rcpi < trigger))
-			timer_set(&a->rcpi_threshold_timer, 0);
+			report_assoc_sta_metrics(a, s, true);
 	}
 
 	if (sta_steer_allowed(s->steer_policy)
@@ -3799,85 +3842,6 @@ static void agent_schedule_cntlr_start(struct agent *a, int secs)
 	dbg("|%s:%d| Scheduled controller start in %d sec\n",
 			__func__, __LINE__, secs);
 	timer_set(&a->cntlr_scheduler, secs * 1000);
-}
-
-static void agent_rcpi_thresold_timer_cb(atimer_t *t)
-{
-	struct agent *a = container_of(t, struct agent,
-			rcpi_threshold_timer);
-	struct wifi_radio_element *re = NULL;
-
-	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap = NULL;
-
-		list_for_each_entry(ap, &re->aplist, list) {
-			struct agent_config_radio *rcfg;
-			struct sta *s;
-
-			dbg("%s %d checking clients on %s\n", __func__, __LINE__, ap->ifname);
-
-			if (!ap->cfg)
-				continue;
-
-			rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
-			if (!rcfg)
-				continue;
-
-			list_for_each_entry(s, &ap->stalist, list) {
-				uint8_t report_rcpi = rcfg->report_rcpi_threshold;
-				uint8_t curr_rcpi, prev_rcpi;
-
-				dbg("%s %d found client "MACFMT"\n", __func__, __LINE__, MAC2STR(s->macaddr));
-
-				/* Note: Using average RSSI for all triggers */
-				curr_rcpi = rssi_to_rcpi(s->rssi_avg[0]);
-				prev_rcpi = rssi_to_rcpi(s->rssi_avg[1]);
-
-				if ((curr_rcpi < report_rcpi) ||
-				    (curr_rcpi > report_rcpi && prev_rcpi <= report_rcpi)) {
-					struct cmdu_buff *cmdu;
-					char ev_data[512] = {0};
-
-					snprintf(ev_data, sizeof(ev_data),
-						"{\"macaddr\":\""MACFMT"\""
-						",\"report_rcpi_threshold\":%d"
-						",\"rcpi\":%d}",
-						MAC2STR(s->macaddr),
-						rcfg->report_rcpi_threshold, curr_rcpi);
-
-					if (curr_rcpi < report_rcpi)
-						agent_notify_iface_event(a, ap->ifname,
-								"sta_low_rcpi", ev_data);
-					else
-						agent_notify_iface_event(a, ap->ifname,
-								"sta_high_rcpi", ev_data);
-
-					cmdu = agent_gen_assoc_sta_metric_responsex(a,
-						a->cntlr_almac, s, ap);
-					if (cmdu) {
-						agent_send_cmdu(a, cmdu);
-						cmdu_free(cmdu);
-					}
-				}
-
-			}
-
-		}
-	}
-
-/*	curr_rcpi = calculate_radio_rcpi(a, p->ifname);
-	prev_rcpi = p->prev_rcpi;
-	if (((prev_rcpi > p->cfg->rcpi_threshold) &&
-				(curr_rcpi > p->cfg->rcpi_threshold)) ||
-			((prev_rcpi < p->cfg->rcpi_threshold) &&
-			 (curr_rcpi < p->cfg->rcpi_threshold)))
-		goto refresh_interval;
-*/
-	//prepare_assoc_sta_metric_response(a, p->ifname);
-
-//refresh_interval:
-//	p->prev_rcpi = curr_rcpi;
-	timer_set(&a->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 }
 
 static bool agent_ap_get_state(struct agent *a, struct netif_ap *ap)
@@ -8109,7 +8073,6 @@ void run_agent(void *opts)
 	timer_init(&w->autocfg_dispatcher, agent_dispatch_autoconfig);
 	timer_init(&w->reload_scheduler, agent_reload_cb);
 	timer_init(&w->cntlr_scheduler, agent_enable_local_cntlr);
-	timer_init(&w->rcpi_threshold_timer, agent_rcpi_thresold_timer_cb);
 	timer_init(&w->onboarding_scheduler, agent_trigger_bsta_sync);
 	timer_init(&w->bh_lost_timer, dynbh_bh_lost_cb);
 	timer_init(&w->bh_reconf_timer, dynbh_bh_reconf_cb);
@@ -8141,7 +8104,6 @@ void run_agent(void *opts)
 
 	//run_agent(w);
 
-	timer_set(&w->rcpi_threshold_timer, RCPI_THRESHOLD_TIMER);
 	timer_set(&w->autocfg_dispatcher, 0 * 1000);
 	timer_set(&w->radio_stats_scheduler, RADIO_STATS_TIMER);
 	w->boot_scan_tries = 0;

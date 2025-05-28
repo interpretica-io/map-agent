@@ -950,9 +950,6 @@ struct agent {
 	/* ubus debug object */
 	struct ubus_object obj_dbg;
 
-	/* STA Metrics Reporting RCPI Threshold timer */
-	atimer_t rcpi_threshold_timer;
-
 	atimer_t bh_lost_timer;
 	atimer_t bh_reconf_timer;
 #ifdef AGENT_ISLAND_PREVENTION

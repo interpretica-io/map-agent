@@ -3306,22 +3306,10 @@ static int agent_process_policy_config(struct agent *a)
 		if (timer_pending(&ap->util_threshold_timer))
 			timer_del(&ap->util_threshold_timer);
 
-//		if (ap->rcpi_threshold_timer.cb) {
-//			timer_del(&ap->rcpi_threshold_timer);
-//			ap->rcpi_threshold_timer.cb = NULL;
-//		}
-
 		if (rcfg->util_threshold > 0) {
 			timer_init(&ap->util_threshold_timer, agent_util_threshold_timer_cb);
 			timer_set(&ap->util_threshold_timer, UTIL_THRESHOLD_TIMER);
 		}
-
-//		if (ap->cfg->rcpi_threshold > 0) {
-//			ap->rcpi_threshold_timer.cb =
-//				agent_rcpi_thresold_timer_cb;
-//			timer_set(&ap->rcpi_threshold_timer,
-//					RCPI_THRESHOLD_TIMER);
-//		}
 	}
 
 	return 0;
