@@ -18,6 +18,7 @@ endif
 
 OBJS = \
 	utils/debug.o \
+	utils/libcrypto.o \
 	utils/liblist.o \
 	utils/utils.o \
 	utils/1905_ubus.o \
@@ -38,6 +39,7 @@ AGENT_OBJS = \
 	agent_tlv.o \
 	agent_cmdu.o \
 	assoc_ctrl.o \
+	autoconfig.o \
 	backhaul.o \
 	backhaul_blacklist.o \
 	config.o \

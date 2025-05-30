@@ -26,6 +26,8 @@
 
 #include "utils/allmac.h"
 #include "utils/debug.h"
+#include "utils/libcrypto.h"
+#include "autoconfig.h"
 #include "config.h"
 #include "nl.h"
 #include "wifi.h"
@@ -606,18 +608,6 @@ struct wsc_ext {
 	struct wsc_vendor_ie ven_ies[VEN_IES_MAX];
 };
 
-struct wsc_data {
-	uint8_t *m1_frame;
-	uint16_t m1_size;
-	struct wsc_key *key;
-};
-
-#define HEARTBEAT_AUTOCFG_INTERVAL 70
-enum autocfg_state {
-	AUTOCFG_HEARTBEAT,
-	AUTOCFG_ACTIVE
-};
-
 #define SCAN_MAX_CHANNEL 16
 struct wifi_scan_request_opclass {
 	uint8_t classid;
@@ -686,7 +676,6 @@ struct wifi7_radio_capabilities {
 };
 #endif
 
-#define SHA256_LENGTH 32
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -754,7 +743,6 @@ struct wifi_radio_element {
 	uint16_t mid;
 	uint16_t wsc_mid;
 	uint16_t renew_mid; /* debug purposes */
-	uint8_t autconfig_wsc_sha256[SHA256_LENGTH];
 
 	/* radio scan state */
 	enum wifi_scan_state scan_state;

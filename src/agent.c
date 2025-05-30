@@ -48,6 +48,7 @@
 #include "agent_ubus.h"
 #include "agent_ubus_dbg.h"
 #include "assoc_ctrl.h"
+#include "autoconfig.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
 #include "config.h"

@@ -48,7 +48,7 @@
 #include "agent_tlv.h"
 #include "agent_ubus.h"
 #include "assoc_ctrl.h"
-#include "utils/allmac.h"
+#include "autoconfig.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
 #include "config.h"
@@ -62,9 +62,13 @@
 #include "extension.h"
 #include "timer_impl.h"
 #include "unasta.h"
-#include "utils/1905_ubus.h"
+
+#include "utils/allmac.h"
 #include "utils/debug.h"
+#include "utils/1905_ubus.h"
+#include "utils/libcrypto.h"
 #include "utils/utils.h"
+
 #include "wifi.h"
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
@@ -2041,146 +2045,6 @@ bool agent_is_ts_enabled(struct agent *a)
 	return true;
 }
 
-static bool has_ap_autoconfig_wsc_changed(struct agent *a,
-					  struct tlv *tlvs[][TLV_MAXNUM],
-					  size_t tlvs_size, uint8_t *sha256_out)
-{
-	enum {
-		AP_RADIO_ID = 0,
-		WSC = 1,
-		DEFAULT_8021Q_SETTINGS = 2,
-		TRAFFIC_SEPARATION_POLICY = 3,
-#if (EASYMESH_VERSION >= 6)
-		AP_MLD_CONFIG = 4,
-		BACKHAUL_STA_MLD_CONFIG = 5,
-		MAX_TLV_TYPES = 6
-#else
-		MAX_TLV_TYPES = 4
-#endif
-	};
-
-	uint8_t new_sha256[SHA256_LENGTH];
-	const struct wifi_radio_element *radio;
-	uint8_t bssid[6];
-	EVP_MD_CTX *ctx;
-	int i;
-	bool ret = true;
-
-	if (tlvs_size != MAX_TLV_TYPES) {
-		err("%s: Unsupported version of CMDU.\n", __func__);
-		return true;
-	}
-
-	memcpy(bssid, tlvs[AP_RADIO_ID][0]->data, 6);
-	radio = agent_get_radio(a, bssid);
-	if (!radio) {
-		err("%s: Unknown radio.\n", __func__);
-		return true;
-	}
-
-	/* Calculate SHA-256 hash from all TLVs data */
-	ctx = EVP_MD_CTX_new();
-	if (!ctx)
-		return true;
-
-	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL))
-		goto error_cleanup;
-
-	if (!EVP_DigestUpdate(ctx, tlvs[AP_RADIO_ID][0]->data, tlv_length(tlvs[AP_RADIO_ID][0])))
-		goto error_cleanup;
-
-	/* Use decrypted data of WSC TLVs */
-	i = 0;
-	while (i < TLV_MAXNUM && tlvs[WSC][i]) {
-		struct wps_credential wps_out = { 0 };
-		uint8_t *ext_out = NULL;
-		uint16_t ext_len = 0;
-		int ret = 0;
-		uint16_t m2_len = tlv_length(tlvs[WSC][i]);
-		/* It's workaround as wsc_process_m2 modifies m2 buffer */
-		uint8_t *m2_tmp = malloc(m2_len);
-
-		if (!m2_tmp)
-			goto error_cleanup;
-
-		memcpy(m2_tmp, tlvs[WSC][i]->data, m2_len);
-
-		ret = wsc_process_m2(radio->autconfig.m1_frame,
-				     radio->autconfig.m1_size,
-				     radio->autconfig.key, m2_tmp, m2_len,
-				     &wps_out, &ext_out, &ext_len);
-
-		free(m2_tmp);
-
-		if (ret) {
-			ret = false;
-			goto error_cleanup;
-		}
-
-		if (!EVP_DigestUpdate(ctx, &wps_out, sizeof(wps_out))) {
-			free(ext_out);
-			goto error_cleanup;
-		}
-
-		if (ext_out && !EVP_DigestUpdate(ctx, ext_out, ext_len)) {
-			free(ext_out);
-			goto error_cleanup;
-		}
-
-		free(ext_out);
-
-		++i;
-	}
-
-	if (tlvs[DEFAULT_8021Q_SETTINGS][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[DEFAULT_8021Q_SETTINGS][0]->data,
-			      tlv_length(tlvs[DEFAULT_8021Q_SETTINGS][0]))) {
-		goto error_cleanup;
-	}
-
-	if (tlvs[TRAFFIC_SEPARATION_POLICY][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[TRAFFIC_SEPARATION_POLICY][0]->data,
-			      tlv_length(tlvs[TRAFFIC_SEPARATION_POLICY][0]))) {
-		goto error_cleanup;
-	}
-
-#if (EASYMESH_VERSION >= 6)
-	if (tlvs[AP_MLD_CONFIG][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[AP_MLD_CONFIG][0]->data,
-			      tlv_length(tlvs[AP_MLD_CONFIG][0]))) {
-		goto error_cleanup;
-	}
-
-	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[BACKHAUL_STA_MLD_CONFIG][0]->data,
-			      tlv_length(tlvs[BACKHAUL_STA_MLD_CONFIG][0]))) {
-		goto error_cleanup;
-	}
-#endif
-
-	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
-		goto error_cleanup;
-
-	EVP_MD_CTX_free(ctx);
-
-	dbg("%s: current SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
-	    radio->autconfig_wsc_sha256[0], radio->autconfig_wsc_sha256[1],
-	    radio->autconfig_wsc_sha256[2], radio->autconfig_wsc_sha256[3],
-	    radio->autconfig_wsc_sha256[4], radio->autconfig_wsc_sha256[5]);
-
-	dbg("%s: new SHA256:     %02x%02x%02x%02x%02x%02x...\n", __func__,
-	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3],
-	    new_sha256[4], new_sha256[5]);
-
-	memcpy(sha256_out, new_sha256, SHA256_LENGTH);
-
-	return memcmp(radio->autconfig_wsc_sha256, new_sha256, SHA256_LENGTH);
-
-error_cleanup:
-	EVP_MD_CTX_free(ctx);
-	return ret;
-}
-
 #define RELOAD_TIMEOUT 5
 #if (EASYMESH_VERSION >= 6)
 static void mlo_update_id_in_configs(char *ifname, uint8_t mld_id)
@@ -2519,37 +2383,6 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 }
 #endif
 
-#if (EASYMESH_VERSION >= 6)
-static bool update_tlv_hash(struct agent *a, struct tlv *tv,
-			    uint8_t *sha256_out)
-{
-	bool ret = false;
-	uint8_t new_sha256[SHA256_LENGTH] = {0};
-	EVP_MD_CTX *ctx;
-
-	ctx = EVP_MD_CTX_new();
-	if (!ctx)
-		return true;
-
-	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL))
-		goto error_cleanup;
-
-	if (!EVP_DigestUpdate(ctx, tv->data, tlv_length(tv)))
-		goto error_cleanup;
-
-	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
-		goto error_cleanup;
-
-	if (memcmp(sha256_out, new_sha256, SHA256_LENGTH)) {
-		memcpy(sha256_out, new_sha256, SHA256_LENGTH);
-		ret = true;
-	}
-
-error_cleanup:
-	EVP_MD_CTX_free(ctx);
-	return ret;
-}
-#endif
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
@@ -2592,9 +2425,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
-
-	if (!has_ap_autoconfig_wsc_changed(a, tv,
-				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES, new_sha256)) {
+	if (!autoconfig_has_wsc_changed(&radio->autconfig, tv,
+				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
+				new_sha256)) {
 		info("%s: The same config received, skip radio configuration for: " MACFMT "\n",
 		     __func__, MAC2STR(radio->macaddr));
 
@@ -2650,7 +2483,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"M2 process failure");
-			memset(radio->autconfig_wsc_sha256, 0, SHA256_LENGTH);
+			autoconfig_clean_wsc_hash(&radio->autconfig);
 			return -1;
 		}
 
@@ -2668,7 +2501,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 					"IOPSYS extension process error");
 			if (ext)
 				free(ext);
-			memset(radio->autconfig_wsc_sha256, 0, SHA256_LENGTH);
+			autoconfig_clean_wsc_hash(&radio->autconfig);
 			return -1;
 		}
 
@@ -2797,7 +2630,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]) {
 		mlo_process_ap_mld_config(a,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]->data);
-		update_tlv_hash(a, tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0],
+		update_sha256_hash(tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]),
 				a->ap_mld_cfg_sha256);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
@@ -2810,8 +2644,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data);
 		if (ret)
 			wifi_teardown_map_bsta_mld(a, radio->band);
-		update_tlv_hash(a, tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0],
-				a->bsta_mld_cfg_sha256);
+		update_sha256_hash(tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]),
+				a->ap_mld_cfg_sha256);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	} else {
@@ -2827,7 +2662,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
 	/* Save successfully processed autoconfig wsc SHA256 */
-	memcpy(radio->autconfig_wsc_sha256, new_sha256, SHA256_LENGTH);
+	autoconfig_update_wsc_hash(&radio->autconfig, new_sha256);
 	dbg("%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3], new_sha256[4], new_sha256[5]);
 
@@ -6706,7 +6541,8 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	/* Send the 1905 ack message to Controller */
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
-	if (update_tlv_hash(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0],
+	if (update_sha256_hash(tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]),
 				a->ap_mld_cfg_sha256)) {
 		/* Proces ReConfiguration */
 		mlo_process_ap_mld_config(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]->data);
@@ -6772,7 +6608,8 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
 
 	/* Process TLV only if changed */
-	if (update_tlv_hash(a, tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0],
+	if (update_sha256_hash(tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]->data,
+				tlv_length(tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]),
 				a->bsta_mld_cfg_sha256)) {
 		int ret = 0;
 
