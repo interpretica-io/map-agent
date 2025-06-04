@@ -2425,6 +2425,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
+
 	if (!autoconfig_has_wsc_changed(&radio->autconfig, tv,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
 				new_sha256)) {
@@ -2663,6 +2664,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	/* Save successfully processed autoconfig wsc SHA256 */
 	autoconfig_update_wsc_hash(&radio->autconfig, new_sha256);
+	autoconfig_radio_hash_to_file(radio->macaddr, new_sha256);
+
 	dbg("%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3], new_sha256[4], new_sha256[5]);
 

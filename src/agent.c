@@ -5775,6 +5775,7 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	timer_init(&re->bk.steer_timeout, bsta_steer_cb);
 	timer_init(&re->unassoc_sta_meas_timer,
 				agent_unassoc_sta_meas_timer_cb);
+
 	return re;
 }
 
@@ -5785,6 +5786,7 @@ static int init_wifi_radios(struct agent *a)
 	int ret = 0;
 
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
+		uint8_t zero_block[SHA256_LENGTH] = {0};
 		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		struct wifi_radio_element *re;
 		char r_objname[32] = {0};
@@ -5803,6 +5805,11 @@ static int init_wifi_radios(struct agent *a)
 
 		dbg("%s: getting radio:%s status\n", __func__, re->name);
 		ret = ubus_call_object(a, r_wobj, "status", parse_radio, re);
+
+		if (!ret && !memcmp(zero_block, re->autconfig.sha256, SHA256_LENGTH)) {
+			if (autoconfig_radio_hash_from_file(re->macaddr, re->autconfig.sha256))
+				dbg("%s: Autoconfig SHA256 for radio %s is unset\n", __func__, re->name);
+		}
 
 		/* Get fresh opclass preferences after scan */
 		wifi_radio_update_opclass_preferences(a, re, 1);
