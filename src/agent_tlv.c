@@ -979,8 +979,24 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE:
 			WARN_ON(1);
 			break;
-		/* Nothing to report */
+		/* Seems someone abort this request */
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE:
+			/* Give some time driver could start this request */
+			if (timestamp_elapsed_sec(&re->cac_request.time) > 3) {
+				memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
+				offset += 6;
+				t->data[offset++] = re->cac_request.opclass;
+				t->data[offset++] = re->cac_request.channel;
+
+				t->data[offset++] = CAC_COMP_REPORT_STATUS_OTHER;
+				t->data[offset++] = 0;
+
+				/* We are done with this request */
+				memset(&re->cac_request, 0, sizeof(re->cac_request));
+				num_radios++;
+			}
+			break;
+		/* Nothing to report */
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC:
 			timer_set(&re->preference_report_timer, (channel->cac_time + 10) * 1000);
 			break;

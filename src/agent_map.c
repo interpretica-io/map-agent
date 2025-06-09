@@ -6008,6 +6008,7 @@ int handle_cac_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 		re->cac_request.bw = bw;
 		re->cac_request.opclass = opclass;
 		re->cac_request.method = method;
+		timestamp_update(&re->cac_request.time);
 
 		/* Lower layer expect control channel */
 		switch (opclass) {
