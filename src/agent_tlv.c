@@ -3295,9 +3295,13 @@ int agent_gen_bk_sta_radio_cap_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	t->len = 7;
 	p = (struct tlv_bsta_radio_cap *) t->data;
 	memcpy(p->radio, re->macaddr, 6);
-	memcpy(p->macaddr, re->bk.macaddr, 6);
-	p->macaddr_included = BSTA_MACADDRESS_INCLUDED;
-	t->len += 6;
+
+	p->macaddr_included = 0;
+	if (!hwaddr_is_zero(re->bk.macaddr)) {
+		memcpy(p->macaddr, re->bk.macaddr, 6);
+		p->macaddr_included = BSTA_MACADDRESS_INCLUDED;
+		t->len += 6;
+	}
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
