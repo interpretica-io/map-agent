@@ -1150,5 +1150,6 @@ void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
 		struct nbr *wifi_nbr_dst);
 
 struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *re);
+int agent_reset_stack(void);
 
 #endif /* AGENT_H */

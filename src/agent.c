@@ -8862,3 +8862,16 @@ bool agent_ch_scan_succesful(struct agent *a)
 
 	return false;
 }
+
+int agent_reset_stack(void)
+{
+	trace("%s: --->\n", __func__);
+	int ret;
+
+	ret = agent_exec_platform_scripts("reset &");
+	if (ret != 0) {
+		trace("%s: reset command failed with code %d\n", __func__, ret);
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+	return UBUS_STATUS_OK;
+}

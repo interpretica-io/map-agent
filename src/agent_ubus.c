@@ -1194,15 +1194,7 @@ static int agent_reset(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req, const char *method,
 		struct blob_attr *msg)
 {
-	trace("%s: ---> Executing reset command... \n", __func__);
-	int ret;
-
-	ret = agent_exec_platform_scripts("reset &");
-	if (ret != 0) {
-		trace("%s: reset command failed with code %d\n", __func__, ret);
-		return UBUS_STATUS_UNKNOWN_ERROR;
-	}
-	return UBUS_STATUS_OK;
+	return agent_reset_stack();
 }
 
 #if 0

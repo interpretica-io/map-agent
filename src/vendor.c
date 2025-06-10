@@ -111,6 +111,22 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 	return 0;
 }
 
+int handle_vendor_specific_reset_agent(void *agent, struct tlv_vendor_reset_agent *tlv)
+{
+	trace("%s: --->\n", __func__);
+	int ret;
+
+	ret = agent_reset_stack();
+
+	if (ret != UBUS_STATUS_OK) {
+		warn("%s: agent_reset failed with code %d\n", __func__, ret);
+		return -1;
+	}
+
+	trace("%s: Agent reset completed successfully\n", __func__);
+	return 0;
+}
+
 int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
@@ -153,6 +169,9 @@ int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node 
 		}
 		return handle_vendor_specific_disassociate_sta(agent,
 			(struct tlv_vendor_disassociate_sta *)tlv_impl);
+	case TLV_VENDOR_TYPE_IMPL_RESET_AGENT:
+		return handle_vendor_specific_reset_agent(agent,
+				(struct tlv_vendor_reset_agent *)tlv_impl);
 	default:
 		warn("%s: unknown type of vendor TLV\n", __func__);
 		break;
