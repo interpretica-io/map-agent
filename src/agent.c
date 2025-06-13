@@ -5959,12 +5959,10 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 		if (!iestr)
 			return;
 
-		/*
-		 * esp string having this format: "ff xx 0b"
-		 * where xx: 4 or 7 or 10 or 13
-		 */
-		if ((!strncmp(iestr, "ff", 2)) &&
-			(!strncmp(iestr + 4, "0b", 2))) {
+		/* WMM */
+		if (!strncmp(iestr, "dd", 2) &&
+		    !strncmp(iestr + 4, "0050f202", 8) &&
+		    strlen(iestr) == 52) {
 			uint8_t *ie, *ie1;
 			int i, slen, esp_len;
 			int ac;		/* Access Category */
@@ -5978,13 +5976,12 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 
 			strtob(iestr, slen, ie);
 			esp_len = ie[1];
-			/*
-			 * esp data payload start after 3 bytes;
-			 * bypass 3 bytes, (1btye: ff, 1 byte: len, 1byte:0b)
-			 */
-			ie1 = ie + 3;
-			for (i = 1; i < esp_len; i += 3) {
-				ac = (*ie1) & 0x03;
+
+			ie1 = ie + 10;
+			for (i = 0; i < esp_len - 10; i += 4) {
+				ac = (*ie1) >> 5;
+				ac &= 0x03;
+
 				switch (ac) {
 				case BK:
 					bss->is_ac_bk = 1;
@@ -6003,7 +6000,7 @@ static void parse_beacon_params(struct ubus_request *req, int type,
 					memcpy(bss->est_wmm_vo, ie1, 3);
 					break;
 				}
-				ie1 += 3;
+				ie1 += 4;
 			}
 
 			free(ie);
