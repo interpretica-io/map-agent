@@ -8116,6 +8116,11 @@ void run_agent(void *opts)
 
 	agent_get_system_info(w);
 
+#if (EASYMESH_VERSION >= 6)
+	autoconfig_ap_mld_hash_from_file(w->ap_mld_cfg_sha256);
+	autoconfig_bsta_mld_hash_from_file(w->bsta_mld_cfg_sha256);
+#endif
+
 	/* w->cfg.enabled */
 	agent_publish_object(w, MAPAGENT_OBJECT);
 	agent_publish_dbg_object(w, MAPAGENT_DBG_OBJECT);

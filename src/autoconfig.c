@@ -15,6 +15,7 @@
 #include <cmdu.h>
 #include <openssl/evp.h>
 
+#include "agent.h"
 #include "autoconfig.h"
 
 #include "utils/debug.h"
@@ -29,10 +30,10 @@ void autoconfig_update_wsc_hash(struct wsc_data *data, uint8_t *new_sha256)
 	memcpy(&data->sha256, new_sha256, SHA256_LENGTH);
 }
 
-bool autoconfig_has_wsc_changed(struct wsc_data *data,
+int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			  struct tlv *tlvs[][TLV_MAXNUM],
 			  size_t tlvs_size,
-			  uint8_t *sha256_out)
+			  uint8_t *wsc_m2_sha256)
 {
 	enum {
 		AP_RADIO_ID = 0,
@@ -52,11 +53,12 @@ bool autoconfig_has_wsc_changed(struct wsc_data *data,
 	uint8_t bssid[6];
 	EVP_MD_CTX *ctx;
 	int i;
-	bool ret = true;
+	int diff = DIFF_NONE;
+	struct wsc_data *data = &re->autconfig;
 
 	if (tlvs_size != MAX_TLV_TYPES) {
 		agnt_dbg(LOG_APCFG, "%s: Unsupported version of CMDU.\n", __func__);
-		return true;
+		return DIFF_ERR;
 	}
 
 	memcpy(bssid, tlvs[AP_RADIO_ID][0]->data, 6);
@@ -64,7 +66,7 @@ bool autoconfig_has_wsc_changed(struct wsc_data *data,
 	/* Calculate SHA-256 hash from all TLVs data */
 	ctx = EVP_MD_CTX_new();
 	if (!ctx)
-		return true;
+		return DIFF_ERR;
 
 	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL))
 		goto error_cleanup;
@@ -81,6 +83,7 @@ bool autoconfig_has_wsc_changed(struct wsc_data *data,
 		uint16_t m2_len = tlv_length(tlvs[WSC][i]);
 		/* It's workaround as wsc_process_m2 modifies m2 buffer */
 		uint8_t *m2_tmp = malloc(m2_len);
+		int ret;
 
 		if (!m2_tmp)
 			goto error_cleanup;
@@ -94,10 +97,8 @@ bool autoconfig_has_wsc_changed(struct wsc_data *data,
 
 		free(m2_tmp);
 
-		if (ret) {
-			ret = false;
+		if (ret)
 			goto error_cleanup;
-		}
 
 		if (!EVP_DigestUpdate(ctx, &wps_out, sizeof(wps_out))) {
 			free(ext_out);
@@ -126,43 +127,59 @@ bool autoconfig_has_wsc_changed(struct wsc_data *data,
 		goto error_cleanup;
 	}
 
-#if (EASYMESH_VERSION >= 6)
-	if (tlvs[AP_MLD_CONFIG][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[AP_MLD_CONFIG][0]->data,
-			      tlv_length(tlvs[AP_MLD_CONFIG][0]))) {
-		goto error_cleanup;
-	}
-
-	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0] &&
-	    !EVP_DigestUpdate(ctx, tlvs[BACKHAUL_STA_MLD_CONFIG][0]->data,
-			      tlv_length(tlvs[BACKHAUL_STA_MLD_CONFIG][0]))) {
-		goto error_cleanup;
-	}
-#endif
-
 	if (!EVP_DigestFinal_ex(ctx, new_sha256, NULL))
 		goto error_cleanup;
 
 	EVP_MD_CTX_free(ctx);
 
-	agnt_dbg(LOG_APCFG, "%s: current SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	agnt_dbg(LOG_APCFG, "%s: current WSC M2 SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 		 data->sha256[0], data->sha256[1],
 		 data->sha256[2], data->sha256[3],
 		 data->sha256[4], data->sha256[5]);
 
-	agnt_dbg(LOG_APCFG, "%s: new SHA256:     %02x%02x%02x%02x%02x%02x...\n", __func__,
+	agnt_dbg(LOG_APCFG, "%s: new WSC M2 SHA256:     %02x%02x%02x%02x%02x%02x...\n", __func__,
 		 new_sha256[0], new_sha256[1],
 		 new_sha256[2], new_sha256[3],
 		 new_sha256[4], new_sha256[5]);
 
-	memcpy(sha256_out, new_sha256, SHA256_LENGTH);
+	memcpy(wsc_m2_sha256, new_sha256, SHA256_LENGTH);
+	if (memcmp(data->sha256, new_sha256, SHA256_LENGTH))
+		diff |= DIFF_WSC_M2;
 
-	return memcmp(data->sha256, new_sha256, SHA256_LENGTH);
+#if (EASYMESH_VERSION >= 6)
+	if (tlvs[AP_MLD_CONFIG][0]) {
+		bool ap_mld_updated = false;
+
+		ap_mld_updated = update_sha256_hash(tlvs[AP_MLD_CONFIG][0]->data,
+				tlv_length(tlvs[AP_MLD_CONFIG][0]),
+				re->agent->ap_mld_cfg_sha256);
+
+		if (ap_mld_updated) {
+			agnt_dbg(LOG_APCFG, "%s: AP MLD SHA256 has changed\n", __func__);
+			diff |= DIFF_AP_MLD;
+		} else
+			agnt_dbg(LOG_APCFG, "%s: no change of AP MLD SHA256\n", __func__);
+	}
+
+	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0]) {
+		bool bsta_mld_updated = false;
+
+		bsta_mld_updated = update_sha256_hash(tlvs[BACKHAUL_STA_MLD_CONFIG][0]->data,
+				tlv_length(tlvs[BACKHAUL_STA_MLD_CONFIG][0]),
+				re->agent->bsta_mld_cfg_sha256);
+		if (bsta_mld_updated) {
+			agnt_dbg(LOG_APCFG, "%s: BSTA MLD SHA256 has changed\n", __func__);
+			diff |= DIFF_BSTA_MLD;
+		} else
+			agnt_dbg(LOG_APCFG, "%s: no change of BSTA MLD SHA256\n", __func__);
+	}
+#endif
+	return diff;
 
 error_cleanup:
 	EVP_MD_CTX_free(ctx);
 
-	return ret;
+	return DIFF_ERR;
 }
 
 static const char *json_get_string(struct json_object *object, const char *key)
@@ -179,6 +196,165 @@ static const char *json_get_string(struct json_object *object, const char *key)
 
 	return json_object_get_string(value);
 }
+
+#if (EASYMESH_VERSION >= 6)
+enum autocfg_mld {
+	AP_MLD,
+	BSTA_MLD,
+};
+
+static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
+{
+	struct json_object *wsc_json;
+	struct json_object *sha256_obj;
+	char type_str[16] = {};
+	char *sha256_str;
+	json_bool found_in_file;
+
+	dbg("%s: file:%s\n", __func__, AUTOCFG_FILE);
+
+	strncpy(type_str,
+		((type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256"),
+		sizeof(type_str) - 1);
+
+	/* Get the json object from the file */
+	wsc_json = json_object_from_file(AUTOCFG_FILE);
+	if (!wsc_json) {
+		agnt_dbg(LOG_APCFG, "%s: failed to read json:%s, error:%s. "\
+			 "Try to generate new\n", __func__,
+			 AUTOCFG_FILE, json_util_get_last_err());
+
+		wsc_json = json_object_new_object();
+		if (!wsc_json) {
+			agnt_warn(LOG_APCFG, "%s: failed to create json obj, error:%s. ",
+				  __func__, json_util_get_last_err());
+			return -1;
+		}
+	}
+
+	found_in_file = json_object_object_get_ex(wsc_json, type_str, &sha256_obj);
+	if (found_in_file) {
+		/* Remove old SHA first */
+		json_object_object_del(wsc_json, type_str);
+	}
+
+	/* Create sha256 string */
+	sha256_str = calloc(SHA256_LENGTH * 2 + 1, sizeof(char));
+	if (!sha256_str)
+		goto out;
+	btostr(sha256, SHA256_LENGTH, sha256_str);
+
+	sha256_obj = json_object_new_string(sha256_str);
+	if (WARN_ON(!sha256_obj)) {
+		agnt_warn(LOG_APCFG,
+				"%s: failed to add %s, error:%s. ",
+			  __func__, type_str, json_util_get_last_err());
+		goto free;
+	}
+
+	json_object_object_add(wsc_json, type_str, sha256_obj);
+
+	/* Update sha256 file */
+	json_object_to_file(AUTOCFG_FILE, wsc_json);
+
+	agnt_dbg(LOG_APCFG, "%s: Wrote %s SHA256: %02x%02x%02x%02x%02x%02x... to file %s\n",
+		 __func__, ((type == AP_MLD) ? "AP MLD" : "BSTA MLD"),
+		 sha256[0], sha256[1],
+		 sha256[2], sha256[3],
+		 sha256[4], sha256[5],
+		 AUTOCFG_FILE);
+
+free:
+	free(sha256_str);
+out:
+	json_object_put(wsc_json);
+
+	return 0;
+}
+
+static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct blobmsg_policy *attr)
+{
+	struct blob_attr *tb[1];
+	struct blob_buf wsc_m2_file = {0};
+	char *sha256_str;
+	int blen;
+	int ret = 0;
+
+	blob_buf_init(&wsc_m2_file, 0);
+
+	if (!blobmsg_add_json_from_file(&wsc_m2_file, AUTOCFG_FILE)) {
+		agnt_dbg(LOG_APCFG, "Failed to parse %s\n", AUTOCFG_FILE);
+		ret = -1;
+		goto free;
+	}
+
+	blobmsg_parse(attr, 1, tb, blob_data(wsc_m2_file.head), blob_len(wsc_m2_file.head));
+
+	if (!tb[0]) {
+		ret = -1;
+		goto free;
+	}
+
+	sha256_str = blobmsg_get_string(tb[0]);
+	if (!sha256_str) {
+		agnt_err(LOG_APCFG, "%s: No valid %s SHA256\n", __func__,
+			 ((type == AP_MLD) ? "AP MLD" : "BSTA MLD"));
+		ret = -1;
+		goto free;
+	}
+
+	blen = strlen(sha256_str) / 2;
+	if (blen > SHA256_LENGTH) {
+		agnt_err(LOG_APCFG, "%s: %s SHA256 too long\n", __func__,
+			 ((type == AP_MLD) ? "AP MLD" : "BSTA MLD"));
+		ret = -1;
+		goto free;
+	}
+
+	strtob(sha256_str, blen, sha256_out);
+
+	dbg("%s: Read %s SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	    ((type == AP_MLD) ? "AP MLD" : "BSTA MLD"),
+	    sha256_out[0], sha256_out[1],
+	    sha256_out[2], sha256_out[3],
+	    sha256_out[4], sha256_out[5]);
+
+free:
+	blob_buf_free(&wsc_m2_file);
+
+	return ret;
+}
+
+/* keep the AP MLD md5sum in non-persistent storage */
+int autoconfig_ap_mld_hash_to_file(uint8_t *sha256)
+{
+	return autoconfig_mld_hash_to_file(sha256, AP_MLD);
+}
+
+int autoconfig_ap_mld_hash_from_file(uint8_t *sha256_out)
+{
+	static const struct blobmsg_policy attr_ap[] = {
+		[0] = { .name = "ap_mld_sha256", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	return get_mld_hash_from_file(sha256_out, AP_MLD, attr_ap);
+}
+
+/* keep the BSTA MLD md5sum in non-persistent storage */
+int autoconfig_bsta_mld_hash_to_file(uint8_t *sha256)
+{
+	return autoconfig_mld_hash_to_file(sha256, BSTA_MLD);
+}
+
+int autoconfig_bsta_mld_hash_from_file(uint8_t *sha256_out)
+{
+	static const struct blobmsg_policy attr_bsta[] = {
+		[0] = { .name = "bsta_mld_sha256", .type = BLOBMSG_TYPE_STRING },
+	};
+
+	return get_mld_hash_from_file(sha256_out, BSTA_MLD, attr_bsta);
+}
+#endif /* EASYMESH_VERSION >= 6 */
 
 /* keep the WSC M2 md5sum in non-persistent storage */
 int autoconfig_radio_hash_to_file(uint8_t *macaddr, uint8_t *sha256)
@@ -298,7 +474,7 @@ int autoconfig_radio_hash_to_file(uint8_t *macaddr, uint8_t *sha256)
 	}
 	json_object_object_add(radio_obj, "m2_sha256", sha256_obj);
 
-	/* Update restricted sha256 file */
+	/* Update sha256 file */
 	json_object_to_file(AUTOCFG_FILE, wsc_json);
 
 	agnt_dbg(LOG_APCFG, "%s: Wrote autoconfig SHA256: %02x%02x%02x%02x%02x%02x... to file %s\n",

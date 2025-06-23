@@ -2396,6 +2396,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 	bool full_reconf_required = false;
 #endif /* CHECK_PARTIAL_WIFI_RELOAD */
+	int diff = DIFF_NONE;
 
 	trace("%s: --->\n", __func__);
 
@@ -2426,9 +2427,11 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
 
-	if (!autoconfig_has_wsc_changed(&radio->autconfig, tv,
+	diff = autoconfig_wsc_m2_diff(radio, tv,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
-				new_sha256)) {
+				new_sha256);
+
+	if (diff == DIFF_NONE || diff == DIFF_ERR) {
 		info("%s: The same config received, skip radio configuration for: " MACFMT "\n",
 		     __func__, MAC2STR(radio->macaddr));
 
@@ -2631,11 +2634,11 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]) {
 		mlo_process_ap_mld_config(a,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]->data);
-		update_sha256_hash(tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]->data,
-				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]),
-				a->ap_mld_cfg_sha256);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+
+		if (diff & DIFF_AP_MLD)
+			autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
 	}
 
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]) {
@@ -2645,16 +2648,18 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data);
 		if (ret)
 			wifi_teardown_map_bsta_mld(a, radio->band);
-		update_sha256_hash(tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data,
-				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]),
-				a->ap_mld_cfg_sha256);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+
+		if (diff & DIFF_BSTA_MLD)
+			autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
 	} else {
 		dbg("%s: Missing BSTA MLD config TLV, teardown\n",
 		    __func__);
 		wifi_teardown_map_bsta_mld(a, radio->band);
 	}
+
+
 #endif
 
 	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
@@ -6549,11 +6554,11 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 				a->ap_mld_cfg_sha256)) {
 		/* Proces ReConfiguration */
 		mlo_process_ap_mld_config(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]->data);
-
 		dbg("%s: MLD configuration changed, schedule reconfig\n",
 		    __func__);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
 	} else {
 		dbg("%s: Skip AP MLD configuration TLV, no change\n",
 			    __func__);
@@ -6630,6 +6635,7 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 		}
+		autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
 	} else {
 		dbg("%s: Skip BSTA MLD configuration TLV, no change\n",
 			    __func__);
