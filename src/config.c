@@ -1059,15 +1059,12 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 	do {
 		char buf[512] = {0};
-		char basemacstr[18] = {0};
 		uint8_t basemac[6] = {0};
 
 		if (!config_find_uuid(cfg, buf)) {
-			chrCmd(buf, sizeof(buf), "db -q get hw.board.basemac");
-			if (buf[0] != '\0' && strlen(buf) == 17)
-				strncpy(basemacstr, buf, 17);
+			chrCmd(buf, sizeof(buf), "/lib/wifi/multiap db_get device.deviceinfo.BaseMACAddress");
 
-			dbg("basemac: %s\n", basemacstr);
+			dbg("basemac: %s\n", buf);
 			hwaddr_aton(buf, basemac);
 
 			memset(buf, 0, sizeof(buf));
