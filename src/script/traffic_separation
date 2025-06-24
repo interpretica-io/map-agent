@@ -126,8 +126,8 @@ EOF
 	ts_create() {
 		local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
 
-		ebtables -t broute -I BROUTING 1 -p 802_1Q  --vlan-encap 888e -j DROP
 		ebtables -t broute -D BROUTING -p 802_1Q  --vlan-encap 888e -j DROP
+		ebtables -t broute -I BROUTING 1 -p 802_1Q  --vlan-encap 888e -j DROP
 
 		_dhcp_setup() {
 			local name=$1
