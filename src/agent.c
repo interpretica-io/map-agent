@@ -4542,9 +4542,6 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
 
-	list_for_each_entry(re, &a->radiolist, list)
-		re->state = AUTOCFG_ACTIVE;
-
 	agent_enable_fronthauls(a);
 
 	memcpy(bk->bssid, bssid, 6);
@@ -4567,6 +4564,9 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		snprintf(fmt, sizeof(fmt), "write_bsta_config %s", bk->ifname);
 		agent_exec_platform_scripts(fmt);
 	}
+
+	list_for_each_entry(re, &a->radiolist, list)
+		re->state = AUTOCFG_ACTIVE;
 
 	//backhaul_blacklist_clear(a);
 
