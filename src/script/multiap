@@ -1527,6 +1527,9 @@ reset() {
 		rm /etc/config/mapcontroller
 		cp /rom/etc/config/mapcontroller /etc/config/mapcontroller
 		. /rom/etc/uci-defaults/99-mapcntlr > /dev/null 2>&1
+		if [ -f /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap ]; then
+			. /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap
+		fi
 		/etc/init.d/mapcontroller start
 	fi
 
