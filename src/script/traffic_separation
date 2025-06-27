@@ -466,7 +466,7 @@ EOF
 		local vid=$1
 		restart=""
 
-		_guest_cleanup $vid
+		[ -n "$vid" ] && _guest_cleanup $vid
 
 		[ "$brcm_setup" == "1" ] && {
 			# enable pktfwd again and flush FlowCache rules

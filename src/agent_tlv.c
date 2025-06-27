@@ -2683,12 +2683,8 @@ int agent_clear_traffic_sep(struct agent *a)
 	struct netif_apcfg *acfg = NULL;
 
 	list_for_each_entry(acfg, &a->cfg.aplist, list) {
-		char fmt[68] = {0};
 		int band = 0;
 		uint16_t vid;
-
-		snprintf(fmt, sizeof(fmt), "ts cleanup %u", acfg->vid);
-		agent_exec_platform_scripts(fmt);
 
 		dbg("FH/BH AP name %s multi_ap %d\n", acfg->name, acfg->multi_ap);
 		vid = acfg->vid;
@@ -2728,7 +2724,8 @@ int agent_clear_traffic_sep(struct agent *a)
 	uci_clear_traffic_sep(&a->cfg);
 	ieee1905_ubus_set_vid(a->ubus_ctx, 0);
 	if (reload) {
-		runCmd("/etc/init.d/network restart");
+		runCmd("/lib/wifi/multiap ts cleanup"); /* delete ebtable rule(s), enable pktfwd if applicable */
+		runCmd("/lib/wifi/multiap ts keep none"); /* cleanup all vids */
 		nl_check_vlan(a, true);
 	}
 
