@@ -449,20 +449,6 @@ EOF
 
 		ebtables -t broute -D BROUTING -p 802_1Q  --vlan-encap 888e -j DROP
 
-		guest_teardown() {
-			local section=$1
-			local config=$2
-			local val=$3
-			local option=$4
-
-			config_get name "$section" "$option"
-
-			[ "$val" != "$name" ] && continue
-
-			uci delete ${config}.${section}
-			uci commit ${config}
-			restart="1"
-		}
 		local vid=$1
 		restart=""
 
