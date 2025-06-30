@@ -4524,7 +4524,7 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 			      uint8_t *bssid, uint32_t freq)
 {
 	struct wifi_radio_status radio_status = {};
-	struct wifi_radio_element *re = NULL;
+	struct wifi_radio_element *re = NULL, *radio = NULL;
 	struct wifi_bsta_status status = {};
 	uint32_t bandwidth = 0;
 	uint32_t channel = 0;
@@ -4565,8 +4565,9 @@ static void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 		agent_exec_platform_scripts(fmt);
 	}
 
-	list_for_each_entry(re, &a->radiolist, list)
-		re->state = AUTOCFG_ACTIVE;
+	/* TODO: move to API in autocfg.c when ready */
+	list_for_each_entry(radio, &a->radiolist, list)
+		radio->state = AUTOCFG_ACTIVE;
 
 	//backhaul_blacklist_clear(a);
 
