@@ -725,82 +725,6 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 //	return NULL;
 }
 
-/* Propagate scanlist with results cached in scanresults */
-int agent_scancache_to_scanlist(const struct agent *a,
-		struct wifi_radio_element *re, bool fresh)
-{
-	int i;
-
-	if (WARN_ON(!a || !re))
-		return -1;
-
-	/* Empty the scanlist first */
-	free_scanlist_neighbors(re);
-
-	for (i = 0; i < re->scanresults.entry_num; i++) {
-		struct wifi_scanresults_entry *entry;
-		struct wifi_scanres_channel_element *ch;
-		struct wifi_scanres_neighbor_element *nbr;
-		struct wifi_bss *bss;
-		uint8_t classid_bw20;
-
-		entry = &re->scanresults.entry[i];
-		bss = &entry->bss;
-
-		if (fresh && entry->expired) {
-			/* don't use expired entries if fresh requested */
-			dbg("%s [%d/%d] won't report expired nbr " MACFMT "\n",
-			    __func__, entry->opclass, bss->channel, MAC2STR(bss->bssid));
-			continue;
-		}
-
-		/* Use BW20 classids, but duplicate entries for 124(BW20) & 125(BW20) */
-		if (entry->opclass == 124 || entry->opclass == 125)
-			classid_bw20 = entry->opclass;
-		else
-			classid_bw20 = wifi_opclass_find_id_from_channel(
-							&re->opclass,
-							bss->channel,
-							20); /* caps */
-
-		ch = wifi_get_scanres_ch_element(re, classid_bw20, bss->channel);
-		if (!ch)
-			/* unsupported opclass or channel */
-			continue;
-
-		if (!ch->num_neighbors)
-			nbr = calloc(1, sizeof(*(ch->nbrlist)));
-		else {
-			size_t size = (ch->num_neighbors + 1) * (sizeof(*(ch->nbrlist)));
-
-			nbr = (struct wifi_scanres_neighbor_element *)realloc(
-						ch->nbrlist, size);
-		}
-
-		if (WARN_ON(!nbr))
-			return -ENOMEM;
-
-		/* bssid */
-		memcpy(nbr[ch->num_neighbors].bssid, bss->bssid, 6);
-		/* ssid */
-		strncpy(nbr[ch->num_neighbors].ssid, (char *)bss->ssid,
-				sizeof(nbr[0].ssid) - 1);
-		/* rssi */
-		nbr[ch->num_neighbors].rssi = bss->rssi;
-		/* bw */
-		nbr[ch->num_neighbors].bw = wifi_bw_to_bw(bss->curr_bw);
-		/* utilization */
-		nbr[ch->num_neighbors].utilization = bss->load.utilization;
-		/* num_stations */
-		nbr[ch->num_neighbors].num_stations = bss->load.sta_count;
-
-		ch->nbrlist = nbr;
-		ch->num_neighbors++;
-	}
-
-	return 0;
-}
-
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_radio_element *re, uint8_t status)
 {
@@ -817,7 +741,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 	 * in with opclasses/channels for which we have actual results stored in
 	 * scan cache (re->scanresults).
 	 */
-	agent_scancache_to_scanlist(a, re, false);
+	scan_cache_to_scanlist(a, re, false);
 
 	sl = re->scanlist;
 	if (WARN_ON(!sl))

@@ -61,6 +61,7 @@
 #endif
 #include "extension.h"
 #include "nl.h"
+#include "scan.h"
 #include "steer_rules.h"
 #include "timer_impl.h"
 #include "unasta.h"
@@ -804,111 +805,6 @@ int agent_config_reload(struct agent *a)
 
 
 	agent_notify_event(a, "map.agent", ev);
-	return ret;
-}
-
-int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
-			       const char *ssid, int num_opclass,
-			       uint8_t *opclass, int num_channel,
-			       uint8_t *channel)
-{
-	struct scan_param_ex param = {};
-	int res = 0;
-
-	if (ssid) {
-		param.flag |= WIFI_SCAN_REQ_SSID;
-		param.num_ssid = 1;
-
-		strncpy(param.ssid[0], ssid, strlen(param.ssid[0]) - 1);
-	}
-
-	if (re) {
-		return wifi_scan(re->name, &param, num_opclass, opclass,
-				 num_channel, channel);
-	}
-
-	list_for_each_entry(re, &a->radiolist, list) {
-		res |= wifi_scan(re->name, &param, num_opclass, opclass,
-						num_channel, channel);
-	}
-
-	return res;
-}
-
-int wifi_radio_scan_req_all(struct agent *a)
-{
-	return wifi_radio_scan_req(a, NULL, NULL, 0, NULL, 0, NULL);
-}
-
-int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
-			      struct wifi_scan_request_radio *req)
-{
-	trace("%s: --->\n", __func__);
-
-	uint8_t opclasses[128] = {};
-	uint8_t channels[128] = {};
-	int op_idx = 0, ch_idx = 0;
-	int i, j;
-	int ret = 0;
-
-	if (WARN_ON(!a ||!re || !req))
-		return -1;
-
-	trace("Attempting to scan radio %s neighbors\n", re->name);
-
-	/* pass all opclasses & channels */
-	for (i = 0; i < req->num_opclass; i++) {
-
-		for (j = 0; j < req->opclass[i].num_channel; j++) {
-			if (ch_idx >= ARRAY_SIZE(channels))
-				break;
-
-			if (req->opclass[i].channel[j] > 0) {
-				channels[ch_idx++] =
-					req->opclass[i].channel[j];
-			}
-		}
-
-		/* Channels listed explicitly */
-		if (req->opclass[i].num_channel)
-			continue;
-
-		if (req->opclass[i].classid == 0) {
-			/* only channels provided, skip opclass */
-			// TODO: revisit
-			continue;
-		}
-
-		if (op_idx >= ARRAY_SIZE(opclasses))
-			break;
-
-		opclasses[op_idx++] = req->opclass[i].classid;
-
-		/* num_channel == 0 indicates that the Multi-AP Agent is
-		 * requested to scan on all channels in the Operating Class.
-		 */
-		if (req->opclass[i].num_channel == 0 && ch_idx < ARRAY_SIZE(channels)) {
-			int idx = ARRAY_SIZE(channels) - ch_idx;
-
-			wifi_opclass_get_supported_ctrl_channels(
-				&re->opclass,
-				req->opclass[i].classid,
-				&channels[ch_idx],
-				&idx);
-
-			ch_idx += idx;
-		}
-	}
-
-	ch_idx = remove_uint8_duplicates(channels, ch_idx);
-
-	/* Pass all the opclasses & channels from the request */
-	if (op_idx > 0 || ch_idx > 0)
-		ret = wifi_radio_scan_req(a, re, NULL, op_idx, opclasses,
-					  ch_idx, channels);
-	else
-		dbg("%s: no opclass/channel to scan\n", __func__);
-
 	return ret;
 }
 
@@ -5531,72 +5427,6 @@ static void parse_radio(struct ubus_request *req, int type,
 	agent_config_opclass(re);
 }
 
-struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
-		struct wifi_radio_element *re, uint8_t classid, uint8_t ch)
-{
-	int i, j;
-
-	if (!re || !re->scanlist)
-		return NULL;
-
-	for (i = 0; i < re->scanlist->num_opclass; i++) {
-		struct wifi_scanres_opclass_element *op_el;
-
-		op_el = &re->scanlist->opclass_scanlist[i];
-		if (op_el->opclass != classid)
-			continue;
-
-		for (j = 0; j < op_el->num_channels; j++) {
-			if (op_el->channel_scanlist[j].channel == ch)
-				return &op_el->channel_scanlist[j];
-		}
-	}
-
-	dbg("No operating class with channel %d\n", ch);
-	return NULL;
-}
-
-static void free_scanlist(struct wifi_radio_element *re)
-{
-	trace("agent: %s: --->\n", __func__);
-
-	struct wifi_scanres_element *scanres_el;
-	int j;
-
-	/* return if no scanresults to free */
-	if (!re || !re->scanlist)
-		return;
-
-	scanres_el = re->scanlist;
-	for (j = 0; j < scanres_el->num_opclass; j++) {
-		int k;
-		struct wifi_scanres_opclass_element *opclass;
-
-		opclass = &scanres_el->opclass_scanlist[j];
-		if (!opclass)
-			continue;
-
-		for (k = 0; k < opclass->num_channels; k++) {
-			struct wifi_scanres_channel_element *ch_el;
-
-			ch_el = &opclass->channel_scanlist[k];
-			if (!ch_el)
-				continue;
-
-			free(ch_el->nbrlist);
-			ch_el->nbrlist = NULL;
-		}
-
-		free(opclass->channel_scanlist);
-		opclass->channel_scanlist = NULL;
-	}
-
-	free(scanres_el->opclass_scanlist);
-	scanres_el->opclass_scanlist = NULL;
-	free(scanres_el);
-	re->scanlist = NULL;
-}
-
 #define ADD_NBR_TIMER 10
 void reschedule_nbrlist_update(struct netif_ap *ap)
 {
@@ -5609,110 +5439,7 @@ void reschedule_nbrlist_update(struct netif_ap *ap)
 	timer_set(&ap->nbr_timer, (ADD_NBR_TIMER - elapsed) * 1000);
 }
 
-void free_scanlist_neighbors(struct wifi_radio_element *re)
-{
-	struct wifi_scanres_element *scanres_el;
-	int j;
-
-	scanres_el = re->scanlist;
-	if (!scanres_el)
-		return;
-
-	for (j = 0; j < scanres_el->num_opclass; j++) {
-		int k;
-		struct wifi_scanres_opclass_element *opclass = &scanres_el->opclass_scanlist[j];
-
-		for (k = 0; k < opclass->num_channels; k++) {
-			struct wifi_scanres_channel_element *ch_el = &opclass->channel_scanlist[k];
-
-			if (ch_el->nbrlist)
-				free(ch_el->nbrlist);
-			ch_el->nbrlist = NULL;
-			ch_el->num_neighbors = 0;
-		}
-	}
-}
-
-static int init_scanlist(struct agent *a, const char *radio)
-{
-	struct wifi_radio_opclass *opclass;
-	struct wifi_radio_opclass_entry *entry;
-	struct wifi_radio_opclass_channel *channel;
-	struct wifi_radio_element *re;
-	int num_channels;
-	int opclass_supported;
-	int i, j, k;
-
-	trace("agent: %s: --->\n", __func__);
-
-	re = agent_get_radio_by_name(a, radio);
-	if (WARN_ON(!re))
-		return -1;
-
-	opclass = &re->opclass;
-	k = 0;
-
-	free_scanlist(re);
-
-	re->scanlist = calloc(1, sizeof(*re->scanlist));
-	if (!re->scanlist) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-		return -1;
-	}
-
-	opclass_supported = wifi_opclass_num_supported_bw20(opclass);
-	re->scanlist->opclass_scanlist =
-		calloc(opclass_supported,
-			sizeof(struct wifi_scanres_opclass_element));
-
-	if (!re->scanlist->opclass_scanlist) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-		goto error;
-	}
-
-	re->scanlist->num_opclass = 0;
-	for (i = 0; i < opclass->entry_num; i++) {
-		entry = &opclass->entry[i];
-
-		if (!wifi_opclass_id_supported(opclass, entry->id)
-				|| entry->bandwidth != 20) /* caps */
-			continue;
-
-		re->scanlist->opclass_scanlist[k].opclass = entry->id;
-		re->scanlist->opclass_scanlist[k].bandwidth = entry->bandwidth;
-		/* Store for all supported channels in that opclass */
-		num_channels = entry->channel_num;
-		re->scanlist->opclass_scanlist[k].num_channels =
-				num_channels;
-
-		re->scanlist->opclass_scanlist[k].channel_scanlist =
-			calloc(num_channels,
-				sizeof(struct wifi_scanres_channel_element));
-
-		if (!re->scanlist->opclass_scanlist[k].channel_scanlist) {
-			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
-			goto error;
-		}
-		/* Store for all supported opclasses */
-		re->scanlist->num_opclass++;
-
-		for (j = 0; j < entry->channel_num; j++) {
-			channel = &entry->channel[j];
-			re->scanlist->opclass_scanlist[k].channel_scanlist[j].channel =
-							channel->channel;
-		}
-
-		k++;
-	}
-
-	return 0;
-
-error:
-	free_scanlist(re);
-	return -1;
-}
-
-static void agent_available_scan_timeout(atimer_t *t)
+static void agent_available_scan_timer_cb(atimer_t *t)
 {
 	dbg("[Status code] SCAN NOT COMPLETED (timeout)\n\n");
 
@@ -5731,7 +5458,7 @@ static void agent_available_scan_timeout(atimer_t *t)
 	re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 	re->scan_state = SCAN_ERROR;
 
-	ret = agent_send_ch_scan_response(re->agent, re, &re->scan_req);
+	ret = scan_send_response(re->agent, re, &re->scan_req);
 	if (ret)
 		return;
 
@@ -5770,7 +5497,7 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	INIT_LIST_HEAD(&re->unassocstalist);
 	strncpy(re->name, name, sizeof(re->name));
 	timer_init(&re->available_scan_timer,
-				agent_available_scan_timeout);
+				agent_available_scan_timer_cb);
 	timer_init(&re->preference_report_timer, preference_report_timer_cb);
 	timer_init(&re->bk.steer_timeout, bsta_steer_cb);
 	timer_init(&re->unassoc_sta_meas_timer,
@@ -5816,7 +5543,7 @@ static int init_wifi_radios(struct agent *a)
 		agent_set_post_scan_action_pref(a, re, true);
 
 		/* Allocate radio_element's scanlist */
-		init_scanlist(a, re->name);
+		scan_init_scanlist(a, re->name);
 	}
 
 	agent_init_wsc_attributes(a);
@@ -6527,168 +6254,6 @@ static void parse_ap(struct ubus_request *req, int type,
 
 }
 
-static int agent_radio_update_scanresults_element(struct wifi_radio_element *re,
-						  struct wifi_bss *bsss,
-						  uint32_t classid)
-{
-	struct wifi_scanres_channel_element *scanres_el;
-	int idx;
-
-	dbg("%s: classid = %d\n", __func__, classid);
-
-	scanres_el = wifi_get_scanres_ch_element(re, classid, bsss->channel);
-	if (!scanres_el)
-		return -1;
-
-	// no neighbors, allocate first
-	if (!scanres_el->num_neighbors) {
-		scanres_el->nbrlist = calloc(1, sizeof(*(scanres_el->nbrlist)));
-		if (!scanres_el->nbrlist)
-			return -1;
-
-		scanres_el->num_neighbors = 1;
-	}
-	// at least one neighbor, allocate one more
-	else {
-		struct wifi_scanres_neighbor_element *nbr;
-		int size;
-
-		size = (scanres_el->num_neighbors + 1) * sizeof(*nbr);
-		nbr = (struct wifi_scanres_neighbor_element *)realloc(
-					scanres_el->nbrlist, size);
-
-		if (!nbr)
-			return -1;
-
-		scanres_el->num_neighbors++;
-		scanres_el->nbrlist = nbr;
-	}
-
-	idx = scanres_el->num_neighbors - 1; // fill index
-
-	/* Fill in the neighbour data */
-	memcpy(scanres_el->nbrlist[idx].bssid, bsss->bssid, 6);
-
-	strncpy(scanres_el->nbrlist[idx].ssid, (char *) bsss->ssid,
-			sizeof(scanres_el->nbrlist->ssid) - 1);
-
-	scanres_el->nbrlist[idx].rssi = bsss->rssi;
-	scanres_el->nbrlist[idx].bw = wifi_bw_to_bw(bsss->curr_bw);
-	scanres_el->nbrlist[idx].utilization = bsss->load.utilization;
-	scanres_el->nbrlist[idx].num_stations = bsss->load.sta_count;
-	return 0;
-}
-
-/* scan_duration expected as ms */
-static int agent_scanres_update_scan_duration(struct wifi_radio_element *re,
-					      uint8_t classid, uint8_t channel,
-					      uint64_t scan_duration)
-{
-	struct wifi_scanres_channel_element *scanres_el;
-
-	scanres_el = wifi_get_scanres_ch_element(re, classid, channel);
-	if (!scanres_el)
-		return -1;
-
-	scanres_el->scan_duration = scan_duration;
-	return 0;
-}
-
-static int agent_radio_update_scanlist(struct agent *a,
-				       struct wifi_radio_element *re,
-				       struct wifi_bss *bsss, int bss_num,
-				       struct chan_entry *ch_entry,
-				       int ch_entry_num)
-{
-	int i;
-
-	trace("%s: update results for [%s]\n", __func__, re->name);
-
-	/* add neighbors */
-	for (i = 0; i < bss_num; i++) {
-		uint8_t classid = wifi_opclass_find_id_from_channel(
-					&re->opclass,
-					bsss[i].channel,
-					20); /* caps */
-
-		if (agent_radio_update_scanresults_element(re, &bsss[i], classid))
-			continue;
-
-		if (classid == OPCLASS_124) {
-			dbg("%s: duplicate entries from classid %d to %d\n",
-			    __func__, OPCLASS_124, OPCLASS_125);
-			if (agent_radio_update_scanresults_element(re, &bsss[i], OPCLASS_125))
-				continue;
-		}
-	}
-
-	/* add scan duration */
-	for (i = 0; i < ch_entry_num; i++) {
-		uint8_t classid = wifi_opclass_find_id_from_channel(
-					&re->opclass,
-					ch_entry[i].channel,
-					20); /* caps */
-
-		/* TODO: current method is not an accurate measurement of
-		 * scan duration for current channel */
-		if (ch_entry[i].channel == re->current_channel)
-			continue;
-
-		agent_scanres_update_scan_duration(re, classid,
-						   ch_entry[i].channel,
-						   ch_entry[i].survey.cca_time / 1000);
-		/* duplicate scan duration for opclass 125 channel overlap */
-		if (classid == OPCLASS_124) {
-			agent_scanres_update_scan_duration(re, OPCLASS_125,
-							    ch_entry[i].channel,
-							    ch_entry[i].survey.cca_time / 1000);
-		}
-	}
-
-	return 0;
-}
-
-int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re)
-{
-	struct wifi_bss bss[128];
-	struct chan_entry ch_entry[128];
-	int bss_num = ARRAY_SIZE(bss);
-	int ch_entry_num = ARRAY_SIZE(ch_entry);
-	int ret;
-
-	if (!re || !strlen(re->name))
-		return -1;
-
-	trace("%s: radio %s scanresults\n", __func__, re->name);
-
-	/* Get scan results from the driver */
-	ret = wifi_get_scan_results(re->name, bss, &bss_num);
-
-	if (ret) {
-		dbg("%s: failed to get radio %s scanresults\n", __func__, re->name);
-		return -1;
-	}
-
-	/* Update scan cache */
-	ret = wifi_scanresults_add(&re->scanresults, &re->opclass, bss, bss_num);
-	if (ret) {
-		dbg("%s: failed to update scan cache for radio %s\n", __func__, re->name);
-		return -1;
-	}
-	ret = wifi_get_channels_info(re->name, ch_entry, &ch_entry_num);
-	if (ret) {
-		ch_entry_num = 0;
-		dbg("%s: failed to fetch channels info for radio %s\n", __func__, re->name);
-	}
-
-	/* TODO: update scanlist using fresh results from the cache */
-	/* Empty scanlist & add most recent results for reporting */
-	free_scanlist_neighbors(re);
-	ret = agent_radio_update_scanlist(a, re, bss, bss_num, ch_entry, ch_entry_num);
-
-	return ret;
-}
-
 static int agent_ap_add_stations(struct agent *a, struct netif_ap *ap)
 {
 	int num_sta = ap->max_sta ? ap->max_sta : 128;
@@ -6750,16 +6315,8 @@ void agent_init_interfaces_post_actions(struct agent *a)
 			}
 		}
 
-		/* request scan results from the driver, etc */
-		if (re->name[0] != '\0' && strlen(re->name)) {
-			/* Make sure scanlist is initialized */
-			if (!re->scanlist)
-				init_scanlist(a, re->name);
-			/* Get & store scan results */
-			agent_radio_scanresults(a, re);
-			/* Finally update neighbor data */
-			update_neighbors_from_scancache(a, &re->scanresults);
-		}
+		/* Get scan results from driver and store in radio element */
+		scan_get_results(a, re);
 	}
 
 	agent_exec_platform_scripts("update_acs");
@@ -7112,7 +6669,7 @@ static void agent_boot_scan_cb(atimer_t *t)
 
 	struct agent *a = container_of(t, struct agent, boot_scan_scheduler);
 	struct wifi_radio_element *re;
-	bool radio_missing = false;
+	int num_radio_disabled = 0;
 
 	if (!a)
 		return; /* err */
@@ -7120,28 +6677,30 @@ static void agent_boot_scan_cb(atimer_t *t)
 	dbg("|%s:%d| boot scan %s", __func__, __LINE__,
 	    a->cfg.scan_on_boot_only ? "enabled" : "disabled");
 
-	if (!a->cfg.scan_on_boot_only)
+	if (!a->cfg.scan_on_boot_only) {
 		/* On boot scan disabled */
 		return;
+	}
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		int ret;
 
 		if (!re->enabled) {
-			radio_missing = true;
+			num_radio_disabled++;
 			continue;
 		}
 
-		if (re->scan_state == SCAN_DONE)
+		if (re->scan_state == SCAN_REQUESTED || re->scan_state == SCAN_DONE) {
+			/* scan already requested or finished */
 			continue;
+		}
 
-		ret = wifi_radio_scan_req_all(a);
+		ret = scan_radio(a, re->name, NULL, 0, NULL, 0, NULL);
 		if (!ret)
 			re->scan_state = SCAN_REQUESTED;
 	}
 
-	if (a->boot_scan_tries++ < BOOT_UP_SCAN_MAX_TRY
-			&& radio_missing)
+	if (num_radio_disabled && a->boot_scan_tries++ < BOOT_UP_SCAN_MAX_TRY)
 		/* one or more radio not available yet, re-try again later */
 		timer_set(&a->boot_scan_scheduler, BOOT_UP_SCAN_ITV * 1000);
 }
@@ -8215,7 +7774,7 @@ static void agent_free_wifi_assoc_frames(struct agent *a)
 
 static void agent_reset_radio(struct wifi_radio_element *re)
 {
-	free_scanlist(re);
+	scan_free_scanlist(re);
 	clear_aplist_in_radio(re);
 	agent_free_wsc_data(&re->autconfig);
 	memset(&re->autconfig, 0, sizeof(re->autconfig));
@@ -8820,69 +8379,6 @@ int agent_switch_according_to_pref(struct agent *a)
 void agent_set_post_scan_action_pref(struct agent *a, struct wifi_radio_element *re, bool opclass_preferences)
 {
 	re->post_scan_action.opclass_preferences = opclass_preferences;
-}
-
-/* Allocates channel scan report CMDU and puts Timestamp TLV into it */
-struct cmdu_buff *agent_prepare_scan_cmdu(struct agent *a, struct tlv *tsp)
-{
-	trace("%s --->\n", __func__);
-
-	struct cmdu_buff *cmdu_data;
-
-	/* Allocate new fragment CMDU */
-	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_CMDU_MAX_LEN);
-	if (!cmdu_data) {
-		dbg("%s: -ENOMEM\n", __func__);
-		return NULL;
-	}
-	cmdu_set_type(cmdu_data, CMDU_CHANNEL_SCAN_REPORT);
-	memcpy(cmdu_data->origin, a->cntlr_almac, 6);
-
-	/* Put timestamp TLV to the fragment CMDU */
-	if (cmdu_copy_tlvs(cmdu_data, &tsp, 1)) {
-		dbg("%s: error: cmdu_put_tlv()\n", __func__);
-		return NULL;
-	}
-	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
-
-	return cmdu_data;
-}
-
-
-int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *re,
-		struct wifi_scan_request_radio *req)
-{
-	struct cmdu_buff *cmdu_data = NULL;
-	int ret = 0;
-
-	dbg("%s: called.\n", __func__);
-
-	/* Generate the response cmdu */
-	if (WARN_ON(!re))
-		return -1;
-
-	if (!req)
-		/* Independent channel scan response */
-		cmdu_data = agent_gen_independent_ch_scan_response(a, re);
-	else
-		cmdu_data = agent_gen_ch_scan_response_radio(a,
-						re, req, req->status);
-
-	if (!cmdu_data)
-		return -1;
-
-	/* Send the response cmdu */
-	agent_send_cmdu(a, cmdu_data);
-	cmdu_free(cmdu_data);
-	return ret;
-}
-
-bool agent_ch_scan_succesful(struct agent *a)
-{
-	if (a->scan_status_code == CH_SCAN_STATUS_SUCCESS)
-		return true;
-
-	return false;
 }
 
 int agent_reset_stack(void)

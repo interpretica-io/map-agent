@@ -60,6 +60,7 @@
 #include "qos.h"
 #endif
 #include "extension.h"
+#include "scan.h"
 #include "timer_impl.h"
 #include "unasta.h"
 
@@ -485,10 +486,12 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	return ret;
 }
 
+#if 0
 int send_channel_scan_report(void *agent, struct cmdu_buff *cmdu)
 {
 	return 0;
 }
+#endif
 
 int send_sta_disassoc_stats(void *agent, struct cmdu_buff *cmdu)
 {
@@ -5240,50 +5243,6 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	return 0;
 }
 
-/* Returns false if any of the requested opc/channel is not available
- * for scan. True otherwise.
- */
-bool scan_supported(struct agent *a, struct wifi_scan_request_radio *req,
-		struct wifi_radio_element *re)
-{
-	trace("%s: --->\n", __func__);
-
-	uint8_t classid;
-	int i, j;
-
-	if (!re)
-		/* No such radio */
-		return false;
-
-	if (req->num_opclass == 0)
-		/* Scan all opclasses */
-		return true;
-
-	for (i = 0; i < req->num_opclass; i++) {
-		if (req->opclass[i].num_channel == 0)
-			/* Scan all channels */
-			continue;
-
-		for (j = 0; j < req->opclass[i].num_channel; j++) {
-			uint8_t channel;
-
-			channel = req->opclass[i].channel[j];
-
-			if (req->opclass[i].classid)
-				classid = req->opclass[i].classid;
-			else
-				classid = wifi_opclass_get_id(&re->opclass,
-							      channel,
-							      20);
-
-			if (!is_channel_supported_by_radio(re, classid, channel))
-				return false;
-		}
-	}
-
-	return true;
-}
-
 int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 			struct wifi_scan_request *req, uint8_t map_profile)
 {
@@ -5361,9 +5320,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 
 	struct agent *a = (struct agent *) agent;
 	struct wifi_scan_request ch_scan_req = { 0 };
-	struct wifi_radio_element *re;
 	int ret;
-	int i;
 
 	/* If a Multi-AP Agent receives a Channel Scan Request message,
 	 * it shall respond within one second with a 1905 Ack message.
@@ -5374,118 +5331,7 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret)
 		return -1;
 
-	for (i = 0; i < ch_scan_req.num_radio; i++) {
-		bool scan = false;
-		struct wifi_scan_request_radio *scan_req;
-
-		scan_req = &ch_scan_req.radio[i];
-
-		re = agent_get_radio(a, scan_req->radio);
-		if (!re) {
-			dbg("%s: radio not found:"MACFMT"\n",
-				__func__, MAC2STR(scan_req->radio));
-			continue;
-		}
-
-		if (!(ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN)) {
-			dbg("%s: return scan cache for radio:%s\n", __func__, re->name);
-			if (a->cfg.scan_on_boot_only &&
-			    re->scan_state != SCAN_DONE) {
-				/* Some boot scan results missing yet */
-				scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-			} else
-				scan_req->status = CH_SCAN_STATUS_SUCCESS;
-			ret = agent_send_ch_scan_response(a, re, scan_req);
-			continue;
-		}
-
-		if (scan_req->num_opclass <= 0) {
-			dbg("%s: no opclass provided, dropping scan req for radio:"MACFMT"\n",
-			    __func__, MAC2STR(scan_req->radio));
-			continue;
-		}
-
-		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
-		if (a->cfg.scan_on_boot_only
-				&& ch_scan_req.mode & SCAN_REQUEST_FRESH_SCAN) {
-			dbg("%s: [Scan Status] radio %s: BOOT SCAN ONLY\n\n", __func__,
-			    re->name);
-
-			/* Special status in 'boot only' mode for 'fresh scan' */
-			scan_req->status = CH_SCAN_STATUS_BOOT_SCAN_ONLY;
-		}
-		/* Check all requested opc/chan pairs supported by radio */
-		else if (!scan_supported(a, scan_req, re)) {
-			/* Scan not supported for some opc/channel pairs */
-			dbg("%s: [Status code] SCAN NOT SUPPORTED\n\n", __func__);
-
-			//TODO: separate status for individual opc/ch pairs
-
-			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_SUPPORTED;
-		}
-		/* Scan too soon */
-		else if (!timestamp_expired(&re->last_scan_tsp,
-						MIN_SCAN_ITV_SEC * 1000)) {
-			dbg("%s: [Status code] SCAN TOO SOON\n\n", __func__);
-
-			scan_req->status = CH_SCAN_STATUS_TOO_SOON;
-		}
-		/* Ongoing scan in progress */
-		else if (re->scan_state == SCAN_SCANNING) {
-			dbg("%s: [Status code] ONGOING SCAN NOT COMPLETED\n\n", __func__);
-
-			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-		} else
-			scan = true;
-
-		/* Update scan timestamp */
-		timestamp_update(&re->last_scan_tsp);
-
-		if (!scan) {
-			/* Do not scan - report failure or stored results */
-			ret = agent_send_ch_scan_response(a, re, scan_req);
-			if (ret)
-				return -1;
-
-			continue;
-		}
-
-		/* SCAN */
-
-		/* Mark radio unscanned prior to a new scan (only) */
-		re->scan_state = SCAN_NONE;
-
-		trace("%s: Trying to issue channel scan on the request of mid: %d\n", __func__,
-			  scan_req->mid);
-
-		/* Issue channel scan & check return code */
-		ret = issue_channel_scan(a, re, scan_req);
-		if (ret) {
-			dbg("%s: [Status code] RADIO BUSY\n\n", __func__);
-
-			/* Send the 'busy' response */
-			scan_req->status = CH_SCAN_STATUS_TOO_BUSY;
-			ret = agent_send_ch_scan_response(a, re, scan_req);
-			if (ret)
-				return -1;
-
-			continue;
-		}
-
-		trace("%s: Scan started successfully.\n", __func__);
-		re->scan_state = SCAN_REQUESTED;
-
-		/* Wait (up to 5min) for the results */
-		timer_set(&re->available_scan_timer, 300 * 1000);
-
-		/* Store the request data */
-		re->scan_req = *scan_req;
-
-		/* Mark as success only after results available */
-		re->scan_req.status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
-	}
-
-	return 0;
+	return scan_process_request(a, &ch_scan_req);
 }
 
 int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report)
@@ -5537,38 +5383,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	return 0;
 }
 
-static void handle_wifi_radio_scan_post_action_opclass(struct agent *a,
-		struct wifi_radio_element *re)
-{
-	bool action_required = false;
-
-	trace("[%s] scan request finished - opclass action\n", re->name);
-
-	/* Update requested on demand or due to age */
-	if (re->post_scan_action.opclass_preferences) {
-		trace("[%s] scan request finished - opclass action on demand\n",
-			  re->name);
-		action_required = true;
-	} else if (wifi_opclass_expired(&re->opclass, 120)) {
-		trace("[%s] scan request finished - opclass action due to age\n",
-			  re->name);
-		action_required = true;
-	} else {
-		trace("[%s] scan request finished - opclass action skip age\n",
-			  re->name);
-		action_required = false;
-	}
-
-	if (!action_required)
-		return;
-
-	if (wifi_radio_update_opclass_preferences(a, re, true))
-		return;
-
-	re->post_scan_action.opclass_preferences = false;
-}
-
-static void update_neighbor_params(struct agent *a, uint8_t *bssid,
+void update_neighbor_params(struct agent *a, uint8_t *bssid,
 		uint8_t classid, uint8_t channel, const struct timespec *tsp)
 {
 	dbg("|%s:%d| updating reg for neighbor " MACFMT "\n",
@@ -5637,103 +5452,6 @@ static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac
 	}
 }
 #endif
-
-/* Uses data collected in scan cache to update ALL neighbors */
-void update_neighbors_from_scancache(struct agent *a,
-		struct wifi_scanresults *results)
-{
-	int i;
-	struct wifi_scanresults_entry *e;
-
-	for (i = 0; i < results->entry_num; i++) {
-		e = &results->entry[i];
-		update_neighbor_params(a,
-				e->bss.bssid,
-				e->opclass,
-				e->bss.channel,
-				&e->tsp);
-	}
-}
-
-static void handle_wifi_radio_scan_post_action_scanres(struct agent *a,
-		struct wifi_radio_element *re)
-{
-	trace("%s --->\n", __func__);
-
-	/* Request scan results from the driver */
-	agent_radio_scanresults(a, re);
-
-	/* Use scan results to update neighbor data (channel & opclass) */
-	update_neighbors_from_scancache(a, &re->scanresults);
-}
-
-static void handle_wifi_radio_scan_post_actions(struct agent *a,
-		struct wifi_radio_element *re)
-{
-	trace("%s --->\n", __func__);
-
-	handle_wifi_radio_scan_post_action_opclass(a, re);
-
-	/* Store the result of the last successful scan on each radio
-	 * and operating class and channel combination
-	 */
-	handle_wifi_radio_scan_post_action_scanres(a, re);
-}
-
-static bool independent_channel_scan_supported(struct agent *a)
-{
-	struct agent_config *cfg = &a->cfg;
-	struct policy_cfg *c;
-
-	if (!cfg)
-		return false;
-
-	c = cfg->pcfg;
-
-	if (!c || !c->report_scan)
-		return false;
-
-	return true;
-}
-
-int handle_wifi_radio_scan_finished(struct agent *a,
-		struct wifi_radio_element *re)
-{
-	trace("%s: --->\n", __func__);
-
-	/* If the scan was not completed in available time (0x04) */
-	int ret = 0;
-
-	if (WARN_ON(!re))
-		return -1;
-
-	if (re->scan_state != SCAN_CANCELED)
-		/* Get scan results & update scanlist */
-		handle_wifi_radio_scan_post_actions(a, re);
-
-	/* Request induced scan */
-	if (re->scan_req.mid) {
-		/* Scan finished, stop waiting */
-		timer_del(&re->available_scan_timer);
-		trace("%s ---> scan_finished for radio %s\n",
-			  __func__, re->name);
-
-		if (re->scan_state == SCAN_CANCELED)
-			re->scan_req.status = CH_SCAN_STATUS_SCAN_ABORTED;
-		else
-			re->scan_req.status = CH_SCAN_STATUS_SUCCESS;
-
-		/* Send the response */
-		ret = agent_send_ch_scan_response(a, re, &re->scan_req);
-
-		/* Clean up stored request */
-		re->scan_req = (const struct wifi_scan_request_radio){ 0 };
-	} else if (independent_channel_scan_supported(a))
-		/* Independent Channel Scan (scan results w/o query) */
-		ret = agent_send_ch_scan_response(a, re, NULL);
-
-	return ret;
-}
 
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node *n)

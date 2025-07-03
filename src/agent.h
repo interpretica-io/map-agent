@@ -30,6 +30,7 @@
 #include "autoconfig.h"
 #include "config.h"
 #include "nl.h"
+#include "scan.h"
 #include "wifi.h"
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
@@ -88,8 +89,6 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #define AGENT_AP_RECONFIG_PSK			0x02
 
 #define AGENT_MAX_CMDU 0x10000
-
-typedef char timestamp_t[32];
 
 /* defined in agent/main.c */
 extern const char *ubus_socket;
@@ -562,38 +561,6 @@ struct wifi_sta_element {
 
 #define MIN_SCAN_ITV_SEC 3 /* 3 sec */
 
-struct wifi_scanres_neighbor_element {
-	uint8_t bssid[6];
-	char ssid[33];
-	int rssi;
-	uint32_t bw;
-	uint8_t utilization;
-	uint32_t num_stations;
-};
-
-struct wifi_scanres_channel_element {
-	timestamp_t tsp;
-	uint8_t channel;
-	uint8_t utilization;
-	uint8_t anpi;
-	uint32_t scan_duration;
-	uint32_t num_neighbors;
-	struct wifi_scanres_neighbor_element *nbrlist;  /* scanned AP list */
-};
-
-struct wifi_scanres_opclass_element {
-	uint8_t opclass;
-	uint32_t bandwidth;
-	uint32_t num_channels;
-	struct wifi_scanres_channel_element *channel_scanlist;
-};
-
-struct wifi_scanres_element {
-	timestamp_t tsp;
-	uint32_t num_opclass;
-	struct wifi_scanres_opclass_element *opclass_scanlist;
-};
-
 struct wifi_backhaul_element {
 	uint8_t macaddr[6];
 };
@@ -606,29 +573,6 @@ struct wsc_ext {
 #define VEN_IES_MAX 16
 	uint8_t num_ven_ies;
 	struct wsc_vendor_ie ven_ies[VEN_IES_MAX];
-};
-
-#define SCAN_MAX_CHANNEL 16
-struct wifi_scan_request_opclass {
-	uint8_t classid;
-	uint8_t num_channel;
-	uint8_t channel[SCAN_MAX_CHANNEL];
-};
-
-#define SCAN_MAX_OPCLASS 8
-struct wifi_scan_request_radio {
-	uint16_t mid;	/* message id of the request */
-	uint8_t status; /* current status for the request */
-	uint8_t radio[6];
-	uint8_t num_opclass;
-	struct wifi_scan_request_opclass opclass[SCAN_MAX_OPCLASS];
-};
-
-#define SCAN_MAX_RADIO 4
-struct wifi_scan_request {
-	uint8_t mode;
-	uint8_t num_radio;
-	struct wifi_scan_request_radio radio[SCAN_MAX_RADIO];
 };
 
 struct wifi_cac_request {
@@ -1066,11 +1010,6 @@ int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
 			       uint8_t *channl);
 int wifi_radio_scan_req_all(struct agent *a);
 
-int issue_channel_scan(struct agent *a, struct wifi_radio_element *re,
-			      struct wifi_scan_request_radio *req);
-struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
-		struct wifi_radio_element *re, uint8_t classid, uint8_t ch);
-void free_scanlist_neighbors(struct wifi_radio_element *re);
 void list_stas(struct ubus_request *req, int type, struct blob_attr *msg);
 void reschedule_nbrlist_update(struct netif_ap *ap);
 void agent_disable_local_cntlr(struct agent *a);
@@ -1092,7 +1031,6 @@ void clear_wdslist(struct agent *a);
 void parse_bk(struct ubus_request *req, int type,
 		struct blob_attr *msg);
 
-int agent_radio_scanresults(struct agent *a, struct wifi_radio_element *re);
 int agent_init_interfaces(struct agent *a);
 int agent_switch_according_to_pref(struct agent *a);
 #if (EASYMESH_VERSION >= 6)
@@ -1131,9 +1069,6 @@ void agent_set_post_scan_action_pref(struct agent *agent, struct wifi_radio_elem
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
-int agent_send_ch_scan_response(struct agent *a, struct wifi_radio_element *ndev,
-		struct wifi_scan_request_radio *req);
-bool agent_ch_scan_succesful(struct agent *a);
 void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
 		struct nbr *wifi_nbr_dst);
 

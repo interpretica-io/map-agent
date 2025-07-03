@@ -12,13 +12,14 @@ struct netif_ap;
 struct netif_bk;
 struct wifi_radio_opclass;
 
-
 #define WIFI_REASON_DISASSOC_STA_HAS_LEFT 8
 #define WIFI_REASON_BSS_TRANSITION_DISASSOC 12
 #define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
 #define WIFI_REASON_AP_INITIATED 47
 
 #define WIFI_BEACON_PERIOD_MS 100
+
+typedef char timestamp_t[32];
 
 /* Extra - try to remove it ... */
 struct supp_channel {

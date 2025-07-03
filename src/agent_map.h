@@ -12,6 +12,7 @@ struct netif_bk;
 struct netif_ap;
 struct node;
 struct sta_error_response;
+struct timespec;
 struct tlv_channel_pref;
 struct tlv_unassoc_sta_link_metrics_query;
 struct wifi_unassoc_sta_element;
@@ -502,8 +503,6 @@ extern int agent_handle_map_cmd(struct agent *a, char *data, int len);
 
 int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	char *rxif, uint8_t *src, uint8_t *origin, uint8_t *tlvs, int len);
-int handle_wifi_radio_scan_finished(struct agent *a,
-		struct wifi_radio_element *re);
 int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel,
 		uint32_t *opclass_to_move);
@@ -556,8 +555,9 @@ int agent_apply_traffic_separation(struct agent *a);
 int agent_disable_traffic_separation(struct agent *a);
 bool agent_is_ts_enabled(struct agent *a);
 
-void update_neighbors_from_scancache(struct agent *a, struct wifi_scanresults *results);
 int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report);
+void update_neighbor_params(struct agent *a, uint8_t *bssid,
+		uint8_t classid, uint8_t channel, const struct timespec *tsp);
 #if (EASYMESH_VERSION > 2)
 int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif

@@ -49,6 +49,7 @@ AGENT_OBJS = \
 	dppfrag.o \
 	dpphandler.o \
 	qos.o \
+	scan.o \
 	unasta.o
 
 ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
