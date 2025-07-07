@@ -34,7 +34,7 @@ void clear_unassocstalist_in_radio(struct wifi_radio_element *re)
 
 void clear_unassocstalist(struct agent *a)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list)
 		clear_unassocstalist_in_radio(re);

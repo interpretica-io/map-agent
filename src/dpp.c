@@ -338,7 +338,7 @@ void dpp_legacy_timeout_cb(atimer_t *t)
 {
 	trace("%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, dpp_legacy_timeout);
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		uint16_t mid;
@@ -374,7 +374,7 @@ void dpp_send_chirp(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, dpp_periodic_pa);
 	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 #define DPP_CHIRP_PER_CHANNEL 2
 
 	if (agent_has_active_backhaul(a))

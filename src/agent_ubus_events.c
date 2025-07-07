@@ -2096,7 +2096,7 @@ static void wifi_wps_creds_event_handler(void *agent, struct blob_attr *msg)
 	//uint16_t vlan = 0;
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[5];
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct netif_bk *bk;
 	int timeout = 0;
 

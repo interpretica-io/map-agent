@@ -19,7 +19,7 @@ LIST_HEAD(regd_steer_rules);
 
 int get_registered_steer_rules(void)
 {
-	struct steer_rule *r;
+	struct steer_rule *r = NULL;
 	int nr = 0;
 
 	info("Registered steering rules: ");

@@ -437,7 +437,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 	struct wifi_radio_opclass_channel *channel;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass *opclass;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	int channels_supported;
 	struct tlv *t;
 	uint8_t cap = 0x00;
@@ -564,6 +564,7 @@ int agent_gen_cac_cap(struct agent *a, struct cmdu_buff *cmdu)
 
 	data->num_radio = agent_num_dfs_radios(a);
 	offset = sizeof(*data);
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct cac_cap_radio *r = (struct cac_cap_radio *)&t->data[offset];
 		uint32_t cac_time[] = {60, 600}; /* Today we have 60/600 seconds */
@@ -3505,7 +3506,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 	data->num_bss = 0;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			struct wifi_bss_element *bss = &ap->bss;
@@ -3521,7 +3522,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 #if 1 /* TODO: replace with stalist when ready for use */
 			{
 				struct netif_ap *ap;
-				struct sta *s;
+				struct sta *s = NULL;
 				uint8_t *num_sta_ptr;
 				uint16_t num_sta = 0;
 
@@ -4386,6 +4387,7 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 	data->num_radio = a->num_radios;
 	offset++;
 
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct wifi7_radio_capabilities *caps = &re->wifi7_caps;
 		int cap_iter;
@@ -4718,6 +4720,7 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 
 	t->data[offset] = a->num_radios;
 	offset += sizeof(uint8_t);
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 		uint8_t *num_bss;

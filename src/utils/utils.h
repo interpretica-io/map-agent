@@ -50,7 +50,7 @@ const char *json_get_string(struct json_object *object, const char *key);
 
 #define dbg_list_print(label, h, type, l, member)					\
 do {											\
-	type *e;									\
+	type *e = NULL;									\
 	char _bl[BUF_SIZE] = {0};							\
 	size_t _bl_used = 0;								\
 	bool _bl_trunc = false;								\
@@ -85,7 +85,7 @@ do {											\
 
 #define list_flush(head, type, member)					\
 do {									\
-	type *__p, *__tmp;						\
+	type *__p = NULL, *__tmp;					\
 									\
 	if (!list_empty(head))						\
 		list_for_each_entry_safe(__p, __tmp, head, member) {	\

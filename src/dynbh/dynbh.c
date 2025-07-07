@@ -613,7 +613,7 @@ static struct ethport *dynbh_alloc_ethport(struct agent *a,
 					   struct dynbh_ctx *priv,
 					   char *ifname)
 {
-	struct ethport *port;
+	struct ethport *port = NULL;
 
 	port = calloc(1, sizeof(struct ethport));
 	if (!port)

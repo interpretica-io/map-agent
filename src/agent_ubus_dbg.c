@@ -39,7 +39,7 @@
 static int wifi_ubus_scan_req(struct agent *a, const char *radio, const char *ssid)
 {
 	struct scan_param_ex param = {};
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	int res = 0;
 
 	if (ssid) {
@@ -81,7 +81,7 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
 			struct blob_attr *msg)
 {
 	struct agent *agent = container_of(obj, struct agent, obj_dbg);
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct wifi_radio_opclass *opclass;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *chan;

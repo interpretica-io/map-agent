@@ -170,7 +170,7 @@ int cmdu_set_extension_mask(void *plugin, ...)
 static int cmdu_process_hook(void *app, uint16_t type, uint16_t mid, uint8_t *src,
 			     void *cmdu, size_t cmdulen, int hook)
 {
-	struct registered_plugin *r;
+	struct registered_plugin *r = NULL;
 	struct agent *a = app;
 	int ret = CMDU_OK;
 

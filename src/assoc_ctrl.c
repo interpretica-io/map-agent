@@ -554,13 +554,13 @@ int assoc_ctrl_del_sta(struct agent *a, struct netif_ap *ap,
 {
 	trace("agent: %s: --->\n", __func__);
 
-	struct restrict_sta_entry *s = NULL, *tmp = NULL;
 	int i = 0;
 
 	if (sta_list == NULL)
 		return -1;
 
 	for (i = 0; i < num_sta; i++) {
+		struct restrict_sta_entry *s = NULL, *tmp;
 
 		/* Stop validity timer and remove entry from runtime list */
 		list_for_each_entry_safe(s, tmp, &ap->restrict_stalist, list) {

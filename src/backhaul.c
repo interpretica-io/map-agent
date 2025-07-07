@@ -548,6 +548,7 @@ void agent_check_bsta_connections(struct agent *a)
 	/* reloading is costly - only do it once after all parsing is done */
 	agent_config_reload(a);
 
+	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_bk *bk = &re->bk;
 

@@ -1301,7 +1301,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	uint8_t almac[6] = {0};
 	struct tlv *tv[AP_AUTOCONFIGURATION_SEARCH_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_aladdr *aladdr;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct tlv *t;
 
 	t = map_cmdu_get_tlv(rx_cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
@@ -1366,6 +1366,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 					" for all radios\n",
 					__func__, __LINE__);
 
+			re = NULL;
 			list_for_each_entry(re, &a->radiolist, list)
 				re->state = AUTOCFG_ACTIVE;
 
@@ -1392,7 +1393,7 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 
 	/* don't modify interval if there is an active radio */
 	if (a->autocfg_interval < interval) {
-		struct wifi_radio_element *re;
+		struct wifi_radio_element *re = NULL;
 
 		list_for_each_entry(re, &a->radiolist, list) {
 			if (re->state == AUTOCFG_ACTIVE)
@@ -1498,7 +1499,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 #endif
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
-		struct wifi_radio_element *r;
+		struct wifi_radio_element *r = NULL;
 
 		dbg("|%s:%d| new controller found! Activate autoconfiguration"\
 				" for all radios\n", __func__, __LINE__);
@@ -1630,7 +1631,7 @@ int wifi_teardown_iface(const char *ifname)
 #if (EASYMESH_VERSION >= 6)
 int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	char fmt[128] = {0};
 	const char *bandstr;
 
@@ -1666,7 +1667,7 @@ int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
 
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
-	struct netif_apcfg *apcfg;
+	struct netif_apcfg *apcfg = NULL;
 
 	/* teardown configs */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
@@ -2253,7 +2254,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	trace("%s: --->\n", __func__);
 
 	//struct tlv_bsta_mld_config *tlv = (struct tlv_bsta_mld_config *) tlv_data;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	bool bsta_mac_present = false;
 	bool ap_mac_present = false;
 	uint8_t num_affiliated_bstas;
@@ -2719,7 +2720,7 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	if (supp_role->role != IEEE80211_ROLE_REGISTRAR)
 		return -1;
 
-	struct wifi_radio_element *radio;
+	struct wifi_radio_element *radio = NULL;
 	list_for_each_entry(radio, &a->radiolist, list) {
 		struct cmdu_buff *resp;
 		uint16_t mid = 0;
@@ -2784,7 +2785,7 @@ int handle_higher_layer_query(void *agent, struct cmdu_buff *rx_cmdu,
 struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap)
 {
 	struct agent *a = (struct agent *)agent;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct wifi_bss_element *bss;
 	struct cmdu_buff *cmdu = NULL;
 	uint8_t *bsslist_orig = NULL;
@@ -2803,7 +2804,7 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap)
 
 	if (!ap) {
 		list_for_each_entry(re, &a->radiolist, list) {
-			struct netif_ap *ap;
+			struct netif_ap *ap = NULL;
 			int i = 0;
 
 			/* Radio Identifier TLV */
@@ -2928,16 +2929,17 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_HT_CAPS_IDX][idx]) {
 		struct tlv_ap_ht_cap *tlv;
-		struct wifi_radio_element *re;
-		struct netif_ap *ap = NULL;
+		struct wifi_radio_element *re = NULL;
 
 		tlv = (struct tlv_ap_ht_cap *)tv[AP_CAPABILITY_REPORT_AP_HT_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
 		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap = NULL;
+
 			list_for_each_entry(ap, &re->aplist, list) {
-				struct neighbor *nbr;
+				struct neighbor *nbr = NULL;
 				bool found = false;
 
 				list_for_each_entry(nbr, &ap->nbrlist, list) {
@@ -2966,17 +2968,18 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	/* Zero or more AP VTH capabilities (per radio) */
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_VHT_CAPS_IDX][idx]) {
-		struct wifi_radio_element *re;
+		struct wifi_radio_element *re = NULL;
 		struct tlv_ap_vht_cap *tlv;
-		struct netif_ap *ap = NULL;
-		struct neighbor *nbr;
 
 		tlv = (struct tlv_ap_vht_cap *)tv[AP_CAPABILITY_REPORT_AP_VHT_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
 		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap = NULL;
+
 			list_for_each_entry(ap, &re->aplist, list) {
+				struct neighbor *nbr = NULL;
 				bool found = false;
 
 				list_for_each_entry(nbr, &ap->nbrlist, list) {
@@ -3007,17 +3010,18 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	/* Zero or more AP HE capabilities (per radio) */
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_HE_CAPS_IDX][idx]) {
-		struct wifi_radio_element *re;
-		struct netif_ap *ap = NULL;
+		struct wifi_radio_element *re = NULL;
 		struct tlv_ap_he_cap *tlv;
-		struct neighbor *nbr;
 
 		tlv = (struct tlv_ap_he_cap *)tv[AP_CAPABILITY_REPORT_AP_HE_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
 		list_for_each_entry(re, &a->radiolist, list) {
+			struct netif_ap *ap = NULL;
+
 			list_for_each_entry(ap, &re->aplist, list) {
+				struct neighbor *nbr = NULL;
 				bool found = false;
 
 				list_for_each_entry(nbr, &ap->nbrlist, list) {
@@ -3100,7 +3104,7 @@ static int agent_process_policy_config(struct agent *a)
 
 	struct agent_config *cfg = &a->cfg;
 	struct policy_cfg *c = cfg->pcfg;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	/* timer cleanup */
 	if (timer_pending(&cfg->metric_report_timer))
@@ -3893,7 +3897,7 @@ int agent_process_eht_operations_tlv(struct agent *a,
 
 static void send_operating_channel_report_if_required(struct agent *a)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *cmdu;
 	int ret;
 
@@ -4149,13 +4153,13 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 		bool steering_mandate, uint8_t num_sta, uint8_t *sta_list,
 		struct sta_error_response  *sta_resp, uint32_t *cnt)
 {
-	struct sta *s;
 	uint32_t res = 0;
 	bool found = false;
 	uint32_t count = 0;
 	int i = 0;
 
 	for (i = 0; i < num_sta; i++) {
+		struct sta *s = NULL;
 
 		list_for_each_entry(s, &ap->stalist, list) {
 			dbg("|%s:%d| sta: " MACFMT "\n",
@@ -4405,7 +4409,7 @@ int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bs
 
 	trace("agent: %s: --->\n", __func__);
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			trace("src_bssid = " MACFMT " pbssid = " MACFMT "\n",
@@ -4463,7 +4467,7 @@ static int agent_sta_disallowed(struct agent *a,
 {
 	struct agent_config *cfg;
 	struct policy_cfg *pcfg;
-	struct stax *ex_sta;
+	struct stax *ex_sta = NULL;
 	struct list_head *head = NULL;
 	int disallowed = 0;
 
@@ -4589,7 +4593,6 @@ int agent_process_steer_request_tlv(void *agent,
 	int ret = 0, offset = 0;
 	int i;
 	struct netif_ap *ap;
-	struct sta *s;
 	struct sta_error_response sta_resp[MAX_STA];
 	uint32_t count = 0;
 	uint8_t mode = 0x00;
@@ -4711,6 +4714,7 @@ int agent_process_steer_request_tlv(void *agent,
 		 * in the BSS, per policy setting.
 		 */
 		if (num_bss == 1) {
+			struct sta *s = NULL;
 			int num_steered = 0;
 
 			list_for_each_entry(s, &ap->stalist, list) {
@@ -5399,7 +5403,6 @@ static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac
 	    __func__, __LINE__, MAC2STR(radio_mac));
 	struct wifi_radio_element *re;
 	struct netif_ap *ap = NULL;
-	struct neighbor *n = NULL;
 
 	if (!channel || !classid)
 		return;
@@ -5409,6 +5412,8 @@ static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac
 		return;
 
 	list_for_each_entry(ap, &re->aplist, list) {
+		struct neighbor *n = NULL;
+
 		list_for_each_entry(n, &ap->nbrlist, list) {
 			n->nbr.reg = classid;
 			n->nbr.channel = channel;
@@ -5966,7 +5971,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[DPP_CCE_INDICATION_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_dpp_cce *data;
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 
 	trace("%s: --->\n", __func__);
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
@@ -5983,7 +5988,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap;
+		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			if (ap->cfg && !(ap->cfg->multi_ap & 0x02))

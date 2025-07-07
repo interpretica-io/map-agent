@@ -737,7 +737,7 @@ int uci_clear_traffic_sep(struct agent_config *cfg)
 	struct uci_element *e, *tmp;
 	struct uci_section *section = NULL;
 	struct uci_ptr ptr = {0};
-	struct netif_apcfg *ap;
+	struct netif_apcfg *ap = NULL;
 
 
 	dbg("Clearing previous TS VIDs\n");
@@ -1149,7 +1149,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 	if (multi_ap == 0x01) {
 		if (cfg->eth_onboards_wifi_bhs) {
-			struct netif_bkcfg *bk;
+			struct netif_bkcfg *bk = NULL;
 
 			list_for_each_entry(bk, &cfg->bklist, list) {
 				if (bk->band != out->band)
@@ -1201,7 +1201,7 @@ out:
 static struct netif_bkcfg *get_netif_bkcfg_by_name(struct agent_config *c,
 		const char *name)
 {
-	struct netif_bkcfg *p;
+	struct netif_bkcfg *p = NULL;
 
 	list_for_each_entry(p, &c->bklist, list) {
 		if (!strcmp(name, p->name))
@@ -1711,7 +1711,7 @@ out:
 struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 				      const char *ifname)
 {
-	struct dpp_chirp *p;
+	struct dpp_chirp *p = NULL;
 
 	list_for_each_entry(p, &c->chirplist, list) {
 		if (!strcmp(ifname, p->ifname))
@@ -1726,7 +1726,7 @@ struct dpp_chirp *dpp_chirp_by_ifname(struct agent_config *c,
 struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
 							const char *name)
 {
-	struct netif_apcfg *p;
+	struct netif_apcfg *p = NULL;
 
 	list_for_each_entry(p, &c->aplist, list) {
 		if (!strcmp(name, p->name))
@@ -1739,7 +1739,7 @@ struct netif_apcfg *get_netif_apcfg_by_name(struct agent_config *c,
 static struct steer_policy *get_steer_policy_by_name(struct netif_apcfg *c,
 							const char *name)
 {
-	struct steer_policy *p;
+	struct steer_policy *p = NULL;
 
 	if (!c)
 		return NULL;
@@ -1755,7 +1755,7 @@ static struct steer_policy *get_steer_policy_by_name(struct netif_apcfg *c,
 struct agent_config_radio *get_agent_config_radio(struct agent_config *c,
 							const char *device)
 {
-	struct agent_config_radio *p;
+	struct agent_config_radio *p = NULL;
 
 	list_for_each_entry(p, &c->radiolist, list) {
 		if (!strcmp(device, p->name))
@@ -1831,7 +1831,7 @@ void stax_del_entry(struct list_head *h, uint8_t *macaddr)
 
 static int clean_steer_btm_excl(struct policy_cfg *p)
 {
-	struct stax *n, *tmp;
+	struct stax *n = NULL, *tmp;
 
 	list_for_each_entry_safe(n, tmp, &p->steer_btm_excludelist, list) {
 		list_del(&n->list);
@@ -1842,7 +1842,7 @@ static int clean_steer_btm_excl(struct policy_cfg *p)
 }
 static int clean_steer_excl(struct policy_cfg *p)
 {
-	struct stax *n, *tmp;
+	struct stax *n = NULL, *tmp;
 
 	list_for_each_entry_safe(n, tmp, &p->steer_excludelist, list) {
 		list_del(&n->list);
@@ -1854,8 +1854,8 @@ static int clean_steer_excl(struct policy_cfg *p)
 
 void agent_config_dump(struct agent_config *cfg)
 {
-	struct netif_apcfg *n;
-	struct steer_policy *pol;
+	struct netif_apcfg *n = NULL;
+	struct steer_policy *pol = NULL;
 	struct policy_cfg *c;
 	struct stax *x = NULL;
 
@@ -1899,7 +1899,7 @@ struct netif_apcfg *create_fronthaul_iface_config(struct agent_config *cfg,
 							const char *ifname)
 {
 	struct netif_apcfg *new;
-	struct steer_rule *r;
+	struct steer_rule *r = NULL;
 
 	if (!cfg)
 		return NULL;
@@ -4092,7 +4092,7 @@ void clean_bk(struct netif_bkcfg *p)
 
 int clean_all_bk(struct agent_config *cfg)
 {
-	struct netif_bkcfg *p, *tmp;
+	struct netif_bkcfg *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->bklist, list)
 		clean_bk(p);
@@ -4108,7 +4108,7 @@ void clean_ap(struct netif_apcfg *p)
 
 int clean_all_ap(struct agent_config *cfg)
 {
-	struct netif_apcfg *p, *tmp;
+	struct netif_apcfg *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->aplist, list)
 		clean_ap(p);
@@ -4124,7 +4124,7 @@ void clean_radio_cfg(struct agent_config_radio *p)
 
 int clean_all_radios(struct agent_config *cfg)
 {
-	struct agent_config_radio *p, *tmp;
+	struct agent_config_radio *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->radiolist, list)
 		clean_radio_cfg(p);
@@ -4142,7 +4142,7 @@ int clean_dpp_uri(struct dpp_chirp *uri)
 
 int clean_all_dpp_uris(struct agent_config *cfg)
 {
-	struct dpp_chirp *p, *tmp;
+	struct dpp_chirp *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, &cfg->chirplist, list)
 		clean_dpp_uri(p);

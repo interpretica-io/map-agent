@@ -19,11 +19,12 @@ extern void allmac_init_table(void *htbl)
 void allmac_clean_table(void *htbl)
 {
 	struct allmac_htable *htable = (struct allmac_htable *)htbl;
-	struct map_macaddr_entry *entry = NULL;
 	struct hlist_node *tmp;
 	int i;
 
 	for (i = 0; i < MAC_HTBL_SIZE; i++) {
+		struct map_macaddr_entry *entry = NULL;
+
 		hlist_for_each_entry_safe(entry, tmp, &htable->table[i], hlist) {
 			hlist_del(&entry->hlist, &htable->table[i]);
 			free(entry);
@@ -94,7 +95,6 @@ struct map_macaddr_entry *allmac_lookup(void *htbl,
 		unsigned char *macaddr, enum allmac_type type)
 {
 	struct allmac_htable *htable = (struct allmac_htable *)htbl;
-	struct map_macaddr_entry *entry = NULL;
 	int hidx;
 
 	if (hwaddr_is_zero(macaddr)) {
@@ -108,6 +108,8 @@ struct map_macaddr_entry *allmac_lookup(void *htbl,
 	}
 
 	if (type != MAC_ENTRY_UNKNOWN) {
+		struct map_macaddr_entry *entry = NULL;
+
 		/* For known type just lookup hashed row */
 		hidx = mac_hash(macaddr, type);
 		if (hlist_empty(&htable->table[hidx]))
@@ -126,6 +128,8 @@ struct map_macaddr_entry *allmac_lookup(void *htbl,
 
 	/* For unknown type return first entry of ANY type with matching MAC */
 	for (hidx = 0; hidx < MAC_HTBL_SIZE; hidx++) {
+		struct map_macaddr_entry *entry = NULL;
+
 		/* search all non-empty rows */
 		if (hlist_empty(&htable->table[hidx]))
 			/* skip empty rows in hash array */
@@ -195,13 +199,14 @@ struct map_macaddr_entry *allmac_insert(void *htbl,
 
 void allmac_print(void *htbl)
 {
-	struct allmac_htable *htable = (struct allmac_htable *)htbl;
-	struct map_macaddr_entry *entry = NULL;
 	int i;
 
 	dbg("MACs on the list:\n");
 
 	for (i = 0; i < MAC_HTBL_SIZE; i++) {
+		struct allmac_htable *htable = (struct allmac_htable *)htbl;
+		struct map_macaddr_entry *entry = NULL;
+
 		if (hlist_empty(&htable->table[i]))
 			continue;
 

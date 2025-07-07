@@ -236,7 +236,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			struct agent_config_radio *rcfg;
 			uint8_t bssid[6] = {0};
 			struct netif_ap *ap;
-			struct sta *s;
+			struct sta *s = NULL;
 
 			memcpy(bssid, &p[offset], 6);
 			offset += 6;
@@ -315,7 +315,7 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 			}
 
 #if (EASYMESH_VERSION >= 6)
-			struct netif_mld *mld;
+			struct netif_mld *mld = NULL;
 
 			list_for_each_entry(mld, &a->apmldlist, list) {
 				struct sta_mld *smld = NULL;
@@ -1024,7 +1024,7 @@ struct cmdu_buff *agent_gen_ap_caps_query(struct agent *a, uint8_t *origin)
 struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		struct cmdu_buff *rec_cmdu)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *resp;
 	uint16_t mid = 0;
 	int ret;
@@ -1088,6 +1088,7 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION > 2)
 	if (a->cfg.map_profile >= 3) {
 		/* AP Wi-Fi 6 Capabilities TLV */
+		re = NULL;
 		list_for_each_entry(re, &a->radiolist, list) {
 			agent_gen_ap_wifi6_caps(a, resp, re);
 #if (EASYMESH_VERSION >= 6)
@@ -1563,7 +1564,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 		struct wifi_radio_element *radio,
 		uint32_t channel, uint32_t bandwidth, bool all)
 {
-	struct wifi_radio_element *re;
+	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
 	int ret;

@@ -31,7 +31,7 @@ void qos_rule_free(void *rule)
 
 void qos_rule_free_all(struct list_head *list_head)
 {
-	struct qos_rule *p, *tmp;
+	struct qos_rule *p = NULL, *tmp;
 
 	list_for_each_entry_safe(p, tmp, list_head, list) {
 		list_del(&p->list);
@@ -44,7 +44,7 @@ int qos_add_dscp_rule(void *agent,
                       struct tlv_dscp_pcp *dscp_pcp)
 {
 	struct agent *a = (struct agent *)agent;
-	struct qos_rule *r;
+	struct qos_rule *r = NULL;
 
 	dbg("%s: adding DSCP rule...\n", __func__);
 	list_for_each_entry(r, &a->qos_rules, list) {
@@ -72,8 +72,7 @@ int qos_del_dscp_rule(void *agent,
                       struct tlv_spr *spr)
 {
 	struct agent *a = (struct agent *)agent;
-	struct qos_rule *r;
-	struct qos_rule *tmp;
+	struct qos_rule *r = NULL, *tmp;
 
 	dbg("%s: removing DSCP rule...\n", __func__);
 	list_for_each_entry_safe(r, tmp, &a->qos_rules, list) {
@@ -257,8 +256,7 @@ int qos_apply_dscp_rules(void *agent)
 {
 	enum dscp_pcp_conv_result rc;
 	struct agent *a = (struct agent *)agent;
-	struct qos_rule *r;
-	struct netif_apcfg *fcfg = NULL;
+	struct qos_rule *r = NULL;
 	int biggest_precedence_idx = -1;
 	int biggest_precedence = -1;
 	size_t i;
@@ -276,7 +274,9 @@ int qos_apply_dscp_rules(void *agent)
 
 	dbg("%s: applying DSCP rules...\n", __func__);
 	i = 0; /* cppcheck-suppress redundantAssignment */
+	r = NULL;
 	list_for_each_entry(r, &a->qos_rules, list) {
+		struct netif_apcfg *fcfg = NULL;
 		uint8_t qos_map[58];
 		size_t  qos_map_len;
 
@@ -343,13 +343,14 @@ int qos_apply_dscp_rules(void *agent)
 int qos_sync_rules_to_nodes(void *agent)
 {
 	struct agent *a = (struct agent *)agent;
-	struct netif_apcfg *fcfg = NULL;
 	struct node *n = NULL;
 
 	if (list_empty(&a->qos_rules))
 		return 0;
 
 	list_for_each_entry(n, &a->nodelist, list) {
+		struct netif_apcfg *fcfg = NULL;
+
 		list_for_each_entry(fcfg, &a->cfg.aplist, list) {
 			int rv;
 
@@ -367,7 +368,7 @@ int qos_sync_rules_to_nodes(void *agent)
 int qos_get_rules(void *agent)
 {
 	struct agent *a = (struct agent *)agent;
-	struct qos_rule *r;
+	struct qos_rule *r = NULL;
 	int nr = 0;
 
 	info("Registered QoS rules:\n");
