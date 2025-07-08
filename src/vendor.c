@@ -17,14 +17,11 @@ int agent_gen_vendor_specific_probe_req_tlv(struct agent *a,
 	struct tlv_vendor_probe_req *data;
 	int ret;
 	const uint8_t vendor_oui[4] = {0};
-#ifdef EASYMESH_VENDOR_EXT_OUI
-	uint32_t oui = 0;
-#endif
 
-	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #ifdef EASYMESH_VENDOR_EXT_OUI
-	oui = EASYMESH_VENDOR_EXT_OUI;
-	BUF_PUT_BE24(vendor_oui, oui);
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI);
+#else
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #endif
 
 	/* prepare TLVs */
@@ -133,7 +130,6 @@ int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node 
 	struct tlv_vendor_specific *tlv;
 	struct tlv_vendor_impl *tlv_impl;
 	const uint8_t vendor_oui[4] = {0};
-	uint32_t oui = 0;
 
 	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
 		dbg("%s: Invalid Vendor Specific CMDU, err = (%d) '%s'\n", __func__,
@@ -143,10 +139,10 @@ int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node 
 
 	tlv = (struct tlv_vendor_specific *)tv[0][0]->data;
 
-	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #ifdef EASYMESH_VENDOR_EXT_OUI
-	oui = EASYMESH_VENDOR_EXT_OUI;
-	BUF_PUT_BE24(vendor_oui, oui);
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI);
+#else
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #endif
 
 	if (memcmp(vendor_oui, tlv->oui, 3)) {

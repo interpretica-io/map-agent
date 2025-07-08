@@ -1651,7 +1651,7 @@ void agent_notify_event(struct agent *a, const void *ev_type, void *ev_data)
 }
 
 void agent_notify_iface_event(struct agent *a, void *ev_ifname,
-		void *ev_type, void *ev_data)
+		const char *ev_type, void *ev_data)
 {
 	struct blob_buf b;
 

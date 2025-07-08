@@ -171,6 +171,7 @@ uint8_t wifi_bandstr_to_band(char *bandstr);
 const char *band_to_str(uint32_t band);
 uint32_t int_to_band(uint32_t band);
 uint32_t band_to_int(uint32_t band);
+uint8_t noise_to_anpi(int n);
 uint8_t get_device_num_from_name(char *device);
 
 bool is_package_available(const char *package);

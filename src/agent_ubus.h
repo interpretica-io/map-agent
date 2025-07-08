@@ -17,6 +17,6 @@ int agent_publish_object(struct agent *a, const char *objname);
 void agent_remove_object(struct agent *a, struct ubus_object *obj);
 void agent_notify_event(struct agent *a, const void *ev_type, void *ev_data);
 void agent_notify_iface_event(struct agent *a, void *ev_ifname,
-		void *ev_type, void *ev_data);
+		const char *ev_type, void *ev_data);
 
 #endif /* AGENT_UBUS_H */

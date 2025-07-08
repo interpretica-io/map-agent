@@ -481,6 +481,17 @@ uint32_t band_to_int(uint32_t band)
 	return 0;
 }
 
+uint8_t noise_to_anpi(int n)
+{
+	if (!n)
+		return 255;
+	if (n < -110)
+		return 0;
+	if (n > 0)
+		return 220;
+	return (n + 110) * 2;
+}
+
 uint8_t get_device_num_from_name(char *device)
 {
 	char *p;

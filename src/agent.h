@@ -39,8 +39,6 @@
 
 struct blob_attr;
 
-#define map_plugin	"ieee1905.map"
-
 #ifdef VENDOR_EXTENSION
 struct registered_plugin {
 	void *plugin;
@@ -73,6 +71,7 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #endif	/* VENDOR_EXTENSION */
 
 
+#define IFACE_TIMEOUT 1
 #define MAPAGENT_OBJECT		"map.agent"
 #define MAPAGENT_DBG_OBJECT	"map.agent.dbg"
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
@@ -950,6 +949,8 @@ struct agent {
 };
 
 
+int agent_subscribe_for_cmdus(struct agent *a);
+
 struct netif_bk *agent_get_bsta_by_band(struct agent *a, enum wifi_band band);
 struct netif_bk *agent_get_bsta(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
@@ -969,9 +970,18 @@ bool agent_bsta_steer_is_active(struct netif_bk *bk);
 bool agent_bsta_steer_is_active_all(struct agent *a);
 int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid,
 		     bool force_disassoc);
+void parse_i1905_info(struct ubus_request *req, int type,
+		struct blob_attr *msg);
 void agent_bsta_steer_clear(struct netif_bk *bk);
+int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk,
+		uint8_t *bssid);
+bool wifi_radio_cac_required(struct agent *a,
+		struct wifi_radio_element *re, int channel,
+		int bandwidth, uint32_t *cac_time);
 
 void wifi_bsta_check_cac_done(struct agent *a);
+void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
+			      uint8_t *bssid, uint32_t freq);
 
 extern int wifiagent_steer_sta(struct ubus_context *ctx, char *ifname,
 		unsigned char *sta,
@@ -1010,8 +1020,11 @@ struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta);
 struct wifi_radio_element *agent_get_radio_with_ifname(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
+bool agent_may_enable_fhs(struct agent *a);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
+struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr);
+struct netif_mld *agent_get_mld_by_ifname(struct agent *a, const char *ifname);
 int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
 			  struct blob_buf *bb, const char *method,
 			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
@@ -1059,11 +1072,21 @@ int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
 void parse_bstamld(struct ubus_request *req, int type,
 		struct blob_attr *msg);
 struct sta_mld *agent_get_stamld(struct agent *a, uint8_t *macaddr);
+struct sta_mld *agent_alloc_stamld(struct agent *a, struct netif_mld *mld,
+				    uint8_t *macaddr);
+bool agent_is_sta_in_sta_mld(struct agent *a, struct sta_mld *mld,
+			     uint8_t *macaddr);
 int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
 void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld);
 void agent_free_bsta_mld(struct agent *a);
 void clear_apmldlist(struct agent *a);
 #endif
+struct sta *wifi_add_sta(struct agent *a, const char *ifname,
+		unsigned char *macaddr);
+int wifi_del_sta(struct agent *a, const char *ifname,
+		uint8_t *macaddr);
+int wifi_topology_notification(struct agent *agent, struct sta *s,
+		char *ifname, uint8_t assoc_event, uint16_t reason);
 struct sta *agent_get_sta(struct agent *a, uint8_t *mac);
 
 struct wifi_radio_element *agent_get_radio_by_band(struct agent *a,

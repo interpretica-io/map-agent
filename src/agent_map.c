@@ -1854,13 +1854,11 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 #define ATTR_ENABLED (0x4C) /* provisioning of disabled APs */
 #define ATTR_BRIDGE (0x4D) /* provisioning of custom bridge */
 	const uint8_t vendor_oui[4] = {0};
-	uint32_t oui = 0;
 
-
-	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #ifdef EASYMESH_VENDOR_EXT_OUI
-	oui = EASYMESH_VENDOR_EXT_OUI;
-	BUF_PUT_BE24(vendor_oui, oui);
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI);
+#else
+	BUF_PUT_BE24(vendor_oui, EASYMESH_VENDOR_EXT_OUI_DEFAULT);
 #endif
 #endif /* EASYMESH_VENDOR_EXT */
 	if (!msg || msglen == 0 || !exts)
