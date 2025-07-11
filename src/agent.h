@@ -620,6 +620,16 @@ struct wifi7_radio_capabilities {
 };
 #endif
 
+struct wsc_metadata {
+	char manufacturer[65];          /* with terminating '\0' */
+	char model_name[33];
+	char device_name[33];
+	char model_number[33];
+	char serial_number[33];
+	uint8_t device_type[8];         /* <category>0050F204<subcategory> */
+};
+
+#define SHA256_LENGTH 32
 struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
@@ -697,13 +707,6 @@ struct wifi_radio_element {
 
 	/* wps metadata */
 	uint8_t uuid[16];
-	char manufacturer[65];          /* with terminating '\0' */
-	char model_name[33];
-	char device_name[33];
-	char model_number[33];
-	char serial_number[33];
-	uint8_t device_type[8];         /* <category>0050F204<subcategory> */
-	uint32_t os_version;
 	char vendor[65];
 
 	bool report_oper_channel;
@@ -920,6 +923,8 @@ struct agent {
 		char sw_version[65];
 		char ex_env[65];
 	} device_inventory;
+
+	struct wsc_metadata wscdev;
 
 	/* unsuccessful association */
 	struct timespec last_unassoc;

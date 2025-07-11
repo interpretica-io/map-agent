@@ -385,13 +385,13 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 
 	wps.auth_type = rcfg->encryption;
 	wps.band = radio->band;
-	memcpy(wps.macaddr, a->almac, 6);
-	strncpy(wps.manufacturer, radio->manufacturer, 64);
-	strncpy(wps.model_name, radio->model_name, 32);
-	strncpy(wps.device_name, radio->device_name, 32);
-	memcpy(wps.model_number, radio->model_number, 32);
-	memcpy(wps.serial_number, radio->serial_number, 32);
 	memcpy(wps.uuid, radio->uuid, 16);
+	memcpy(wps.macaddr, a->almac, 6);
+	strncpy(wps.manufacturer, a->wscdev.manufacturer, 64);
+	strncpy(wps.model_name, a->wscdev.model_name, 32);
+	strncpy(wps.device_name, a->wscdev.device_name, 32);
+	memcpy(wps.model_number, a->wscdev.model_number, 32);
+	memcpy(wps.serial_number, a->wscdev.serial_number, 32);
 
 	ret = wsc_build_m1(&wps, &m1, &m1_size, (void *)&key);
 	if (ret)

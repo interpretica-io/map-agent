@@ -3838,53 +3838,32 @@ int agent_init_wsc_attributes(struct agent *a)
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 
-		if (!strcmp(s->type, "ap")) {
+		if (!strcmp(s->type, "ieee1905")) {
 			uint8_t default_dev_type[8] = { 0x00, 0x06, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01 }; /* default WPS oui */
 			const char *manufacturer, *model_name, *device_name;
 			const char *model_number, *serial_number, *device_type;
-			uint32_t freqband;
-			const char *band;
-			struct wifi_radio_element *radio;
-
-
-			band = uci_lookup_option_string(ctx, s, "band");
-			if (!band || atoi(band) == 0)
-				continue;
-
-			if (atoi(band) == 5)
-				freqband = BAND_5;
-			else if (atoi(band) == 2)
-				freqband = BAND_2;
-			else if (atoi(band) == 6)
-				freqband = BAND_6;
-			else
-				continue;
-
-			radio = agent_get_radio_by_band(a, freqband);
-			if (!radio)
-				continue;
 
 			manufacturer = uci_lookup_option_string(ctx, s, "manufacturer");
 			if (manufacturer)
-				strncpy(radio->manufacturer, manufacturer, 63);
+				strncpy(a->wscdev.manufacturer, manufacturer, 63);
 
 			model_name = uci_lookup_option_string(ctx, s, "model_name");
 			if (model_name)
-				strncpy(radio->model_name, model_name, 32);
+				strncpy(a->wscdev.model_name, model_name, 32);
 
 			device_name = uci_lookup_option_string(ctx, s, "device_name");
 			if (device_name)
-				strncpy(radio->device_name, device_name, 32);
+				strncpy(a->wscdev.device_name, device_name, 32);
 
 			model_number = uci_lookup_option_string(ctx, s, "model_number");
 			if (model_number)
-				strncpy(radio->model_number, model_number, 32);
+				strncpy(a->wscdev.model_number, model_number, 32);
 
 			serial_number = uci_lookup_option_string(ctx, s, "serial_number");
 			if (serial_number)
-				strncpy(radio->serial_number, serial_number, 32);
+				strncpy(a->wscdev.serial_number, serial_number, 32);
 
-			memcpy(radio->device_type, default_dev_type, 8);
+			memcpy(a->wscdev.device_type, default_dev_type, 8);
 			device_type = uci_lookup_option_string(ctx, s, "device_type");
 			if (device_type) {
 				int ret;
@@ -3896,12 +3875,12 @@ int agent_init_wsc_attributes(struct agent *a)
 					     &oui[0], &oui[1], &oui[2], &oui[3],
 					     &sub_category);
 				if (ret == 6) {
-					buf_put_be16(&radio->device_type[0], category);
-					memcpy(&radio->device_type[2], oui, 4);
-					buf_put_be16(&radio->device_type[6], sub_category);
+					buf_put_be16(&a->wscdev.device_type[0], category);
+					memcpy(&a->wscdev.device_type[2], oui, 4);
+					buf_put_be16(&a->wscdev.device_type[6], sub_category);
 				}
 			}
-
+			break;
 		}
 	}
 
