@@ -6822,7 +6822,6 @@ int agent_init_interfaces(struct agent *a)
 		struct netif_ap *ap;
 
 		re->has_bsta = false;
-		memset(&re->bk, 0, sizeof(re->bk));
 		list_for_each_entry(ap, &re->aplist, list) {
 			ap->torndown = true;
 			ap->enabled = false;
