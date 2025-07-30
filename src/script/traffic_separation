@@ -364,43 +364,10 @@ EOF
 
 	ts_reload() {
 		local dhcp_reload=$1
-		restart=""
-
-		bridge_verify_vid_mapping() {
-			local section=$1
-
-			check_port_vid() {
-				local port="$1"
-				local vlan="$2"
-
-				added=$(bridge vlan show dev $port | grep -w "$vlan")
-				if [ "$added" = "" ]; then
-					restart="1"
-					break
-				fi
-			}
-
-			config_get vlan "$section" vlan "0"
-
-			[ "$vlan" = "0" ] && continue
-
-			config_list_foreach "$section" "ports" check_port_vid "$vlan"
-			[ "$restart" = "1" ] && break
-		}
-
-
-
-		config_load network
-		config_foreach bridge_verify_vid_mapping bridge-vlan
-
 
 		[ -n "dhcp_reload" ] && /etc/init.d/dnsmasq reload
-		if [ "$restart" = "1" ]; then
-			ts_dbg "trigger network restart"
-			/etc/init.d/network restart
-		else
-			ubus call uci commit '{"config":"network"}'
-		fi
+
+		ubus call uci commit '{"config":"network"}'
 		/etc/init.d/firewall reload
 	}
 
@@ -438,9 +405,7 @@ EOF
 		config_foreach bridge_vlan_teardown bridge-vlan $al_bridge $@
 
 		if [ "$restart" = "1" ]; then
-			uci commit network
-			ts_dbg "trigger network restart"
-			/etc/init.d/network restart
+			ubus call uci commit '{"config":"network"}'
 		fi
 	}
 
