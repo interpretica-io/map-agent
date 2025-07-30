@@ -173,6 +173,8 @@ uint32_t int_to_band(uint32_t band);
 uint32_t band_to_int(uint32_t band);
 uint8_t get_device_num_from_name(char *device);
 
+bool is_package_available(const char *package);
+bool is_process_running(const char *process);
 bool is_local_cntlr_available(void);
 bool is_local_cntlr_running(void);
 

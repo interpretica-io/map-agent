@@ -505,6 +505,17 @@ uint8_t get_device_num_from_name(char *device)
 	return ret;
 }
 
+bool is_package_available(const char *package)
+{
+	char buf[32] = {0};
+
+	chrCmd(buf, sizeof(buf), "opkg list-installed %s", package);
+	if (strlen(buf))
+		return true;
+
+	return false;
+}
+
 bool is_local_cntlr_available(void)
 {
 	struct stat sb1, sb2, sb3;
@@ -522,15 +533,20 @@ bool is_local_cntlr_available(void)
 	return false;
 }
 
-bool is_local_cntlr_running(void)
+bool is_process_running(const char *process)
 {
 	char pid[8] = {0};
 
-	chrCmd(pid, sizeof(pid), "pidof mapcontroller");
+	chrCmd(pid, sizeof(pid), "pidof %s", process);
 	if (strlen(pid))
 		return true;
 
 	return false;
+}
+
+bool is_local_cntlr_running(void)
+{
+	return is_process_running("mapcontroller");
 }
 
 int readfrom_configfile(const char *filename, uint8_t **out, size_t *olen)

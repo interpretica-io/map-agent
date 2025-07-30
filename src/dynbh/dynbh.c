@@ -205,10 +205,14 @@ static void controller_discovery_persist(struct agent *a)
 	agent_config_reload(a);
 #ifdef DYNBH
 #ifdef PERSIST_CONTROLLER
-	if (is_local_cntlr_available()
-	    && !is_local_cntlr_running()
-	    && a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER) {
-		agent_reload_local_cntlr(a, true);
+	if (a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER) {
+		if (!is_local_cntlr_running() &&
+		    is_local_cntlr_available())
+			agent_reload_local_cntlr(a, true);
+
+		if (!is_process_running("decollector") &&
+		    is_package_available("decollector"))
+			runCmd("/etc/init.d/decollector reload");
 	}
 #endif
 #endif
