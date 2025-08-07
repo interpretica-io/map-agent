@@ -3188,7 +3188,7 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 			}
 
 			pvid = wifi_process_pvid_assoc_frame(a, frame, len);
-			if (pvid) {
+			if (a->pvid != pvid && pvid > 0) {
 				agent_fill_8021q_setting(a, pvid, 0);
 				agent_apply_traffic_separation(a);
 			} else if (pvid == 0 && a->pvid) {
