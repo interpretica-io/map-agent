@@ -244,7 +244,7 @@ static uint16_t ethport_send_autoconf_search(struct agent *a, struct ethport *po
 		 __func__, (port->num_mid+1), port->ifname);
 	i1905_addif(a, port);
 
-	cmdu = agent_gen_ap_autoconfig_search(a, 0x01, 0x03);
+	cmdu = agent_gen_ap_autoconfig_search(a, 0x01, a->cfg.map_profile);
 	ieee1905_ubus_send_al_cmdu(a->ubus_ctx, cmdu, &mid, port->ifname, a->pvid);
 
 	port->mid[port->num_mid] = mid;
