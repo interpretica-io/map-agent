@@ -848,7 +848,7 @@ static void process_sta_btm_resp_evt(struct agent *a,
 	/* notify event received */
 	snprintf(ev_data, sizeof(ev_data),
 			"{\"macaddr\":\""MACFMT"\""
-			",\"dst_bssid\":\""MACFMT"\"}"
+			",\"dst_bssid\":\""MACFMT"\""
 			",\"status\":%d}",
 			MAC2STR(mac),
 			MAC2STR(bssid),
