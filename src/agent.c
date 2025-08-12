@@ -84,6 +84,10 @@ struct json_object;
 
 static struct agent *this_agent;
 
+static int agent_init_interfaces(struct agent *a);
+static void parse_radio_stats(struct ubus_request *req, int type,
+			      struct blob_attr *msg);
+
 static void agent_free_nodes(struct agent *a);
 static void agent_free_wifi_assoc_frames(struct agent *a);
 static int agent_req_btm_steer(struct agent *a, const char *ifname,
@@ -468,56 +472,45 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 	agent_notify_event(a, "map.agent", ev);
 }
 
-int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
-			  struct blob_buf *bb, const char *method,
-			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-			  void *priv)
+static void async_parse_radio_stats(struct ubus_request *req, int type,
+			     	    struct blob_attr *msg)
 {
-	int ret;
+	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
 
-	ret = ubus_invoke(ctx, wobj, method, bb->head,
-				response_cb, priv, 2 * 1000);
-	if (ret) {
-		err("Failed to get '%s' (ret = %d)\n", method, ret);
-		return -1;
-	}
+	parse_radio_stats(req, type, msg);
 
-	return 0;
+	if (async_req->success_cb)
+		async_req->success_cb(async_req);
 }
 
-int ubus_call_object(struct ubus_context *ctx, wifi_object_t wobj,
-		const char *method,
-		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-		void *priv)
+
+static void async_radio_status_success(struct agent_async_request *req)
 {
-	struct blob_buf bb = {};
-	int ret;
+	struct wifi_radio_element *re = (struct wifi_radio_element *) req->ubus_req.priv;
+	struct agent *a = re->agent;
 
-	blob_buf_init(&bb, 0);
-	ret = ubus_invoke(ctx, wobj, method, bb.head,
-				response_cb, priv, 2 * 1000);
-	if (ret) {
-		err("Failed to get '%s' (ret = %d)\n", method, ret);
-		blob_buf_free(&bb);
-		return -1;
+	a->band_pending_mask &= ~re->band;
+
+	if (a->band_pending_mask == 0) {
+		/* all pending radio status calls have returned */
+		agent_init_interfaces(a);
 	}
-
-	blob_buf_free(&bb);
-	return 0;
 }
 
-uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
+static void async_radio_timeout(atimer_t *t)
 {
-	uint32_t id;
-	int status;
+	struct agent_async_request *req = container_of(t, struct agent_async_request, timeout);
+	struct wifi_radio_element *re = (struct wifi_radio_element *) req->ubus_req.priv;
+	struct agent *a = re->agent;
 
-	status = ubus_lookup_id(ctx, name, &id);
-	if (status != UBUS_STATUS_OK) {
-		err("object '%s' not present!\n", name);
-		return WIFI_OBJECT_INVALID;
+	a->band_pending_mask &= ~re->band;
+	if (a->band_pending_mask == 0) {
+		/* all pending radio status calls have returned */
+		agent_init_interfaces(a);
 	}
 
-	return id;
+	dbg("%s: async cb timed out: %s\n", __func__, req->name);
+	free(req);
 }
 
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
@@ -2067,7 +2060,7 @@ struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *
 			"been reached!\n");
 		return NULL;
 	}
-	ap = netif_alloc_ap(ifname);
+	ap = netif_alloc_ap(a, ifname);
 	if (!ap)
 		return NULL;
 
@@ -2302,6 +2295,29 @@ void parse_i1905_info(struct ubus_request *req, int type,
 		mac = blobmsg_get_string(tb[0]);
 		hwaddr_aton(mac, a->almac);
 		dbg("almac = " MACFMT "\n", MAC2STR(a->almac));
+	}
+}
+
+void agent_init_ieee1905id(struct agent *a)
+{
+	for (;;) {
+		int ret;
+
+		ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &a->i1905obj_id);
+		if (ret) {
+			warn("%s: ieee1905 object missing over UBUS, retry in 2s\n", __func__);
+			sleep(2);
+			continue;
+		}
+
+		ret = ubus_call_object(a->ubus_ctx, a->i1905obj_id, "info",
+				       parse_i1905_info, a);
+		if (ret) {
+			warn("%s: getting alid failed, retry in 2s\n", __func__);
+			sleep(2);
+			continue;
+		}
+		break;
 	}
 }
 
@@ -3085,7 +3101,6 @@ static void parse_radio_stats(struct ubus_request *req, int type,
 		[13] = { .name = "noise", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(stats_attr)];
-
 	blobmsg_parse(stats_attr, ARRAY_SIZE(stats_attr), tb, blobmsg_data(msg), blob_len(msg));
 
 	if (tb[0])
@@ -3177,8 +3192,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[16] = { .name = "ap_caps", .type = BLOBMSG_TYPE_TABLE },
 		[17] = { .name = "sta_caps", .type = BLOBMSG_TYPE_TABLE },
 	};
-	struct blob_attr *tb[ARRAY_SIZE(radio_attr)];
-
+	struct blob_attr *tb[ARRAY_SIZE(radio_attr)] = {0};
+	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
 	dbg("%s ---> %s\n", __func__, re->name);
 
 	blobmsg_parse(radio_attr, ARRAY_SIZE(radio_attr), tb, blob_data(msg), blob_len(msg));
@@ -3251,6 +3266,9 @@ static void parse_radio(struct ubus_request *req, int type,
 		parse_radio_sta_caps(req, type, tb[17]);
 
 	agent_config_opclass(re);
+
+	if (async_req->success_cb)
+		async_req->success_cb(async_req);
 }
 
 #define ADD_NBR_TIMER 10
@@ -3307,6 +3325,7 @@ static void agent_unassoc_sta_meas_timer_cb(atimer_t *t)
 struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 {
 	struct wifi_radio_element *re;
+	char r_objname[32] = {0};
 
 	re = agent_get_radio_by_name(a, name);
 	if (re)
@@ -3329,37 +3348,46 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	timer_init(&re->unassoc_sta_meas_timer,
 				agent_unassoc_sta_meas_timer_cb);
 
+	snprintf(r_objname, 31, "wifi.radio.%s", re->name);
+	re->obj_id = ubus_get_object(a->ubus_ctx, r_objname);
+	if (re->obj_id == WIFI_OBJECT_INVALID)
+		warn("%s: object %s not present!\n", __func__, r_objname);
 	return re;
 }
 
-static int init_wifi_radios(struct agent *a)
+static int agent_init_wifi_radios(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 	struct agent_config_radio *rcfg = NULL;
 	int ret = 0;
 
+	a->band_pending_mask = 0;
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
 		uint8_t zero_block[SHA256_LENGTH] = {0};
-		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		struct wifi_radio_element *re;
 		char r_objname[32] = {0};
 
-		re = agent_add_radio(a, rcfg->name);
-		if (!re)
-			continue;
 
-		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-		if (r_wobj == WIFI_OBJECT_INVALID) {
-			dbg("%s not present! skipping '%s' from config\n",
-					r_objname, re->name);
+		re = agent_add_radio(a, rcfg->name);
+		if (!re) {
+			err("%s: Failed to alloc radio:%s (OOM)\n", __func__,
+			    rcfg->name);
 			continue;
 		}
 
-		dbg("%s: getting radio:%s status\n", __func__, re->name);
-		ret = ubus_call_object(a->ubus_ctx, r_wobj, "status", parse_radio, re);
+		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
+		if (ubus_call_object_async(a->ubus_ctx, r_objname, re->obj_id,
+					   "status",
+					    parse_radio,
+					    async_radio_status_success,
+					    async_radio_timeout, re)) {
+			warn("%s: error generating invoke for %s->%s, skip\n",
+				__func__, r_objname, "status");
+			continue;
+		}
 
-		if (!ret && !memcmp(zero_block, re->autconfig.sha256, SHA256_LENGTH)) {
+		a->band_pending_mask |= rcfg->band;
+		if (!memcmp(zero_block, re->autconfig.sha256, SHA256_LENGTH)) {
 			if (autoconfig_radio_hash_from_file(re->macaddr, re->autconfig.sha256))
 				dbg("%s: Autoconfig SHA256 for radio %s is unset\n", __func__, re->name);
 		}
@@ -3369,31 +3397,61 @@ static int init_wifi_radios(struct agent *a)
 		agent_set_post_scan_action_pref(a, re, true);
 
 		/* Allocate radio_element's scanlist */
-		scan_init_scanlist(a, re->name);
+		scan_init_scanlist(a, re);
 	}
 
 	agent_init_wsc_attributes(a);
 	return ret;
 }
 
-struct netif_ap *netif_alloc_ap(const char *ifname)
+struct netif_ap *netif_alloc_ap(struct agent *a, const char *ifname)
 {
 	struct netif_ap *n = NULL;
+	char objname[32] = {0};
 
 	n = calloc(1, sizeof(struct netif_ap));
 	if (!n)
 		return NULL;
+	n->agent = a;
 
 	INIT_LIST_HEAD(&n->stalist);
 	INIT_LIST_HEAD(&n->nbrlist);
 	INIT_LIST_HEAD(&n->restrict_stalist);
 	snprintf(n->ifname, sizeof(n->ifname), "%s", ifname);
+	snprintf(objname, sizeof(objname), "wifi.ap.%s", ifname);
 
 	timer_init(&n->nbr_timer, refresh_neighbor_list);
 	timer_init(&n->bss_timer, refresh_bssinfo);
 	timer_set(&n->bss_timer, BSS_REFRESH_INTERVAL);
-
+	n->obj_id = ubus_get_object(a->ubus_ctx, objname);
+	if (n->obj_id == WIFI_OBJECT_INVALID)
+		warn("%s: object:%s missing over UBUS\n", __func__, objname);
 	return n;
+}
+
+void netif_init_bsta(struct agent *a, struct netif_bk *bsta,
+				 struct netif_bkcfg *cfg)
+{
+	char objname[32] = {0};
+
+	snprintf(objname, 31, "wifi.bsta.%s", cfg->name);
+	snprintf(bsta->ifname, sizeof(bsta->ifname), "%s", cfg->name);
+	bsta->cfg = cfg;
+	bsta->agent = a;
+#if (EASYMESH_VERSION >= 6)
+	if (cfg->mld_id) {
+		struct mld_credential *mldcred;
+
+		mldcred = agent_get_mld_credential_by_id(&a->cfg,
+							 cfg->mld_id);
+		if (mldcred)
+			snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
+	}
+#endif
+
+	bsta->obj_id = ubus_get_object(a->ubus_ctx, objname);
+	if (bsta->obj_id == WIFI_OBJECT_INVALID)
+		warn("%s: object:%s missing over UBUS\n", __func__, objname);
 }
 
 struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname)
@@ -4168,7 +4226,7 @@ int agent_get_system_info(struct agent *a)
 	return 0;
 }
 
-int agent_init_interfaces(struct agent *a)
+static int agent_init_interfaces(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 
@@ -4176,8 +4234,6 @@ int agent_init_interfaces(struct agent *a)
 	struct wifi_radio_element *re = NULL;
 	struct netif_apcfg *f = NULL;
 	struct netif_bkcfg *b = NULL;
-	uint32_t ieee1905_obj = 0;
-	int ret;
 #if (EASYMESH_VERSION > 2)
 	struct dpp_chirp *u = NULL;
 #endif
@@ -4185,17 +4241,7 @@ int agent_init_interfaces(struct agent *a)
 	struct netif_mld *mld = NULL, *tmp;
 #endif
 
-	ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
-	if (ret) {
-		warn("%s: ieee1905 object missing over UBUS, retry in 10s\n", __func__);
-		timer_set(&a->init_ifaces_scheduler, 10 * 1000);
-		return -1;
-	}
-
-	ubus_call_object(a->ubus_ctx, ieee1905_obj, "info", parse_i1905_info, a);
-
-	ret = init_wifi_radios(a);
-	if (ret || list_empty(&a->radiolist)) {
+	if (list_empty(&a->radiolist)) {
 		warn("%s: Failure initializing radios, retry in 10s\n", __func__);
 		timer_set(&a->init_ifaces_scheduler, 10 * 1000);
 	}
@@ -4224,7 +4270,6 @@ int agent_init_interfaces(struct agent *a)
 
 	list_for_each_entry(f, &cfg->aplist, list) {
 		void (*fn_parser)(struct ubus_request *, int, struct blob_attr *) = parse_ap;
-		wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
 		struct wifi_bss_element *bss;
 		struct netif_ap *fn = NULL;
 		char objname[32] = {0};
@@ -4248,7 +4293,7 @@ int agent_init_interfaces(struct agent *a)
 
 		fn = agent_get_ap_by_ifname(a, f->name);
 		if (!fn) {
-			fn = netif_alloc_ap(f->name);
+			fn = netif_alloc_ap(a, f->name);
 			if (fn) {
 				/* subscribe following frames
 				* WIFI_FRAME_ASSOC_REQ,
@@ -4257,12 +4302,10 @@ int agent_init_interfaces(struct agent *a)
 				*/
 				// TODO: call unsubscribe_frame method on cleanup.
 
+				list_add(&fn->list, &re->aplist);
 				fn->cfg = f;
-				fn->agent = a;
 				strncpy(fn->radio_name, re->name, IFNAMSIZ-1);
 				fn->sent_assocnotif = false;
-
-				list_add(&fn->list, &re->aplist);
 			} else
 				continue;
 		}
@@ -4284,14 +4327,7 @@ int agent_init_interfaces(struct agent *a)
 		}
 #endif
 
-		uobj_id = ubus_get_object(a->ubus_ctx, objname);
-		if (uobj_id == WIFI_OBJECT_INVALID) {
-			err("%s not present! skipping '%s' from config\n",
-							objname, f->name);
-			continue;
-		}
-
-		ret = ubus_call_object(a->ubus_ctx, uobj_id, "status", fn_parser, fn);
+		ret = ubus_call_object(a->ubus_ctx, fn->obj_id, "status", fn_parser, fn);
 		if (ret) {
 			err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
 			timer_set(&a->init_ifaces_scheduler,
@@ -4318,8 +4354,8 @@ int agent_init_interfaces(struct agent *a)
 		if (band)
 			blobmsg_add_u32(&bb, "band", band);
 #endif
-		ubus_call_object_args(a->ubus_ctx, uobj_id, &bb, "stats", parse_ap_stats, bss);
-		ubus_call_object_args(a->ubus_ctx, uobj_id, &bb, "dump_beacon", parse_beacon_params, bss);
+		ubus_call_object_args(a->ubus_ctx, fn->obj_id, &bb, "stats", parse_ap_stats, bss);
+		ubus_call_object_args(a->ubus_ctx, fn->obj_id, &bb, "dump_beacon", parse_beacon_params, bss);
 		blob_buf_free(&bb);
 	}
 
@@ -4341,13 +4377,9 @@ int agent_init_interfaces(struct agent *a)
 
 	list_for_each_entry(b, &cfg->bklist, list) {
 		void (*bk_parser)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
-		wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
 		struct wifi_radio_element *re;
 		struct netif_bk *bn;
-		char objname[32] = {0};
-
-
-		snprintf(objname, 31, "wifi.bsta.%s", b->name);
+		int ret;
 
 		re = agent_get_radio_by_name(a, b->device);
 		if (re) {
@@ -4356,6 +4388,7 @@ int agent_init_interfaces(struct agent *a)
 		}
 #if (EASYMESH_VERSION >= 6)
 		else if (b->is_mld_netdev) {
+			/* MLD dev will not be tied to a specific radio */
 			bn = &a->bstamld.bk;
 			a->has_bstamld = true;
 		}
@@ -4363,41 +4396,22 @@ int agent_init_interfaces(struct agent *a)
 		else
 			continue;
 
-		snprintf(bn->ifname, sizeof(bn->ifname), "%s", b->name);
-
-		bn->cfg = b;
-		bn->agent = a;
-		memset(bn->macaddr, 0, 6);
-
+		/* TODO: some condition to avoid redundant re-init? */
+		netif_init_bsta(a, bn, b);
 #if (EASYMESH_VERSION >= 6)
-		if (b->mld_id) {
-			struct mld_credential *mldcred;
-
-			mldcred = agent_get_mld_credential_by_id(&a->cfg,
-								 b->mld_id);
-			if (mldcred) {
-				snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
-				bk_parser = parse_bstamld;
-			}
-		}
+		if (b->mld_id)
+			bk_parser = parse_bstamld;
 #endif
-
-		uobj_id = ubus_get_object(a->ubus_ctx, objname);
-		if (uobj_id == WIFI_OBJECT_INVALID) {
-			dbg("%s not present! skipping '%s' from config\n",
-							objname, b->name);
-			continue;
-		}
-		ret = ubus_call_object(a->ubus_ctx, uobj_id, "status", bk_parser, bn);
+		memset(bn->macaddr, 0, 6);
+		ret = ubus_call_object(a->ubus_ctx, bn->obj_id, "status", bk_parser, bn);
 		if (ret) {
-			err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
+			dbg("Failed to get '%s' (ret = %d) ifname:%s\n", "status", ret, bn->ifname);
 			timer_set(&a->init_ifaces_scheduler,
 					IFACE_TIMEOUT * 1000);
 		}
+
 		if (bn->connected)
 			a->connected = true;
-
-
 	}
 
 #if (EASYMESH_VERSION >= 6)
@@ -4444,7 +4458,9 @@ int agent_init_interfaces(struct agent *a)
 					continue;
 
 				sta = &re->bk;
-				dbg("[%s] connect %s bsta\n", sta->ifname, sta->cac_time ? "disable" : "enable");
+				dbg("%s: [%s] connect %s bsta\n", __func__,
+				    sta->ifname,
+				    sta->cac_time ? "disable" : "enable");
 				if (sta->cac_time)
 					config_disable_bsta(sta->cfg);
 				else
@@ -4542,7 +4558,6 @@ static void agent_fetch_ap_stats(struct agent *a)
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			wifi_object_t uobj_id = WIFI_OBJECT_INVALID;
 			char objname[32] = {0};
 			struct blob_buf bb = {0};
 #if (EASYMESH_VERSION >= 6)
@@ -4564,17 +4579,13 @@ static void agent_fetch_ap_stats(struct agent *a)
 				}
 			}
 #endif
-
-			uobj_id = ubus_get_object(a->ubus_ctx, objname);
-			if (uobj_id == WIFI_OBJECT_INVALID)
-				continue;
 			blob_buf_init(&bb, 0);
 
 #if (EASYMESH_VERSION >= 6)
 			if (band)
 				blobmsg_add_u32(&bb, "band", band);
 #endif
-			ubus_call_object_args(a->ubus_ctx, uobj_id, &bb, "stats", parse_ap_stats, bss);
+			ubus_call_object_args(a->ubus_ctx, ap->obj_id, &bb, "stats", parse_ap_stats, bss);
 			blob_buf_free(&bb);
 		}
 	}
@@ -4617,7 +4628,6 @@ static void agent_radio_stats_cb(atimer_t *t)
 	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		wifi_object_t r_wobj = WIFI_OBJECT_INVALID;
 		char r_objname[32] = {0};
 
 		/* mark outdated scanresults */
@@ -4625,12 +4635,9 @@ static void agent_radio_stats_cb(atimer_t *t)
 
 		/* get radio status and update stats */
 		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
-		r_wobj = ubus_get_object(a->ubus_ctx, r_objname);
-
-		if (r_wobj == WIFI_OBJECT_INVALID)
-			continue;
-
-		ubus_call_object(a->ubus_ctx, r_wobj, "stats", parse_radio_stats, re);
+		ubus_call_object_async(a->ubus_ctx, r_objname, re->obj_id,
+				       "stats", async_parse_radio_stats, NULL,
+				       NULL, re);
 	}
 
 	timer_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
@@ -4643,7 +4650,7 @@ static void agent_init_ifaces_cb(atimer_t *t)
 	if (!a)
 		return;
 
-	agent_init_interfaces(a);
+	agent_init_wifi_radios(a);
 }
 
 
@@ -5331,7 +5338,8 @@ static int agent_ackq_timeout_cb(struct cmdu_ackq *q, struct cmdu_ackq_entry *e)
 		cmdu_get_type(cmdu), MAC2STR(cmdu->origin));
 
 	if (e->resend_cnt-- > 0) {
-		ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, cmdu, &msgid, a->pvid);
+		ret = ieee1905_ubus_send_cmdu(a->ubus_ctx, a->i1905obj_id,
+					      cmdu, &msgid, a->pvid);
 		if (ret)
 			err("%s fail to send cmdu\n", __func__);
 		dbg("%s CMDU sent, msgid = %d\n", __func__, msgid);
@@ -5400,6 +5408,7 @@ void run_agent(void *opts)
 		goto out_ubus;
 	}
 
+	agent_init_ieee1905id(w);
 	allmac_init_table(&w->peer_table);
 
 	dpp_set_ctx_private_data(w->dpp, w);
@@ -5496,7 +5505,7 @@ void run_agent(void *opts)
 
 	timer_init(&w->cfg.metric_report_timer, agent_metric_report_timer_cb);
 
-	agent_init_interfaces(w);
+	agent_init_wifi_radios(w);
 	agent_init_ifaces_assoc_mode(w);
 	/* switch to the channel according to the prefrence */
 	//agent_switch_according_to_pref(w);

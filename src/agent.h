@@ -270,10 +270,6 @@ struct restrict_sta_entry {
 	struct list_head list;
 };
 
-typedef uint32_t wifi_object_t;
-
-#define WIFI_OBJECT_INVALID	(0xFFFFFFFF)
-
 #if (EASYMESH_VERSION >= 6)
 /* multi-link device */
 struct netif_mld {
@@ -287,6 +283,7 @@ struct netif_mld {
 	char radio_name[16];
 	bool enabled;
 	bool torndown;
+	uint32_t obj_id;
 
 	bool ap_str_enabled;
 	bool ap_nstr_enabled;
@@ -310,6 +307,7 @@ struct netif_ap {
 	int channel;
 	int bandwidth;
 	uint8_t bssid[6];
+	uint32_t obj_id;
 	char ssid[33];
 	char standard[32];
 	char radio_name[16];
@@ -371,7 +369,9 @@ struct netif_bk {
 	char ssid[33];
 	bool connected;
 	bool wps_active;
+	uint32_t obj_id;
 	struct netif_bkcfg *cfg;
+
 #if (EASYMESH_VERSION > 2)
 	int dpp_ch_chirp_cnt;
 	int dpp_ch_chirp_idx;
@@ -645,6 +645,7 @@ struct wifi_radio_element {
 	char name[16];
 	uint8_t macaddr[6];
 	uint8_t country_code[2];
+	uint32_t obj_id;
 	enum wifi_band band;
 	bool enabled;
 	int anpi;
@@ -788,6 +789,8 @@ struct agent {
 	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
+	uint32_t i1905obj_id;
+
 	atimer_t autocfg_dispatcher;
 	atimer_t reload_scheduler;
 	uint8_t reconfig_reason; /* bitmap: 1<<0 apconf, 1<<1 vlan teardown */
@@ -800,6 +803,8 @@ struct agent {
 	atimer_t agent_periodic_run;
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
+
+	uint32_t band_pending_mask; /* pending radio status API invokes */
 
 	struct list_head framelist;
 	struct list_head wdslist;
@@ -1031,15 +1036,9 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 		uint8_t protocol, const char *framestr);
 bool agent_may_enable_fhs(struct agent *a);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
-uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr);
 struct netif_mld *agent_get_mld_by_ifname(struct agent *a, const char *ifname);
-int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
-			  struct blob_buf *bb, const char *method,
-			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-			  void *priv);
-int ubus_call_object(struct ubus_context *ctx, wifi_object_t wobj, const char *method,
-		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
+
 int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
 			       const char *ssid, int num_opclass,
 			       uint8_t *opclass, int num_channel,
@@ -1070,7 +1069,6 @@ void clear_wdslist(struct agent *a);
 void parse_bk(struct ubus_request *req, int type,
 		struct blob_attr *msg);
 
-int agent_init_interfaces(struct agent *a);
 int agent_switch_according_to_pref(struct agent *a);
 #if (EASYMESH_VERSION >= 6)
 bool wifi_is_affiliated_ap(struct agent *a, uint8_t *bssid);
@@ -1105,7 +1103,7 @@ struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bss
 struct wifi_radio_element *agent_get_radio_by_name(struct agent *a,
 		const char *radio);
 
-struct netif_ap *netif_alloc_ap(const char *ifname);
+struct netif_ap *netif_alloc_ap(struct agent *a, const char *ifname);
 struct netif_ap *agent_get_ap_by_ifname(struct agent *a, const char *ifname);
 
 struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname);

@@ -76,7 +76,7 @@ struct wifi_scanres_element {
 };
 
 
-int scan_init_scanlist(struct agent *a, const char *radio);
+int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re);
 void scan_free_scanlist(struct wifi_radio_element *re);
 
 int scan_cache_to_scanlist(const struct agent *a,

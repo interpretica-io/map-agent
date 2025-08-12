@@ -23,21 +23,16 @@
 #include "wifi.h"
 #include "wifi_opclass.h"
 
-int scan_init_scanlist(struct agent *a, const char *radio)
+int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re)
 {
-	struct wifi_radio_opclass *opclass;
-	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass_channel *channel;
-	struct wifi_radio_element *re;
-	int num_channels;
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass *opclass;
 	int opclass_supported;
+	int num_channels;
 	int i, j, k;
 
 	trace("agent: %s: --->\n", __func__);
-
-	re = agent_get_radio_by_name(a, radio);
-	if (WARN_ON(!re))
-		return -1;
 
 	opclass = &re->opclass;
 	k = 0;
@@ -676,7 +671,7 @@ int scan_get_results(struct agent *a, struct wifi_radio_element *re)
 		return -1;
 
 	if (!re->scanlist)
-		scan_init_scanlist(a, re->name);
+		scan_init_scanlist(a, re);
 
 	trace("%s: radio %s scanresults\n", __func__, re->name);
 

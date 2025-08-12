@@ -521,28 +521,19 @@ void agent_check_bsta_connections(struct agent *a)
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		void (*cb)(struct ubus_request *, int, struct blob_attr *) = parse_bk;
-		wifi_object_t uobjid = WIFI_OBJECT_INVALID;
 		struct netif_bk *bk = &re->bk;
-		char objname[32] = {0};
 
 		if (!re->has_bsta)
 			continue;
 
-		snprintf(objname, 31, "wifi.bsta.%s", bk->ifname);
-
-
 #if (EASYMESH_VERSION >= 6)
-		if (bk->is_affiliated_sta) {
-			snprintf(objname, 31, "wifi.bstamld.%s", bk->mld->ifname);
-			cb = parse_bstamld;
-		}
-
 		if (bk->cfg->is_mld_netdev)
 			continue;
-#endif
-		uobjid = ubus_get_object(a->ubus_ctx, objname);
 
-		ubus_call_object(a->ubus_ctx, uobjid, "status", cb, bk);
+		if (bk->is_affiliated_sta)
+			cb = parse_bstamld;
+#endif
+		ubus_call_object(a->ubus_ctx, bk->obj_id, "status", cb, bk);
 	}
 
 	/* reloading is costly - only do it once after all parsing is done */

@@ -2665,7 +2665,7 @@ int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf), "%d", pvid);
 	set_value_by_string("ieee1905", "ieee1905", "primary_vid", buf, UCI_TYPE_STRING);
-	ieee1905_ubus_set_vid(a->ubus_ctx, pvid);
+	ieee1905_ubus_set_vid(a->ubus_ctx, a->i1905obj_id, pvid);
 
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pcp_default=%d",
@@ -2737,7 +2737,7 @@ int agent_clear_traffic_sep(struct agent *a)
 		reload = true;
 
 	uci_clear_traffic_sep(&a->cfg);
-	ieee1905_ubus_set_vid(a->ubus_ctx, 0);
+	ieee1905_ubus_set_vid(a->ubus_ctx, a->i1905obj_id, 0);
 	if (reload) {
 		runCmd("/lib/wifi/multiap ts cleanup"); /* delete ebtable rule(s), enable pktfwd if applicable */
 		runCmd("/lib/wifi/multiap ts keep none"); /* cleanup all vids */

@@ -1739,23 +1739,80 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 
 	strncpy(path, blobmsg_data(tb[1]), sizeof(path) - 1);
 	id = (uint32_t) blobmsg_get_u32(tb[0]);
-	dbg("|%s:%d| path = [%s] id = [%d] [%u]\n", __func__, __LINE__, path, id, id);
+	dbg("%s: path = [%s] id = [%d] [%u]\n", __func__, path, id, id);
 	if (!strncmp(path, map_plugin, strlen(map_plugin)) && a->subscribed == false) {
 		/* TODO: how to handle failure? */
 		agent_subscribe_for_cmdus(a);
-	}
-#if 0
-	else if (!strncmp(path, "wifi.ap.", 8)) {
+	} else if (!strncmp(path, "wifi.radio.", 11)) {
+		char *name = path + 11;
+		struct wifi_radio_element *re;
+
+		re = agent_get_radio_by_name(a, name);
+		if (!re)
+			return;
+		re->obj_id = id;
+		dbg("%s: wifi.radio.%s object added is [%u]\n", __func__,
+		    re->name, re->obj_id);
+	} else if (!strncmp(path, "wifi.ap.", 8)) {
 		char *ifname = path + 8;
 		struct netif_ap *ap;
 
-		dbg("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
 		ap = agent_get_ap_by_ifname(a, ifname);
-		if (!ap)
+		if (!ap || ap->is_affiliated_ap)
 			return;
-		ap->wifi = id;
-		dbg("|%s:%d|wifi.ap.%s object added is [%d] [%u]\n", __func__, __LINE__, ap->ifname, ap->wifi, ap->wifi);
-	} else if (!strncmp(path, "wifi.bsta.", 10)) {
+
+		ap->obj_id = id;
+		dbg("%s: wifi.ap.%s object added is [%u]\n", __func__,
+		    ap->ifname, ap->obj_id);
+	}
+#if (EASYMESH_VERSION >= 6)
+	else if (!strncmp(path, "wifi.apmld.", 11)) {
+		char *ifname = path + 11;
+		struct netif_mld *apmld;
+		int i;
+
+		apmld = agent_get_mld_by_ifname(a, ifname);
+		if (!apmld)
+			return;
+
+		for (i = 0; i < apmld->num_affiliated_ap; i++) {
+			struct netif_ap *ap;
+
+			ap = apmld->affiliated_ap[i];
+
+			ap->obj_id = id;
+			dbg("%s: wifi.apmld.%s update affiliated ap [%s] object"\
+			    " added is [%u]\n", __func__, apmld->ifname,
+			    ap->ifname, ap->obj_id);
+		}
+		apmld->obj_id = id;
+		dbg("%s: wifi.apmld.%s object added is [%u]\n", __func__,
+		    apmld->ifname, apmld->obj_id);
+	} else if (!strncmp(path, "wifi.bstamld.", 13)) {
+		struct bsta_mld *bstamld = &a->bstamld;
+		char *ifname = path + 11;
+		int i;
+
+		if (!a->has_bstamld || strcmp(ifname, bstamld->ifname))
+			return;
+
+
+		for (i = 0; i < bstamld->num_affiliated_bsta; i++) {
+			struct netif_bk *bsta;
+
+			bsta = bstamld->affiliated_bsta[i];
+
+			bsta->obj_id = id;
+			dbg("%s: wifi.bstamld.%s update affiliated bsta [%s]"\
+			    " object added is [%u]\n", __func__,
+			    bstamld->bk.ifname, bsta->ifname, bsta->obj_id);
+		}
+		bstamld->bk.obj_id = id;
+		dbg("%s: wifi.apmld.%s object added is [%u]\n", __func__,
+		    bstamld->ifname, bstamld->bk.obj_id);
+	}
+#endif
+	else if (!strncmp(path, "wifi.bsta.", 10)) {
 		char *ifname = path + 10;
 		struct netif_bk *bk;
 
@@ -1763,19 +1820,17 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		bk = agent_get_bsta_by_ifname(a, ifname);
 		if (!bk)
 			return;
-		bk->wifi = id;
-		warn("|%s:%d|wifi.bsta.%s object added is [%d] [%u]\n", __func__, __LINE__, bk->ifname, bk->wifi, bk->wifi);
-	}
-#endif
-	else if (!strncmp(path, "ieee1905.al.", 12)) {
-		uint32_t ieee1905_obj = 0;
+		bk->obj_id = id;
+		warn("%s: wifi.bsta.%s object added is [%d]\n", __func__,
+		     bk->ifname, bk->obj_id);
+	} else if (!strncmp(path, "ieee1905", 9)) {
 		int ret;
 
-		ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &ieee1905_obj);
+		ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &id);
 		if (ret)
 			return;
 
-		ubus_call_object(a->ubus_ctx, ieee1905_obj, "info", parse_i1905_info, a);
+		ubus_call_object(a->ubus_ctx, id, "info", parse_i1905_info, a);
 	} else if (!strncmp(path, "wpa_supplicant.", 15)) {
 		char *ifname = path + 15;
 

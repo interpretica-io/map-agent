@@ -102,11 +102,11 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 }
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
-			  uint16_t msg_type, char *ifname)
+					  uint32_t obj_id, uint16_t msg_type,
+					  char *ifname)
 {
 	struct blob_buf b = { 0 };
 	int ret = 0;
-	uint32_t id;
 	struct buildcmdu_ctx ctx = {
 		.buff = NULL,
 		.status = -1,
@@ -122,12 +122,7 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	if (ifname)
 		blobmsg_add_string(&b, "ifname", ifname);
 
-	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
-		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);
-		goto out;
-	}
-
-	ret = ubus_invoke(ubus_ctx, id, "buildcmdu",
+	ret = ubus_invoke(ubus_ctx, obj_id, "buildcmdu",
 			b.head, ieee1905_ubus_buildcmdu_cb,
 			&ctx, 2000);
 
@@ -190,13 +185,14 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 	ctx->status = 0;
 }
 
-int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx, uint8_t *origin, int frag_scheme)
+int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx,
+				   uint32_t obj_id, uint8_t *origin,
+				   int frag_scheme)
 {
 	struct blob_buf b;
 	char dst_addr[18] = { 0 };
 	uint16_t msgid = 0;
 	int ret = 0;
-	uint32_t id;
 
 	trace("|%s:%d| Entry\n", __func__, __LINE__);
 
@@ -207,17 +203,12 @@ int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx, uint8_t *origi
 	blobmsg_add_string(&b, "dst", dst_addr);
 	blobmsg_add_u32(&b, "mode", (uint32_t)frag_scheme);
 
-	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
-		trace("[%s:%d] not present ieee1905", __func__, __LINE__);
-		goto out;
-	}
-
-	ret = ubus_invoke(ubus_ctx, id, "frag_scheme",
+	ret = ubus_invoke(ubus_ctx, obj_id, "frag_scheme",
 	                  b.head, NULL,
 	                  &msgid,
 	                  1000);
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |ieee1905 send|",
+		trace("[%s:%d] ubus call failed for |ieee1905 frag_scheme|",
 		      __func__, __LINE__);
 		goto out;
 	}
@@ -232,21 +223,16 @@ out:
 }
 
 static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
-			       struct cmdu_buff *cmdu, const char *objname,
-			       uint16_t *msgid, uint16_t vid)
+			      struct cmdu_buff *cmdu, uint32_t obj_id,
+			      uint16_t *msgid, uint16_t vid)
 {
-	struct blob_buf bb = {};
-	char dst_addr[18] = {};
-	uint32_t id;
 	struct send_cmdu_ctx ctx = {
 		.mid = 0,
 		.status = -1,
 	};
+	struct blob_buf bb = {};
+	char dst_addr[18] = {};
 	int ret = 0;
-
-	ret = ubus_lookup_id(ubus_ctx, objname, &id);
-	if (ret != UBUS_STATUS_OK)
-		return -1;
 
 	blob_buf_init(&bb, 0);
 
@@ -287,7 +273,7 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 		free(tlv_str);
 	}
 
-	ret = ubus_invoke(ubus_ctx, id, "cmdu", bb.head,
+	ret = ubus_invoke(ubus_ctx, obj_id, "cmdu", bb.head,
 			ieee1905_ubus_send_cmdu_cb, &ctx, 2 * 1000);
 
 	if (ctx.status)
@@ -314,20 +300,27 @@ int ieee1905_ubus_send_al_cmdu(struct ubus_context *ubus_ctx,
 			       char *ifname, uint16_t vid)
 {
 	char objname[32] = {0};
+	uint32_t obj_id;
+	int ret;
 
-	snprintf(objname, 31, "ieee1905.al.%s", ifname);
-	return ieee1905_send_cmdu(ubus_ctx, cmdu, objname, msgid, vid);
+	snprintf(objname, sizeof(objname), "ieee1905.al.%s", ifname);
+	ret = ubus_lookup_id(ubus_ctx, objname, &obj_id);
+	if (ret) {
+		dbg("%s: %s object missing over UBUS\n", __func__, objname);
+		return -1;
+	}
+	return ieee1905_send_cmdu(ubus_ctx, cmdu, obj_id, msgid, vid);
 }
 
-int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx,
+int ieee1905_ubus_send_cmdu(struct ubus_context *ubus_ctx, uint32_t obj_id,
 			    struct cmdu_buff *cmdu, uint16_t *msgid,
 			    uint16_t vid)
 {
-	return ieee1905_send_cmdu(ubus_ctx, cmdu, "ieee1905", msgid, vid);
+	return ieee1905_send_cmdu(ubus_ctx, cmdu, obj_id, msgid, vid);
 }
 
-int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx,
-					uint16_t vid)
+int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx, uint32_t obj_id,
+			  uint16_t vid)
 {
 	struct blob_buf b = { 0 };
 	int ret = 0;

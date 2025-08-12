@@ -1675,3 +1675,130 @@ void agent_notify_iface_event(struct agent *a, void *ev_ifname,
 	ubus_send_event(a->ubus_ctx, "map.agent", b.head);
 	blob_buf_free(&b);
 }
+
+uint32_t ubus_get_object(struct ubus_context *ctx, const char *name)
+{
+	uint32_t id;
+	int status;
+
+	status = ubus_lookup_id(ctx, name, &id);
+	if (status != UBUS_STATUS_OK) {
+		warn("object '%s' not present!\n", name);
+		return WIFI_OBJECT_INVALID;
+	}
+
+	return id;
+}
+
+int ubus_call_object(struct ubus_context *ctx, wifi_object_t wobj,
+		const char *method,
+		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+		void *priv)
+{
+	struct blob_buf bb = {};
+	int ret;
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke(ctx, wobj, method, bb.head,
+				response_cb, priv, 2 * 1000);
+	if (ret) {
+		warn("Failed to get '%s' (ret = %d)\n", method, ret);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	blob_buf_free(&bb);
+	return 0;
+}
+
+int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
+			  struct blob_buf *bb, const char *method,
+			  void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+			  void *priv)
+{
+	int ret;
+
+	ret = ubus_invoke(ctx, wobj, method, bb->head,
+				response_cb, priv, 2 * 1000);
+	if (ret) {
+		warn("Failed to get '%s' (ret = %d)\n", method, ret);
+		return -1;
+	}
+
+	return 0;
+}
+
+static void agent_async_timeout_cb(atimer_t *t)
+{
+	struct agent_async_request *req = container_of(t, struct agent_async_request, timeout);
+
+	info("%s: async cb timed out: %s\n", __func__, req->name);
+	free(req);
+}
+
+static void agent_async_complete(struct ubus_request *req, int type)
+{
+	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
+
+	trace("%s: freeing: %s\n", __func__, async_req->name);
+	timer_del(&async_req->timeout);
+	free(async_req);
+}
+
+int ubus_call_object_async(struct ubus_context *ctx, const char *objname,
+		uint32_t obj_id, const char *method,
+		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+		void (*success_cb)(struct agent_async_request *),
+		void (*timeout_cb)(atimer_t *),
+		void *priv)
+{
+	struct agent_async_request *req;
+	struct blob_buf bb = {};
+	uint32_t id = obj_id;
+	int ret;
+
+	if (id == WIFI_OBJECT_INVALID && objname) {
+		id = ubus_get_object(ctx, objname);
+		if (id == WIFI_OBJECT_INVALID) {
+			warn("%s: object %s not present!\n", __func__, objname);
+			return -1;
+		}
+	}
+
+	req = calloc(1, sizeof(*req));
+	if (!req) {
+		err("%s: failed to allocate async request (OOM)\n", __func__);
+		return -1;
+	}
+
+	blob_buf_init(&bb, 0);
+	ret = ubus_invoke_async(ctx, id, method, bb.head, &req->ubus_req);
+	if (ret) {
+		err("Failed to get '%s' (ret = %d)\n", method, ret);
+		free(req);
+		blob_buf_free(&bb);
+		return -1;
+	}
+
+	snprintf(req->name, sizeof(req->name), "%s->%s\n", objname, method);
+
+	req->ubus_req.priv = priv;
+	req->ubus_req.data_cb = response_cb;
+
+	if (timeout_cb)
+		req->timeout_cb = timeout_cb;
+	else
+		req->timeout_cb = agent_async_timeout_cb;
+
+	if (success_cb)
+		req->success_cb = success_cb;
+
+	req->ubus_req.complete_cb = agent_async_complete;
+	timer_init(&req->timeout, req->timeout_cb);
+	timer_set(&req->timeout, 2 * 1000);
+	ubus_complete_request_async(ctx, &req->ubus_req);
+	blob_buf_free(&bb);
+
+	dbg("%s: sent request %s\n", __func__, req->name);
+	return 0;
+}

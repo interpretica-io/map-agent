@@ -153,7 +153,7 @@ struct cmdu_buff *agent_gen_higher_layer_response(struct agent *a,
 	struct cmdu_buff *resp;
 
 	/* query i1905d base CMDU */
-	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx,
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
 				       CMDU_TYPE_HIGHER_LAYER_RESPONSE,
 				       rx_cmdu->dev_ifname);
 	if (!resp) {
@@ -1292,7 +1292,8 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	int ret;
 
 	/* query i1905d base CMDU */
-	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_TOPOLOGY_RESPONSE, ifname);
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
+				       CMDU_TYPE_TOPOLOGY_RESPONSE, ifname);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_TOPOLOGY_RESPONSE);
@@ -1384,7 +1385,8 @@ struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
 	struct cmdu_buff *resp = NULL;
 
 	/* query i1905d base CMDU */
-	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, CMDU_TYPE_LINK_METRIC_RESPONSE, NULL);
+	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
+				       CMDU_TYPE_LINK_METRIC_RESPONSE, NULL);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_LINK_METRIC_RESPONSE);
