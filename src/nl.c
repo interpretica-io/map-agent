@@ -517,21 +517,76 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
-static void ts_configure(struct agent *a)
+void ts_configure_isolation(struct agent *a, bool add)
 {
+	trace("%s--->Enter\n", __func__);
+	struct wifi_radio_element *re = NULL;
+	struct ts_context *ts = &a->ts;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			uint16_t vid;
+			bool isolate = false;
+			int band = 0;
+
+			if (!ap->cfg)
+				continue;
+
+			vid = ap->cfg->vid;
+			if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1))
+				vid = ts->primary_vid;
+
+			if (add)
+				isolate = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid));
+
+			if (a->cfg.brcm_setup) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), ap->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (isolate ? "add" : "del"), ap->ifname);
+			} else {
+				struct netif_wds *wds = NULL;
+
+				list_for_each_entry(wds, &a->wdslist, list) {
+					dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), ap->ifname, wds->ifname);
+					runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (isolate ? "add" : "del"), ap->ifname, wds->ifname);
+				}
+			}
+
+			switch (ap->cfg->band) {
+			case BAND_2:
+				band = 2;
+				break;
+			case BAND_5:
+				band = 5;
+				break;
+			case BAND_6:
+				band = 6;
+				break;
+			default:
+				continue;
+			}
+
+			dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
+			runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
+		}
+	}
+}
+
+static void ts_read_configs(struct agent *a)
+{
+	trace("%s--->Enter\n", __func__);
 	struct wifi_radio_element *re = NULL;
 	struct ts_context *ts = &a->ts;
 	struct ts_iface *tsif;
 	uint16_t vid;
 
 	ts->primary_vid = a->cfg.pcfg->pvid;
-	ts_teardown(a, ts);
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));
 	ts->num_vids = 0;
 
 	if (is_vid_valid(a->cfg.pcfg->pvid)) {
 		char buf[16] = {0};
-
 		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
 		setenv("PRIMARY_VID", buf, ts->primary_vid);
 		ts->all_vids[0] = ts->primary_vid;
@@ -544,9 +599,6 @@ static void ts_configure(struct agent *a)
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			bool add = false;
-			int band = 0;
-
 			if (!ap->cfg)
 				continue;
 
@@ -562,35 +614,7 @@ static void ts_configure(struct agent *a)
 			}
 
 			ts_configure_iface(ts, ap->ifname, vid);
-
-			add = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid) ? true : false);
-
-			if (a->cfg.brcm_setup) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (add ? "add" : "del"), ap->ifname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (add ? "add" : "del"), ap->ifname);
-			}
-			else {
-				struct netif_wds *wds = NULL;
-
-				list_for_each_entry(wds, &a->wdslist, list) {
-					dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wds->ifname);
-					runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wds->ifname);
-				}
-			}
-
-			if (ap->cfg->band == BAND_2)
-				band = 2;
-			else if (ap->cfg->band == BAND_5)
-				band = 5;
-			else if (ap->cfg->band == BAND_6)
-				band = 6;
-			else
-				continue;
-
-			dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
-			runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (add ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
 		}
-
 
 		/* Backhaul stations */
 		if (re->has_bsta) {
@@ -600,8 +624,6 @@ static void ts_configure(struct agent *a)
 				tsif->is_bsta = true;
 		}
 	}
-
-
 }
 
 struct nl_sock *nl_init_main_sock(struct agent *a)
@@ -642,7 +664,7 @@ void nl_check_vlan(struct agent *a, bool reconf)
 
 	/* re-read configuration */
 	if (reconf) {
-		ts_configure(a);
+		ts_read_configs(a);
 
 		/* check tags after re-loading config */
 		ts->check_tags = true;

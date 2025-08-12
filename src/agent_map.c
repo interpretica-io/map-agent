@@ -1996,6 +1996,7 @@ int agent_apply_traffic_separation(struct agent *a)
 	}
 
 	nl_check_vlan(a, true);
+	ts_configure_isolation(a, true);
 
 	return 0;
 }

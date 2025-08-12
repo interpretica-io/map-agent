@@ -2694,50 +2694,20 @@ int agent_fill_8021q_setting_from_tlv(struct agent *a,
 
 int agent_clear_traffic_sep(struct agent *a)
 {
+	trace("%s: --->\n", __func__);
+
 	bool reload = false;
-	struct netif_apcfg *acfg = NULL;
-
-	list_for_each_entry(acfg, &a->cfg.aplist, list) {
-		int band = 0;
-		uint16_t vid;
-
-		dbg("FH/BH AP name %s multi_ap %d\n", acfg->name, acfg->multi_ap);
-		vid = acfg->vid;
-		if (!is_vid_valid(vid))
-			vid = a->ts.primary_vid;
-
-		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", "del", acfg->name);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", "del", acfg->name);
-		}
-		else {
-			struct netif_wds *wds = NULL;
-
-			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", "del", acfg->name, wds->ifname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", "del", acfg->name, wds->ifname);
-			}
-		}
-
-		if (acfg->band == BAND_2)
-			band = 2;
-		else if (acfg->band == BAND_5)
-			band = 5;
-		else if (acfg->band == BAND_6)
-			band = 6;
-		else
-			continue;
-
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s\n", "del", a->ts.primary_vid, acfg->vid, band, acfg->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %d %d %s", "del", a->ts.primary_vid, acfg->vid, band, acfg->name);
-	}
 
 	/* if pvid was previously enabled, disable and wake nl */
 	if (agent_is_ts_enabled(a))
 		reload = true;
 
+	if (reload)
+		ts_configure_isolation(a, false);
+
 	uci_clear_traffic_sep(&a->cfg);
 	ieee1905_ubus_set_vid(a->ubus_ctx, a->i1905obj_id, 0);
+
 	if (reload) {
 		runCmd("/lib/wifi/multiap ts cleanup"); /* delete ebtable rule(s), enable pktfwd if applicable */
 		runCmd("/lib/wifi/multiap ts keep none"); /* cleanup all vids */

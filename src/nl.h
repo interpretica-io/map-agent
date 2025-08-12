@@ -37,6 +37,7 @@ struct ts_context {
 	uint16_t all_vids[MAX_VIDS];
 };
 
+void ts_configure_isolation(struct agent *a, bool add);
 struct nl_sock *nl_init_main_sock(struct agent *a);
 void nl_free_main_sock(struct nl_sock *sk);
 void nl_check_vlan(struct agent *a, bool reconf);
