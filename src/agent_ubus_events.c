@@ -1117,7 +1117,7 @@ static void process_sta_assoc_evt(struct agent *a,
 		if (a->pvid != pvid && pvid > 0) {
 			agent_fill_8021q_setting(a, pvid, 0);
 			agent_apply_traffic_separation(a);
-		} else if (a->pvid) {
+		} else if (a->pvid && pvid == 0) {
 			/* traffic separation has been disabled
 			 * unset if it was previously set
 			 */
