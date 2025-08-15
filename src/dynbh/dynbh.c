@@ -334,7 +334,8 @@ static void ethport_discovery_cb(atimer_t *t)
 
 		timeout = APCONF_INTERVAL;
 #ifdef PERSIST_CONTROLLER
-		if (port->state == PORT_STATE_DISCOVERY)
+		if (port->state == PORT_STATE_DISCOVERY &&
+		    !has_dhcp_ip4(a, port->ifname))
 			ethport_send_dhcp_discovery(a, port);
 #endif
 	}
