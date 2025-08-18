@@ -111,9 +111,10 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 int handle_vendor_specific_reset_agent(void *agent, struct tlv_vendor_reset_agent *tlv)
 {
 	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *) agent;
 	int ret;
 
-	ret = agent_reset_stack();
+	ret = agent_reset_stack(a);
 
 	if (ret != UBUS_STATUS_OK) {
 		warn("%s: agent_reset failed with code %d\n", __func__, ret);

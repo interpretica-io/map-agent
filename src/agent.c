@@ -6274,15 +6274,27 @@ void agent_set_post_scan_action_pref(struct agent *a, struct wifi_radio_element 
 	re->post_scan_action.opclass_preferences = opclass_preferences;
 }
 
-int agent_reset_stack(void)
+int agent_reset_stack(struct agent *a)
 {
-	trace("%s: --->\n", __func__);
 	int ret;
+
+	if (agent_is_ts_enabled(a))
+		ts_configure_isolation(a, false);
 
 	ret = agent_exec_platform_scripts("reset &");
 	if (ret != 0) {
 		trace("%s: reset command failed with code %d\n", __func__, ret);
 		return UBUS_STATUS_UNKNOWN_ERROR;
 	}
+
 	return UBUS_STATUS_OK;
+}
+
+int wifiagent_ubus_reset_stack(struct ubus_context *ctx, struct ubus_object *obj,
+		struct ubus_request_data *req)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = container_of(obj, struct agent, obj);
+
+	return agent_reset_stack(a);
 }
