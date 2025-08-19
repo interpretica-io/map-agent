@@ -171,6 +171,8 @@ static void dynbh_set_eth_uplink(struct agent *a, struct ethport *port)
 
 	agnt_info(LOG_DYNBH, "%s: port:%s is uplink\n", __func__, port->ifname);
 
+	br_addif(a->cfg.al_bridge, port->ifname);
+
 	agent_exec_platform_scripts("bstas_down");
 
 	snprintf(fmt, sizeof(fmt), "set_uplink eth %s " MACFMT, port->ifname, MAC2STR(port->macaddr)); /* Flawfinder: ignore */
