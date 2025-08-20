@@ -510,6 +510,7 @@ static void async_radio_timeout(atimer_t *t)
 	}
 
 	dbg("%s: async cb timed out: %s\n", __func__, req->name);
+	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
 	free(req);
 }
 

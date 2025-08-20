@@ -1733,6 +1733,7 @@ static void agent_async_timeout_cb(atimer_t *t)
 	struct agent_async_request *req = container_of(t, struct agent_async_request, timeout);
 
 	info("%s: async cb timed out: %s\n", __func__, req->name);
+	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
 	free(req);
 }
 
