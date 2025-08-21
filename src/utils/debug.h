@@ -47,6 +47,7 @@ enum {
 
 /* log levels */
 enum {
+	LOGLEVEL_UNSET = -1,
 	LOGLEVEL_ERROR,
 	LOGLEVEL_WARN,
 	LOGLEVEL_INFO,

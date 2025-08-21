@@ -51,7 +51,7 @@ int main(int argc, char **argv)
 		.logfile = NULL,
 		.logfile_isfifo = false,
 		.syslogging = false,
-		.level = DEFAULT_LOGLEVEL,
+		.level = LOGLEVEL_UNSET,
 		.features = LOG_FEATURE_ALL,
 	};
 

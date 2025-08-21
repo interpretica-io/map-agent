@@ -1451,6 +1451,7 @@ static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct blob_attr *tb[__LOG_ATTR_MAX];
 	struct blob_buf bb = {};
+	bool restart = false;
 	int ret = UBUS_STATUS_OK;
 
 	blobmsg_parse(log_cmd_params, __LOG_ATTR_MAX, tb,
@@ -1484,28 +1485,37 @@ static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	if (tb[LOG_ATTR_LEVEL]) {
 		uint32_t loglevel = blobmsg_get_u32(tb[LOG_ATTR_LEVEL]);
 
-		if (loglevel <= LOGLEVEL_MAX)
+		if (loglevel > LOGLEVEL_MAX)
+			return UBUS_STATUS_INVALID_ARGUMENT;
+
+		if (loglevel != a->lopts.level) {
 			a->lopts.level = loglevel;
-		else {
-			ret = UBUS_STATUS_INVALID_ARGUMENT;
-			goto out;
+			restart = true;
+			/* update config */
+			if (a->cfg.debug_level != loglevel) {
+				char fmt[2] = {0};
+
+				a->cfg.debug_level = loglevel;
+				snprintf(fmt, sizeof(fmt), "%u", loglevel);
+				set_value_by_string("mapagent", "agent", "debug",
+						fmt, UCI_TYPE_STRING);
+			}
 		}
 	}
 
 	if (tb[LOG_ATTR_FEATURE]) {
 		const char *fstr = blobmsg_data(tb[LOG_ATTR_FEATURE]);
-		uint32_t feature_orig = a->lopts.features;
-		uint32_t feature = feature_orig;
+		uint32_t features = a->lopts.features;
 		char *str, *s, *tmp;
 
 		str = strdup(fstr);
 		foreach_token_r(s, str, tmp, ", ") {
 			if (s[0] == '+') {
-				feature |= logfeature_to_enum(s+1);
+				features |= logfeature_to_enum(s+1);
 			} else if (s[0] == '-') {
-				feature &= ~logfeature_to_enum(s+1);
+				features &= ~logfeature_to_enum(s+1);
 			} else if (s[0] == '*' || !strncmp(s, "all", 3)) {
-				feature |= LOG_FEATURE_ALL;
+				features |= LOG_FEATURE_ALL;
 			} else {
 				ret = UBUS_STATUS_UNKNOWN_ERROR;
 				break;
@@ -1513,17 +1523,22 @@ static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
 		}
 
 		free(str);
-		a->lopts.features = ret ? feature_orig : feature;
+
+		if (!ret && features != a->lopts.features) {
+			a->lopts.features = features;
+			restart = true;
+		}
 	}
 
-	if (!ret && (tb[LOG_ATTR_LEVEL] || tb[LOG_ATTR_FEATURE]))
+	if (restart) {
 		restart_logging(&a->lopts);
+		info("%s: log.level changed to %d\n", __func__, a->lopts.level);
+	}
 
 	blobmsg_add_string(&bb, "status", !ret ? "ok" : "fail");
 
 send:
 	ubus_send_reply(ctx, req, bb.head);
-out:
 	blob_buf_free(&bb);
 
 	return ret;

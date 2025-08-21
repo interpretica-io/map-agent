@@ -786,7 +786,6 @@ struct wifi_sta_steer_list {
 struct agent {
 	struct log_options lopts;
 	uint64_t uptime; /* uptime in seconds */
-	int debug;
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
 	uint32_t i1905obj_id;

@@ -4654,6 +4654,14 @@ static void agent_periodic_run(atimer_t *t)
 		signal(SIGHUP, SIG_IGN);
 
 		agent_config_reload(a);
+
+		if (a->lopts.level != a->cfg.debug_level) {
+			/* verbosity overwritten at runtime */
+			a->lopts.level = a->cfg.debug_level;
+			restart_logging(&a->lopts);
+			fprintf(stderr, "%s: log.level changed to %d\n",
+					__func__, a->lopts.level);
+		}
 	}
 
 	trace("|%s:%d| periodic time (elapsed:%"PRIu64")\n", __func__, __LINE__,
@@ -5414,6 +5422,7 @@ void run_agent(void *opts)
 	struct agent *w;
 	struct ubus_context *ctx;
 	sigset_t base_mask;
+	bool loglvl_set = true;
 
 	sigemptyset(&base_mask);
 	sigaddset(&base_mask, SIGHUP);
@@ -5426,9 +5435,17 @@ void run_agent(void *opts)
 		return;
 	this_agent = w;
 
+	fprintf(stderr, "Starting Multi_AP Agent ... (&agent = %p)\n", w);
+
 	memcpy(&w->lopts, lopts, sizeof(*lopts));
+	if (w->lopts.level == LOGLEVEL_UNSET) {
+		/* not set explicitly with -v, set default for start */
+		loglvl_set = false;
+		w->lopts.level = DEFAULT_LOGLEVEL;
+	}
 	restart_logging(&w->lopts);
-	agnt_info(LOG_MISC, "Starting wifi_agent... (&agent = %p)\n", w);
+	fprintf(stderr, "%s: log.level set to %d\n",
+			__func__, w->lopts.level);
 
 	agent_init_defaults(w);
 
@@ -5439,7 +5456,7 @@ void run_agent(void *opts)
 	uloop_init();
 	ctx = ubus_connect(NULL);
 	if (!ctx) {
-		err("Failed to connect to ubus\n");
+		err("%s: Failed to connect to ubus\n", __func__);
 		free(w);
 		stop_logging();
 		return;
@@ -5455,7 +5472,7 @@ void run_agent(void *opts)
 	timer_init(&w->dpp_legacy_timeout, dpp_legacy_timeout_cb);
 	INIT_LIST_HEAD(&w->conf_resplist);
 	if (dpp_init(&w->dpp, 0, NULL)) {
-		fprintf(stderr, "Failed to init dpp context\n");
+		err("%s: Failed to init dpp context\n", __func__);
 		goto out_ubus;
 	}
 
@@ -5465,7 +5482,7 @@ void run_agent(void *opts)
 	dpp_register_cb(w->dpp, dpp_frame_handler);
 	w->own_peer = dpp_create_responder_instance(w->dpp);
 	if (!w->own_peer) {
-		fprintf(stderr, "Failed to create enrollee instance\n");
+		err("%s: Failed to create enrollee instance\n", __func__);
 		goto out_ubus;
 	}
 
@@ -5481,17 +5498,26 @@ void run_agent(void *opts)
 
 	ret = dpp_build_presence_announcement(w->dpp, bcast, &w->pa_frame, &w->pa_framelen);
 	if (ret) {
-		warn("Failed to build presence announcement frame!\n");
+		err("%s: Failed to build presence announcement frame!\n", __func__);
 		goto out_ubus;
 	}
 
+#ifdef DEBUG
 	dump(w->pa_frame, w->pa_framelen, "Presence Annoucement");
+#endif
 	timer_init(&w->dpp_periodic_pa, dpp_send_chirp);
 	timer_set(&w->dpp_periodic_pa, 10 * 1000);
 #endif
 #endif
 
 	agent_config_init(w, &w->cfg);
+	if (!loglvl_set && w->lopts.level != w->cfg.debug_level) {
+		/* verbosity wasn't set with -v option, use config */
+		w->lopts.level = w->cfg.debug_level;
+		restart_logging(&w->lopts);
+		info("%s: log.level changed to %d\n", __func__, w->lopts.level);
+	}
+
 #ifdef VENDOR_EXTENSION
 	agent_load_extensions(w);
 #endif

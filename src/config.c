@@ -2199,6 +2199,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 {
 	enum {
 		A_ENABLED,
+		A_DEBUG,
 		A_PROFILE,
 		A_BRCM_SETUP,
 		/*A_CONFIGURED,*/
@@ -2230,6 +2231,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	};
 	const struct uci_parse_option opts[] = {
 		{ .name = "enabled", .type = UCI_TYPE_STRING },
+		{ .name = "debug", .type = UCI_TYPE_STRING },
 		{ .name = "profile", .type = UCI_TYPE_STRING },
 		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
 		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
@@ -2267,6 +2269,18 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 
 	if (tb[A_ENABLED])
 		a->enabled = atoi(tb[A_ENABLED]->v.string) == 1 ? true : false;
+
+	if (tb[A_DEBUG]) {
+		int lvl = strtol(tb[A_DEBUG]->v.string, NULL, 10);
+
+		lvl = ((lvl <= LOGLEVEL_MAX) ? lvl : LOGLEVEL_MAX);
+		if (lvl >= 0) {
+			a->debug_level = lvl;
+		}
+	} else {
+		/* debug option missing in config */
+		a->debug_level = DEFAULT_LOGLEVEL;
+	}
 
 	if (tb[A_PROFILE])
 		a->map_profile = atoi(tb[A_PROFILE]->v.string);
@@ -4058,6 +4072,8 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 #ifdef VENDOR_EXTENSION
 	INIT_LIST_HEAD(&cfg->extlist);
 #endif
+	a->cfg.debug_level = LOGLEVEL_UNSET;
+
 	agent_config_prepare(cfg);
 	agent_config_load(cfg);
 

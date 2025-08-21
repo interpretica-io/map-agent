@@ -251,6 +251,7 @@ struct agent_extension_config {
 
 struct agent_config {
 	bool enabled;
+	int debug_level;
 	enum runfreq runfreq;
 	struct list_head radiolist;
 	struct list_head aplist;  /* list of netif_apcfg */

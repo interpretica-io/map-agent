@@ -2822,7 +2822,9 @@ int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 
 	trace("[%s] %s\n", ifname, __func__);
 
+#ifdef DEBUG
 	dump(frame, framelen, "frame we are sending over air");
+#endif
 	hwaddr_ntoa(dst, macstr);
 
 	/* Get id from ap name */

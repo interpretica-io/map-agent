@@ -5845,7 +5845,9 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 	/* Encapsulated frame length */
 	len = BUF_GET_BE16(frm->len);
+#ifdef DEBUG
 	dump(frm->frame, len, "PROXIED CMDU FRAME");
+#endif
 
 	switch (frm->type) {
 	case 255:
@@ -5937,8 +5939,10 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 	}
 
+#ifdef DEBUG
 	/* Encapsulated frame length */
 	dump(frame, framelen, "dpp direct encap CMDU");
+#endif
 
 	dbg("|%s:%d| frametype:%s\n", __func__, __LINE__,
 	dpp_frame_type2str(frametype));

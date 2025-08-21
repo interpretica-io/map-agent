@@ -250,7 +250,7 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 	if (vid)
 		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
 
-	err("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
+	dbg("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
 	      __func__, __LINE__, cmdu_get_type(cmdu), dst_addr,
 	      cmdu_get_mid(cmdu), cmdu->datalen, cmdu->dev_ifname, vid);
 	if (cmdu->datalen) {
@@ -269,7 +269,7 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 		tlv_str[len-1] = '\0';
 
 		blobmsg_add_string(&bb, "data", tlv_str);
-		err("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
+		dbg("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
 		free(tlv_str);
 	}
 
@@ -286,11 +286,11 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 	}
 
 	*msgid = ctx.mid;
-	err("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
+	dbg("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
 
 out:
 	blob_buf_free(&bb);
-	err("%s ret %d\n", __func__, ret);
+	dbg("%s ret %d\n", __func__, ret);
 	return ret;
 }
 

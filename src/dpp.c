@@ -381,7 +381,9 @@ void dpp_send_chirp(atimer_t *t)
 		goto out;
 
 	dbg("%s: Here I want to send PA!\n", __func__);
+#ifdef DEBUG
 	dump(a->pa_frame, a->pa_framelen, "Presence Announcement");
+#endif
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_bk *bk = &re->bk;

@@ -152,7 +152,9 @@ static uint8_t *dpp_frags_to_gas_response(struct agent *a, uint8_t dialog_token,
 		return NULL;
 	}
 
+#ifdef DEBUG
 	dump(conf_resp, conf_resp_len, "reconstituted frame");
+#endif
 	*outlen = conf_resp_len;
 	return conf_resp;
 }
