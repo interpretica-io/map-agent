@@ -503,6 +503,8 @@ static void async_radio_timeout(atimer_t *t)
 	struct wifi_radio_element *re = (struct wifi_radio_element *) req->ubus_req.priv;
 	struct agent *a = re->agent;
 
+	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
+
 	a->band_pending_mask &= ~re->band;
 	if (a->band_pending_mask == 0) {
 		/* all pending radio status calls have returned */
@@ -510,7 +512,6 @@ static void async_radio_timeout(atimer_t *t)
 	}
 
 	dbg("%s: async cb timed out: %s\n", __func__, req->name);
-	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
 	free(req);
 }
 
