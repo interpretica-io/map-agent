@@ -378,28 +378,27 @@ void dynbh_bh_reconf_cb(atimer_t *t)
 	agent_config_reload(a);
 }
 
-void dynbh_bh_lost_cb(atimer_t *t)
+static int dynbh_bh_lost(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
 
-	struct agent *a = container_of(t, struct agent, bh_lost_timer);
 	struct agent_config *cfg;
 	struct dyn_bh_cfg *c;
 
 	if (!a)
-		return;
+		return -1;
 
 	cfg = &a->cfg;
 	if (!cfg) {
 		err("%s:%d - missing configuration!\n", __func__, __LINE__);
-		return;
+		return -1;
 	}
 
 	c = &cfg->dbhcfg;
 	if (!c) {
 		err("%s:%d - missing dynamic backhaul configuration!\n",
 		    __func__, __LINE__);
-		return;
+		return -1;
 	}
 
 	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
@@ -408,7 +407,7 @@ void dynbh_bh_lost_cb(atimer_t *t)
 	if (agent_is_backhaul_type_eth() && c->bh_miss_tmo) {
 		/* additional time */
 		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
-		return;
+		return -1;
 	}
 
 #ifdef AGENT_ISLAND_PREVENTION
@@ -431,9 +430,23 @@ void dynbh_bh_lost_cb(atimer_t *t)
 	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
 		timer_set(&a->bh_reconf_timer,
 				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
+
+	return 0;
 }
 
-int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
+void dynbh_bh_lost_cb(atimer_t *t)
+{
+	trace("%s: --->\n", __func__);
+
+	struct agent *a = container_of(t, struct agent, bh_lost_timer);
+
+	if (!a)
+		return;
+
+	dynbh_bh_lost(a);
+}
+
+int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
 {
 	trace("|%s:%d| detected backhaul link loss bk:%s!\n",
 		  __func__, __LINE__, bk->ifname);
@@ -444,7 +457,6 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 	if (!a)
 		return -1;
 
-
 	if (!agent_is_backhaul_type_eth() && !agent_bsta_steer_is_active_all(a)) {
 		char fmt[128] = {0};
 
@@ -452,10 +464,10 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 		agent_exec_platform_scripts(fmt);
 	}
 
-
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		err("%s:%d - missing configuration!\n",
+		    __func__, __LINE__);
 		return -1;
 	}
 
@@ -467,13 +479,16 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk)
 	}
 
 	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
-		  __func__, __LINE__, c->bh_miss_tmo);
+	    __func__, __LINE__, c->bh_miss_tmo);
 
-	if (c->bh_miss_tmo && timer_remaining_ms(&a->bh_lost_timer) == -1)
-		/* Trigger bh link loss timer */
+	/* Trigger bh link loss timer */
+	if (immediate)
+		dynbh_bh_lost(a);
+	else if (c->bh_miss_tmo && timer_remaining_ms(&a->bh_lost_timer) == -1)
 		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
 
 	timestamp_update(&a->disconnect_t);
+
 	return 0;
 }
 
@@ -611,18 +626,8 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	} else {
 		if (if_isbridge_interface(ifname)) {
 			wifi_mod_bridge(a, bk, false);
-
 			/* Handle bk link loss if this is an active bsta */
-			if (bk->cfg->enabled) {
-				char ul_ifname[16] = {0};
-
-				dynbh_handle_bh_lost(a, bk);
-
-				if (agent_get_backhaul_ifname(a, ul_ifname)) {
-					if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ))
-						agent_exec_platform_scripts("unset_uplink wifi");
-				}
-			}
+			agent_handle_bh_lost(a, bk, false);
 		}
 	}
 }

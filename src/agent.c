@@ -2490,9 +2490,22 @@ static void preference_report_timer_cb(atimer_t *t)
 	struct cmdu_buff *cmdu;
 	uint32_t mid = 0;
 
+	if (!agent_has_active_backhaul(re->agent) &&
+			memcmp(re->agent->cntlr_almac, re->agent->almac, 6)) {
+		/* ctlr on another node and missing bh: reschedule reporting */
+		timer_set(&re->preference_report_timer, 1000);
+		return;
+	}
+
 	cmdu = agent_gen_channel_preference_report(re->agent, mid, re->agent->cntlr_almac, re->macaddr);
 	if (cmdu) {
-		agent_send_cmdu(re->agent, cmdu);
+		int mid;
+
+		mid = agent_send_cmdu(re->agent, cmdu);
+		if (!mid || mid == 0xffff) {
+			/* nbr undiscovered yet, resend in 5 seconds */
+			timer_set(&re->preference_report_timer, 5 * 1000);
+		}
 		cmdu_free(cmdu);
 	}
 }
@@ -3500,6 +3513,29 @@ struct netif_ap *wifi_radio_to_ap(struct agent *a, struct wifi_radio_element *re
 	return NULL;
 }
 
+void agent_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
+{
+	char ul_ifname[16] = {0};
+
+	if (!bk->cfg->enabled)
+		return;
+
+	dynbh_handle_bh_lost(a, bk, immediate);
+
+	if (agent_get_backhaul_ifname(a, ul_ifname)) {
+		if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ)) {
+			char ev[512] = {0};
+
+			sprintf(ev,
+				"{\"action\":\"unset_uplink\""
+				",\"type\":\"wifi\"}");
+
+			agent_notify_event(a, "map.agent", ev);
+			agent_exec_platform_scripts("unset_uplink wifi");
+		}
+	}
+}
+
 static void bk_toggle(struct agent *a, struct netif_bk *bk,
 		uint8_t *bssid, uint32_t freq)
 {
@@ -3520,16 +3556,7 @@ static void bk_toggle(struct agent *a, struct netif_bk *bk,
 		/* check if part of the bridge */
 		if (if_isbridge_interface(bk->ifname)) {
 			wifi_mod_bridge(a, bk, false);
-
-			if (bk->cfg->enabled) {
-				char ul_ifname[16] = {0};
-
-				dynbh_handle_bh_lost(a, bk);
-
-				if (agent_get_backhaul_ifname(a, ul_ifname)
-					&& !strncmp(ul_ifname, bk->ifname, IFNAMSIZ))
-					agent_exec_platform_scripts("unset_uplink wifi");
-			}
+			agent_handle_bh_lost(a, bk, false);
 		}
 	}
 }

@@ -1116,6 +1116,7 @@ void agent_set_post_scan_action_pref(struct agent *agent, struct wifi_radio_elem
 bool is_channel_supported_by_radio(struct wifi_radio_element *r,
 				   uint8_t opclass,
 				   uint8_t channel);
+void agent_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate);
 void agent_pref_neighbor_to_nbr(struct pref_neighbor *pref_nbr_src,
 		struct nbr *wifi_nbr_dst);
 

@@ -1572,8 +1572,6 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				IFACE_TIMEOUT * 1000);
 	} else if (!strcmp(event, "radar")) {
 		struct wifi_radio_element *re;
-		struct cmdu_buff *cmdu;
-		uint16_t mid = 0;
 
 		re = agent_get_radio_with_ifname(a, ifname);
 		if (!re) {
@@ -1585,11 +1583,20 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 				return;
 		}
 
-		cmdu = agent_gen_channel_preference_report(a, mid, a->cntlr_almac, re->macaddr);
-		if (cmdu) {
-			agent_send_cmdu(a, cmdu);
-			cmdu_free(cmdu);
-		}
+		/* Only handle radar events on 5G radios */
+		if (re->band != BAND_5)
+			return;
+
+		/* Switch BH immediatelly */
+		re->bk.connected = false;
+
+		wifi_mod_bridge(a, &re->bk, false);
+
+		agent_handle_bh_lost(a, &re->bk, true);
+		a->connected = agent_is_bsta_connected(a);
+
+		/* Send channel preference report (after BH switch) */
+		timer_set(&re->preference_report_timer, 1000);
 	} else if (!strcmp(event, "scan_finished")) {
 		struct wifi_radio_element *re =
 			agent_get_radio_with_ifname(a, ifname);
@@ -2037,30 +2044,13 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 					  15 * 1000);
 		}
 	} else if (!strcmp(event, "disconnected")) {
-		if (bk->connected)
+		if (bk->connected) {
 			dynbh_update_bk_disconnect_t(a, bk);
+			bk->connected = false;
 
-		bk->connected = false;
-		/* Handle link loss if this was supposed to be an active bsta */
-		if (bk->cfg->enabled) {
-			char ul_ifname[16] = {0};
-
-			dynbh_handle_bh_lost(a, bk);
-
-			if (agent_get_backhaul_ifname(a, ul_ifname)) {
-				if (!strncmp(ul_ifname, bk->ifname, IFNAMSIZ)) {
-					char ev[512] = {0};
-
-					sprintf(ev,
-						"{\"action\":\"unset_uplink\""
-						",\"type\":\"wifi\"}");
-
-					agent_notify_event(a, "map.agent", ev);
-					agent_exec_platform_scripts("unset_uplink wifi");
-				}
-			}
+			/* Handle link loss if this was supposed to be an active bsta */
+			agent_handle_bh_lost(a, bk, false);
 		}
-
 		wifi_mod_bridge(a, bk, false);
 		a->connected = agent_is_bsta_connected(a);
 	} else if (!strcmp(event, "wps-pbc-active")) {

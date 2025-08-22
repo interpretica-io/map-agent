@@ -27,7 +27,7 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t);
 void dynbh_bh_reconf_cb(atimer_t *t);
 void dynbh_bh_lost_cb(atimer_t *t);
 void dynbh_disable_unconnected_bsta_cb(atimer_t *t);
-int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk);
+int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate);
 
 void agent_check_bsta_connections(struct agent *a);
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk);
