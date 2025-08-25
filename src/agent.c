@@ -543,8 +543,21 @@ struct netif_mld *agent_get_mld_by_ifname(struct agent *a, const char *ifname)
 	return NULL;
 }
 
+struct netif_mld *agent_get_mld_by_id(struct agent *a, uint8_t id)
+{
+	struct netif_mld *mld = NULL;
+
+	list_for_each_entry(mld, &a->apmldlist, list) {
+		if (id == mld->id)
+			return mld;
+	}
+
+	return NULL;
+}
+
 struct netif_mld *agent_alloc_mld(struct agent *a, const char *ifname)
 {
+	char objname[32] = {0};
 	struct netif_mld *mld;
 
 	if (strlen(ifname) == 0) {
@@ -563,7 +576,10 @@ struct netif_mld *agent_alloc_mld(struct agent *a, const char *ifname)
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname));
 	list_add_tail(&mld->list, &a->apmldlist);
 	a->num_ap_mld++;
-
+	snprintf(objname, sizeof(objname), "wifi.apmld.%s", ifname);
+	mld->obj_id = ubus_get_object(a->ubus_ctx, objname);
+	if (mld->obj_id == WIFI_OBJECT_INVALID)
+		warn("%s: object:%s missing over UBUS\n", __func__, objname);
 	return mld;
 }
 
@@ -4309,8 +4325,10 @@ static int agent_init_interfaces(struct agent *a)
 		int num_subfr = ARRAY_SIZE(subfr);
 		struct blob_buf bb = {0};
 #if (EASYMESH_VERSION >= 6)
+		struct netif_mld *mld = NULL;
 		int band = 0;
 #endif
+		uint32_t obj_id = 0;
 		int ret;
 		int k;
 
@@ -4338,25 +4356,23 @@ static int agent_init_interfaces(struct agent *a)
 			} else
 				continue;
 		}
-
+		obj_id = fn->obj_id;
 		fn->band = re->band;
 		fn->torndown = false;
 
 #if (EASYMESH_VERSION >= 6)
 		if (f->mld_id) {
-			struct mld_credential *mldcred;
-
-			mldcred = agent_get_mld_credential_by_id(&a->cfg,
-								 f->mld_id);
-			if (mldcred) {
-				snprintf(objname, 31, "wifi.apmld.%s", mldcred->ifname);
+			mld = agent_get_mld_by_id(a, f->mld_id);
+			if (mld) {
+				snprintf(objname, 31, "wifi.apmld.%s", mld->ifname);
 				fn_parser = parse_apmld;
 				band = band_to_int(re->band);
+				obj_id = mld->obj_id;
 			}
 		}
 #endif
 
-		ret = ubus_call_object(a->ubus_ctx, fn->obj_id, "status", fn_parser, fn);
+		ret = ubus_call_object(a->ubus_ctx, obj_id, "status", fn_parser, fn);
 		if (ret) {
 			err("Failed to get '%s' (ret = %d) name:%s\n", "status", ret, objname);
 			timer_set(&a->init_ifaces_scheduler,
@@ -4383,8 +4399,8 @@ static int agent_init_interfaces(struct agent *a)
 		if (band)
 			blobmsg_add_u32(&bb, "band", band);
 #endif
-		ubus_call_object_args(a->ubus_ctx, fn->obj_id, &bb, "stats", parse_ap_stats, bss);
-		ubus_call_object_args(a->ubus_ctx, fn->obj_id, &bb, "dump_beacon", parse_beacon_params, bss);
+		ubus_call_object_args(a->ubus_ctx, obj_id, &bb, "stats", parse_ap_stats, bss);
+		ubus_call_object_args(a->ubus_ctx, obj_id, &bb, "dump_beacon", parse_beacon_params, bss);
 		blob_buf_free(&bb);
 	}
 

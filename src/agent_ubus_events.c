@@ -1782,16 +1782,6 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		if (!apmld)
 			return;
 
-		for (i = 0; i < apmld->num_affiliated_ap; i++) {
-			struct netif_ap *ap;
-
-			ap = apmld->affiliated_ap[i];
-
-			ap->obj_id = id;
-			dbg("%s: wifi.apmld.%s update affiliated ap [%s] object"\
-			    " added is [%u]\n", __func__, apmld->ifname,
-			    ap->ifname, ap->obj_id);
-		}
 		apmld->obj_id = id;
 		dbg("%s: wifi.apmld.%s object added is [%u]\n", __func__,
 		    apmld->ifname, apmld->obj_id);
