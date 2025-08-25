@@ -1776,7 +1776,6 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	else if (!strncmp(path, "wifi.apmld.", 11)) {
 		char *ifname = path + 11;
 		struct netif_mld *apmld;
-		int i;
 
 		apmld = agent_get_mld_by_ifname(a, ifname);
 		if (!apmld)
