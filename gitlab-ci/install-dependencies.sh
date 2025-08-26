@@ -25,18 +25,30 @@ rm -fr libeasy
 mkdir -p /usr/include/easy
 exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libeasy.git
 cd libeasy
+exec_cmd cmake .
 exec_cmd make CFLAGS+="-I/usr/include/libnl3"
+exec_cmd mkdir -p /usr/include/easy
+exec_cmd cp easy.h event.h utils.h if_utils.h debug.h hlist.h bufutil.h cryptutil.h ecc_cryptutil.h timestamp.h /usr/include/easy
 exec_cmd cp -a libeasy*.so* /usr/lib
-exec_cmd cp -a easy.h event.h utils.h if_utils.h debug.h hlist.h bufutil.h cryptutil.h ecc_cryptutil.h timestamp.h /usr/include/easy/
+
 
 
 cd /opt/dev
 rm -fr libwifi
 exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/libwifi.git
 cd libwifi
-exec_cmd make WIFI_TYPE=TEST CFLAGS+="-DHAS_WIFI=1"
-exec_cmd cp wifidefs.h wifiutils.h wifiops.h wifi.h /usr/include
-exec_cmd cp -a libwifi*.so* /usr/lib
+cd libwifiutils
+exec_cmd cmake .
+exec_cmd make
+exec_cmd cp wifidefs.h wifiutils.h /usr/include
+exec_cmd cp -a libwifiutils.so /usr/lib
+exec_cmd cd -
+exec_cmd cd libwifi
+exec_cmd cmake . -DHAS_WIFI=ON
+exec_cmd make
+exec_cmd cp wifiops.h wifi.h /usr/include
+exec_cmd cp -a libwifi-7*.so* /usr/lib
+
 
 # libdpp
 cd /opt/dev
@@ -54,6 +66,7 @@ exec_cmd git clone -b devel https://dev.iopsys.eu/iopsys/wifimngr.git
 cd wifimngr
 exec_cmd ./gitlab-ci/install-dependencies.sh
 exec_cmd ./gitlab-ci/setup.sh
+exec_cmd cmake .
 exec_cmd make
 exec_cmd cp wifimngr /usr/sbin/
 
@@ -62,7 +75,7 @@ cd /opt/dev
 rm -fr ieee1905
 exec_cmd git clone --depth 1 -b devel https://dev.iopsys.eu/iopsys/ieee1905.git
 cd ieee1905
-exec_cmd ./gitlab-ci/install-dependencies.sh
+#exec_cmd ./gitlab-ci/install-dependencies.sh
 exec_cmd ./gitlab-ci/setup.sh
 cd src
 CFLAGS+="-DHAS_WIFI -DDYNAMIC_CNTLR_SYNC_CONFIG -DHAS_UBUS -DEXTENSION_ALLOWED -DEASYMESH_VERSION=6" make
