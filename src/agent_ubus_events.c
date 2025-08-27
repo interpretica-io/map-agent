@@ -1822,6 +1822,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 	} else if (!strncmp(path, "ieee1905", 9)) {
 		int ret;
 
+		a->i1905obj_id = id;
 		ret = ubus_lookup_id(a->ubus_ctx, "ieee1905", &id);
 		if (ret)
 			return;
