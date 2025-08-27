@@ -1765,7 +1765,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		struct netif_ap *ap;
 
 		ap = agent_get_ap_by_ifname(a, ifname);
-		if (!ap || ap->is_affiliated_ap)
+		if (!ap)
 			return;
 
 		ap->obj_id = id;
