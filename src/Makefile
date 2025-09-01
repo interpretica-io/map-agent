@@ -26,6 +26,7 @@ OBJS = \
 
 AGENT_OBJS = \
 	timer.o \
+	timeutils.o \
 	wifi_ubus.o \
 	wifi_opclass.o \
 	wifi_caps.o \

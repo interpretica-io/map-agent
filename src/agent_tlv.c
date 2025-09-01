@@ -26,6 +26,7 @@
 #include <string.h>
 #include <time.h>
 #include <timer.h>
+#include <timeutils.h>
 #include <uci.h>
 #include <wifidefs.h>
 
@@ -3068,7 +3069,7 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 	/* Define the TLV */
 	t->type = MAP_TLV_TIMESTAMP;
 	data = (struct tlv_timestamp *) t->data;
-	time_to_timestr(NULL, tsp);
+	time_to_timestamp(NULL, tsp);
 	data->len = strlen(tsp);
 	memcpy(data->timestamp, (uint8_t *)tsp, data->len);
 	t->len = sizeof(*data) + data->len;
@@ -3171,7 +3172,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	trace("\t %s:INFO: radio " MACFMT ", opclass %d, channel %d\n", __func__,
 		  MAC2STR(radio_mac), opclass_id, ch->channel);
 
-	time_to_timestr(NULL, tsp);
+	time_to_timestamp(NULL, tsp);
 	memcpy(ch->tsp, tsp, strlen(tsp));
 	t = cmdu_reserve_scan_response_tlv(cmdu, reserve_len,
 				tsp, radio_mac, opclass_id, ch, status, &offset);

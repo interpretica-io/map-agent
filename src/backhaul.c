@@ -22,6 +22,7 @@
 #include "agent_ubus.h"
 #include "config.h"
 #include "timer.h"
+#include "timeutils.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
 #include "wifi.h"

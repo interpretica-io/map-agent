@@ -15,6 +15,7 @@
 #include "agent_tlv.h"
 #include "assoc_ctrl.h"
 #include "config.h"
+#include "timeutils.h"
 #include "wifi.h"
 
 #include "utils/debug.h"
@@ -101,7 +102,7 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 	json_object_object_add(new, "macaddr", val);
 
 	/* start_time */
-	time_to_timestr(NULL, time_str);
+	time_to_timestamp(NULL, time_str);
 	val = json_object_new_string(time_str);
 	if (!val)
 		return;
@@ -330,7 +331,7 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 
 			memcpy(fr[*num_fr].macaddr, macaddr, ETH_ALEN);
 			fr[*num_fr].mode = blobmsg_get_u32(tb2[3]);
-			start = timestr_to_time(blobmsg_get_string(tb2[1]));
+			start = timestamp_to_time(blobmsg_get_string(tb2[1]));
 			duration = blobmsg_get_u32(tb2[2]);
 			elapsed = (int32_t)difftime(now, start);
 			if (elapsed < 0 || elapsed > duration) {
