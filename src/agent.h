@@ -804,6 +804,7 @@ struct agent {
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
 
+	struct list_head pending_asynclist;
 	uint32_t band_pending_mask; /* pending radio status API invokes */
 
 	struct list_head framelist;

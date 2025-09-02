@@ -27,6 +27,7 @@ struct agent_async_request {
 	void (*success_cb)(struct agent_async_request *);
 	void (*timeout_cb)(atimer_t *);
 	atimer_t timeout;
+	struct list_head list;
 };
 
 int agent_publish_object(struct agent *a, const char *objname);
@@ -42,10 +43,11 @@ int ubus_call_object(struct ubus_context *ctx, wifi_object_t wobj, const char *m
 		void (*response_cb)(struct ubus_request *, int, struct blob_attr *), void *priv);
 uint32_t ubus_get_object(struct ubus_context *ctx, const char *name);
 
-int ubus_call_object_async(struct ubus_context *ctx, const char *objname,
-		uint32_t obj_id, const char *method,
-		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-		void (*success_cb)(struct agent_async_request *),
-		void (*timeout_cb)(atimer_t *),
-		void *priv);
+int ubus_call_object_async(struct agent *a,
+			   struct ubus_context *ctx, const char *objname,
+			   uint32_t obj_id, const char *method,
+			   void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+			   void (*success_cb)(struct agent_async_request *),
+			   void (*timeout_cb)(atimer_t *),
+			   void *priv);
 #endif /* AGENT_UBUS_H */

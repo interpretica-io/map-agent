@@ -1730,11 +1730,12 @@ int ubus_call_object_args(struct ubus_context *ctx, wifi_object_t wobj,
 
 static void agent_async_timeout_cb(atimer_t *t)
 {
-	struct agent_async_request *req = container_of(t, struct agent_async_request, timeout);
+	struct agent_async_request *async_req = container_of(t, struct agent_async_request, timeout);
 
-	info("%s: async cb timed out: %s\n", __func__, req->name);
-	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
-	free(req);
+	info("%s: async cb timed out: %s\n", __func__, async_req->name);
+	ubus_abort_request(async_req->ubus_req.ctx, &async_req->ubus_req);
+	list_del(&async_req->list);
+	free(async_req);
 }
 
 static void agent_async_complete(struct ubus_request *req, int type)
@@ -1743,17 +1744,19 @@ static void agent_async_complete(struct ubus_request *req, int type)
 
 	trace("%s: freeing: %s\n", __func__, async_req->name);
 	timer_del(&async_req->timeout);
+	list_del(&async_req->list);
 	free(async_req);
 }
 
-int ubus_call_object_async(struct ubus_context *ctx, const char *objname,
-		uint32_t obj_id, const char *method,
-		void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
-		void (*success_cb)(struct agent_async_request *),
-		void (*timeout_cb)(atimer_t *),
-		void *priv)
+int ubus_call_object_async(struct agent *a,
+			   struct ubus_context *ctx, const char *objname,
+			   uint32_t obj_id, const char *method,
+			   void (*response_cb)(struct ubus_request *, int, struct blob_attr *),
+			   void (*success_cb)(struct agent_async_request *),
+			   void (*timeout_cb)(atimer_t *),
+			   void *priv)
 {
-	struct agent_async_request *req;
+	struct agent_async_request *async_req;
 	struct blob_buf bb = {};
 	uint32_t id = obj_id;
 	int ret;
@@ -1766,40 +1769,41 @@ int ubus_call_object_async(struct ubus_context *ctx, const char *objname,
 		}
 	}
 
-	req = calloc(1, sizeof(*req));
-	if (!req) {
+	async_req = calloc(1, sizeof(*async_req));
+	if (!async_req) {
 		err("%s: failed to allocate async request (OOM)\n", __func__);
 		return -1;
 	}
 
 	blob_buf_init(&bb, 0);
-	ret = ubus_invoke_async(ctx, id, method, bb.head, &req->ubus_req);
+	ret = ubus_invoke_async(ctx, id, method, bb.head, &async_req->ubus_req);
 	if (ret) {
 		err("Failed to get '%s' (ret = %d)\n", method, ret);
-		free(req);
+		free(async_req);
 		blob_buf_free(&bb);
 		return -1;
 	}
 
-	snprintf(req->name, sizeof(req->name), "%s->%s\n", objname, method);
+	snprintf(async_req->name, sizeof(async_req->name), "%s->%s\n", objname, method);
 
-	req->ubus_req.priv = priv;
-	req->ubus_req.data_cb = response_cb;
+	async_req->ubus_req.priv = priv;
+	async_req->ubus_req.data_cb = response_cb;
 
 	if (timeout_cb)
-		req->timeout_cb = timeout_cb;
+		async_req->timeout_cb = timeout_cb;
 	else
-		req->timeout_cb = agent_async_timeout_cb;
+		async_req->timeout_cb = agent_async_timeout_cb;
 
 	if (success_cb)
-		req->success_cb = success_cb;
+		async_req->success_cb = success_cb;
 
-	req->ubus_req.complete_cb = agent_async_complete;
-	timer_init(&req->timeout, req->timeout_cb);
-	timer_set(&req->timeout, 2 * 1000);
-	ubus_complete_request_async(ctx, &req->ubus_req);
+	async_req->ubus_req.complete_cb = agent_async_complete;
+	timer_init(&async_req->timeout, async_req->timeout_cb);
+	timer_set(&async_req->timeout, 2 * 1000);
+	ubus_complete_request_async(ctx, &async_req->ubus_req);
+	list_add(&async_req->list, &a->pending_asynclist);
 	blob_buf_free(&bb);
 
-	dbg("%s: sent request %s\n", __func__, req->name);
+	dbg("%s: sent request %s\n", __func__, async_req->name);
 	return 0;
 }

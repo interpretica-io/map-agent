@@ -87,6 +87,7 @@ static struct agent *this_agent;
 static int agent_init_interfaces(struct agent *a);
 static void parse_radio_stats(struct ubus_request *req, int type,
 			      struct blob_attr *msg);
+static void agent_free_pending_async(struct agent *a);
 
 static void agent_free_nodes(struct agent *a);
 static void agent_free_wifi_assoc_frames(struct agent *a);
@@ -499,11 +500,11 @@ static void async_radio_status_success(struct agent_async_request *req)
 
 static void async_radio_timeout(atimer_t *t)
 {
-	struct agent_async_request *req = container_of(t, struct agent_async_request, timeout);
-	struct wifi_radio_element *re = (struct wifi_radio_element *) req->ubus_req.priv;
+	struct agent_async_request *async_req = container_of(t, struct agent_async_request, timeout);
+	struct wifi_radio_element *re = (struct wifi_radio_element *) async_req->ubus_req.priv;
 	struct agent *a = re->agent;
 
-	ubus_abort_request(req->ubus_req.ctx, &req->ubus_req);
+	ubus_abort_request(async_req->ubus_req.ctx, &async_req->ubus_req);
 
 	a->band_pending_mask &= ~re->band;
 	if (a->band_pending_mask == 0) {
@@ -511,8 +512,9 @@ static void async_radio_timeout(atimer_t *t)
 		agent_init_interfaces(a);
 	}
 
-	dbg("%s: async cb timed out: %s\n", __func__, req->name);
-	free(req);
+	dbg("%s: async cb timed out: %s\n", __func__, async_req->name);
+	list_del(&async_req->list);
+	free(async_req);
 }
 
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
@@ -3407,11 +3409,12 @@ static int agent_init_wifi_radios(struct agent *a)
 		}
 
 		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
-		if (ubus_call_object_async(a->ubus_ctx, r_objname, re->obj_id,
+		if (ubus_call_object_async(a, a->ubus_ctx, r_objname,
+					   re->obj_id,
 					   "status",
-					    parse_radio,
-					    async_radio_status_success,
-					    async_radio_timeout, re)) {
+					   parse_radio,
+					   async_radio_status_success,
+					   async_radio_timeout, re)) {
 			warn("%s: error generating invoke for %s->%s, skip\n",
 				__func__, r_objname, "status");
 			continue;
@@ -4680,7 +4683,7 @@ static void agent_radio_stats_cb(atimer_t *t)
 
 		/* get radio status and update stats */
 		snprintf(r_objname, 31, "wifi.radio.%s", re->name);
-		ubus_call_object_async(a->ubus_ctx, r_objname, re->obj_id,
+		ubus_call_object_async(a, a->ubus_ctx, r_objname, re->obj_id,
 				       "stats", async_parse_radio_stats, NULL,
 				       NULL, re);
 	}
@@ -5341,6 +5344,7 @@ int agent_init_defaults(struct agent *a)
 	INIT_LIST_HEAD(&a->framelist);
 	INIT_LIST_HEAD(&a->nodelist);
 	INIT_LIST_HEAD(&a->wdslist);
+	INIT_LIST_HEAD(&a->pending_asynclist);
 #if (EASYMESH_VERSION > 2)
 	INIT_LIST_HEAD(&a->qos_rules);
 #endif
@@ -5588,12 +5592,12 @@ void run_agent(void *opts)
 /* out_and_exit: */
 	map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_wifi_assoc_frames(w);
-	agent_free_radios(w);
 	agent_remove_object(w, &w->obj);
 	agent_remove_object(w, &w->obj_dbg);
-	agent_config_clean(&w->cfg);
 	agent_free_cntlr_sync(w);
+	agent_free_pending_async(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);
+	agent_free_radios(w);
 	clear_aplist(w);
 	clear_unassocstalist(w);
 	clear_bklist(w);
@@ -5621,6 +5625,8 @@ void run_agent(void *opts)
 	uloop_done();
 	nl_free_main_sock(w->ts.nl_main_sk);
 	agent_free_nodes(w);
+	agent_config_clean(&w->cfg);
+
 out_ubus:
 	ubus_free(ctx);
 	free(w);
@@ -5699,6 +5705,21 @@ void agent_free_cntlr_sync(struct agent *a)
 		free(k);
 	}
 }
+
+static void agent_free_pending_async(struct agent *a)
+{
+	struct agent_async_request *async_req, *tmp;
+
+	list_for_each_entry_safe(async_req, tmp, &a->pending_asynclist, list) {
+		dbg("%s: freeing: %s\n", __func__, async_req->name);
+
+		ubus_abort_request(async_req->ubus_req.ctx, &async_req->ubus_req);
+		timer_del(&async_req->timeout);
+		list_del(&async_req->list);
+		free(async_req);
+	}
+}
+
 
 /* following implements 'map.agent' ubus methods */
 int agent_assoc_control_sta(uint8_t *bssid, uint8_t mode, int tmo,
