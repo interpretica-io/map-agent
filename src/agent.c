@@ -5444,6 +5444,8 @@ void run_agent(void *opts)
 	w->ubus_ctx = ctx;
 	w->evh.cb = agent_event_handler;
 
+	agent_init_ieee1905id(w);
+
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 	timer_init(&w->dpp_legacy_timeout, dpp_legacy_timeout_cb);
@@ -5453,7 +5455,6 @@ void run_agent(void *opts)
 		goto out_ubus;
 	}
 
-	agent_init_ieee1905id(w);
 	allmac_init_table(&w->peer_table);
 
 	dpp_set_ctx_private_data(w->dpp, w);
