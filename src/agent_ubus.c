@@ -251,6 +251,34 @@ static const struct blobmsg_policy scanresults_params[_SCANRESULTS_MAX] = {
 	},
 };
 
+/* scan */
+enum {
+	SCAN_RADIO,
+	SCAN_BAND,
+	SCAN_OPCLASS,
+	SCAN_CHANNEL,
+	_SCAN_MAX
+};
+
+static const struct blobmsg_policy scan_params[_SCAN_MAX] = {
+	[SCAN_RADIO] = {
+		.name = "radio",
+		.type = BLOBMSG_TYPE_STRING
+	},
+	[SCAN_BAND] = {
+		.name = "band",
+		.type = BLOBMSG_TYPE_INT32
+	},
+	[SCAN_OPCLASS] = {
+		.name = "opclass",
+		.type = BLOBMSG_TYPE_ARRAY
+	},
+	[SCAN_CHANNEL] = {
+		.name = "channel",
+		.type = BLOBMSG_TYPE_ARRAY
+	},
+};
+
 enum {
 	LOG_ATTR_FEATURE,
 	LOG_ATTR_LEVEL,
@@ -1727,6 +1755,249 @@ static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 	return UBUS_STATUS_OK;
 }
 
+static int execute_radio_scan(struct agent *agent,
+		      struct wifi_radio_element *re,
+		      struct wifi_scan_request_radio *radio_req)
+{
+	int ret;
+
+	/* Set radio MAC and status */
+	memcpy(radio_req->radio, re->macaddr, 6);
+	radio_req->status = 0;
+
+	/* Execute the scan request */
+	ret = issue_channel_scan(agent, re->name, &re->opclass, radio_req);
+	if (ret)
+		dbg("%s: issue_channel_scan failed with error %d for radio %s\n",
+		    __func__, ret, re->name);
+
+	return ret;
+}
+
+static int agent_scan(struct ubus_context *ctx, struct ubus_object *obj,
+		       struct ubus_request_data *req, const char *method,
+		       struct blob_attr *msg)
+{
+	struct agent *agent = container_of(obj, struct agent, obj);
+	struct wifi_radio_element *re = NULL;
+	struct blob_attr *tb[_SCAN_MAX];
+	struct wifi_scan_request_radio radio_req = {0};
+	struct wifi_scan_request_opclass *opclass_req;
+	int ret;
+
+	blobmsg_parse(scan_params, _SCAN_MAX, tb, blob_data(msg), blob_len(msg));
+
+	/* Case 1: No parameters - scan all supported channels on all radios */
+	if (!tb[SCAN_RADIO] && !tb[SCAN_BAND] && !tb[SCAN_OPCLASS] && !tb[SCAN_CHANNEL]) {
+		struct wifi_radio_element *c_re;
+		int scan_count = 0;
+
+		list_for_each_entry(c_re, &agent->radiolist, list) {
+			if (scan_radio_all_channels(c_re->name) == 0)
+				scan_count++;
+		}
+
+		if (scan_count == 0) {
+			dbg("%s: failed to start scan on any radio\n", __func__);
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+
+		return UBUS_STATUS_OK;
+	}
+
+	/* Get radio - either by name or by band */
+	if (tb[SCAN_RADIO]) {
+		char *radio_name = blobmsg_get_string(tb[SCAN_RADIO]);
+
+		re = agent_get_radio_by_name(agent, radio_name);
+		if (!re) {
+			dbg("%s: failed to get radio by name: %s\n", __func__, radio_name);
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	} else if (tb[SCAN_BAND]) {
+		enum wifi_band band;
+		int band_val = blobmsg_get_u32(tb[SCAN_BAND]);
+
+		switch (band_val) {
+		case 2:
+			band = BAND_2;
+			break;
+		case 5:
+			band = BAND_5;
+			break;
+		case 6:
+			band = BAND_6;
+			break;
+		default:
+			dbg("%s: invalid band value %d (valid: 2, 5, 6)\n",
+			    __func__, band_val);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		re = agent_get_radio_by_band(agent, band);
+		if (!re) {
+			dbg("%s: failed to get radio by band %d\n",
+			    __func__, band_val);
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	} else {
+		dbg("%s: either radio or band parameter must be provided\n", __func__);
+		return UBUS_STATUS_INVALID_ARGUMENT;
+	}
+
+	/* Case 2: Radio or band only - scan all supported channels on specified radio */
+	if ((tb[SCAN_RADIO] || tb[SCAN_BAND]) && !tb[SCAN_OPCLASS] && !tb[SCAN_CHANNEL]) {
+		ret = scan_radio_all_channels(re->name);
+		if (ret)
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		return UBUS_STATUS_OK;
+
+	} else if (tb[SCAN_OPCLASS] && tb[SCAN_CHANNEL]) {
+		/* Case 3: Both opclass and channel arrays - scan opclass/channel pairs */
+		struct blob_attr *cur;
+		int rem, opclass_idx = 0, channel_idx = 0;
+		int num_opclass, num_channels;
+
+		num_opclass = blobmsg_check_array(tb[SCAN_OPCLASS], BLOBMSG_TYPE_INT32);
+		num_channels = blobmsg_check_array(tb[SCAN_CHANNEL], BLOBMSG_TYPE_INT32);
+
+		if (num_opclass != num_channels) {
+			dbg("%s, opclass and channel arrays must have same length\n", __func__);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		if (num_opclass > SCAN_MAX_OPCLASS) {
+			dbg("%s: too many opclass entries (max %d)\n", __func__, SCAN_MAX_OPCLASS);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		radio_req.num_opclass = num_opclass;
+
+		/* Parse opclass array */
+		blobmsg_for_each_attr(cur, tb[SCAN_OPCLASS], rem) {
+			if (blobmsg_type(cur) != BLOBMSG_TYPE_INT32 || opclass_idx >= SCAN_MAX_OPCLASS)
+				continue;
+
+			opclass_req = &radio_req.opclass[opclass_idx];
+			opclass_req->classid = (uint8_t)blobmsg_get_u32(cur);
+			opclass_req->num_channel = 1; /* One channel per opclass */
+			opclass_idx++;
+		}
+
+		/* Parse channel array */
+		blobmsg_for_each_attr(cur, tb[SCAN_CHANNEL], rem) {
+			if (blobmsg_type(cur) != BLOBMSG_TYPE_INT32 || channel_idx >= SCAN_MAX_OPCLASS)
+				continue;
+
+			radio_req.opclass[channel_idx].channel[0] = (uint8_t)blobmsg_get_u32(cur);
+			channel_idx++;
+		}
+
+	} else if (tb[SCAN_CHANNEL]) {
+		/* Case 4: Channels only - auto-calculate opclass for given channels */
+		struct blob_attr *cur;
+		int rem;
+		int num_channels;
+
+		num_channels = blobmsg_check_array(tb[SCAN_CHANNEL], BLOBMSG_TYPE_INT32);
+		if (num_channels > SCAN_MAX_OPCLASS) {
+			dbg("%s: too many channel entries (max %d)\n", __func__, SCAN_MAX_OPCLASS);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		radio_req.num_opclass = 0;
+
+		blobmsg_for_each_attr(cur, tb[SCAN_CHANNEL], rem) {
+			uint8_t channel, opclass_id;
+			int bandwidth = 20; /* Default to 20MHz for scanning */
+
+			if (blobmsg_type(cur) != BLOBMSG_TYPE_INT32)
+				continue;
+
+			channel = (uint8_t)blobmsg_get_u32(cur);
+
+			/* Calculate opclass from channel and bandwidth */
+			opclass_id = wifi_opclass_get_id(&re->opclass, channel, bandwidth);
+			if (opclass_id == 0) {
+				dbg("%s: failed to determine opclass for channel %d\n", __func__, channel);
+				continue;
+			}
+
+			/* Check if we already have this opclass */
+			int existing_idx = -1;
+
+			for (int i = 0; i < radio_req.num_opclass; i++) {
+				if (radio_req.opclass[i].classid == opclass_id) {
+					existing_idx = i;
+					break;
+				}
+			}
+
+			if (existing_idx >= 0) {
+				/* Add channel to existing opclass */
+				opclass_req = &radio_req.opclass[existing_idx];
+				if (opclass_req->num_channel < SCAN_MAX_CHANNEL)
+					opclass_req->channel[opclass_req->num_channel++] = channel;
+			} else {
+				/* Create new opclass entry */
+				if (radio_req.num_opclass >= SCAN_MAX_OPCLASS)
+					break;
+
+				opclass_req = &radio_req.opclass[radio_req.num_opclass++];
+				opclass_req->classid = opclass_id;
+				opclass_req->num_channel = 1;
+				opclass_req->channel[0] = channel;
+			}
+		}
+
+	} else if (tb[SCAN_OPCLASS]) {
+		/* Case 5: Opclass only - pass opclasses directly to wifi */
+		struct blob_attr *cur;
+		int rem, opclass_idx = 0;
+		uint8_t opclasses[SCAN_MAX_OPCLASS];
+
+		int num_opclasses = blobmsg_check_array(tb[SCAN_OPCLASS], BLOBMSG_TYPE_INT32);
+
+		if (num_opclasses > SCAN_MAX_OPCLASS) {
+			dbg("%s: too many opclass entries (max %d)\n", __func__, SCAN_MAX_OPCLASS);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		blobmsg_for_each_attr(cur, tb[SCAN_OPCLASS], rem) {
+			if (blobmsg_type(cur) != BLOBMSG_TYPE_INT32 || opclass_idx >= SCAN_MAX_OPCLASS)
+				continue;
+
+			opclasses[opclass_idx] = (uint8_t)blobmsg_get_u32(cur);
+			opclass_idx++;
+		}
+
+		if (opclass_idx == 0) {
+			dbg("%s, no valid opclasses provided\n", __func__);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		/* Use opclass-only scan - let wifi handle channel selection */
+		ret = scan_radio_opclass(re->name, opclass_idx, opclasses);
+		if (ret)
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		return UBUS_STATUS_OK;
+
+	} else
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	if (radio_req.num_opclass == 0) {
+		dbg("%s: no valid opclass/channel combinations for scan\n", __func__);
+		return UBUS_STATUS_UNKNOWN_ERROR;
+	}
+
+	/* Execute the scan request */
+	ret = execute_radio_scan(agent, re, &radio_req);
+	if (ret)
+		return UBUS_STATUS_UNKNOWN_ERROR;
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1748,6 +2019,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("nodes", agent_nodes),
 		UBUS_METHOD_NOARG("info", agent_info),
+		UBUS_METHOD("scan", agent_scan, scan_params),
 		UBUS_METHOD("scanresults", agent_scanresults, scanresults_params),
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),

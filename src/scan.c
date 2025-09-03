@@ -285,7 +285,35 @@ int scan_radio(struct agent *a, const char *radio,
 	return ret;
 }
 
-static int issue_channel_scan(struct agent *a, const char *radio_name,
+int scan_radio_all_channels(const char *radio)
+{
+	struct scan_param_ex param = {0};
+	int ret;
+
+	/* Use native WiFi scan without specifying channels - let driver decide */
+	ret = wifi_scan(radio, &param, 0, NULL, 0, NULL);
+	if (ret)
+		dbg("%s: wifi_scan (all channels) failed with error %d for radio %s\n",
+		    __func__, ret, radio);
+
+	return ret;
+}
+
+int scan_radio_opclass(const char *radio, int num_opclasses, uint8_t *opclasses)
+{
+	struct scan_param_ex param = {0};
+	int ret;
+
+	/* Use native WiFi scan with opclasses only - let driver handle channel selection */
+	ret = wifi_scan(radio, &param, num_opclasses, opclasses, 0, NULL);
+	if (ret)
+		dbg("%s: wifi_scan (opclass only) failed with error %d for radio %s\n",
+		    __func__, ret, radio);
+
+	return ret;
+}
+
+int issue_channel_scan(struct agent *a, const char *radio_name,
 			      struct wifi_radio_opclass *opclass,
 			      struct wifi_scan_request_radio *req)
 {

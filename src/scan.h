@@ -87,6 +87,11 @@ int scan_radio(struct agent *a, const char *radio,
 			     const char *ssid, int num_opclass,
 			     uint8_t *opclass, int num_channel,
 			     uint8_t *channel);
+int scan_radio_all_channels(const char *radio);
+int scan_radio_opclass(const char *radio, int num_opclasses, uint8_t *opclasses);
+int issue_channel_scan(struct agent *a, const char *radio_name,
+			struct wifi_radio_opclass *opclass,
+			struct wifi_scan_request_radio *req);
 int handle_wifi_radio_scan_finished(struct agent *a,
 		struct wifi_radio_element *re);
 int scan_get_results(struct agent *a, struct wifi_radio_element *re);
