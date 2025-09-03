@@ -792,11 +792,11 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	struct wifi_radio_opclass_channel *channel;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass *opclass;
-	int opclass_num_offset;
+	int opclass_num_offset, channel_num_offset;
+	int opclass_num, channel_num;
 	int ret, offset = 0;
-	int opclass_num;
+	int ch_idx, i, j, k;
 	struct tlv *t;
-	int i, j;
 
 	/* Get opclass preferences from lower layer */
 	WARN_ON(wifi_radio_update_opclass_preferences(a, re, false));
@@ -821,24 +821,69 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 
 		if (wifi_opclass_id_same_preference(&re->opclass, entry->id, &preference)) {
 			t->data[offset++] = entry->id;
+
+			/* reserve space for channel num offset, fill later */
+			channel_num_offset = offset;
 			t->data[offset++] = 0;					/* k */
+
+			channel_num = 0;
+			for (j = 0; j < entry->channel_num; j++) {
+				channel = &entry->channel[j];
+
+				/* skip max pref for non-DFS channels */
+				if (wifi_opclass_max_preference(channel->preference) &&
+				    channel->dfs == WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE)
+					continue;
+
+				t->data[offset++] = channel->channel;
+				channel_num++;
+			}
+
 			t->data[offset++] = preference;
+			t->data[channel_num_offset] = channel_num;		/* k */
+
 			opclass_num++;
 			continue;
 		}
 
-		for (j = 0; j < entry->channel_num; j++) {
-			channel = &entry->channel[j];
+		for (ch_idx = 0; ch_idx < entry->channel_num; ch_idx++) {
+			channel = &entry->channel[ch_idx];
+			bool added = false;
 
-			/* skip max pref for non-DFS channels */
-			if (wifi_opclass_max_preference(channel->preference) &&
-			    channel->dfs == WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE)
+			/* check if this preference was already handled */
+			for (j = 0; j < ch_idx; j++) {
+				if (entry->channel[j].preference == channel->preference) {
+					added = true;
+					break;
+				}
+			}
+
+			if (added)
 				continue;
 
 			t->data[offset++] = entry->id;
-			t->data[offset++] = 1;					/* k */
-			t->data[offset++] = channel->channel;
+
+			/* reserve space for channel num offset, fill later */
+			channel_num_offset = offset;
+			t->data[offset++] = 0;						/* k */
+
+			channel_num = 0;
+			/* collect all channels with this preference */
+			for (k = ch_idx; k < entry->channel_num; k++) {
+				if (entry->channel[k].preference != channel->preference)
+					continue;
+
+				/* skip max pref for non-DFS channels */
+				if (wifi_opclass_max_preference(channel->preference) &&
+					entry->channel[k].dfs == WIFI_RADIO_OPCLASS_CHANNEL_DFS_NONE)
+					continue;
+
+				t->data[offset++] = entry->channel[k].channel;
+				channel_num++;
+			}
+
 			t->data[offset++] = channel->preference;
+			t->data[channel_num_offset] = channel_num;	/* k */
 
 			opclass_num++;
 		}
