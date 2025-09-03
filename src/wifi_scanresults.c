@@ -157,7 +157,7 @@ static struct wifi_bss *bss_get_fresh(char *ifname,
 		return NULL;
 	}
 	bsss = (struct wifi_bss *)data;
-	if (wifi_get_scan_results(ifname, bsss, &num) != 0) {
+	if (wifi_get_scan_results(ifname, bsss, &num, false) != 0) {
 		dbg("error getting scanresults '%s'\n", ifname);
 		goto out_free;
 	}

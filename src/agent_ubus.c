@@ -223,6 +223,34 @@ static const struct blobmsg_policy set_bh_params[__SET_BH_MAX] = {
 	[SET_BH_FORCE_DISASSOC] = { .name = "force_disassoc", .type = BLOBMSG_TYPE_INT32 },
 };
 
+/* scanresults */
+enum {
+	SCANRESULTS_RADIO_NAME,
+	SCANRESULTS_RADIO_MAC,
+	SCANRESULTS_BAND,
+	SCANRESULTS_CACHE,
+	_SCANRESULTS_MAX
+};
+
+static const struct blobmsg_policy scanresults_params[_SCANRESULTS_MAX] = {
+	[SCANRESULTS_RADIO_NAME] = {
+		.name = "radio",
+		.type = BLOBMSG_TYPE_STRING
+	},
+	[SCANRESULTS_RADIO_MAC] = {
+		.name = "radio_mac",
+		.type = BLOBMSG_TYPE_STRING
+	},
+	[SCANRESULTS_BAND] = {
+		.name = "band",
+		.type = BLOBMSG_TYPE_INT32
+	},
+	[SCANRESULTS_CACHE] = {
+		.name = "cache",
+		.type = BLOBMSG_TYPE_BOOL
+	},
+};
+
 enum {
 	LOG_ATTR_FEATURE,
 	LOG_ATTR_LEVEL,
@@ -1535,6 +1563,170 @@ send:
 	return ret;
 }
 
+static void add_scanresults_entry(struct blob_buf *bb, struct wifi_bss *bss,
+				   uint32_t opclass, uint32_t age, uint32_t expired,
+				   bool include_age_expired)
+{
+	char bssidstr[18] = {};
+	int bandwidth;
+	void *b2;
+
+	b2 = blobmsg_open_table(bb, "");
+
+	hwaddr_ntoa(bss->bssid, bssidstr);
+	blobmsg_add_string(bb, "bssid", bssidstr);
+
+	blobmsg_add_u32(bb, "opclass", opclass);
+	blobmsg_add_u32(bb, "channel", bss->channel);
+	blobmsg_add_string(bb, "ssid", (char *) bss->ssid);
+	bandwidth = wifi_bw_to_bw(bss->curr_bw);
+	blobmsg_add_u32(bb, "bandwidth", bandwidth);
+	blobmsg_add_u32(bb, "rssi", bss->rssi);
+	blobmsg_add_u32(bb, "load_stas", bss->load.sta_count);
+	blobmsg_add_u32(bb, "load_utilization", bss->load.utilization);
+
+	if (include_age_expired) {
+		blobmsg_add_u32(bb, "age", age);
+		blobmsg_add_u32(bb, "expired", expired);
+	}
+
+	blobmsg_close_table(bb, b2);
+}
+
+static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
+			      struct ubus_request_data *req, const char *method,
+			      struct blob_attr *msg)
+{
+	struct agent *agent = container_of(obj, struct agent, obj);
+	struct wifi_radio_element *re = NULL, *c_re = NULL;
+	struct blob_attr *tb[_SCANRESULTS_MAX];
+	char mac_str[18] = {};
+	uint8_t radio_mac[6] = {0};
+	struct blob_buf bb = {};
+	bool use_cache = false;
+	void *a, *b;
+	int i;
+
+	blobmsg_parse(scanresults_params, _SCANRESULTS_MAX,
+		      tb, blob_data(msg), blob_len(msg));
+
+	if (tb[SCANRESULTS_CACHE])
+		use_cache = blobmsg_get_bool(tb[SCANRESULTS_CACHE]);
+
+	if (tb[SCANRESULTS_RADIO_NAME]) {
+		char *radio;
+
+		radio = blobmsg_get_string(tb[SCANRESULTS_RADIO_NAME]);
+		re = agent_get_radio_by_name(agent, radio);
+		if (!re) {
+			dbg("failed to get radio by name\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	} else if (tb[SCANRESULTS_RADIO_MAC]) {
+		strncpy(mac_str,
+				blobmsg_data(tb[SCANRESULTS_RADIO_MAC]),
+							 sizeof(mac_str) - 1);
+
+		if (!hwaddr_aton(mac_str, radio_mac)) {
+			dbg("wrongly formated radio MAC\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+
+		re = agent_get_radio(agent, radio_mac);
+		if (!re) {
+			dbg("failed to get radio by MAC\n");
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	} else if (tb[SCANRESULTS_BAND]) {
+		enum wifi_band band;
+		int band_val;
+
+		band_val = blobmsg_get_u32(tb[SCANRESULTS_BAND]);
+		switch (band_val) {
+		case 2:
+			band = BAND_2;
+			break;
+		case 5:
+			band = BAND_5;
+			break;
+		case 6:
+			band = BAND_6;
+			break;
+		default:
+			dbg("invalid band value %d (valid: 2, 5, 6)\n", band_val);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		re = agent_get_radio_by_band(agent, band);
+		if (!re) {
+			dbg("failed to get radio by band %d\n", band_val);
+			return UBUS_STATUS_UNKNOWN_ERROR;
+		}
+	}
+
+	blob_buf_init(&bb, 0);
+	b = blobmsg_open_array(&bb, "radios");
+
+	list_for_each_entry(c_re, &agent->radiolist, list) {
+		char macaddrstr[18] = {0};
+		void *b1;
+
+		if (re && re != c_re)
+			/* other radio requested */
+			continue;
+
+		b1 = blobmsg_open_table(&bb, "");
+
+		hwaddr_ntoa(c_re->macaddr, macaddrstr);
+		blobmsg_add_string(&bb, "macaddr", macaddrstr);
+
+		a = blobmsg_open_array(&bb, "entries");
+
+		if (use_cache) {
+			/* Get results cached in WiFi */
+			struct wifi_bss bss[128];
+			int bss_num = ARRAY_SIZE(bss);
+			int ret;
+
+			ret = wifi_get_scan_results(c_re->name, bss, &bss_num, true);
+			if (ret)
+				dbg("Failed to fetch scan results cache for radio %s\n", c_re->name);
+			else {
+				for (i = 0; i < bss_num; i++) {
+					uint8_t opclass;
+					int bandwidth;
+
+					/* Calculate opclass from channel and bandwidth */
+					bandwidth = wifi_bw_to_bw(bss[i].curr_bw);
+					opclass = wifi_opclass_get_id(&c_re->opclass, bss[i].channel, bandwidth);
+
+					/* WiFi manager: no age/expired info */
+					add_scanresults_entry(&bb, &bss[i], opclass, 0, 0, false);
+				}
+			}
+		} else {
+			/* Use agent's internal cache (default behavior) */
+			for (i = 0; i < c_re->scanresults.entry_num; i++) {
+				struct wifi_scanresults_entry *entry;
+
+				entry = &c_re->scanresults.entry[i];
+				add_scanresults_entry(&bb, &entry->bss, entry->opclass,
+						       timestamp_elapsed_sec(&entry->tsp),
+						       entry->expired, true);
+			}
+		}
+		blobmsg_close_array(&bb, a); /* accesspoints */
+		blobmsg_close_table(&bb, b1);
+	}
+
+	blobmsg_close_array(&bb, b); /* radios */
+
+	ubus_send_reply(ctx, req, bb.head);
+	blob_buf_free(&bb);
+
+	return UBUS_STATUS_OK;
+}
+
 int agent_publish_object(struct agent *a, const char *objname)
 {
 	struct ubus_method m[] = {
@@ -1556,6 +1748,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 		UBUS_METHOD_NOARG("status", agent_status),
 		UBUS_METHOD_NOARG("nodes", agent_nodes),
 		UBUS_METHOD_NOARG("info", agent_info),
+		UBUS_METHOD("scanresults", agent_scanresults, scanresults_params),
 		UBUS_METHOD("assoc_notify", assoc_notify,
 				assoc_notify_params),
 		UBUS_METHOD_NOARG("WPSPBC", agent_wpspbc),

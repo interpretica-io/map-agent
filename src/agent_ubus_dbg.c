@@ -310,6 +310,7 @@ static int dbg_wifi_ap_status(struct ubus_context *ctx, struct ubus_object *obj,
 enum {
 	DBG_WIFI_RADIO_SCANRESULTS_RADIO,
 	DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC,
+	DBG_WIFI_RADIO_SCANRESULTS_CACHE,
 	_DBG_WIFI_RADIO_SCANRESULTS_MAX
 };
 
@@ -321,6 +322,10 @@ static const struct blobmsg_policy dbg_wifi_radio_scanresults_params[_DBG_WIFI_R
 	[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC] = {
 		.name = "radio_mac",
 		.type = BLOBMSG_TYPE_STRING
+	},
+	[DBG_WIFI_RADIO_SCANRESULTS_CACHE] = {
+		.name = "cache",
+		.type = BLOBMSG_TYPE_BOOL
 	},
 };
 
@@ -339,6 +344,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 	struct blob_buf bb = {};
 	int bandwidth;
 	void *t, *a, *b;
+	bool use_wifimgr_cache = false;
 
 	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX, tb,
 		      blob_data(msg), blob_len(msg));
@@ -369,6 +375,9 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		}
 	}
 
+	if (tb[DBG_WIFI_RADIO_SCANRESULTS_CACHE])
+		use_wifimgr_cache = blobmsg_get_bool(tb[DBG_WIFI_RADIO_SCANRESULTS_CACHE]);
+
 	blob_buf_init(&bb, 0);
 
 	b = blobmsg_open_array(&bb, "radios");
@@ -387,7 +396,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		hwaddr_ntoa(c_re->macaddr, macaddrstr);
 		blobmsg_add_string(&bb, "macaddr", macaddrstr);
 		bss_num = ARRAY_SIZE(bss);
-		ret = wifi_get_scan_results(c_re->name, bss, &bss_num);
+		ret = wifi_get_scan_results(c_re->name, bss, &bss_num, use_wifimgr_cache);
 		if (ret) {
 			dbg("failed to get scan results for radio %s\n", c_re->name);
 			return UBUS_STATUS_UNKNOWN_ERROR;
@@ -421,124 +430,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 	return UBUS_STATUS_OK;
 }
 
-enum {
-	DBG_SCAN_CACHE_DUMP_RADIO_NAME,
-	DBG_SCAN_CACHE_DUMP_RADIO_MAC,
-	_DBG_SCAN_CACHE_DUMP_MAX
-};
 
-static const struct blobmsg_policy dbg_scan_cache_dump_params[_DBG_SCAN_CACHE_DUMP_MAX] = {
-	[DBG_SCAN_CACHE_DUMP_RADIO_NAME] = {
-		.name = "radio",
-		.type = BLOBMSG_TYPE_STRING
-	},
-	[DBG_SCAN_CACHE_DUMP_RADIO_MAC] = {
-		.name = "radio_mac",
-		.type = BLOBMSG_TYPE_STRING
-	},
-};
-
-static int dbg_scancache_dump(struct ubus_context *ctx, struct ubus_object *obj,
-				      struct ubus_request_data *req, const char *method,
-				      struct blob_attr *msg)
-{
-	struct agent *agent = container_of(obj, struct agent, obj_dbg);
-	struct wifi_radio_element *re = NULL, *c_re = NULL;
-	struct blob_attr *tb[_DBG_WIFI_RADIO_SCANRESULTS_MAX];
-	char mac_str[18] = {};
-	uint8_t radio_mac[6] = {0};
-	struct blob_buf bb = {};
-	void *a, *b;
-	int i;
-
-	blobmsg_parse(dbg_wifi_radio_scanresults_params, _DBG_WIFI_RADIO_SCANRESULTS_MAX,
-		      tb, blob_data(msg), blob_len(msg));
-
-	if (tb[DBG_SCAN_CACHE_DUMP_RADIO_NAME]) {
-		char *radio;
-
-		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
-		re = agent_get_radio_by_name(agent, radio);
-		if (!re) {
-			dbg("failed to get radio by name\n");
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-	} else if (tb[DBG_SCAN_CACHE_DUMP_RADIO_MAC]) {
-		strncpy(mac_str,
-				blobmsg_data(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC]),
-							 sizeof(mac_str) - 1);
-
-		if (!hwaddr_aton(mac_str, radio_mac)) {
-			dbg("wrongly formated radio MAC\n");
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-
-		re = agent_get_radio(agent, radio_mac);
-		if (!re) {
-			dbg("failed to get radio by MAC\n");
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-	}
-
-	blob_buf_init(&bb, 0);
-	b = blobmsg_open_array(&bb, "radios");
-
-	list_for_each_entry(c_re, &agent->radiolist, list) {
-		char macaddrstr[18] = {0};
-		void *b1;
-
-		if (re && re != c_re)
-			/* other radio requested */
-			continue;
-
-		b1 = blobmsg_open_table(&bb, "");
-
-		hwaddr_ntoa(c_re->macaddr, macaddrstr);
-		blobmsg_add_string(&bb, "macaddr", macaddrstr);
-
-		a = blobmsg_open_array(&bb, "entries");
-		for (i = 0; i < c_re->scanresults.entry_num; i++) {
-			struct wifi_scanresults_entry *entry;
-			struct wifi_bss *bss;
-			char bssidstr[18] = {};
-			int bandwidth;
-			void *b2;
-
-			entry = &c_re->scanresults.entry[i];
-			bss = &entry->bss;
-
-			b2 = blobmsg_open_table(&bb, "");
-
-			hwaddr_ntoa(bss->bssid, bssidstr);
-			blobmsg_add_string(&bb, "bssid", bssidstr);
-
-			blobmsg_add_u32(&bb, "opclass", entry->opclass);
-			blobmsg_add_u32(&bb, "channel", bss->channel);
-			blobmsg_add_string(&bb, "ssid", (char *) bss->ssid);
-			bandwidth = wifi_bw_to_bw(bss->curr_bw);
-			blobmsg_add_u32(&bb, "bandwidth", bandwidth);
-			blobmsg_add_u32(&bb, "rssi", bss->rssi);
-			blobmsg_add_u32(&bb, "load_stas", bss->load.sta_count);
-			blobmsg_add_u32(&bb, "load_utilization",
-					bss->load.utilization);
-
-			blobmsg_add_u32(&bb, "age",
-					timestamp_elapsed_sec(&entry->tsp));
-			blobmsg_add_u32(&bb, "expired", entry->expired);
-
-			blobmsg_close_table(&bb, b2);
-		}
-		blobmsg_close_array(&bb, a); /* accesspoints */
-		blobmsg_close_table(&bb, b1);
-	}
-
-	blobmsg_close_array(&bb, b); /* radios */
-
-	ubus_send_reply(ctx, req, bb.head);
-	blob_buf_free(&bb);
-
-	return UBUS_STATUS_OK;
-}
 
 enum {
 	DBG_WIFI_CHAN_SWITCH_IFNAME,
@@ -821,7 +713,6 @@ int agent_publish_dbg_object(struct agent *a, const char *objname)
 		UBUS_METHOD("pref_channels", pref_channels, pref_channels_params),
 		UBUS_METHOD("wifi_ap_info", dbg_wifi_ap_status, dbg_wifi_ap_status_params),
 		UBUS_METHOD("wifi_radio_scanresults", dbg_wifi_radio_scanresults, dbg_wifi_radio_scanresults_params),
-		UBUS_METHOD("scancache_dump", dbg_scancache_dump, dbg_scan_cache_dump_params),
 		UBUS_METHOD("wifi_chan_switch", dbg_wifi_chan_switch, dbg_wifi_chan_switch_params),
 		UBUS_METHOD("wifi_ap_assoclist", dbg_wifi_ap_assoclist, dbg_wifi_ap_assoclist_params),
 		UBUS_METHOD("wifi_list_neighbor", dbg_wifi_list_neighbor, dbg_wifi_list_neighbor_params),

@@ -1390,7 +1390,7 @@ static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
 }
 
 int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
-				struct wifi_bss *bss, int *num)
+				struct wifi_bss *bss, int *num, bool cache)
 {
 	struct radio_scanresults_ctx ctx = {
 		.radio = radio,
@@ -1413,6 +1413,8 @@ int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio
 		goto out;
 
 	blob_buf_init(&bb, 0);
+	blobmsg_add_string(&bb, "cache", cache ? "true" : "false");
+
 	ret = ubus_invoke(ubus_ctx, id, "scanresults", bb.head,
 			  wifi_ubus_radio_scanresults_cb, &ctx,
 			  2 * 1000);

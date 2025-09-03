@@ -60,7 +60,7 @@ int wifi_ubus_set_4addr(struct ubus_context *ubus_ctx, const char *ifname, bool 
 
 int wifi_ubus_ap_status(struct ubus_context *ubus_ctx, const char *ifname, struct wifi_ap_status *ap_status);
 int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,
-				struct wifi_bss *bss, int *num);
+				struct wifi_bss *bss, int *num, bool cache);
 
 int wifi_ubus_channels_info(struct ubus_context *ubus_ctx, const char *radio,
 				struct chan_entry *ch_entry, int *num);

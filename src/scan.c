@@ -676,7 +676,7 @@ int scan_get_results(struct agent *a, struct wifi_radio_element *re)
 	trace("%s: radio %s scanresults\n", __func__, re->name);
 
 	/* Get scan results from the driver */
-	ret = wifi_get_scan_results(re->name, bss, &bss_num);
+	ret = wifi_get_scan_results(re->name, bss, &bss_num, false);
 
 	if (ret) {
 		dbg("%s: failed to get radio %s scanresults\n", __func__, re->name);

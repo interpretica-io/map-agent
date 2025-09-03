@@ -90,7 +90,7 @@ int wifi_radio_status(const char *name, struct wifi_radio_status *status);
 int wifi_scan(const char *name, struct scan_param_ex *p,
 	      int num_opclass, uint8_t *opclass,
 	      int num_channel, uint8_t *channel);
-int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num);
+int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num, bool cache);
 int wifi_get_channels_info(const char *name, struct chan_entry *ch_entry, int *num);
 int wifi_start_cac(const char *name, int channel, enum wifi_bw bw,
 		   enum wifi_cac_method method);

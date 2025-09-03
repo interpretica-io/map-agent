@@ -97,7 +97,7 @@ int wifi_scan(const char *name, struct scan_param_ex *param,
 	return ret;
 }
 
-int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num)
+int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num, bool cache)
 {
 	struct ubus_context *ctx = ubus_connect(NULL);
 	int ret;
@@ -105,7 +105,7 @@ int wifi_get_scan_results(const char *name, struct wifi_bss *bsss, int *num)
 	if (!ctx)
 		return -1;
 
-	ret = wifi_ubus_radio_scanresults(ctx, name, bsss, num);
+	ret = wifi_ubus_radio_scanresults(ctx, name, bsss, num, cache);
 
 	ubus_free(ctx);
 	return ret;
