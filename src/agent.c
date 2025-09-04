@@ -250,7 +250,7 @@ struct wifi_radio_element *agent_get_radio_by_name(struct agent *a, const char *
 	struct wifi_radio_element *re = NULL;
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (!memcmp(re->name, name, sizeof(re->name)))
+		if (!strncmp(re->name, name, sizeof(re->name)))
 			return re;
 	}
 
