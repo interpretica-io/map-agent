@@ -969,7 +969,7 @@ struct netif_bk *agent_get_bsta_by_band(struct agent *a, enum wifi_band band);
 struct netif_bk *agent_get_bsta(struct agent *a, uint8_t *bssid);
 struct wsc_data *agent_free_wsc_data(struct wsc_data *wsc);
 void agent_link_ap_to_cfg(struct agent *a);
-int agent_config_reload(struct agent *a);
+uint32_t agent_config_reload(struct agent *a);
 
 uint8_t agent_steer_next_dialog_token(struct agent *a);
 

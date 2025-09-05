@@ -206,6 +206,11 @@ enum runfreq {
 	AGENT_RUN_LOW = 10,
 };
 
+enum agent_config_diff {
+	CONFIG_DIFF_NONE = 0,
+	CONFIG_DIFF_DEBUG = 1 << 0,
+};
+
 struct agent_config_radio {
 	char name[16];
 	enum wifi_band band;

@@ -793,14 +793,21 @@ static void agent_config_load_post_action(struct agent *a)
 		a->pvid = a->cfg.pcfg->pvid;
 }
 
-int agent_config_reload(struct agent *a)
+uint32_t agent_config_reload(struct agent *a)
 {
-	int ret;
+	int old_debug_level = a->cfg.debug_level;
+	uint32_t diff = CONFIG_DIFF_NONE;
 
-	ret = agent_config_load(&a->cfg);
+	if (agent_config_load(&a->cfg))
+		return CONFIG_DIFF_NONE;
+
 	agent_config_load_post_action(a);
 
-	return ret;
+	/* Check for debug level changes */
+	if (old_debug_level != a->cfg.debug_level)
+		diff |= CONFIG_DIFF_DEBUG;
+
+	return diff;
 }
 
 uint8_t agent_steer_next_dialog_token(struct agent *a)
@@ -4650,13 +4657,14 @@ static void agent_periodic_run(atimer_t *t)
 	sigpending(&waiting_mask);
 
 	if (sigismember(&waiting_mask, SIGHUP)) {
+		uint32_t diff;
 		dbg("|%s:%d| Received SIGHUP, reload config\n", __func__, __LINE__);
 		signal(SIGHUP, SIG_IGN);
 
-		agent_config_reload(a);
+		diff = agent_config_reload(a);
 
-		if (a->lopts.level != a->cfg.debug_level) {
-			/* verbosity overwritten at runtime */
+		if ((diff & CONFIG_DIFF_DEBUG) && (a->lopts.level != a->cfg.debug_level)) {
+			/* debug level changed in config and differs from runtime level */
 			a->lopts.level = a->cfg.debug_level;
 			restart_logging(&a->lopts);
 			fprintf(stderr, "%s: log.level changed to %d\n",

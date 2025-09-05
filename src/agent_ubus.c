@@ -1491,15 +1491,6 @@ static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
 		if (loglevel != a->lopts.level) {
 			a->lopts.level = loglevel;
 			restart = true;
-			/* update config */
-			if (a->cfg.debug_level != loglevel) {
-				char fmt[2] = {0};
-
-				a->cfg.debug_level = loglevel;
-				snprintf(fmt, sizeof(fmt), "%u", loglevel);
-				set_value_by_string("mapagent", "agent", "debug",
-						fmt, UCI_TYPE_STRING);
-			}
 		}
 	}
 
