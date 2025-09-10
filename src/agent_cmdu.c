@@ -1393,6 +1393,13 @@ struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
 		return NULL;
 	}
 
+	if (resp->datalen == 0) {
+		dbg("%s: IEEE 1905 stack returned empty Link Metrics Response (datalen=0)\n",
+		    __func__);
+		cmdu_free(resp);
+		return NULL;
+	}
+
 	cmdu_set_mid(resp, mid);
 	memcpy(resp->origin, origin, 6);
 	cmdu_put_eom(resp);
