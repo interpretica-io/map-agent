@@ -1459,33 +1459,63 @@ config agent 'agent'
 	option ap_follow_sta_dfs '1'
 ```
 
-## UBUS
+## Objects and APIs
 
-```
-root@eagle-44d43771bb20:~# ubus -v list map.agent
-'map.agent' @822ee9c6
-	"apconfig":{"band":"Integer"}
-	"steer_policy":{"vif":"String","rule":"String"}
-	"steer":{"vif":"String","type":"String","sta":"String","to_bss":"Array","optime":"Integer"}
-	"assoc_control":{"vif":"String","sta":"String","enable":"Boolean","time":"Integer"}
-	"toggle_fh":{"enable":"Boolean","prevent_island":"Boolean","ifname":"String"}
-	"bcn_metrics_query":{"agent":"String","sta":"String","opclass":"Integer","channel":"Integer","bssid":"String","reporting_detail":"Integer","ssid":"String","channel_report":"Array","request_element":"Array"}
-	"unassoc_sta_lm_query":{"agent":"String","opclass":"Integer","metrics":"Array"}
-	"topology_query":{"agent":"String"}
-	"cmd":{"id":"Integer","data":"String"}
-	"higher_layer_data":{"agent":"String","protocol":"Integer","data":"String"}
-	"backhaul_info":{}
-	"status":{}
-	"nodes":{}
-	"info":{}
-	"assoc_notify":{"bss_status_list":"Array"}
-	"sync":{}
-	"timers":{}
-	"dynamic_backhaul_upgrade":{}
-	"backhaul_blacklist":{}
-	"bss_config_request":{}
-	"ec_key":{}
-	"dpp_enrollee_uri":{}
-```
+The Multi-AP Agent object along with the supported APIs is given below -
+
+````bash
+'map.agent' @c3a59d2f
+        "apconfig":{"band":"Integer"}
+        "steer_policy":{"vif":"String","rule":"String"}
+        "steer":{"vif":"String","type":"String","sta":"String","to_bss":"Array","optime":"Integer"}
+        "assoc_control":{"bssid":"String","stalist":"Array","mode":"Integer","validity_int":"Integer"}
+        "toggle_fh":{"enable":"Boolean","prevent_island":"Boolean","ifname":"String"}
+        "bcn_metrics_query":{"agent":"String","sta":"String","opclass":"Integer","channel":"Integer","bssid":"String","reporting_detail":"Integer","ssid":"String","channel_report":"Array","request_element":"Array"}
+        "unassoc_sta_lm_query":{"agent":"String","opclass":"Integer","metrics":"Array"}
+        "topology_query":{"agent":"String"}
+        "higher_layer_data":{"agent":"String","protocol":"Integer","data":"String"}
+        "backhaul_info":{}
+        "status":{}
+        "nodes":{}
+        "info":{}
+        "scan":{"radio":"String","band":"Integer","opclass":"Array","channel":"Array"}
+        "scanresults":{"radio":"String","radio_mac":"String","band":"Integer","cache":"Boolean"}
+        "assoc_notify":{"bss_status_list":"Array"}
+        "WPSPBC":{}
+        "reset":{}
+        "sync":{}
+        "timers":{}
+        "dynamic_backhaul_upgrade":{}
+        "backhaul_blacklist":{}
+        "set_backhaul":{"band":"Integer","target_bssid":"String","force_disassoc":"Integer"}
+        "bss_config_request":{}
+        "dpp_enrollee_uri":{}
+        "log":{"feature":"String","level":"Integer"}
+````
+
+## UBUS events
+
+Map-agent generates following events over UBUS -
+
+Event | Event Data
+------|-----------
+map.agent | {"event":"controller_detected","data":{"radio":"wl0","status":"success","reason":"completed"}} |
+map.agent | {"event":"ap-autoconfiguration","data":{"status":"success","reason":"completed"}} |
+map.agent | {"event":"sta_steering","data":{"sta_mac":"aa:bb:cc:dd:ee:ff","target_bssid":"11:22:33:44:55:66"}} |
+map.agent | {"event":"backhaul_connect","data":{"bssid":"aa:bb:cc:dd:ee:ff","priority":50}} |
+map.agent | {"event":"backhaul_disconnect","data":{"bssid":"aa:bb:cc:dd:ee:ff"}} |
+map.agent | {"event":"dpp_onboard","data":{"status":"success","reason":"completed"}} |
+map.agent | {"event":"uplink_change","data":{"type":"wifi"}} |
+||
+wifi.radio | {"event":"radio_status","data":{"radio":"wl0","status":"success","reason":"completed"}} |
+||
+wifi.iface | {"ifname":"wl0","event":"btm-resp","data":{"macaddr":"aa:bb:cc:dd:ee:ff","status":0}} |
+wifi.iface | {"ifname":"wl0","event":"request_btm","data":{"macaddr":"aa:bb:cc:dd:ee:ff","target_bssid":"11:22:33:44:55:66"}} |
+wifi.iface | {"ifname":"wl0","event":"sta_low_rcpi","data":{"macaddr":"aa:bb:cc:dd:ee:ff","rcpi":42}} |
+wifi.iface | {"ifname":"wl0","event":"sta_high_rcpi","data":{"macaddr":"aa:bb:cc:dd:ee:ff","rcpi":42}} |
+||
+map.agent.higher_layer_data | {"protocol":5,"data":"12ab34"} |
+||
+---------------
 
 
