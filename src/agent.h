@@ -36,6 +36,13 @@
 #include "wifi.h"
 #include "wifi_opclass.h"
 #include "wifi_scanresults.h"
+#if (EASYMESH_VERSION >= 3)
+#ifdef USE_LIBDPP
+#ifdef ZEROTOUCH
+#include "zt.h"
+#endif
+#endif
+#endif
 
 struct blob_attr;
 
@@ -822,6 +829,9 @@ struct agent {
 
 	struct list_head conf_resplist;
 	struct hlist_head fragtable[128]; /* NUM_FRAGMENTS */
+#ifdef ZEROTOUCH
+	struct zt_context zt;
+#endif
 #endif
 #endif
 	uint16_t pvid;

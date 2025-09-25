@@ -38,5 +38,3 @@ error_cleanup:
 	EVP_MD_CTX_free(ctx);
 	return ret;
 }
-
-

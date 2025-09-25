@@ -5515,6 +5515,30 @@ void run_agent(void *opts)
 #endif
 	timer_init(&w->dpp_periodic_pa, dpp_send_chirp);
 	timer_set(&w->dpp_periodic_pa, 10 * 1000);
+
+#ifdef ZEROTOUCH
+	if (!is_local_cntlr_running() && !libztdpp_open(&w->zt)) {
+		w->zt.pubkey = zt_load_pubkey();
+		if (w->zt.pubkey) {
+			uint8_t *msg;
+			size_t msglen;
+
+			msg = w->zt.dpp_gen_encoded_uri_payload(
+							w->zt.pubkey,
+							w->own_peer->own_bi->key,
+							w->own_peer->own_bi->uri,
+							&msglen);
+			if (!msg) {
+				warn("%s: Error generating zero-touch payload\n",
+				    __func__);
+			} else {
+				w->zt.encoded_frame = w->zt.dpp_gen_pa_vsie_frame(msg, msglen, &w->zt.encoded_framelen);
+				if (!w->zt.encoded_frame)
+					warn("%s: Error generating zero-touch encoded frame\n", __func__);
+			}
+		}
+	}
+#endif
 #endif
 #endif
 
