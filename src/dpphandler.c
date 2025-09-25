@@ -407,6 +407,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 		break;
 	case DPP_EVENT_PROVISIONED: {
 		struct dpp_peer *peer = a->own_peer;
+		bool reload = false;
 		int i;
 
 		warn("DPP: PROVISIONED!\n");
@@ -416,7 +417,6 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			int bandnum = 0;
 			struct dpp_config_obj *conf;
 			struct netif_bk *bk;
-			struct wifi_radio_element *radio;
 
 			if (band == BAND_2)
 				bandnum = 2;
@@ -443,13 +443,14 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 					     (char *)conf->ssid,
 					     (char *)conf->passphrase);
 			bk->cfg->onboarded = true;
-
-			radio = agent_get_radio_by_band(a, bk->cfg->band);
-			if (!radio)
-				continue;
+			reload = true;
 		}
 
-		agent_exec_platform_scripts("bsta_to_wireless");
+		if (reload) {
+			agent_exec_platform_scripts("bsta_to_wireless");
+			uci_reload_services("wireless");
+
+		}
 		dpp_send_event(a);
 		break;
 	}
