@@ -1,6 +1,6 @@
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 
 #include "zt.h"
 
@@ -19,7 +19,6 @@
 
 #include "utils/debug.h"
 
-/* needed library */
 #define LIBZTDPP_SOFILE         "/usr/lib/libztdpp.so"
 #define PUBKEY_FILE		"/root/pub.der"
 

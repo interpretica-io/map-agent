@@ -38,7 +38,7 @@
 #include "wifi_scanresults.h"
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 #include "zt.h"
 #endif
 #endif
@@ -829,7 +829,7 @@ struct agent {
 
 	struct list_head conf_resplist;
 	struct hlist_head fragtable[128]; /* NUM_FRAGMENTS */
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 	struct zt_context zt;
 #endif
 #endif

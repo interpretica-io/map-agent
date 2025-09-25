@@ -2,7 +2,7 @@
 #define ZT_H
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 
 #include <stddef.h>
 #include <stdint.h>

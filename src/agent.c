@@ -5516,7 +5516,7 @@ void run_agent(void *opts)
 	timer_init(&w->dpp_periodic_pa, dpp_send_chirp);
 	timer_set(&w->dpp_periodic_pa, 10 * 1000);
 
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 	if (!is_local_cntlr_running() && !libztdpp_open(&w->zt)) {
 		w->zt.pubkey = zt_load_pubkey();
 		if (w->zt.pubkey) {

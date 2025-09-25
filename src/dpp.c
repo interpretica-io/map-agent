@@ -426,7 +426,7 @@ void dpp_send_chirp(atimer_t *t)
 					   false);
 		bk->dpp_ch_chirp_cnt++;
 
-#ifdef ZEROTOUCH
+#ifdef ZEROTOUCH_DPP
 		if (a->zt.encoded_frame) {
 			uint8_t *frame = a->zt.encoded_frame;
 			size_t framelen = a->zt.encoded_framelen;

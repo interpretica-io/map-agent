@@ -1000,10 +1000,10 @@ static void process_sta_action_evt(struct agent *a,
 		[1] = { .name = "raw", .type = BLOBMSG_TYPE_STRING },
 	};
 	char mac_str[18] = {0};
-	uint8_t bbss_addr[6] = {0};
+	uint8_t macaddr[6] = {0};
 	char *framestr;
 	uint8_t *frame;
-	int len = 0;
+	int framelen = 0;
 
 	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data,
 			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
@@ -1013,20 +1013,45 @@ static void process_sta_action_evt(struct agent *a,
 
 	strncpy(mac_str, blobmsg_data(data[0]), sizeof(mac_str) - 1);
 
-	if (!hwaddr_aton(mac_str, bbss_addr))
+	if (!hwaddr_aton(mac_str, macaddr))
 		return;
 
 	framestr = (char *)blobmsg_data(data[1]);
 
-	len = strlen(framestr);
-	len = len / 2;
-	frame = calloc(len, sizeof(uint8_t));
+	framelen = strlen(framestr);
+	framelen = framelen / 2;
+	frame = calloc(framelen, sizeof(uint8_t));
 	if (!frame)
 		return;
 
-	if (!strtob(framestr, len, frame)) {
+	if (!strtob(framestr, framelen, frame)) {
 		free(frame);
 		return;
+	}
+
+	if (frame && frame[0] == 0x4 && frame[1] == 0x9 &&
+	    !memcmp(&frame[2], "\xb4\x56\xfa", 3)) {
+		/* Public action frame with IOPSYS OUI */
+		struct cmdu_buff *cmdu;
+		uint8_t protocol = frame[5];
+		int ret;
+
+		cmdu = agent_gen_tunneled_msg(a, protocol, macaddr,
+				framelen, frame);
+		if (!cmdu)
+			return;
+
+		ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
+				cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
+				CMDU_PRE_TX);
+		if (ret != CMDU_DROP) {
+			agent_send_cmdu(a, cmdu);
+		} else {
+			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			__func__, cmdu_get_type(cmdu));
+		}
+
+		cmdu_free(cmdu);
 	}
 
 	free(frame);
