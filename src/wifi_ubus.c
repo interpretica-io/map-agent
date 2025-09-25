@@ -2815,7 +2815,6 @@ int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 			       size_t framelen, uint32_t freq, bool hostapd)
 {
 	struct blob_buf bb = {};
-	//char *name = calloc(1, 2000);
 	char name[128] = {0};
 	uint32_t id;
 	int ret = 0;
@@ -2852,7 +2851,7 @@ int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 	blobmsg_add_string(&bb, "dst", macstr);
 	if (freq)
 		blobmsg_add_u32(&bb, "freq", freq);
-	blobmsg_add_u32(&bb, "wait", 10000);
+	blobmsg_add_u32(&bb, "wait", 2000);
 
 	blobmsg_add_string(&bb, "frame", buf);
 	ret = ubus_invoke(ubus_ctx, id, "send_action", bb.head, NULL, NULL, 2 * 1000);
