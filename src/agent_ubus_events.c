@@ -1001,7 +1001,6 @@ static void process_sta_action_evt(struct agent *a,
 	};
 	char mac_str[18] = {0};
 	uint8_t bbss_addr[6] = {0};
-	struct netif_bk *bk;
 	char *framestr;
 	uint8_t *frame;
 	int len = 0;
@@ -1017,10 +1016,6 @@ static void process_sta_action_evt(struct agent *a,
 	if (!hwaddr_aton(mac_str, bbss_addr))
 		return;
 
-	bk = agent_get_bsta_by_ifname(a, ifname);
-	if (!bk)
-		return;
-
 	framestr = (char *)blobmsg_data(data[1]);
 
 	len = strlen(framestr);
@@ -1032,45 +1027,6 @@ static void process_sta_action_evt(struct agent *a,
 	if (!strtob(framestr, len, frame)) {
 		free(frame);
 		return;
-	}
-
-	if (*frame == 0x09 || *frame == 0x04) {
-		uint8_t *ptr = frame;
-
-		ptr++;
-
-		if (*ptr == 0x04) {
-			struct wifi_radio_element *r;
-			uint8_t channel = 0;
-			uint8_t opclass = 0;
-
-			ptr += 2;
-			opclass = *ptr;
-
-			ptr++;
-			channel = *ptr;
-
-			r = agent_get_radio_with_ifname(a, ifname);
-			if (!r) {
-				free(frame);
-				return;
-			}
-
-			if (is_channel_supported_by_radio(r, opclass, channel)) {
-				dbg("|%s:%d| bsta %s supports new "\
-					 "channel, no action required\n",
-					 __func__, __LINE__, bk->ifname);
-				free(frame);
-				return;
-			}
-
-			bk = agent_get_netif_bk_with_channel(a, opclass, channel);
-			if (bk) {
-				dynbh_bsta_swap_to_link(a, bk->ifname);
-				agent_config_reload(a);
-			} else
-				dynbh_bsta_enable_all(a);
-		}
 	}
 
 	free(frame);
