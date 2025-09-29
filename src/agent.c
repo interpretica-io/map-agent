@@ -2833,8 +2833,7 @@ void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	    /* do not assign bssids to MLD netdev or affiliated STAs
 	     * TODO: assign MLD bssid once supported by wireless config
 	     */
-	    && (!bk->is_affiliated_sta && !bk->cfg->is_mld_netdev
-	       && re->state == AUTOCFG_HEARTBEAT)
+	    && (!bk->is_affiliated_sta && !bk->cfg->is_mld_netdev)
 #endif
 	    ) {
 		wifi_set_iface_bssid(bk, bssid);
