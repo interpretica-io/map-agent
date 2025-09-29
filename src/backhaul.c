@@ -585,6 +585,41 @@ void agent_check_bsta_connections(struct agent *a)
 	a->connected = connected;
 }
 
+void dynbh_dhcp_renew(struct agent *a)
+{
+	char file[256] = {0};
+	size_t buflen;
+	char *newline;
+	uint8_t *buf;
+	uint32_t pid;
+	int ret;
+
+	snprintf(file, sizeof(file), "/var/run/udhcpc-%s.pid", a->cfg.al_bridge);
+	ret = readfrom_configfile(file, &buf, &buflen);
+	if (ret) {
+		dbg("%s: udhcpc pidfile missing: %s\n", __func__, file);
+		return;
+	}
+
+	if (buflen == 0) {
+		dbg("%s: pidfile %s is empty empty\n", __func__, file);
+		return;
+	}
+
+	newline = strchr((char *)buf, '\n');
+	if (newline)
+		*newline = '\0';
+
+	pid = strtoul((char *)buf, NULL, 10);
+	if (pid == 0) {
+		warn("%s: error reading pid\n", __func__);
+		return;
+	}
+
+	kill(pid, SIGUSR2);
+	kill(pid, SIGUSR1);
+	trace("%s: triggered SIGUSR2 and SIGUSR1 to udhcpc (pid:%u)\n", __func__, pid);
+}
 
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 {
@@ -623,6 +658,7 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 			}
 
 			wifi_mod_bridge(a, bk, true);
+			dynbh_dhcp_renew(a);
 		}
 	} else {
 		if (if_isbridge_interface(ifname)) {
