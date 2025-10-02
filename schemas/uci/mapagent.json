@@ -128,6 +128,34 @@
                     "required": "no",
                     "default": false,
                     "description": "If set, will not set 'hidden' option for backhaul BSS' when writing to the wireless config."
+                },
+                {
+                    "name": "backhaul_override",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Override backhaul configuration for controller initiated backhaul steering"
+                },
+                {
+                    "name": "off_channel_monitor",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Enable off-channel monitoring"
+                },
+                {
+                    "name": "partial_wifi_reload",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Enable partial WiFi reload. When enabled (requires CHECK_PARTIAL_WIFI_RELOAD compile flag), only reload specific WiFi parameters (SSID, PSK) instead of full reload for AP autoconfiguration changes"
+                },
+                {
+                    "name": "mld_prefix",
+                    "type": "string",
+                    "required": "no",
+                    "default": "mld",
+                    "description": "Prefix for MLD interface names"
                 }
             ]
         },
@@ -163,6 +191,13 @@
                     "required": "no",
                     "default": false,
                     "description": "Enforce local controller. If set, the device will not be configurable by a non-local controller. If set, it also enables autostart"
+                },
+                {
+                    "name": "mode",
+                    "type": "string",
+                    "required": "no",
+                    "default": "auto",
+                    "description": "Controller selection mode for persistent controller feature. Possible values: 'auto', 'disabled', 'controller'"
                 },
                 {
                     "name": "id",
@@ -236,7 +271,7 @@
                 },
                 {
                     "name": "steer_policy",
-                    "type": "unteger",
+                    "type": "integer",
                     "required": "no",
                     "default": "0",
                     "description": "Steer policy to be used. 0 = Agent Initiated Steering Disallowed, 1 = Agent Initiated RCPI-based Steering Mandated, 2 = Agent Initiated RCPI-based Steering Allowed"
@@ -277,6 +312,13 @@
                     "description": "Include Associated STA Link Metrics TLV in AP Metrics Response"
                 },
                 {
+                    "name": "include_wifi6_sta_status",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "include Associated Wi-Fi 6 STA Status Report TLV in the AP metrics response."
+                },
+                {
                     "name": "rcpi_hysteresis_margin",
                     "type": "integer",
                     "required": "no",
@@ -291,11 +333,18 @@
                     "description": "Utilization threshold at which the agent will start sending unsolicited metric reporting to controller. 0 means do not report"
                 },
                 {
-                    "name": "include_wifi6_sta_status",
-                    "type": "boolean",
+                    "name": "ifprefix",
+                    "type": "string",
                     "required": "no",
-                    "default": false,
-                    "description": "include Associated Wi-Fi 6 STA Status Report TLV in the AP metrics response."
+                    "default": "",
+                    "description": "Interface name prefix pattern for this radio. Supports patterns with '%' placeholder (e.g., 'wl%', 'ra%', 'wlan%_') for interface name generation"
+                },
+                {
+                    "name": "punct_bitmap",
+                    "type": "string",
+                    "required": "no",
+                    "default": "",
+                    "description": "WiFi 7 preamble puncturing bitmap. 4-character hex string where each bit represents a 20MHz subchannel: bit 0 = punctured (disabled), bit 1 = active. LSB maps to lowest frequency subchannel. Examples for 80MHz: 'FFFF' = no puncturing, 'FFFE' = lowest 20MHz punctured, 'FFF7' = highest 20MHz punctured"
                 }
             ]
         },
@@ -312,6 +361,13 @@
                     "description": "Interface name of backhaul station interface"
                 },
                 {
+                    "name": "device",
+                    "type": "string",
+                    "required": "yes",
+                    "default": "",
+                    "description": "Radio on which the interface is operating"
+                },
+                {
                     "name": "band",
                     "type": "integer",
                     "required": "yes",
@@ -319,11 +375,11 @@
                     "description": "Frequency of the interface"
                 },
                 {
-                    "name": "device",
+                    "name": "enabled",
                     "type": "string",
-                    "required": "yes",
-                    "default": "",
-                    "description": "Radio on which the interface is operating"
+                    "required": "no",
+                    "default": null,
+                    "description": "An option used by map-agent to maintain which backhaul STAs should be enabled upon dynamic backhaul link upgrade"
                 },
                 {
                     "name": "onboarded",
@@ -333,25 +389,11 @@
                     "description": "Whether WPS credentials have successfully been received over the interface"
                 },
                 {
-                    "name": "priority",
-                    "type": "integer",
-                    "required": "no",
-                    "default": "2",
-                    "description": "Priority of the backhaul with respect to other backhaul STAs. The lower the better."
-                },
-                {
                     "name": "ssid",
                     "type": "string",
                     "required": "no",
                     "default": null,
                     "description": "SSID provided with the WPS M8 credentials, will be used for the backhaul connection"
-                },
-                {
-                    "name": "encryption",
-                    "type": "string",
-                    "required": "no",
-                    "default": null,
-                    "description": "Encryption provided with the WPS m8 credentials, will be used for the backhaul connection"
                 },
                 {
                     "name": "key",
@@ -361,6 +403,13 @@
                     "description": "Key provided with the WPS M8 credentials, will be used for the backhaul connection"
                 },
                 {
+                    "name": "encryption",
+                    "type": "string",
+                    "required": "no",
+                    "default": null,
+                    "description": "Encryption provided with the WPS m8 credentials, will be used for the backhaul connection"
+                },
+                {
                     "name": "bssid",
                     "type": "string",
                     "required": "no",
@@ -368,11 +417,18 @@
                     "description": "BSSID to which the connection occured"
                 },
                 {
-                    "name": "enabled",
-                    "type": "string",
+                    "name": "priority",
+                    "type": "integer",
                     "required": "no",
-                    "default": null,
-                    "description": "An option used by map-agent to maintain which backhaul STAs should be enabled upon dynamic backhaul link upgrade"
+                    "default": "2",
+                    "description": "Priority of the backhaul with respect to other backhaul STAs. The lower the better."
+                },
+                {
+                    "name": "is_mld",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Indicates whether this is the netdev"
                 },
                 {
                     "name": "mld_id",
@@ -410,6 +466,27 @@
                     "description": "Radio of which the interface belongs"
                 },
                 {
+                    "name": "btm_retry",
+                    "type": "integer",
+                    "required": "no",
+                    "default": "3",
+                    "description": "Number of BTM request retries"
+                },
+                {
+                    "name": "btm_retry_secs",
+                    "type": "integer",
+                    "required": "no",
+                    "default": "5",
+                    "description": "Time in seconds between BTM retries"
+                },
+                {
+                    "name": "assoc_ctrl_secs",
+                    "type": "integer",
+                    "required": "no",
+                    "default": "60",
+                    "description": "Duration in seconds for association control"
+                },
+                {
                     "name": "ssid",
                     "type": "string",
                     "required": "no",
@@ -431,6 +508,13 @@
                     "description": "Encryption for the SSID"
                 },
                 {
+                    "name": "enabled",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": true,
+                    "description": "Whether the AP should be enabled. If vendor extensions are compiled in enabled=0 maps to disabled=1 in wireless config."
+                },
+                {
                     "name": "vid",
                     "type": "integer",
                     "required": "no",
@@ -445,18 +529,18 @@
                     "description": "Human readable interface type. Backhaul (multi_ap=1), fronthaul (multi_ap=2) or combined (multi_ap=3)"
                 },
                 {
-                    "name": "enabled",
-                    "type": "boolean",
-                    "required": "no",
-                    "default": true,
-                    "description": "Whether the AP should be enabled. If vendor extensions are compiled in enabled=0 maps to disabled=1 in wireless config."
-                },
-                {
                     "name": "disallow_bsta_profile",
                     "type": "list",
                     "required": "no",
                     "default": "",
                     "description": "Disallow backhaul station connections of a certain profile."
+                },
+                {
+                    "name": "disallow_assoc",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": false,
+                    "description": "Disallow association to this AP"
                 },
                 {
                     "name": "mld_id",
