@@ -4292,6 +4292,7 @@ static int agent_init_interfaces(struct agent *a)
 	struct dpp_chirp *u = NULL;
 #endif
 #if (EASYMESH_VERSION >= 6)
+	struct mld_credential *mldcred = NULL;
 	struct netif_mld *mld = NULL, *tmp;
 #endif
 
@@ -4316,6 +4317,16 @@ static int agent_init_interfaces(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
+	list_for_each_entry(mldcred, &cfg->mldlist, list) {
+		if (!agent_get_mld_by_ifname(a, mldcred->ifname)) {
+			mld = agent_alloc_mld(a, mldcred->ifname);
+			if (!mld)
+				warn("%s: failed to allocate mld:%s\n", __func__, mldcred->ifname);
+			else
+				mld->id = mldcred->id;
+		}
+	}
+
 	/* mark AP MLDs as disabled before fetching fresh data*/
 	list_for_each_entry(mld, &a->apmldlist, list)
 		mld->enabled = false;
