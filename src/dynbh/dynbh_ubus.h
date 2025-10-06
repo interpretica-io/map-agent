@@ -3,9 +3,17 @@
 
 #ifdef DYNBH
 #include <libubus.h>
+#include <libubox/blobmsg.h>
 
 struct agent;
 struct ethport;
+
+enum {
+	BACKHAUL_STATUS_TYPE,
+	__BACKHAUL_STATUS_MAX,
+};
+
+extern const struct blobmsg_policy backhaul_status_params[__BACKHAUL_STATUS_MAX];
 
 void i1905_addif(struct agent *a, struct ethport *port);
 void i1905_delif(struct agent *a, struct ethport *port);

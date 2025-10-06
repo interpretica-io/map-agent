@@ -2042,7 +2042,7 @@ int agent_publish_object(struct agent *a, const char *objname)
 #endif
 #endif
 #ifdef DYNBH
-		UBUS_METHOD_NOARG("backhaul", dynbhd_status),
+		UBUS_METHOD("backhaul", dynbhd_status, backhaul_status_params),
 #endif
 		UBUS_METHOD("log", log_cmd, log_cmd_params),
 	};
