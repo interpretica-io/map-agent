@@ -3566,7 +3566,8 @@ static void bk_toggle(struct agent *a, struct netif_bk *bk,
 {
 	/* connect */
 	if (!hwaddr_is_zero(bssid) && memcmp(bk->macaddr, bssid, 6)) {
-		dynbh_bsta_disable_lower_priority(a, bk->ifname);
+		if (if_nametoindex(bk->ifname) > 0)
+			dynbh_bsta_disable_lower_priority(a, bk->ifname);
 
 		/* checkt previously unconnected */
 		if (!bk->connected) {

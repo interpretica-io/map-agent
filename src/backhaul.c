@@ -164,6 +164,11 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 		if (!bk->cfg->enabled || !bk->connected)
 			continue;
 
+#if (EASYMESH_VERSION >= 6)
+		if (best && best->is_affiliated_sta && bk->is_affiliated_sta)
+			continue;
+#endif
+
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
 
@@ -174,6 +179,10 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 		if (!bk->cfg->enabled || !bk->connected)
 			return best;
+
+		if (if_nametoindex(bk->ifname) == 0)
+			return best;
+
 		if (!best || (bk->cfg->priority <= best->cfg->priority))
 			best = bk;
 	}
