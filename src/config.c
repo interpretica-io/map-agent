@@ -388,6 +388,7 @@ int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 	set_value(ctx, pkg, section, "onboarded", "1", UCI_TYPE_STRING);
 
 	uci_commit(ctx, &pkg, false);
+	rv = 0;
 out_pkg:
 	uci_unload(ctx, pkg);
 out_uci:
@@ -1152,11 +1153,19 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 			struct netif_bkcfg *bk = NULL;
 
 			list_for_each_entry(bk, &cfg->bklist, list) {
+				int ret;
+
 				if (bk->band != out->band)
 					continue;
 
-				wifi_apply_iface_cfg(bk->name, auth_type_str,
+				ret = wifi_apply_iface_cfg(bk->name, auth_type_str,
 							ssid, network_key);
+				if (!ret) {
+					strncpy(bk->ssid, ssid, sizeof(bk->ssid) - 1);
+					strncpy(bk->key, network_key, sizeof(bk->key) - 1);
+					strncpy(bk->encryption, auth_type_str, sizeof(bk->encryption) - 1);
+					bk->onboarded = 1;
+				}
 			}
 		}
 	}
