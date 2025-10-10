@@ -428,14 +428,22 @@ void dpp_send_chirp(atimer_t *t)
 
 #ifdef ZEROTOUCH_DPP
 		if (a->zt.encoded_frame) {
-			uint8_t *frame = a->zt.encoded_frame;
-			size_t framelen = a->zt.encoded_framelen;
-
 #ifdef DEBUG
-			dump(frame, framelen, "AES-SIV ciphertext");
+			dump(a->zt.encoded_frame, a->zt.encoded_framelen, "Zereo-touch EVP KEY Encoded frame");
 #endif
 			wifi_ubus_ap_send_actframe(a->ubus_ctx, bk->ifname,
-						   bcast, frame, framelen,
+						   bcast, a->zt.encoded_frame,
+						   a->zt.encoded_framelen,
+						   freq, false);
+		}
+
+		if (a->zt.encoded_frame2) {
+#ifdef DEBUG
+			dump(a->zt.encoded_frame2, a->zt.encoded_framelen2, "Zero-touch Passphrase Encoded frame");
+#endif
+			wifi_ubus_ap_send_actframe(a->ubus_ctx, bk->ifname,
+						   bcast, a->zt.encoded_frame2,
+						   a->zt.encoded_framelen2,
 						   freq, false);
 		}
 #endif
