@@ -2192,8 +2192,13 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				memcpy(wps.key, apcfg->key, strlen(apcfg->key));
 				wps.keylen = strlen(apcfg->key);
 				wps.auth_type = get_encryption(apcfg->encryption);
+				wps.enc_type = WPS_ENCR_AES;
 				wps.band = re->band;
-				wps.mapie = apcfg->multi_ap;
+				wps.mapie = 0;
+				if (apcfg->multi_ap & 0x01)
+					wps.mapie |= BIT(6);
+				if (apcfg->multi_ap & 0x02)
+					wps.mapie |= BIT(5);
 
 				apcfg = uci_apply_wps_credentials(&a->cfg, ap->ifname, re->name, &wps, &exts);
 				if (!apcfg) {
@@ -2247,6 +2252,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 	}
 
 	wifi_clean_torndown_ifaces(a);
+	agent_exec_platform_scripts("write_credentials");
 	return 0;
 }
 

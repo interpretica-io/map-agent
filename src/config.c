@@ -541,28 +541,26 @@ uint16_t get_encryption(char *sec)
 	uint16_t enc = 0;
 
 	if (!strncmp(sec, "sae-mixed", 9)) {
-		enc |= BIT(WIFI_SECURITY_WPA3PSK);
-		enc |= BIT(WIFI_SECURITY_WPA3PSK_T);
+		enc |= WPS_AUTH_WPA2PSK;
+		enc |= WPS_AUTH_SAE;
 	} else if (!strncmp(sec, "sae", 3)) {
-		enc |= BIT(WIFI_SECURITY_WPA3PSK);
+		enc |= WPS_AUTH_SAE;
 	} else if (!strncmp(sec, "psk-mixed", 9)) {
-		enc |= BIT(WIFI_SECURITY_WPAPSK);
-		enc |= BIT(WIFI_SECURITY_WPA2PSK);
+		enc |= WPS_AUTH_WPAPSK;
+		enc |= WPS_AUTH_WPA2PSK;
 	} else if (!strncmp(sec, "psk2", 4)) {
-		enc |= BIT(WIFI_SECURITY_WPA2PSK);
+		enc |= WPS_AUTH_WPA2PSK;
 	} else if (!strncmp(sec, "psk", 3)) {
-		enc |= BIT(WIFI_SECURITY_WPAPSK);
+		enc |= WPS_AUTH_WPAPSK;
 	} else if (!strncmp(sec, "wpa-mixed", 9)) {
-		enc |= BIT(WIFI_SECURITY_WPA);
-		enc |= BIT(WIFI_SECURITY_WPA2);
+		enc |= WPS_AUTH_WPA;
+		enc |= WPS_AUTH_WPA2;
 	} else if (!strncmp(sec, "wpa2", 4)) {
-		enc |= BIT(WIFI_SECURITY_WPA2);
+		enc |= WPS_AUTH_WPA2;
 	} else if (!strncmp(sec, "wpa", 3)) {
-		enc |= BIT(WIFI_SECURITY_WPA);
-	} else if (!strncmp(sec, "none", 4)) {
-		enc |= BIT(WIFI_SECURITY_NONE);
-	} else if (!strncmp(sec, "open", 4)) {
-		enc |= BIT(WIFI_SECURITY_NONE);
+		enc |= WPS_AUTH_WPA;
+	} else if (!strncmp(sec, "none", 4) || !strncmp(sec, "open", 4)) {
+		enc |= WPS_AUTH_OPEN;
 	}
 
 	return enc;
