@@ -383,7 +383,6 @@ struct netif_bk {
 	int dpp_ch_chirp_cnt;
 	int dpp_ch_chirp_idx;
 	struct dpp_chirp *dpp_cfg;
-	atimer_t dpp_do_chirp;
 #endif
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_sta;

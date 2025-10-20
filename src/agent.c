@@ -3473,7 +3473,9 @@ void netif_init_bsta(struct agent *a, struct netif_bk *bsta,
 				 struct netif_bkcfg *cfg)
 {
 	char objname[32] = {0};
-
+#if (EASYMESH_VERSION >= 2)
+	struct dpp_chirp *u = NULL;
+#endif
 	snprintf(objname, 31, "wifi.bsta.%s", cfg->name);
 	snprintf(bsta->ifname, sizeof(bsta->ifname), "%s", cfg->name);
 	bsta->cfg = cfg;
@@ -3487,6 +3489,13 @@ void netif_init_bsta(struct agent *a, struct netif_bk *bsta,
 		if (mldcred)
 			snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
 	}
+#endif
+#if (EASYMESH_VERSION >= 2)
+	u = dpp_chirp_by_ifname(&a->cfg, bsta->ifname);
+	if (u)
+		bsta->dpp_cfg = u;
+	else
+		bsta->dpp_cfg = NULL;
 #endif
 
 	bsta->obj_id = ubus_get_object(a->ubus_ctx, objname);
@@ -4289,9 +4298,6 @@ static int agent_init_interfaces(struct agent *a)
 	struct wifi_radio_element *re = NULL;
 	struct netif_apcfg *f = NULL;
 	struct netif_bkcfg *b = NULL;
-#if (EASYMESH_VERSION > 2)
-	struct dpp_chirp *u = NULL;
-#endif
 #if (EASYMESH_VERSION >= 6)
 	struct mld_credential *mldcred = NULL;
 	struct netif_mld *mld = NULL, *tmp;
@@ -4464,6 +4470,7 @@ static int agent_init_interfaces(struct agent *a)
 
 		/* TODO: some condition to avoid redundant re-init? */
 		netif_init_bsta(a, bn, b);
+
 #if (EASYMESH_VERSION >= 6)
 		if (b->mld_id)
 			bk_parser = parse_bstamld;
@@ -4492,21 +4499,6 @@ static int agent_init_interfaces(struct agent *a)
 		/* if bsta config has gone away free bstamld */
 		if (!agent_get_bsta_mld_credential(&a->cfg))
 			agent_clear_bsta_mld(a);
-	}
-#endif
-
-#if (EASYMESH_VERSION > 2)
-	list_for_each_entry(u, &cfg->chirplist, list) {
-		struct netif_bk *bn;
-
-		bn = agent_get_bsta_by_ifname(a, u->ifname);
-		if (bn) {
-			bn->dpp_cfg = u;
-
-			if (timer_remaining_ms(&bn->dpp_do_chirp) == -1) {
-				timer_set(&bn->dpp_do_chirp, 0);
-			}
-		}
 	}
 #endif
 
