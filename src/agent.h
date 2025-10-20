@@ -121,6 +121,7 @@ struct pref_neighbor {
 	uint8_t reg;
 	uint8_t channel;
 	uint8_t phy;
+	uint8_t reason;		/* MBO Transition Reason Code (Profile-2) */
 	struct list_head list;
 	/* to calculate preference */
 	uint32_t max_bwrate;	/* max possible downlink phy rate */

@@ -4592,7 +4592,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 }
 
 int agent_process_steer_request_tlv(void *agent,
-		struct tlv_steer_request *p, struct cmdu_buff *cmdu)
+		struct tlv_steer_request *p, struct cmdu_buff *cmdu, bool is_profile2)
 {
 	trace("agent: %s: --->\n", __func__);
 
@@ -4701,6 +4701,9 @@ int agent_process_steer_request_tlv(void *agent,
 		 * the Target BSS is transmitting Beacon frames.
 		 */
 		pref_arr[i].channel = data[offset++];
+		/* MBO Transition Reason Code (Profile-2 only) */
+		if (is_profile2)
+			pref_arr[i].reason = data[offset++];
 	}
 
 	/* Check src bssid present */
@@ -4828,18 +4831,16 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_steer_request *p = (struct tlv_steer_request *)
 			tv[CLIENT_STEERING_REQUEST_STEERING_REQUEST_IDX][0]->data;
 
-		ret = agent_process_steer_request_tlv(agent, p, cmdu);
+		ret = agent_process_steer_request_tlv(agent, p, cmdu, false);
 	}
 
 //#ifdef PROFILE2
 #if (EASYMESH_VERSION >= 2)
 	if (tv[CLIENT_STEERING_REQUEST_PROFILE2_STEERING_REQ_IDX][0]) {
-		/* TODO here we need to call the request transmission
-		 * for the STAs are Agile Multiband capable
-		 */
 		struct tlv_profile2_steer_request *p = (struct tlv_profile2_steer_request *)
 			tv[CLIENT_STEERING_REQUEST_PROFILE2_STEERING_REQ_IDX][0]->data;
-		UNUSED(p);
+
+		ret = agent_process_steer_request_tlv(agent, (struct tlv_steer_request *)p, cmdu, true);
 	}
 #endif
 //#endif
