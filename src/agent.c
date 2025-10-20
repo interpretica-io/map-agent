@@ -5648,6 +5648,7 @@ void run_agent(void *opts)
 #ifdef USE_LIBDPP
 	allmac_clean_table(&w->peer_table);
 	dpp_free_peer(w->dpp, w->own_peer);
+	timer_del(&w->dpp_periodic_pa);
 	free(w->pa_frame);
 	free(w->dpp);
 #endif
