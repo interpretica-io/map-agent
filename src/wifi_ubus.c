@@ -2863,7 +2863,7 @@ out:
 	return ret;
 }
 
-int wifi_ubus_ap_dpp_listen(struct ubus_context *ubus_ctx,
+int wifi_ubus_dpp_listen(struct ubus_context *ubus_ctx,
 			    const char *ifname, uint32_t freq, bool hostapd)
 {
 	struct blob_buf bb = {};
@@ -2895,7 +2895,7 @@ int wifi_ubus_ap_dpp_listen(struct ubus_context *ubus_ctx,
 	return ret;
 }
 
-int wifi_ubus_ap_dpp_stop_listen(struct ubus_context *ubus_ctx,
+int wifi_ubus_dpp_stop_listen(struct ubus_context *ubus_ctx,
 				 const char *ifname, bool hostapd)
 {
 	struct blob_buf bb = {};

@@ -394,7 +394,7 @@ void dpp_send_chirp(atimer_t *t)
 			continue;
 
 		if (!bk->cfg || !bk->dpp_cfg || bk->cfg->onboarded) {
-			err("%s: do not chirp on bsta %s\n", __func__, bk->ifname);
+			dbg("%s: do not chirp on bsta %s\n", __func__, bk->ifname);
 			continue;
 		}
 
@@ -415,8 +415,8 @@ void dpp_send_chirp(atimer_t *t)
 		}
 
 		if (bk->dpp_ch_chirp_cnt == 0) {
-			wifi_ubus_ap_dpp_stop_listen(a->ubus_ctx, bk->ifname, false);
-			wifi_ubus_ap_dpp_listen(a->ubus_ctx, bk->ifname, freq, false);
+			wifi_ubus_dpp_stop_listen(a->ubus_ctx, bk->ifname, false);
+			wifi_ubus_dpp_listen(a->ubus_ctx, bk->ifname, freq, false);
 		}
 
 		dbg("%s: Sending PA for bsta:%s freq:%u\n", __func__, bk->ifname,

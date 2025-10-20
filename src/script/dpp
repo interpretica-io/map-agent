@@ -93,15 +93,6 @@ EOF
 		hostapd_cli -i $ifname dpp_bootstrap_set $bi_id conf=map-${encryption} configurator=1 ssid=$ssid pass=$pass 2>&1 > /dev/null
 	}
 
-	dpp_listen() {
-		return # for some reason this breaks mapagent mode
-		ifname=$1
-		shift
-		freq=$@
-
-		wpa_cli -i $ifname dpp_listen $freq 2>&1 > /dev/null
-	}
-
 	dpp_csign_gen() {
 		ifname=$1
 		encryption=$2
@@ -124,22 +115,12 @@ EOF
 		esac
 	}
 
-
 	dpp_chirp() {
 		ifname=$1
 		num=$2
 
 		wpa_cli -i $ifname dpp_chirp own=1 $num 2>&1 > /dev/null
 	}
-
-	dpp_reload() {
-		echo test
-	}
-
-	dpp_cleanup() {
-		echo test
-	}
-
 
 	local func=$1
 	shift
@@ -149,11 +130,8 @@ EOF
 		del_uri_enrollee) dpp_dbg "del_uri_enrollee $@"; dpp_del_uri_enrollee $@;;
 		del_uri_en_controller) dpp_dbg "del_uri_en_controller $@"; dpp_del_uri_en_controller $@;;
 		set_bootstrap) dpp_dbg "set_bootstrap $@"; dpp_set_bootstrap $@;;
-		listen) dpp_dbg "listen $@"; dpp_listen $@;;
 		csign_gen) dpp_dbg "csign_gen $@"; dpp_csign_gen $@;;
 		chirp) dpp_dbg "chirp $@"; dpp_chirp $@;;
-		reload) dpp_dbg "reload $@"; dpp_reload $@;;
-		cleanup) dpp_dbg "cleanup $@"; dpp_cleanup $@;;
 		--help|help) dpp_usage;;
 		*) dpp_usage; exit 1;;
 	esac

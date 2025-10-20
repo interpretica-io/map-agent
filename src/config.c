@@ -3262,7 +3262,6 @@ static int agent_config_get_dpp_chirp(struct agent_config *a,
 	struct uci_option *tb[NUM_POLICIES];
 	const char *ifname;
 	struct dpp_chirp *uri;
-	bool has_chan = false;
 
 /*
 config dpp_chirp
@@ -3340,12 +3339,15 @@ config dpp_chirp
 		struct uci_element *xi;
 
 		uci_foreach_element(&tb[DPP_CHAN]->v.list, xi) {
+			if (uri->num_chan >= ARRAY_SIZE(uri->channel)) {
+				warn("%s: at most 16 channels can be used for chirping\n", __func__);
+				break;
+			}
 			uri->channel[uri->num_chan++] = atoi(xi->name);
-			has_chan = true;
 		}
 	}
 
-	if (!has_chan)
+	if (uri->num_chan == 0)
 		goto out_error;
 
 	return 0;
@@ -3353,8 +3355,6 @@ out_error:
 	clean_dpp_uri(uri);
 	return -1;
 }
-
-
 #endif
 
 #if (EASYMESH_VERSION >= 6)

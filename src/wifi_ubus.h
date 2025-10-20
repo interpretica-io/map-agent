@@ -113,9 +113,9 @@ int wifi_ubus_send_qos_map_conf(struct ubus_context *ubus_ctx, const char *ifnam
 int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 			       const char *ifname, uint8_t *dst, uint8_t *frame,
 			       size_t framelen, uint32_t freq, bool hostapd);
-int wifi_ubus_ap_dpp_listen(struct ubus_context *ubus_ctx,
+int wifi_ubus_dpp_listen(struct ubus_context *ubus_ctx,
 			    const char *ifname, uint32_t freq, bool hostapd);
-int wifi_ubus_ap_dpp_stop_listen(struct ubus_context *ubus_ctx,
+int wifi_ubus_dpp_stop_listen(struct ubus_context *ubus_ctx,
 				 const char *ifname, bool hostapd);
 #endif
 #endif

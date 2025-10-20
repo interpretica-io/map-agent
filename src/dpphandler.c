@@ -163,21 +163,21 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 			  uint16_t frametype, uint16_t framelen, uint8_t *frame)
 {
 	if (FRAME_IS_DPP_PUB_AF(frame + 1)) {
-		struct netif_bk *ap;
+		struct netif_bk *bk;
 		uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 		void *ev;
 		int ret;
 
 
-		ap = agent_get_bsta_by_ifname(a, ifname);
-		if (!ap)
+		bk = agent_get_bsta_by_ifname(a, ifname);
+		if (!bk)
 			return;
 
 		allmac_insert(&a->peer_table, src,
 				MAC_ENTRY_DPP_ENROLLEE,
-				(void *)ap);
+				(void *)bk);
 
-		ret = dpp_set_peer_private_data(a->dpp, bcast, ap);
+		ret = dpp_set_peer_private_data(a->dpp, bcast, bk);
 		if (ret)
 			return;
 
@@ -333,7 +333,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 	switch (ev) {
 	case DPP_EVENT_TX_FRAME: {
 		struct dpp_peer *peer = a->own_peer;
-		struct netif_bk *ap;
+		struct netif_bk *bk;
 
 		UNUSED(peer);
 
@@ -358,19 +358,19 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			return -1;
 		}
 
-		ap = dpp_get_peer_private_data(dpp, smac);
-		if (ap) {
+		bk = dpp_get_peer_private_data(dpp, smac);
+		if (bk) {
 			uint32_t freq = 0;
 
-			if (ap->dpp_cfg) {
-				int i = ap->dpp_ch_chirp_idx;
+			if (bk->dpp_cfg) {
+				int i = bk->dpp_ch_chirp_idx;
 
-				freq = channel_to_freq(ap->cfg->band,
-						       ap->dpp_cfg->channel[i]);
+				freq = channel_to_freq(bk->cfg->band,
+						       bk->dpp_cfg->channel[i]);
 
 			}
 			timer_set(&a->dpp_periodic_pa, 5 * 1000);
-			dpp_send_wifi_frame(a, ap->ifname, smac, frametype, frame,
+			dpp_send_wifi_frame(a, bk->ifname, smac, frametype, frame,
 					    freq, framelen);
 		} else {
 			struct cmdu_buff *cmdu;
@@ -382,7 +382,6 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 				agent_send_cmdu(a, cmdu);
 				cmdu_free(cmdu);
 			}
-
 		}
 		break;
 	}
