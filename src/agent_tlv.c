@@ -317,7 +317,12 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 
 	data = (struct tlv_profile2_ap_cap *) t->data;
 #if (EASYMESH_VERSION > 2)
-	data->caps |= STATS_UNIT_BYTE;
+	data->caps = STATS_UNIT_BYTE;
+	data->caps |= PRIORITIZATION_SUPPORTED;
+	data->caps |= TRAFFIC_SEPARATION_SUPPORTED;
+#ifdef USE_LIBDPP
+	data->caps |= DPP_ONBOARDING_SUPPORTED;
+#endif /* USE_LIBDPP */
 #else
 	data->unit = STATS_UNIT_BYTE;
 #endif
