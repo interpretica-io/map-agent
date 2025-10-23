@@ -3473,7 +3473,7 @@ void netif_init_bsta(struct agent *a, struct netif_bk *bsta,
 				 struct netif_bkcfg *cfg)
 {
 	char objname[32] = {0};
-#if (EASYMESH_VERSION >= 2)
+#if (EASYMESH_VERSION > 2)
 	struct dpp_chirp *u = NULL;
 #endif
 	snprintf(objname, 31, "wifi.bsta.%s", cfg->name);
@@ -3490,7 +3490,7 @@ void netif_init_bsta(struct agent *a, struct netif_bk *bsta,
 			snprintf(objname, 31, "wifi.bstamld.%s", mldcred->ifname);
 	}
 #endif
-#if (EASYMESH_VERSION >= 2)
+#if (EASYMESH_VERSION > 2)
 	u = dpp_chirp_by_ifname(&a->cfg, bsta->ifname);
 	if (u)
 		bsta->dpp_cfg = u;
