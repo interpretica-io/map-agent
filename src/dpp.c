@@ -398,6 +398,11 @@ void dpp_send_chirp(atimer_t *t)
 			continue;
 		}
 
+		if (bk->wps_active) {
+			dbg("%s: do not chirp on bsta %s while WPS is active\n", __func__, bk->ifname);
+			continue;
+		}
+
 		if (bk->dpp_ch_chirp_cnt >= DPP_CHIRP_PER_CHANNEL) {
 			bk->dpp_ch_chirp_cnt = 0;
 			bk->dpp_ch_chirp_idx++;
