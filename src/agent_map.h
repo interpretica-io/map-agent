@@ -260,6 +260,16 @@ enum client_capability_query_tlvs_order {
 };
 
 /**
+ * @enum link_metric_query_tlvs_order
+ * @brief specifies order of input TLVs and max number of different TLVs
+ */
+enum link_metric_query_tlvs_order {
+	LINK_METRIC_QUERY_TLV_IDX = 0,
+
+	LINK_METRIC_QUERY_NUM_OF_TLV_TYPES
+};
+
+/**
  * @enum link_metric_response_tlvs_order
  * @brief specifies order of output TLVs and max number of different TLVs
  */

@@ -155,7 +155,7 @@ struct cmdu_buff *agent_gen_higher_layer_response(struct agent *a,
 	/* query i1905d base CMDU */
 	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
 				       CMDU_TYPE_HIGHER_LAYER_RESPONSE,
-				       rx_cmdu->dev_ifname);
+				       rx_cmdu->dev_ifname, 0, NULL);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_HIGHER_LAYER_RESPONSE);
@@ -1293,7 +1293,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 
 	/* query i1905d base CMDU */
 	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
-				       CMDU_TYPE_TOPOLOGY_RESPONSE, ifname);
+				       CMDU_TYPE_TOPOLOGY_RESPONSE, ifname, 0, NULL);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
 				CMDU_TYPE_TOPOLOGY_RESPONSE);
@@ -1380,16 +1380,30 @@ error:
 }
 
 struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
-		uint8_t *origin, uint16_t mid)
+		uint8_t *origin, uint16_t mid,
+		uint8_t *neighbor, uint8_t query_type)
 {
 	struct cmdu_buff *resp = NULL;
+	char *argv[2] = {NULL, NULL};
+	char argv_buf[2][32];
+	int argc = 0;
 
-	/* query i1905d base CMDU */
+	/* Build argv to pass query parameters to ieee1905 stack */
+	snprintf(argv_buf[0], sizeof(argv_buf[0]), "%u", query_type);
+	argv[argc++] = argv_buf[0];
+
+	if (!hwaddr_is_zero(neighbor)) {
+		hwaddr_ntoa(neighbor, argv_buf[1]);
+		argv[argc++] = argv_buf[1];
+	}
+
+	/* Query i1905d base CMDU with parameters */
 	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
-				       CMDU_TYPE_LINK_METRIC_RESPONSE, NULL);
+				       CMDU_TYPE_LINK_METRIC_RESPONSE, NULL,
+				       argc, (const char **)argv);
 	if (!resp) {
 		dbg("No response from stack when generating 0x%04x\n",
-				CMDU_TYPE_LINK_METRIC_RESPONSE);
+		    CMDU_TYPE_LINK_METRIC_RESPONSE);
 		return NULL;
 	}
 
@@ -1399,6 +1413,9 @@ struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
 		cmdu_free(resp);
 		return NULL;
 	}
+
+	dbg("%s: Successfully built Link Metric Response (datalen=%u)\n",
+	    __func__, resp->datalen);
 
 	cmdu_set_mid(resp, mid);
 	memcpy(resp->origin, origin, 6);

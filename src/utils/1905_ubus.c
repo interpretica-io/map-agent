@@ -103,10 +103,12 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 					  uint32_t obj_id, uint16_t msg_type,
-					  char *ifname)
+					  char *ifname, int argc, const char **argv)
 {
 	struct blob_buf b = { 0 };
 	int ret = 0;
+	int i;
+	void *array;
 	struct buildcmdu_ctx ctx = {
 		.buff = NULL,
 		.status = -1,
@@ -121,6 +123,16 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 
 	if (ifname)
 		blobmsg_add_string(&b, "ifname", ifname);
+
+	/* Add args array if provided */
+	if (argc > 0 && argv) {
+		array = blobmsg_open_array(&b, "args");
+		for (i = 0; i < argc; i++) {
+			if (argv[i])
+				blobmsg_add_string(&b, NULL, argv[i]);
+		}
+		blobmsg_close_array(&b, array);
+	}
 
 	ret = ubus_invoke(ubus_ctx, obj_id, "buildcmdu",
 			b.head, ieee1905_ubus_buildcmdu_cb,

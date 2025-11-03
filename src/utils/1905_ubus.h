@@ -15,7 +15,7 @@ struct ubus_context;
 
 struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 					  uint32_t obj_id, uint16_t msg_type,
-					  char *ifname);
+					  char *ifname, int argc, const char **argv);
 int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx,
 				   uint32_t obj_id, uint8_t *origin,
 				   int frag_scheme);

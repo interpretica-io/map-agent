@@ -78,7 +78,8 @@ struct cmdu_buff *agent_gen_topology_query(struct agent *a, uint8_t *origin);
 struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 		uint16_t mid, char *ifname);
 struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
-		uint8_t *origin, uint16_t mid);
+		uint8_t *origin, uint16_t mid,
+		uint8_t *neighbor, uint8_t query_type);
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
 					    uint8_t *bssid, uint16_t reason);

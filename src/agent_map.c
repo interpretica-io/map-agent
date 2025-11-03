@@ -1195,16 +1195,47 @@ int handle_link_metric_query(void *agent, struct cmdu_buff *rx_cmdu,
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *resp;
 	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[LINK_METRIC_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
+	struct tlv_linkmetric_query *lq;
+	uint8_t nbr[6] = {0};
+	uint8_t query_type = LINKMETRIC_QUERY_TYPE_BOTH;
 	int ret;
 
-	resp = agent_gen_link_metric_response(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu));
-	if (!resp)
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		    map_error, map_strerror(map_error));
 		return -1;
+	}
+
+	if (!tv[LINK_METRIC_QUERY_TLV_IDX][0]) {
+		warn("%s: Missing Link Metric Query TLV\n", __func__);
+		return -1;
+	}
+
+	lq = (struct tlv_linkmetric_query *)tv[LINK_METRIC_QUERY_TLV_IDX][0]->data;
+	query_type = lq->query_type;
+
+	/* Extract neighbor MAC if specific neighbor requested */
+	if (lq->nbr_type == LINKMETRIC_QUERY_NEIGHBOR_SPECIFIC)
+		memcpy(nbr, lq->nbr_macaddr, 6);
+
+	dbg("%s: gen response for " MACFMT "\n", __func__, MAC2STR(nbr));
+
+	resp = agent_gen_link_metric_response(a, rx_cmdu->origin,
+					      cmdu_get_mid(rx_cmdu),
+					      nbr, query_type);
+	if (!resp) {
+		warn("%s: Failed to generate Link Metric Response\n", __func__);
+		return -1;
+	}
 
 	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
 		        rx_cmdu->origin, resp->cdata, cmdu_size(resp),
 			CMDU_PRE_TX);
+
 	if (ret != CMDU_DROP) {
+		dbg("%s: Sending Link Metric Response to " MACFMT "\n",
+		    __func__, MAC2STR(rx_cmdu->origin));
 		agent_send_cmdu(a, resp);
 	} else {
 		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
