@@ -113,20 +113,53 @@ int agent_gen_ap_he_caps(struct agent *a, struct cmdu_buff *cmdu,
 }
 
 #if (EASYMESH_VERSION > 2)
+static void fill_wifi6_role(uint8_t *t_data, int *offset,
+		const struct agent_wifi_caps *caps_src,
+		uint8_t role_id, uint8_t *num_roles)
+{
+	struct wifi6_agent_role_other_caps *role_other_caps_data;
+	struct wifi6_agent_role *role_data;
+	uint8_t mcs_len;
+
+	if (!(caps_src->wifi_caps.valid & WIFI_CAP_HE_VALID))
+		return;
+
+	role_data = (struct wifi6_agent_role *)(t_data + *offset);
+	role_data->caps = caps_src->wifi6_cap.caps;
+	role_data->caps |= role_id << 6;
+
+	*offset += sizeof(role_data->caps);
+
+	mcs_len = caps_src->wifi6_cap.mcs_len;
+	if (mcs_len > 0) {
+		memcpy(role_data->mcs_nss_12, caps_src->wifi6_cap.mcs, mcs_len);
+		*offset += mcs_len;
+	}
+
+	role_other_caps_data = (struct wifi6_agent_role_other_caps *)(t_data + *offset);
+	role_other_caps_data->beamform_caps = caps_src->wifi6_cap.beamform_caps;
+	role_other_caps_data->max_mu_mimo_users = caps_src->wifi6_cap.max_mu_mimo_users;
+	role_other_caps_data->max_dl_ofdma_users = caps_src->wifi6_cap.max_dl_ofdma_users;
+	role_other_caps_data->max_ul_ofdma_users = caps_src->wifi6_cap.max_ul_ofdma_users;
+	role_other_caps_data->other_caps = caps_src->wifi6_cap.other_caps;
+
+	*offset += sizeof(struct wifi6_agent_role_other_caps);
+	(*num_roles)++;
+}
+
 int agent_gen_ap_wifi6_caps(struct agent *a,
 		struct cmdu_buff *cmdu, struct wifi_radio_element *radio)
 {
-	struct wifi6_agent_role_other_caps *role_other_caps_data;
 	struct tlv_ap_wifi6_caps *caps_data;
-	struct wifi6_agent_role *role_data;
-	uint8_t mcs_len = 0;
+	uint8_t num_roles = 0;
 	int offset = 0;
 	struct tlv *t;
 
-	if (!(radio->ap_caps.wifi_caps.valid & WIFI_CAP_HE_VALID))
+	if (!(radio->ap_caps.wifi_caps.valid & WIFI_CAP_HE_VALID) &&
+			!(radio->sta_caps.wifi_caps.valid & WIFI_CAP_HE_VALID))
 		return -1;
 
-	t = cmdu_reserve_tlv(cmdu, 48);
+	t = cmdu_reserve_tlv(cmdu, 64);
 	if (!t)
 		return -1;
 
@@ -136,38 +169,17 @@ int agent_gen_ap_wifi6_caps(struct agent *a,
 	memcpy(caps_data->ruid, radio->macaddr, sizeof(caps_data->ruid));
 	offset += sizeof(caps_data->ruid);
 
-	/* TODO: Currenlty only caps for AGENT_ROLE_AP are populated. */
-	/* Decide whether/how caps for backhaul STA role shall be provided. */
-	caps_data->num_roles = 1;
+	caps_data->num_roles = 0;
 	offset += sizeof(caps_data->num_roles);
 
-	role_data = (struct wifi6_agent_role *)(t->data + offset);
+	fill_wifi6_role(t->data, &offset, &radio->ap_caps, AGENT_ROLE_AP, &num_roles);
+	fill_wifi6_role(t->data, &offset, &radio->sta_caps, AGENT_ROLE_BH_STA, &num_roles);
 
-	role_data->caps = radio->ap_caps.wifi6_cap.caps;
-	role_data->caps |= AGENT_ROLE_AP << 6;
-
-	mcs_len = radio->ap_caps.wifi6_cap.mcs_len;
-	offset += sizeof(role_data->caps);
-
-	if (mcs_len > 0)
-		memcpy(role_data->mcs_nss_12, radio->ap_caps.wifi6_cap.mcs, mcs_len);
-
-	offset += mcs_len;
-
-	role_other_caps_data =
-		(struct wifi6_agent_role_other_caps *)(t->data + offset);
-
-	role_other_caps_data->beamform_caps = radio->ap_caps.wifi6_cap.beamform_caps;
-	role_other_caps_data->max_mu_mimo_users = radio->ap_caps.wifi6_cap.max_mu_mimo_users;
-	role_other_caps_data->max_dl_ofdma_users = radio->ap_caps.wifi6_cap.max_dl_ofdma_users;
-	role_other_caps_data->max_ul_ofdma_users = radio->ap_caps.wifi6_cap.max_ul_ofdma_users;
-	role_other_caps_data->other_caps = radio->ap_caps.wifi6_cap.other_caps;
-
-	offset += sizeof(struct wifi6_agent_role_other_caps);
+	caps_data->num_roles = num_roles;
 	t->len = offset;
 
 	if (cmdu_put_tlv(cmdu, t)) {
-		fprintf(stderr, "%s: error: cmdu_put_tlv()\n", __func__);
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
