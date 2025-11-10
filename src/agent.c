@@ -4325,7 +4325,9 @@ static int agent_init_interfaces(struct agent *a)
 
 #if (EASYMESH_VERSION >= 6)
 	list_for_each_entry(mldcred, &cfg->mldlist, list) {
-		if (!agent_get_mld_by_ifname(a, mldcred->ifname)) {
+		if ((mldcred->type == MLD_TYPE_BACKHAUL_BSS ||
+		    mldcred->type == MLD_TYPE_FRONTHAUL_BSS) &&
+		    !agent_get_mld_by_ifname(a, mldcred->ifname)) {
 			mld = agent_alloc_mld(a, mldcred->ifname);
 			if (!mld)
 				warn("%s: failed to allocate mld:%s\n", __func__, mldcred->ifname);
