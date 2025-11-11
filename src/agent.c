@@ -4431,6 +4431,9 @@ static int agent_init_interfaces(struct agent *a)
 		ubus_call_object_args(a->ubus_ctx, obj_id, &bb, "stats", parse_ap_stats, bss);
 		ubus_call_object_args(a->ubus_ctx, obj_id, &bb, "dump_beacon", parse_beacon_params, bss);
 		blob_buf_free(&bb);
+
+		if (fn->enabled)
+			timer_set(&fn->bss_timer, BSS_REFRESH_INTERVAL);
 	}
 
 	/** if AP is gone from config free it altogether
