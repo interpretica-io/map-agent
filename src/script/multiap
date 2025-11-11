@@ -1524,7 +1524,6 @@ reset() {
 		if [ -f /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap ]; then
 			. /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap
 		fi
-		/etc/init.d/mapcontroller start
 	fi
 
 	setup_conf > /dev/null 2>&1
@@ -1532,6 +1531,9 @@ reset() {
 	/etc/init.d/wifimngr start
 	wireless_reload
 	/etc/init.d/mapagent start > /dev/null 2>&1
+	if [ "$(uci -q get mapcontroller.controller.enabled)" = "1" -a -x /usr/sbin/mapcontroller ]; then
+		/etc/init.d/mapcontroller start
+	fi
 }
 
 
