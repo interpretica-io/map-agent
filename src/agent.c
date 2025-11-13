@@ -2887,6 +2887,53 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 	}
 }
 
+static void parse_radio_akm_list(struct agent_wifi_akm *akm_list, uint8_t *num,
+				struct blob_attr *msg)
+{
+	struct blob_attr *method;
+	int rem_methods;
+	uint32_t val;
+
+	memset(akm_list, 0, MAX_AKM_SUITES * sizeof(struct agent_wifi_akm));
+	*num = 0;
+
+	blobmsg_for_each_attr(method, msg, rem_methods) {
+		char *akm_str;
+
+		if (blobmsg_type(method) != BLOBMSG_TYPE_STRING)
+			continue;
+
+		if (*num >= MAX_AKM_SUITES)
+			break;
+
+		akm_str = blobmsg_data(method);
+		val = strtoul(akm_str, NULL, 16);
+
+		akm_list[*num].oui[0] = (val >> 24) & 0xFF;
+		akm_list[*num].oui[1] = (val >> 16) & 0xFF;
+		akm_list[*num].oui[2] = (val >>  8) & 0xFF;
+		akm_list[*num].type = (val >>  0) & 0xFF;
+
+		(*num)++;
+	}
+}
+
+static void parse_radio_ap_akms(struct ubus_request *req, int type,
+				struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+
+	parse_radio_akm_list(re->ap_akms, &re->num_ap_akms, msg);
+}
+
+static void parse_radio_sta_akms(struct ubus_request *req, int type,
+				 struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+
+	parse_radio_akm_list(re->sta_akms, &re->num_sta_akms, msg);
+}
+
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
@@ -2910,6 +2957,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[15] = { .name = "cac_methods", .type = BLOBMSG_TYPE_ARRAY },
 		[16] = { .name = "ap_caps", .type = BLOBMSG_TYPE_TABLE },
 		[17] = { .name = "sta_caps", .type = BLOBMSG_TYPE_TABLE },
+		[18] = { .name = "ap_akms", .type = BLOBMSG_TYPE_ARRAY },
+		[19] = { .name = "sta_akms", .type = BLOBMSG_TYPE_ARRAY },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)] = {0};
 	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
@@ -2983,6 +3032,12 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[17])
 		parse_radio_sta_caps(req, type, tb[17]);
+
+	if (tb[18])
+		parse_radio_ap_akms(req, type, tb[18]);
+
+	if (tb[19])
+		parse_radio_sta_akms(req, type, tb[19]);
 
 	agent_config_opclass(re);
 

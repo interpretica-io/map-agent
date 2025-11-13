@@ -4019,61 +4019,57 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 
 int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 {
-	struct tlv *tlv;
+	struct wifi_radio_element *re = NULL;
+	uint8_t num_akm_offset, num_akm;
 	uint8_t *data_ptr;
-	int i;
-	int len = 0;
+	struct tlv *tlv;
+	int i, offset = 0;
 
-	// todo: populate with real data
-	uint8_t num_bh_bss_akm_suite_selectors = 2;
-	uint8_t num_fh_bss_akm_suite_selectors = 2;
-
-	tlv = cmdu_reserve_tlv(frm, 100);
+	tlv = cmdu_reserve_tlv(frm, 256);
 	if (!tlv)
 		return -1;
+
 	tlv->type = MAP_TLV_AKM_SUITE_CAPS;
 	tlv->len = 0;
 
 	data_ptr = tlv->data;
 
-	*data_ptr = num_bh_bss_akm_suite_selectors;
-	len++;
+	/* -------- Backhaul (AP) AKMs -------- */
+	num_akm = 0;
+	num_akm_offset = offset;
+	data_ptr[offset++] = 0;
 
-	data_ptr += sizeof(num_bh_bss_akm_suite_selectors);
-
-	for (i = 0; i < num_bh_bss_akm_suite_selectors; ++i) {
-		struct akm_suite *suite_selector = (struct akm_suite *)data_ptr;
-
-		suite_selector->oui[0] = 0;
-		suite_selector->oui[1] = 1;
-		suite_selector->oui[2] = 2;
-		suite_selector->type = 3;
-
-		data_ptr += sizeof(*suite_selector);
-		len += sizeof(*suite_selector);
+	list_for_each_entry(re, &a->radiolist, list) {
+		for (i = 0; i < re->num_ap_akms; i++) {
+			memcpy(&data_ptr[offset], &re->ap_akms[i], 4);
+			offset += 4;
+			num_akm++;
+		}
 	}
 
-	*data_ptr = num_fh_bss_akm_suite_selectors;
-	len++;
+	data_ptr[num_akm_offset] = num_akm;
 
-	data_ptr += sizeof(num_fh_bss_akm_suite_selectors);
+	/* -------- Fronthaul (STA) AKMs -------- */
+	num_akm = 0;
+	num_akm_offset = offset;
+	data_ptr[offset++] = 0;
 
-	for (i = 0; i < num_fh_bss_akm_suite_selectors; ++i) {
-		struct akm_suite *suite_selector = (struct akm_suite *)data_ptr;
-
-		suite_selector->oui[0] = 0;
-		suite_selector->oui[1] = 1;
-		suite_selector->oui[2] = 2;
-		suite_selector->type = 3;
-
-		data_ptr += sizeof(*suite_selector);
-		len += sizeof(*suite_selector);
+	list_for_each_entry(re, &a->radiolist, list) {
+		for (i = 0; i < re->num_sta_akms; i++) {
+			memcpy(&data_ptr[offset], &re->sta_akms[i], 4);
+			offset += 4;
+			num_akm++;
+		}
 	}
 
-	tlv->len = len;
+	data_ptr[num_akm_offset] = num_akm;
 
-	if (cmdu_put_tlv(frm, tlv))
+	tlv->len = offset;
+
+	if (cmdu_put_tlv(frm, tlv)) {
+		dbg("%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
+	}
 
 	return 0;
 }
