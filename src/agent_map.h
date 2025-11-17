@@ -573,9 +573,6 @@ int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #if (EASYMESH_VERSION >= 3)
 int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif
-#if (EASYMESH_VERSION >= 4)
-int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n);
-#endif
 
 int agent_set_link_profile(struct agent *a, struct node *n,
 			   struct cmdu_buff *cmdu);

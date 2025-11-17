@@ -6253,17 +6253,6 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 }
 #endif
 
-#if (EASYMESH_VERSION >= 4)
-int handle_qos_management_notification(void *agent, struct cmdu_buff *cmdu, struct node *n)
-{
-	trace("%s:--->\n", __func__);
-
-	dbg("%s: handle QoS management request\n", __func__);
-	/* FIXME */
-	return 0;
-}
-#endif
-
 #if (EASYMESH_VERSION >= 6)
 int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
@@ -6491,9 +6480,6 @@ static const map_cmdu_handler_t agent_mapftable[] = {
 	[0x35] = handle_agent_list,
 #if (EASYMESH_VERSION >= 4)
 	/* hole */
-#endif
-#if (EASYMESH_VERSION >= 4)
-	[0x37] = handle_qos_management_notification,
 #endif
 #if (EASYMESH_VERSION >= 6)
 	[0x44] = handle_ap_mld_config_request,
