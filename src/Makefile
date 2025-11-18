@@ -53,13 +53,12 @@ AGENT_OBJS = \
 	qos.o \
 	scan.o \
 	unasta.o \
-	unasta.o \
 	dynbh/dynbh.o \
 	dynbh/dynbh_nl.o \
 	dynbh/dynbh_config.o \
 	dynbh/dynbh_ubus.o \
-	zt.o
-
+	zt.o \
+	mld.o
 
 ifneq (,$(findstring VENDOR_EXTENSION,$(CFLAGS)))
 AGENT_OBJS += extension.o

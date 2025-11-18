@@ -34,6 +34,9 @@
 #include "agent_map.h"
 #include "config.h"
 #include "unasta.h"
+#if (EASYMESH_VERSION >= 6)
+#include "mld.h"
+#endif
 #include "utils/1905_ubus.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
@@ -3675,12 +3678,16 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 			offset += 6;
 
 			if (smld->num_affiliated_sta > 0) {
-				/** conntime is not (yet) available for MLD dev
-				 *  use first affiliated STA conntime
-				 */
-				conntime = ((smld->affiliated_sta[0]->connected_ms / 1000) > 0xFFFF)
-					? 0xFFFF
-					: (smld->affiliated_sta[0]->connected_ms / 1000) & 0xFFFF;
+				struct sta *s;
+
+				s = agent_get_sta(a, smld->affiliated_sta[0]);
+				if (s) {
+					/** conntime is not (yet) available for MLD dev
+					 *  use first affiliated STA conntime
+					 */
+					conntime = ((s->connected_ms / 1000) > 0xFFFF)
+						? 0xFFFF : (s->connected_ms / 1000) & 0xFFFF;
+				}
 			}
 
 			/* conntime */
@@ -4230,8 +4237,8 @@ int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 	data = (struct tlv_assoc_wifi6_sta_status_report *)t->data;
 	memcpy(data->macaddr, s->macaddr, 6);
 #if (EASYMESH_VERSION >= 6)
-	if (s->is_affiliated_sta && s->mld)
-		memcpy(data->macaddr, s->mld->macaddr, 6);
+	if (s->is_affiliated_sta)
+		memcpy(data->macaddr, s->mld_macaddr, 6);
 #endif
 	offset += sizeof(*data);
 	/* TODO:
@@ -4535,7 +4542,6 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	list_for_each_entry(mld, &a->apmldlist, list) {
 		int ssid_len = strlen(mld->ssid);
-		struct netif_ap *ap = NULL;
 		int i;
 
 		/* AP MLD MAC Addr Valid */
@@ -4573,8 +4579,9 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 		t->data[offset++] = mld->num_affiliated_ap;
 		for (i = 0; i < mld->num_affiliated_ap; i++) {
 			struct wifi_radio_element *re = NULL;
-			ap = mld->affiliated_ap[i];
+			struct netif_ap *ap;
 
+			ap = agent_get_ap(a, mld->affiliated_ap[i]);
 			if (!ap || !ap->is_affiliated_ap)
 				continue;
 
@@ -4595,7 +4602,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 			offset += 6;
 
 			/* LinkID */
-			t->data[offset++] = ap->linkid;
+			t->data[offset++] = ap->mlo_link_id;
 
 			offset += 18; /* reserved */
 		}
@@ -4622,7 +4629,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	//struct mld_credential *mld = NULL;
 	int offset = 0;
 	uint8_t *num_aff_bstas;
-	struct bsta_mld *bsta = &a->bstamld;
+	struct bsta_mld *bstamld = a->bstamld;
 	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
@@ -4645,28 +4652,28 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	data->flag = 0;
 
 	/* bSTA_MLD_MAC_Addr */
-	if (!hwaddr_is_zero(bsta->macaddr)) {
-		memcpy(&t->data[offset], bsta->macaddr, 6);
+	if (!hwaddr_is_zero(bstamld->macaddr)) {
+		memcpy(&t->data[offset], bstamld->macaddr, 6);
 		data->flag |= BSTA_MLD_CONF_BSTA_MLD_ADDR_VALID;
 	}
 	offset += 6;
 
 	/* AP_MLD_MAC_Addr */
 	/* "addr of the AP MLD to which the bSTA MLD is associated" */
-	if (!hwaddr_is_zero(bsta->bssid)) {
-		memcpy(&t->data[offset], bsta->bssid, 6);
+	if (!hwaddr_is_zero(bstamld->bssid)) {
+		memcpy(&t->data[offset], bstamld->bssid, 6);
 		data->flag |= BSTA_MLD_CONF_AP_MLD_ADDR_VALID;
 	}
 	offset += 6;
 
 	/* STR/NSTR/EMLSR/EMLMR */
-	if (bsta->str_enabled)
+	if (bstamld->str_enabled)
 		caps_flag |= BSTA_MLD_CONFIG_STR;
-	if (bsta->nstr_enabled)
+	if (bstamld->nstr_enabled)
 		caps_flag |= BSTA_MLD_CONFIG_NSTR;
-	if (bsta->emlsr_enabled)
+	if (bstamld->emlsr_enabled)
 		caps_flag |= BSTA_MLD_CONFIG_EMLSR;
-	if (bsta->emlmr_enabled)
+	if (bstamld->emlmr_enabled)
 		caps_flag |= BSTA_MLD_CONFIG_EMLMR;
 
 	data->flag2 = caps_flag;
@@ -4677,20 +4684,21 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	/* numAffiliatedbSTAs */
 	num_aff_bstas = &t->data[offset];
-	*num_aff_bstas = bsta->num_affiliated_bsta;
+	*num_aff_bstas = bstamld->num_affiliated_bsta;
 	offset++;
 
 	if (*num_aff_bstas) {
 		int i;
 
 		for (i = 0; i < *num_aff_bstas; i++) {
-			struct netif_bk *affsta = bsta->affiliated_bsta[i];
 			struct wifi_radio_element *re;
+			struct netif_bk *bsta;
 
-			if (!affsta->cfg)
+			bsta = agent_get_bsta(a, bstamld->affiliated_bsta[i]);
+			if (!bsta || !bsta->cfg)
 				continue;
 
-			re = agent_get_radio_by_band(a, affsta->cfg->band);
+			re = agent_get_radio_by_band(a, bsta->cfg->band);
 			if (!re)
 				continue;
 
@@ -4703,7 +4711,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 			offset += 6;
 
 			/* Affilated_bSTA_MAC_Addr */
-			memcpy(&t->data[offset], affsta->macaddr, 6);
+			memcpy(&t->data[offset], bsta->macaddr, 6);
 			offset += 6;
 
 			/* reserved */
@@ -4803,7 +4811,7 @@ int agent_gen_affiliated_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 	struct tlv *t;
 	int ret;
 
-	if (!wifi_is_affiliated_ap(a, bss->bssid))
+	if (!is_affiliated_ap(a, bss->bssid))
 		return 0;
 
 	t = cmdu_reserve_tlv(frm, sizeof(*data));
@@ -4907,7 +4915,11 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 	offset += 1;
 
 	for (i = 0; i < mld->num_affiliated_sta; i++) {
-		struct sta *s = mld->affiliated_sta[i];
+		struct sta *s;
+
+		s = agent_get_sta(a, mld->affiliated_sta[i]);
+		if (!s)
+			continue;
 
 		memcpy(&t->data[offset], s->bssid, 6);
 		offset += 6;

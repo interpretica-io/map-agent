@@ -44,6 +44,9 @@
 #endif
 #endif
 
+#if (EASYMESH_VERSION >= 6)
+struct bsta_mld;
+#endif
 struct blob_attr;
 
 #ifdef VENDOR_EXTENSION
@@ -190,6 +193,7 @@ struct wifi_bss_element {
 	uint32_t uptime;
 	uint64_t tx_packets;
 	uint64_t rx_packets;
+	uint64_t tx_error_packets;
 	uint64_t tx_ucast_bytes;
 	uint64_t rx_ucast_bytes;
 	uint64_t tx_mcast_bytes;
@@ -278,37 +282,6 @@ struct restrict_sta_entry {
 	struct list_head list;
 };
 
-#if (EASYMESH_VERSION >= 6)
-/* multi-link device */
-struct netif_mld {
-	uint8_t id;
-	char ifname[16];
-	int channel;
-	int bandwidth;
-	uint8_t macaddr[6];
-	char ssid[33];
-	char standard[32];
-	char radio_name[16];
-	bool enabled;
-	bool torndown;
-	uint32_t obj_id;
-
-	bool ap_str_enabled;
-	bool ap_nstr_enabled;
-	bool ap_emlsr_enabled;
-	bool ap_emlmr_enabled;
-
-	struct agent *agent;
-	struct list_head stamldlist;
-
-	int num_affiliated_ap;
-#define MAX_AFFILIATED_AP_LINKS_NUM 14
-	struct netif_ap *affiliated_ap[MAX_AFFILIATED_AP_LINKS_NUM];
-
-	struct list_head list;
-};
-#endif
-
 /* fronthaul wifi (ap) interface */
 struct netif_ap {
 	char ifname[16];
@@ -354,8 +327,8 @@ struct netif_ap {
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_ap;
 	char mld_ifname[16];
-	uint32_t linkid;
-	struct netif_mld *mld;
+	uint32_t mlo_link_id;
+	uint8_t mld_macaddr[6];
 #endif
 	struct wifi_bss_element bss;
 
@@ -388,9 +361,8 @@ struct netif_bk {
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_sta;
 	char mld_ifname[16];
-	uint32_t linkid;
-	struct bsta_mld *mld;
-	bool is_mld_netdev;
+	uint32_t mlo_link_id;
+	uint8_t mld_macaddr[6];
 #endif
 	/* enum netif_type iftype; */
 	struct agent *agent;
@@ -416,44 +388,6 @@ struct netif_bk {
 	uint8_t blacklist_bssid[16][6];
 };
 
-#if (EASYMESH_VERSION >= 6)
-
-// struct used for client MLO STAs and own MLO bSTAs
-struct sta_mld {
-#define MAX_AFFILIATED_STA_LINKS_NUM 14
-	uint8_t macaddr[6];
-	uint8_t bssid[6];
-
-	bool str_enabled;
-	bool nstr_enabled;
-	bool emlsr_enabled;
-	bool emlmr_enabled;
-
-	int num_affiliated_sta;
-	struct sta *affiliated_sta[MAX_AFFILIATED_STA_LINKS_NUM];
-
-	struct list_head list;
-};
-
-struct bsta_mld {
-#define MAX_AFFILIATED_BSTA_LINKS_NUM 14
-	uint8_t macaddr[6];
-	uint8_t bssid[6];
-	char ifname[16];
-
-	struct netif_bk bk;
-
-	bool str_enabled;
-	bool nstr_enabled;
-	bool emlsr_enabled;
-	bool emlmr_enabled;
-
-	int num_affiliated_bsta;
-	struct netif_bk *affiliated_bsta[MAX_AFFILIATED_BSTA_LINKS_NUM];
-
-	struct list_head list;
-};
-#endif
 
 enum rcpi_state {
 	RCPI_STATE_UNKNOWN,
@@ -467,7 +401,7 @@ struct sta {
 #if (EASYMESH_VERSION >= 6)
 	bool is_affiliated_sta;
 	uint8_t mlo_link_id;
-	struct sta_mld *mld;
+	uint8_t mld_macaddr[6];
 	uint8_t ruid[6];
 #endif
 	uint32_t caps;                  /** capability bitmap */
@@ -967,10 +901,14 @@ struct agent {
 	struct list_head apmldlist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
 	uint8_t bsta_mld_cfg_sha256[SHA256_LENGTH];
-	bool has_bstamld;
-	struct bsta_mld bstamld;
+	struct bsta_mld *bstamld; /* not set if no bstamld configured */
 #endif
 };
+
+
+/* todo: make static again after ubus api format is synced */
+void parse_ap_stats(struct ubus_request *req, int type,
+		struct blob_attr *msg);
 
 
 int agent_subscribe_for_cmdus(struct agent *a);
@@ -1047,7 +985,6 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 bool agent_may_enable_fhs(struct agent *a);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr);
-struct netif_mld *agent_get_mld_by_ifname(struct agent *a, const char *ifname);
 
 int wifi_radio_scan_req(struct agent *a, struct wifi_radio_element *re,
 			       const char *ssid, int num_opclass,
@@ -1080,30 +1017,6 @@ void parse_bk(struct ubus_request *req, int type,
 		struct blob_attr *msg);
 
 int agent_switch_according_to_pref(struct agent *a);
-#if (EASYMESH_VERSION >= 6)
-bool wifi_is_affiliated_ap(struct agent *a, uint8_t *bssid);
-const char *wifi_ifname_to_mld(struct agent *a, char *ifname);
-bool agent_radio_support_ap_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
-bool agent_radio_support_bsta_wifi7(struct wifi7_radio_capabilities *wifi7_caps);
-int wifi_sta_mld_del_bsta(struct agent *a, struct netif_bk *bk);
-void parse_bstamld(struct ubus_request *req, int type,
-		struct blob_attr *msg);
-struct sta_mld *agent_get_stamld(struct agent *a, uint8_t *macaddr);
-struct sta_mld *agent_alloc_stamld(struct agent *a, struct netif_mld *mld,
-				    uint8_t *macaddr);
-bool agent_is_sta_in_sta_mld(struct agent *a, struct sta_mld *mld,
-			     uint8_t *macaddr);
-int wifi_sta_mld_del_sta(struct agent *a, struct sta *s);
-void agent_clean_affiliated_bsta_mld(struct bsta_mld *mld);
-void agent_free_bsta_mld(struct agent *a);
-void clear_apmldlist(struct agent *a);
-#endif
-struct sta *wifi_add_sta(struct agent *a, const char *ifname,
-		unsigned char *macaddr);
-int wifi_del_sta(struct agent *a, const char *ifname,
-		uint8_t *macaddr);
-int wifi_topology_notification(struct agent *agent, struct sta *s,
-		char *ifname, uint8_t assoc_event, uint16_t reason);
 struct sta *agent_get_sta(struct agent *a, uint8_t *mac);
 
 struct wifi_radio_element *agent_get_radio_by_band(struct agent *a,
@@ -1135,4 +1048,13 @@ int agent_reset_stack(struct agent *a);
 int wifiagent_ubus_reset_stack(struct ubus_context *ctx, struct ubus_object *obj,
 		struct ubus_request_data *req);
 
+struct sta *wifi_add_sta(struct agent *a, const char *ifname,
+               unsigned char *macaddr);
+int wifi_del_sta(struct agent *a, const char *ifname,
+               uint8_t *macaddr);
+int wifi_topology_notification(struct agent *agent, struct sta *s,
+               char *ifname, uint8_t assoc_event, uint16_t reason);
+
+void bk_toggle(struct agent *a, struct netif_bk *bk,
+	       uint8_t *bssid, uint32_t freq);
 #endif /* AGENT_H */

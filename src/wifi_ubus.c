@@ -2298,7 +2298,6 @@ static int wifi_ubus_get_mld_sta_links(struct ubus_context *ubus_ctx, struct net
 		.status = -1,
 	};
 	struct blob_buf bb = {};
-	char mld_addr_str[18] = {};
 	char name[256] = {};
 	uint32_t id;
 	int ret;
@@ -2314,7 +2313,9 @@ static int wifi_ubus_get_mld_sta_links(struct ubus_context *ubus_ctx, struct net
 
 	blob_buf_init(&bb, 0);
 
-	if (mld_addr) {
+	if (mld_addr && !hwaddr_is_zero(mld_addr)) {
+		char mld_addr_str[18] = {};
+
 		hwaddr_ntoa(mld_addr, mld_addr_str);
 		blobmsg_add_string(&bb, "sta", mld_addr_str);
 		ctx.mld_macaddr = mld_addr;

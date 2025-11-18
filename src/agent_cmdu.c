@@ -30,6 +30,9 @@
 #include "agent_map.h"
 #include "agent_tlv.h"
 #include "config.h"
+#if (EASYMESH_VERSION >= 6)
+#include "mld.h"
+#endif
 #include "utils/1905_ubus.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
@@ -323,7 +326,9 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 				list_for_each_entry(smld, &mld->stamldlist, list) {
 
 					for (i = 0; i < smld->num_affiliated_sta; i++) {
-						s = smld->affiliated_sta[i];
+						s = agent_get_sta(a, smld->affiliated_sta[i]);
+						if (!s)
+							continue;
 
 						if (memcmp(s->bssid, bssid, 6))
 							continue;
@@ -347,14 +352,14 @@ struct cmdu_buff *agent_gen_ap_metrics_response(struct agent *a,
 						}
 
 						/* TODO: traffic stats are per-mld, today use first client statistics */
-						ret = agent_gen_assoc_sta_traffic_stats(a, frm, smld->macaddr, smld->affiliated_sta[0]);
+						ret = agent_gen_assoc_sta_traffic_stats(a, frm, smld->macaddr, s);
 						if (ret)
 							goto out;
 
 						if (rcfg->include_wifi6_sta_status &&
 						    a->cfg.map_profile > 2) {
 							/* TLV is sent only for SLO and MLD clients */
-							ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, smld->affiliated_sta[0]);
+							ret = agent_gen_assoc_wifi6_sta_status_report(a, frm, s);
 							if (ret)
 								goto out;
 						}
@@ -1177,8 +1182,8 @@ struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
 #if (EASYMESH_VERSION >= 6)
-	if (s->is_affiliated_sta && s->mld)
-		macaddr = s->mld->macaddr;
+	if (s->is_affiliated_sta)
+		macaddr = s->mld_macaddr;
 #endif
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_NOTIFICATION, &mid);
@@ -1224,14 +1229,22 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
 #if (EASYMESH_VERSION >= 6)
-	if (s->is_affiliated_sta && s->mld) {
-		macaddr = s->mld->macaddr;
+	if (s->is_affiliated_sta) {
+		struct sta_mld *smld;
+
+		macaddr = s->mld_macaddr;
 		ret = agent_gen_affiliated_sta_metrics(a, cmdu, s);
 		if (ret)
 			goto error;
 
 		/* TODO: overwrite s as STA traffic are currently only available on first link */
-		s = s->mld->affiliated_sta[0];
+		smld = agent_get_stamld(a, s->mld_macaddr);
+		if (!smld)
+			goto error;
+
+		s = agent_get_sta(a, smld->affiliated_sta[0]);
+		if (!s)
+			goto error;
 	}
 
 #endif
@@ -1335,8 +1348,6 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 #if (EASYMESH_VERSION >= 6)
 		/* Backhaul STA Radio Capabilities TLV */
 		list_for_each_entry(re, &a->radiolist, list) {
-			agent_radio_support_bsta_wifi7(&re->wifi7_caps);
-
 			ret = agent_gen_bk_sta_radio_cap_tlv(a, resp, re);
 			if (ret)
 				goto error;
@@ -1348,7 +1359,7 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 				goto error;
 
 		/* Backhaul STA MLD Configuration TLV */
-		if (a->has_bstamld)
+		if (a->bstamld)
 			agent_gen_bsta_mld_config(a, resp);
 
 		/* Associated STA MLD Configuration Report TLV */
@@ -1928,7 +1939,7 @@ struct cmdu_buff *agent_gen_bss_configuration_result(struct agent *a)
 			goto error;
 
 	/* Backhaul STA MLD Configuration TLV */
-	if (a->has_bstamld) {
+	if (a->bstamld) {
 		if (agent_gen_bsta_mld_config(a, result_cmdu))
 			goto error;
 	}

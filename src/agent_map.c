@@ -61,6 +61,9 @@
 #endif
 #include "extension.h"
 #include "scan.h"
+#if (EASYMESH_VERSION >= 6)
+#include "mld.h"
+#endif
 #include "timer_impl.h"
 #include "unasta.h"
 
@@ -1659,43 +1662,6 @@ int wifi_teardown_iface(const char *ifname)
 	return 0;
 }
 
-#if (EASYMESH_VERSION >= 6)
-int wifi_teardown_map_bsta_mld(struct agent *a, uint32_t band)
-{
-	struct wifi_radio_element *re = NULL;
-	char fmt[128] = {0};
-	const char *bandstr;
-
-	bandstr = band_to_str(band);
-	snprintf(fmt, sizeof(fmt), "teardown_bsta_mld %s", bandstr);
-	agent_exec_platform_scripts(fmt);
-
-	list_for_each_entry(re, &a->radiolist, list) {
-		if (!re->has_bsta || !re->bk.is_affiliated_sta)
-			continue;
-
-		if (!(re->bk.cfg->band & band))
-			continue;
-
-		re->bk.cfg->band &= ~band;
-
-		if (re->bk.cfg->band) {
-			break;
-		}
-
-#if 0
-		/* TODO: FIXME: proper MLD BSTA cleanup needed */
-		clean_bk(re->bk.cfg);
-		clear_bk(a, re->bk);
-		re->bk = NULL;
-#endif
-	}
-
-	agent_config_reload(a);
-	return 0;
-}
-#endif
-
 int wifi_teardown_map_ifaces_by_radio(struct agent *a, char *device)
 {
 	struct netif_apcfg *apcfg = NULL;
@@ -2068,36 +2034,6 @@ bool agent_is_ts_enabled(struct agent *a)
 
 #define RELOAD_TIMEOUT 5
 #if (EASYMESH_VERSION >= 6)
-static void mlo_update_id_in_configs(char *ifname, uint8_t mld_id)
-{
-	char mldname[16] = {0};
-	char idstr[4] = {0};
-
-	/* write empty string if mld id is not set */
-	if (mld_id) {
-		snprintf(idstr, sizeof(idstr), "%d", mld_id);
-		snprintf(mldname, sizeof(mldname), "mld%d", mld_id);
-	}
-
-	uci_set_wireless_interface_option("mapagent", "ap",
-				  "ifname", ifname,
-				  "mld_id", idstr);
-
-	uci_set_wireless_interface_option("wireless",
-				  "wifi-iface",
-				  "ifname", ifname,
-				  "mld", mldname);
-
-	uci_set_wireless_interface_option("mapagent", "ap",
-				  "ifname", ifname,
-				  "enabled", mld_id ? "1" : "0");
-
-	uci_set_wireless_interface_option("wireless",
-				  "wifi-iface",
-				  "ifname", ifname,
-				  "disabled", mld_id ? "0" : "1");
-}
-
 static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 {
 	trace("%s: --->\n", __func__);
@@ -2116,7 +2052,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		if (apcfg->mld_id) {
 			struct netif_ap *ap;
 
-			mlo_update_id_in_configs(apcfg->name, 0);
+			mld_set_config_id(apcfg->name, 0);
 			apcfg->mld_id = 0;
 			ap = agent_get_ap_by_ifname(a, apcfg->name);
 			if (ap)
@@ -2277,7 +2213,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				mld_complete = true;
 
 			/* Set mld_id/mld in ap/wifi-iface sections of cfg files */
-			mlo_update_id_in_configs(apcfg->name, id);
+			mld_set_config_id(apcfg->name, id);
 			apcfg->mld_id = id;
 		}
 	}
@@ -2332,7 +2268,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 			continue;
 
 		if (!re->bk.cfg->is_mld_netdev && re->bk.is_affiliated_sta)
-			wifi_sta_mld_del_bsta(a, &re->bk);
+			mld_del_bsta(a, &re->bk);
 	}
 
 	num_affiliated_bstas = tlv_data[offset++];
@@ -2409,7 +2345,6 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	return 0;
 }
 #endif
-
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
@@ -2674,7 +2609,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		ret = mlo_process_bsta_mld_config(a,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data);
 		if (ret)
-			wifi_teardown_map_bsta_mld(a, radio->band);
+			bstamld_teardown_band(a, radio->band);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 
@@ -2683,7 +2618,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	} else {
 		dbg("%s: Missing BSTA MLD config TLV, teardown\n",
 		    __func__);
-		wifi_teardown_map_bsta_mld(a, radio->band);
+		bstamld_teardown_band(a, radio->band);
 	}
 
 
@@ -6355,7 +6290,7 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 		if (ret) {
 			uint32_t band_all = BAND_2 | BAND_5 | BAND_6;
 
-			wifi_teardown_map_bsta_mld(a, band_all);
+			bstamld_teardown_band(a, band_all);
 		} else {
 			/* re-do all MLD configuration in case TLV has changed */
 			dbg("%s: MLD configuration changed, schedule reconfig\n",

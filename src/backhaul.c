@@ -21,6 +21,9 @@
 #include "agent.h"
 #include "agent_ubus.h"
 #include "config.h"
+#if (EASYMESH_VERSION >= 6)
+#include "mld.h"
+#endif
 #include "timer.h"
 #include "timeutils.h"
 #include "utils/debug.h"
@@ -174,8 +177,8 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 	}
 #if (EASYMESH_VERSION >= 6)
-	if (a->has_bstamld) {
-		struct netif_bk *bk = &a->bstamld.bk;
+	if (a->bstamld) {
+		struct netif_bk *bk = &a->bstamld->bk;
 
 		if (!bk->cfg->enabled || !bk->connected)
 			return best;
@@ -556,7 +559,7 @@ void agent_check_bsta_connections(struct agent *a)
 			continue;
 
 		if (bk->is_affiliated_sta)
-			cb = parse_bstamld;
+			cb = bstamld_parse;
 #endif
 		ubus_call_object(a->ubus_ctx, bk->obj_id, "status", cb, bk);
 	}
@@ -581,8 +584,8 @@ void agent_check_bsta_connections(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
-	if (a->has_bstamld) {
-		struct netif_bk *bk = &a->bstamld.bk;
+	if (a->bstamld) {
+		struct netif_bk *bk = &a->bstamld->bk;
 
 		agent_manage_bsta(a, bk);
 
@@ -691,8 +694,8 @@ bool agent_is_bsta_connected(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
-	if (a->has_bstamld) {
-		return a->bstamld.bk.connected;
+	if (a->bstamld) {
+		return a->bstamld->bk.connected;
 	}
 #endif
 
@@ -712,7 +715,7 @@ bool agent_is_bsta_onboarded(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
-	if (a->has_bstamld && a->bstamld.bk.cfg && a->bstamld.bk.cfg->onboarded) {
+	if (a->bstamld && a->bstamld->bk.cfg && a->bstamld->bk.cfg->onboarded) {
 		return true;
 	}
 #endif

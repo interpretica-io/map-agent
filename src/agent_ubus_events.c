@@ -25,6 +25,9 @@
 #ifdef EASYMESH_VENDOR_EXT
 #include "vendor.h"
 #endif
+#if (EASYMESH_VERSION >= 6)
+#include "mld.h"
+#endif
 
 #include <json-c/json_object.h>
 #include <json-c/json_tokener.h>
@@ -85,7 +88,7 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 			 * If we get event on mld netdev about channel
 			 * changes update all radios.
 			 */
-			if (agent_get_mld_by_ifname(a, ifname))
+			if (agent_get_apmld_by_ifname(a, ifname))
 				agent_update_radio_channels(a);
 #endif
 		return;
@@ -217,7 +220,7 @@ static void wifi_cac_event_handler(void *c, struct blob_attr *msg)
 	if (!radio) {
 #if (EASYMESH_VERSION >= 6)
 		/* If event reported on mld netdev */
-		if (agent_get_mld_by_ifname(a, ifname) &&
+		if (agent_get_apmld_by_ifname(a, ifname) &&
 		    (!strcmp(event, "cac-start") || !strcmp(event, "cac-end"))) {
 			radio = agent_get_radio_by_band(a, BAND_5);
 			if (!radio)
@@ -528,87 +531,6 @@ struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
 	return best;
 }
 
-#if (EASYMESH_VERSION >= 6)
-/* frame starting from payload, skipping header */
-int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
-		       uint8_t *assocframe, int framelen)
-{
-	uint8_t *ml;
-	uint8_t *ml_ctrl;
-	uint8_t type;
-	uint8_t presence_bmp[2];
-
-	bool linkid_info_present;
-	bool bss_param_chg_present;
-	bool medium_sync_present;
-	bool eml_caps_present;
-
-	bool mld_caps_ops_present;
-	uint8_t *common_info;
-	size_t pos;
-
-	ml = wifi_find_ie_ext(assocframe, framelen, IE_EXT_ML);
-	if (!ml) {
-		dbg("%s: frame did not include ML IE\n", __func__);
-		return -1;
-	}
-
-	ml_ctrl = ml + 3;
-	type = ml_ctrl[0] & 0x7;
-	presence_bmp[0] = (ml_ctrl[0] & 0xf0) >> 4;
-	presence_bmp[1] = ml_ctrl[1];
-
-	if (type != 0) {
-		dbg("%s: ML IE type non-zero\n", __func__);
-		return -1;
-	}
-
-	linkid_info_present = !!(presence_bmp[0] & 0x1);
-	bss_param_chg_present = !!(presence_bmp[0] & 0x2);
-	medium_sync_present = !!(presence_bmp[0] & 0x4);
-	eml_caps_present = !!(presence_bmp[0] & 0x8);
-
-	mld_caps_ops_present = !!(presence_bmp[1] & 0x1);
-	common_info = &ml_ctrl[2];
-	pos = 1;
-
-	pos += 6; /* skip apmld macaddr */
-
-	if (linkid_info_present)
-		pos += 1;
-
-	if (bss_param_chg_present)
-		pos += 1;
-
-	if (medium_sync_present)
-		pos += 2;
-
-	if (eml_caps_present) {
-		uint8_t *eml_caps = &common_info[pos];
-
-		stamld->emlsr_enabled = !!(eml_caps[0] & BIT(0)) ? true : false;
-		stamld->emlmr_enabled = !!(eml_caps[0] & BIT(7)) ? true : false;
-		pos += 2;
-	}
-
-	if (mld_caps_ops_present) {
-		uint8_t *mld_caps = &common_info[pos];
-		uint8_t max_simlinks = (mld_caps[0] & 0x0f);
-
-		//pos += 2;
-		if (max_simlinks >= 1) {
-			stamld->nstr_enabled = false;
-			stamld->str_enabled = true;
-		} else {
-			stamld->nstr_enabled = true;
-			stamld->str_enabled = false;
-		}
-	}
-
-	return 0;
-}
-#endif
-
 static void process_sta_con_dis_evt(struct agent *a,
 		bool add, char *name, struct blob_attr *frm_data)
 {
@@ -629,17 +551,16 @@ static void process_sta_con_dis_evt(struct agent *a,
 	};
 	struct blob_attr *data[ARRAY_SIZE(data_attr)];
 	uint8_t macaddr[6] = {0};
+	char ifname[16] = {0};
 	struct sta *s;
 #if (EASYMESH_VERSION >= 6)
 	uint8_t mlo_macaddr[6] = {0};
 	struct netif_ap *ap = NULL;
 	uint8_t bssid[6] = {0};
 #endif
-	char ifname[16] = {0};
 
-
-	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data,
-			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
+	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data, blobmsg_data(frm_data),
+			blobmsg_data_len(frm_data));
 
 	if (!data[0])
 		return;
@@ -653,14 +574,11 @@ static void process_sta_con_dis_evt(struct agent *a,
 			return;
 
 		ap = agent_get_ap(a, bssid);
-		if (!ap) {
-			/* could also do link-id check here? */
+		if (!ap)
 			return;
-		}
+
 		strncpy(ifname,	ap->ifname, sizeof(ifname) - 1);
 	}
-#else
-	strncpy(ifname,	name, sizeof(ifname) - 1);
 #endif
 
 #ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
@@ -668,68 +586,53 @@ static void process_sta_con_dis_evt(struct agent *a,
 		s = wifi_add_sta(a, ifname, macaddr);
 	else
 		s = agent_get_sta(a, macaddr);
+#else
+	s = agent_get_sta(a, macaddr);
+#endif
 	if (!s) {
 		dbg("%s: Failed to add STA or STA has already disconnected\n", __func__);
 		return;
 	}
-#endif
-
 #if (EASYMESH_VERSION >= 6)
 	/* Affiliated STA MAC in-case of MLO client*/
-	if (add && data[2] && data[3] && data[4]) {
-		uint8_t linkid = 0;
+	if (ap && add && data[2] && data[3] && data[4]) {
+		struct netif_mld *apmld;
+		uint8_t mlo_bssid[6] = {0};
+		uint8_t mlo_link_id = 0;
+		struct sta_mld *stamld;
 
-		linkid = (uint8_t) blobmsg_get_u32(data[4]);
+		mlo_link_id = (uint8_t) blobmsg_get_u32(data[4]);
 
-		if (ap && ap->mld) {
-			uint8_t mlo_bssid[6] = {0};
-			struct sta_mld *mld;
-			int num_sta = 0;
+		if (!hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr))
+			return;
 
-			if (!hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr))
-				return;
-			if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
-				return;
-			mld = agent_get_stamld(a, mlo_macaddr);
-			if (!mld) {
-				mld = agent_alloc_stamld(a, ap->mld, mlo_macaddr);
-				if (!mld) {
-					err("%s: Failed to allocate MLD:"MACFMT"\n", __func__, MAC2STR(mlo_macaddr));
-					return;
-				}
-			}
+		if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
+			return;
 
-			memcpy(mld->bssid, mlo_bssid, 6);
+		stamld = stamld_update(a, ap, mlo_macaddr, mlo_bssid,
+				    mlo_link_id, s);
+		if (!stamld)
+			return;
 
-			/* TODO: code is copy pasted from mlsta_update_sta_mld() */
-			num_sta = mld->num_affiliated_sta;
-
-			s->mld = mld;
-			s->is_affiliated_sta = true;
-			s->mlo_link_id = linkid;
-
-			if (!agent_is_sta_in_sta_mld(a, mld, macaddr) &&
-				num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
-				mld->affiliated_sta[num_sta] = s;
-				mld->num_affiliated_sta++;
-			}
-
-			if (s->assoc_frame && s->assoc_frame->len > 4) {
-				wifi_process_ml_ie(a, mld,
-					s->assoc_frame->frame + 4,
-					s->assoc_frame->len - 4);
-			}
+		if (s->assoc_frame && s->assoc_frame->len > 4) {
+			wifi_process_ml_ie(a, stamld,
+					   s->assoc_frame->frame + 4,
+					   s->assoc_frame->len - 4);
 		}
+
+		apmld = agent_get_apmld(a, mlo_bssid);
+		if (apmld)
+			apmld_refresh_stations(a, apmld);
 	}
 #endif
 
 #ifndef UNAUTHORIZED_STA_IN_ASSOCLIST
 	if (add)
 		wifi_topology_notification(a, s, ifname, 0x01 /* joined */,
-						0x00 /* success */);
+					   0x00 /* success */);
 	else {
 		wifi_topology_notification(a, s, ifname, 0x00 /* left */,
-						0x01 /* unspecified reason */);
+					   0x01 /* unspecified reason */);
 		wifi_del_sta(a, ifname, macaddr);
 	}
 #endif
@@ -1758,7 +1661,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		char *ifname = path + 11;
 		struct netif_mld *apmld;
 
-		apmld = agent_get_mld_by_ifname(a, ifname);
+		apmld = agent_get_apmld_by_ifname(a, ifname);
 		if (!apmld)
 			return;
 
@@ -1766,18 +1669,20 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		dbg("%s: wifi.apmld.%s object added is [%u]\n", __func__,
 		    apmld->ifname, apmld->obj_id);
 	} else if (!strncmp(path, "wifi.bstamld.", 13)) {
-		struct bsta_mld *bstamld = &a->bstamld;
+		struct bsta_mld *bstamld = a->bstamld;
 		char *ifname = path + 11;
 		int i;
 
-		if (!a->has_bstamld || strcmp(ifname, bstamld->ifname))
+		if (!bstamld || strcmp(ifname, bstamld->ifname))
 			return;
 
 
 		for (i = 0; i < bstamld->num_affiliated_bsta; i++) {
 			struct netif_bk *bsta;
 
-			bsta = bstamld->affiliated_bsta[i];
+			bsta = agent_get_bsta(a, bstamld->affiliated_bsta[i]);
+			if (!bsta)
+				continue;
 
 			bsta->obj_id = id;
 			dbg("%s: wifi.bstamld.%s update affiliated bsta [%s]"\
