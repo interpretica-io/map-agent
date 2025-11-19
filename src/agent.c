@@ -4929,7 +4929,8 @@ void run_agent(void *opts)
 	qos_rule_free_all(&w->qos_rules);
 #endif
 #if (EASYMESH_VERSION >= 6)
-	agent_clear_bsta_mld(w);
+	if (w->bstamld)
+		agent_clear_bsta_mld(w);
 	apmld_free_all(w);
 #endif
 	ubus_unregister_event_handler(ctx, &w->evh);
