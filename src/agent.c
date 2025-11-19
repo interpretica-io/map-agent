@@ -5274,13 +5274,14 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			blobmsg_add_macaddr(&bb, "bssid", bk->bssid);
 			blobmsg_add_string(&bb, "ssid", bk->ssid);
 			blobmsg_add_u32(&bb, "channel", bk->channel);
+#if (EASYMESH_VERSION >= 6)
 			blobmsg_add_u8(&bb, "is_affiliated_bsta", bk->is_affiliated_sta);
 			if (bk->is_affiliated_sta) {
 				blobmsg_add_string(&bb, "mld_ifname", bk->mld_ifname);
 				blobmsg_add_u32(&bb, "mlo_link_id", bk->mlo_link_id);
 				blobmsg_add_macaddr(&bb, "mld_macaddr", bk->mld_macaddr);
 			}
-
+#endif
 			b = blobmsg_open_table(&bb, "cfg");
 			blobmsg_add_string(&bb, "name", bk->cfg->name);
 			blobmsg_add_u8(&bb, "enabled", bk->cfg->enabled);
