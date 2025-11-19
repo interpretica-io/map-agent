@@ -151,11 +151,18 @@
                     "description": "Enable partial WiFi reload. When enabled (requires CHECK_PARTIAL_WIFI_RELOAD compile flag), only reload specific WiFi parameters (SSID, PSK) instead of full reload for AP autoconfiguration changes"
                 },
                 {
-                    "name": "mld_prefix",
+                    "name": "mld_ap_prefix",
                     "type": "string",
                     "required": "no",
                     "default": "mld",
-                    "description": "Prefix for MLD interface names"
+                    "description": "Prefix for MLD AP interface names"
+                },
+                {
+                    "name": "mld_sta_prefix",
+                    "type": "string",
+                    "required": "no",
+                    "default": "mld",
+                    "description": "Prefix for MLD STA interface names"
                 }
             ]
         },

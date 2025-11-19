@@ -305,7 +305,8 @@ struct agent_config {
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */
-	char mld_prefix[IFNAMSIZ - 1]; /* prefix + %1d */
+	char mld_ap_prefix[IFNAMSIZ - 1]; /* AP prefix + %1d */
+	char mld_sta_prefix[IFNAMSIZ - 1]; /* STA prefix + %1d */
 	atimer_t metric_report_timer;
 };
 

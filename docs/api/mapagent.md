@@ -413,7 +413,7 @@
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">mld_prefix</div>
+                      <div class="td_row_odd">mld_ap_prefix</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">string</div>
@@ -425,7 +425,24 @@
                       <div class="td_row_odd">mld</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">Prefix for MLD interface names</div>
+                      <div class="td_row_odd">Prefix for MLD AP interface names</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="td_row_even">
+                      <div class="td_row_even">mld_sta_prefix</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">string</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">no</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">mld</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">Prefix for MLD STA interface names</div>
                     </td>
                   </tr>
                 </tbody>

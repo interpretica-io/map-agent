@@ -1457,7 +1457,7 @@ int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid
 	if (!pkg)
 		return -1;
 
-	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_sta_prefix, id - 1);
 	snprintf(idstr, sizeof(idstr), "%d", id);
 	section = config_get_section(ctx, pkg, "bsta", "ifname", ifname);
 	if (!section) {
@@ -1589,7 +1589,9 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 
 	mld->type = type;
 
-	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u",
+		type == MLD_TYPE_BACKHAUL_STA ? cfg->mld_sta_prefix : cfg->mld_ap_prefix,
+		id - 1);
 	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname) - 1);
 
@@ -1666,7 +1668,9 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(mldname, sizeof(mldname), "mld%d", id);
-	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_prefix, id - 1);
+	snprintf(ifname, sizeof(ifname), "%s%1u",
+		strcmp(mode, "sta") == 0 ? cfg->mld_sta_prefix : cfg->mld_ap_prefix,
+		id - 1);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
@@ -2233,7 +2237,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_HIDE_BBSS,
 		A_BACKHAUL_OVERRIDE,
 		A_OFF_CHAN_MONITOR,
-		A_MLD_PREFIX,
+		A_MLD_AP_PREFIX,
+		A_MLD_STA_PREFIX,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2267,7 +2272,8 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
 		{ .name = "backhaul_override", .type = UCI_TYPE_STRING },
 		{ .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
-		{ .name = "mld_prefix", .type = UCI_TYPE_STRING },
+		{ .name = "mld_ap_prefix", .type = UCI_TYPE_STRING },
+		{ .name = "mld_sta_prefix", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2404,10 +2410,19 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_OFF_CHAN_MONITOR])
 		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);
 
-	if (tb[A_MLD_PREFIX])
-		strncpy(a->mld_prefix, tb[A_MLD_PREFIX]->v.string, sizeof(a->mld_prefix) - 1);
-	else
-		strncpy(a->mld_prefix, "wlan", sizeof(a->mld_prefix) - 1);
+	if (tb[A_MLD_AP_PREFIX]) {
+		strncpy(a->mld_ap_prefix, tb[A_MLD_AP_PREFIX]->v.string,
+				sizeof(a->mld_ap_prefix) - 1);
+	} else {
+		strncpy(a->mld_ap_prefix, "wlan", sizeof(a->mld_ap_prefix) - 1);
+	}
+
+	if (tb[A_MLD_STA_PREFIX]) {
+		strncpy(a->mld_sta_prefix, tb[A_MLD_STA_PREFIX]->v.string,
+				sizeof(a->mld_sta_prefix) - 1);
+	} else {
+		strncpy(a->mld_sta_prefix, "wlan", sizeof(a->mld_sta_prefix) - 1);
+	}
 
 	return 0;
 }
