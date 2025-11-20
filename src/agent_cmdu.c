@@ -1096,9 +1096,6 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 		re = NULL;
 		list_for_each_entry(re, &a->radiolist, list) {
 			agent_gen_ap_wifi6_caps(a, resp, re);
-#if (EASYMESH_VERSION >= 6)
-			agent_gen_eht_operations(a, resp);
-#endif
 		}
 
 		/* Device 1905 Layer Security Capability TLV */
@@ -1116,13 +1113,19 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 #if (EASYMESH_VERSION >= 6)
 	/* AKM Suite Capabilities TLV */
 	if (agent_gen_akm_suite_cap(a, resp)) {
-		err("%s: agent_gen_akm_suite_cap failed.\n", __func__);
+		warn("%s: agent_gen_akm_suite_cap failed.\n", __func__);
 		goto error;
 	}
 
 	/* Wi-Fi 7 Agent Capabilites TLV */
 	if (agent_gen_wifi7_agent_caps(a, resp)) {
-		err("%s: agent_gen_wifi7_agent_caps failed.\n", __func__);
+		warn("%s: agent_gen_wifi7_agent_caps failed.\n", __func__);
+		goto error;
+	}
+
+	/* EHT Operations TLV */
+	if (agent_gen_eht_operations(a, resp)) {
+		warn("%s: agent_gen_eht_operations failed.\n", __func__);
 		goto error;
 	}
 #endif
