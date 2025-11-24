@@ -1319,8 +1319,8 @@ static void agent_trigger_immediate_autocfg(struct agent *a)
 
 	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining < 0) { /* ms */
 		/* slight delay to allow local controller to have time to teardown */
-		dbg("|%s:%d| Scheduling AP-Autoconfig search in 1 second\n",
-				__func__, __LINE__);
+		agnt_dbg(LOG_APCFG, "|%s:%d| Scheduling AP-Autoconfig search "\
+			 "in 1 second\n", __func__, __LINE__);
 		timer_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 }
@@ -1395,10 +1395,10 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 
 	if (cntlr) {
 		if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
-			dbg("|%s:%d| new controller found!"\
-					" Activate autoconfig configuration"\
-					" for all radios\n",
-					__func__, __LINE__);
+			agnt_dbg(LOG_APCFG, "|%s:%d| new controller found!"\
+				 " Activate autoconfig configuration"\
+				 " for all radios\n",
+				 __func__, __LINE__);
 
 			re = NULL;
 			list_for_each_entry(re, &a->radiolist, list)
@@ -1407,13 +1407,21 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 			/* Report status of the new map controller to user */
 			wifiagent_log_cntlrinfo(a);
 
-			if (!a->cntlr_select.local) {
-				/* New, non-local controller found: trigger
-				 * autoconfig immediatelly for fast reconfiguration
-				 */
-				dbg("|%s:%d| Triggering immediate autoconfig search\n",
-						__func__, __LINE__);
-				agent_trigger_immediate_autocfg(a);
+
+			agnt_dbg(LOG_APCFG, "|%s:%d| Triggering immediate "\
+				 "autoconfig search\n", __func__, __LINE__);
+			agent_trigger_immediate_autocfg(a);
+		} else {
+			re = NULL;
+			list_for_each_entry(re, &a->radiolist, list) {
+				if (re->state == AUTOCFG_ACTIVE) {
+					agnt_dbg(LOG_APCFG, "%s: radio:%s was "\
+						 "not yet autoconfigured, "\
+						 "trigger new search\n",
+						__func__, re->name);
+					agent_trigger_immediate_autocfg(a);
+					break;
+				}
 			}
 		}
 	}
