@@ -30,7 +30,7 @@ EOF
 		[ -n "$(uci -q get dhcp.guest${vid})" ] && {
 			uci -q delete dhcp.guest${vid}
 			uci commit dhcp
-			/etc/init.d/dnsmasq reload
+			/etc/init.d/dnsmasq reload &
 		}
 	}
 
@@ -417,10 +417,10 @@ EOF
 	ts_reload() {
 		local dhcp_reload=$1
 
-		[ -n "dhcp_reload" ] && /etc/init.d/dnsmasq reload
+		[ -n "dhcp_reload" ] && /etc/init.d/dnsmasq reload &
 
 		ubus call uci commit '{"config":"network"}'
-		/etc/init.d/firewall reload
+		/etc/init.d/firewall reload &
 	}
 
 	# maintain VIDs passed as args in network config, remove rest
