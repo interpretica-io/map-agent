@@ -4819,6 +4819,8 @@ void run_agent(void *opts)
 	w->ts.nl_sk.cb = nl_event_uloop_cb;
 	w->ts.nl_sk.fd = nl_socket_get_fd(w->ts.nl_main_sk);
 	uloop_fd_add(&w->ts.nl_sk, ULOOP_READ);
+	if (w->pvid)
+		agent_apply_traffic_separation(w);
 #if (EASYMESH_VERSION > 2)
 #if 0
 	if (w->cfg.persist_uri) {

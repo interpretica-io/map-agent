@@ -520,66 +520,58 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 void ts_configure_isolation(struct agent *a, bool add)
 {
 	trace("%s--->Enter\n", __func__);
-	struct wifi_radio_element *re = NULL;
+	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
 
-	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap = NULL;
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+		uint16_t vid;
+		bool isolate = false;
+		int band = 0;
 
-		list_for_each_entry(ap, &re->aplist, list) {
-			uint16_t vid;
-			bool isolate = false;
-			int band = 0;
+		vid = apcfg->vid;
+		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1))
+			vid = ts->primary_vid;
 
-			if (!ap->cfg)
-				continue;
+		if (add)
+			isolate = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid));
 
-			vid = ap->cfg->vid;
-			if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1))
-				vid = ts->primary_vid;
+		if (a->cfg.brcm_setup) {
+			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), apcfg->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (isolate ? "add" : "del"), apcfg->name);
+		} else {
+			struct netif_wds *wds = NULL;
 
-			if (add)
-				isolate = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid));
-
-			if (a->cfg.brcm_setup) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), ap->ifname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (isolate ? "add" : "del"), ap->ifname);
-			} else {
-				struct netif_wds *wds = NULL;
-
-				list_for_each_entry(wds, &a->wdslist, list) {
-					dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), ap->ifname, wds->ifname);
-					runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (isolate ? "add" : "del"), ap->ifname, wds->ifname);
-				}
+			list_for_each_entry(wds, &a->wdslist, list) {
+				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
 			}
-
-			switch (ap->cfg->band) {
-			case BAND_2:
-				band = 2;
-				break;
-			case BAND_5:
-				band = 5;
-				break;
-			case BAND_6:
-				band = 6;
-				break;
-			default:
-				continue;
-			}
-
-			dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
-			runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, ap->ifname);
 		}
+
+		switch (apcfg->band) {
+		case BAND_2:
+			band = 2;
+			break;
+		case BAND_5:
+			band = 5;
+			break;
+		case BAND_6:
+			band = 6;
+			break;
+		default:
+			continue;
+		}
+
+		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
 	}
 }
 
 static void ts_read_configs(struct agent *a)
 {
 	trace("%s--->Enter\n", __func__);
-	struct wifi_radio_element *re = NULL;
+	struct netif_bkcfg *bkcfg = NULL;
+	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
-	struct ts_iface *tsif;
-	uint16_t vid;
 
 	ts->primary_vid = a->cfg.pcfg->pvid;
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));
@@ -595,34 +587,31 @@ static void ts_read_configs(struct agent *a)
 		unsetenv("PRIMARY_VID");
 
 	/* Fronthaul/Backhaul APs */
-	list_for_each_entry(re, &a->radiolist, list) {
-		struct netif_ap *ap = NULL;
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+		uint16_t vid;
 
-		list_for_each_entry(ap, &re->aplist, list) {
-			if (!ap->cfg)
-				continue;
+		dbg("%s: FH/BH apcfg name %s multi_ap %d\n",
+		    __func__, apcfg->name, apcfg->multi_ap);
+		vid = apcfg->vid;
 
-			dbg("|%s:%d| FH/BH AP name %s multi_ap %d\n", __func__,
-					__LINE__, ap->ifname, ap->cfg->multi_ap);
-			vid = ap->cfg->vid;
-
-			/* VID 1 is not allowed as guest VID */
-			if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
-				dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
-						__func__, __LINE__, vid, ts->primary_vid);
-				vid = ts->primary_vid;
-			}
-
-			ts_configure_iface(ts, ap->ifname, vid);
+		/* VID 1 is not allowed as guest VID */
+		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
+			dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
+					__func__, __LINE__, vid, ts->primary_vid);
+			vid = ts->primary_vid;
 		}
 
-		/* Backhaul stations */
-		if (re->has_bsta) {
-			dbg("BK name %s\n", re->bk.ifname);
-			tsif = ts_configure_iface(ts, re->bk.ifname, 0);
-			if (tsif)
-				tsif->is_bsta = true;
-		}
+		ts_configure_iface(ts, apcfg->name, vid);
+	}
+
+	/* Backhaul STAs */
+	list_for_each_entry(bkcfg, &a->cfg.bklist, list) {
+		struct ts_iface *tsif;
+
+		dbg("BK name %s\n", bkcfg->name);
+		tsif = ts_configure_iface(ts, bkcfg->name, 0);
+		if (tsif)
+			tsif->is_bsta = true;
 	}
 }
 
