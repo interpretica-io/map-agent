@@ -1511,6 +1511,8 @@ reset() {
 	rm /etc/config/wireless
 	wifi config > /dev/null 2>&1
 	rm /etc/config/mapagent
+	rm /etc/multiap/dpp_uris.json
+	rm /etc/multiap/wsc_m2.json
 	cp /rom/etc/config/mapagent /etc/config/mapagent
 	cp /rom/etc/config/ieee1905 /etc/config/ieee1905
 	. /rom/etc/uci-defaults/30-set-ieee1905-al-macaddr
