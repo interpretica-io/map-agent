@@ -6357,16 +6357,10 @@ static const map_cmdu_handler_t i1905ftable[] = {
 
 
 #define CMDU_TYPE_MAP_START	0x8000
-#if (EASYMESH_VERSION >= 6)
-#define CMDU_TYPE_MAP_END	0x8049
-#elif (EASYMESH_VERSION >= 3)
-#define CMDU_TYPE_MAP_END	0x8037
-#else
-#define CMDU_TYPE_MAP_END	0x8033
-#endif
+#define CMDU_TYPE_MAP_END	MAP_CMDU_TYPE_MAX
+#define CMDU_TYPE_MAP_NUM	(CMDU_TYPE_MAP_END - CMDU_TYPE_MAP_START + 1)
 
-
-static const map_cmdu_handler_t agent_mapftable[] = {
+static const map_cmdu_handler_t agent_mapftable[CMDU_TYPE_MAP_NUM] = {
 	[0x00] = handle_1905_ack,
 	[0x01] = handle_ap_caps_query,
 	[0x02] = handle_ap_caps_report,
@@ -6639,11 +6633,11 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 		return -1;
 	}
 
-	if (cmdutype >= CMDU_TYPE_MAP_START) {
+	if (cmdutype >= CMDU_TYPE_MAP_START && cmdutype <= CMDU_TYPE_MAP_END) {
 		idx = cmdutype - CMDU_TYPE_MAP_START;
 		f = agent_mapftable;
 		dbg("MSGID---> %d \n", idx);
-	} else {
+	} else if (cmdutype <= CMDU_TYPE_1905_END) {
 		idx = cmdutype;
 		f = i1905ftable;
 #ifdef DYNBH
@@ -6651,6 +6645,9 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 		if (dynbh_is_enabled(a) && dbh_ftable[idx])
 			dbh_ftable[idx](a, cmdu);
 #endif
+	} else {
+		cmdu_free(cmdu);
+		return -1;
 	}
 
 	n = agent_find_node(a, origin);
