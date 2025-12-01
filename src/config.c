@@ -2220,7 +2220,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_IFPREFIX,
 		A_RESEND_NUM,
 		A_DYN_CNTLR_SYNC,
+#ifdef AGENT_ISLAND_PREVENTION
 		A_ISL_PREV,
+#endif
 		A_ETH_ONBOARD,
 		A_FOLLOW_STA_DFS,
 		A_GUEST_ISOLATION,
