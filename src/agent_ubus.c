@@ -10,9 +10,13 @@
 #include "agent_ubus.h"
 
 #include <cmdu.h>
+#ifdef AGENT_SYNC_DYNAMIC_CNTLR_CONFIG
 #include <cntlrsync.h>
+#endif
 #include <wifidefs.h>
+#ifdef USE_LIBDPP
 #include <dpp_api.h>
+#endif
 #include <easy/timestamp.h>
 #include <easy/utils.h>
 #include <libubox/blob.h>

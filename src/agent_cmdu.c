@@ -16,7 +16,9 @@
 #include <1905_tlvs.h>
 #include <cmdu.h>
 #include <wifidefs.h>
+#ifdef USE_LIBDPP
 #include <dpp_api.h>
+#endif
 #include <easy/utils.h>
 #include <easymesh.h>
 #include <errno.h>

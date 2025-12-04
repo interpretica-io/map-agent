@@ -13,7 +13,9 @@
 #include "agent_tlv.h"
 
 #include <cmdu.h>
+#ifdef USE_LIBDPP
 #include <dpputils.h>
+#endif
 #include <easy/bufutil.h>
 #include <easy/timestamp.h>
 #include <easy/utils.h>
