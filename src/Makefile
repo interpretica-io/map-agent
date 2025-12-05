@@ -1,4 +1,5 @@
 CC ?= gcc
+INSTALL ?= install
 EXECS = mapagent #dynbh/dynbhd
 CFLAGS+=-I. -Iutils -D_GNU_SOURCE -DCONFIG_ALL_RADIOS #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
@@ -99,6 +100,11 @@ mapagent: $(OBJS) $(AGENT_OBJS)
 extensions:
 	@echo "$(plugin_subdirs)"
 	for i in $(plugin_subdirs); do [ -d $$i ] && $(MAKE) -C $$i all || exit 1; done
+
+install:
+	$(INSTALL) -m 755 mapagent /usr/sbin
+	$(INSTALL) -d -m 755 /lib/wifi
+	cp -fpPR script/* /lib/wifi/
 
 check: FORCE
 	@cppcheck --quiet --enable=all --inconclusive --std=c99 \
