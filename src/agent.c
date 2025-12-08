@@ -4077,6 +4077,11 @@ static void agent_periodic_run(atimer_t *t)
 	if ((a->uptime % OPER_CHAN_REP_INTERVAL) == 0)
 		send_oper_channel_report(a, NULL);
 
+	if (!a->subscribed) {
+		dbg("%s: not subscribed for 1905 CMDUs, attempting to resubscribe\n", __func__);
+		agent_subscribe_for_cmdus(a);
+	}
+
 	agent_fetch_ap_stats(a);
 
 	timer_set(&a->agent_periodic_run, 1 * 1000);
