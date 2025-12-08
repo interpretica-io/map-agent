@@ -4543,6 +4543,8 @@ int agent_map_del_cb(void *bus, void *priv, void *data)
 	uint32_t *obj = (uint32_t *)data;
 
 	a->subscribed = false;
+	map_unsubscribe(bus, a->subscriber);
+	a->subscriber = NULL;
 	fprintf(stdout, "Object 0x%x no longer present\n", *obj);
 
 	return 0;
@@ -4903,7 +4905,6 @@ void run_agent(void *opts)
 	timer_set(&w->agent_periodic_run, 1 * 1000);
 
 	agent_subscribe_for_cmdus(w);
-
 	nl_wds_start_all(w);
 
 	timestamp_update(&w->start_t);
@@ -4913,7 +4914,8 @@ void run_agent(void *opts)
 	uloop_run();
 
 /* out_and_exit: */
-	map_unsubscribe(w->ubus_ctx, w->subscriber);
+	if (w->subscribed)
+		map_unsubscribe(w->ubus_ctx, w->subscriber);
 	agent_free_wifi_assoc_frames(w);
 	agent_remove_object(w, &w->obj);
 	agent_remove_object(w, &w->obj_dbg);
