@@ -6145,7 +6145,7 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 	}
 
 	spr->rule_id = BUF_GET_BE32(spr->rule_id);
-	if (spr->add_remove == 1) {
+	if (spr->rule_flags & SPR_FLAG_ADD_REMOVE) {
 		if (tv[SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX][0]) {
 			dscp_pcp = (struct tlv_dscp_pcp *)
 				tv[SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX][0]->data;

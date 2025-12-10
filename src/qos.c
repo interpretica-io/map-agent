@@ -292,7 +292,7 @@ int qos_apply_dscp_rules(void *agent)
 			continue;
 		}
 
-		if (r->spr.always_match == 0) {
+		if (!(r->spr.match_flags & SPR_FLAG_ALWAYS_MATCH)) {
 			dbg("%s: don't install not always-match rule\n", __func__);
 			continue;
 		}
@@ -375,10 +375,11 @@ int qos_get_rules(void *agent)
 	list_for_each_entry(r, &a->qos_rules, list) {
 		info("[%d] add %d prec %doutput %d always %d\n",
 		     r->spr.rule_id,
-		     r->spr.add_remove,
+		     !!(r->spr.rule_flags & SPR_FLAG_ADD_REMOVE),
 		     r->spr.precedence,
 		     r->spr.output,
-		     r->spr.always_match);
+		     !!(r->spr.match_flags & SPR_FLAG_ALWAYS_MATCH)
+			);
 		nr++;
 	}
 
