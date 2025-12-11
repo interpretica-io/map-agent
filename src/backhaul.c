@@ -75,29 +75,17 @@ void dynbh_bsta_enable_all(struct agent *a)
 	agent_exec_platform_scripts("bsta_enable_all");
 }
 
-/* disconnect + disable all links except passed ifname
- * enable + reconnect on ifname
- */
-void dynbh_bsta_swap_to_link(struct agent *a, char *ifname)
-{
-	char fmt[64] = {0};
-
-	if (a->cfg.backhaul_override)
-		return;
-
-	dbg("|%s:%d| swapping link to bsta:%s override:%d\n",
-	    __func__, __LINE__, ifname, a->cfg.backhaul_override);
-
-	snprintf(fmt, sizeof(fmt), "bsta_swap_to_link %s", ifname);
-	agent_exec_platform_scripts(fmt);
-}
-
 /* disconnect and disable all links except passed ifname */
 void dynbh_bsta_use_link(struct agent *a, char *ifname)
 {
 	char fmt[64] = {0};
 
 	UNUSED(a);
+
+#if (EASYMESH_VERSION >= 6)
+	if (a->bstamld && !a->cfg.physical_mld)
+		return;
+#endif
 
 	snprintf(fmt, sizeof(fmt), "bsta_use_link %s", ifname);
 	agent_exec_platform_scripts(fmt);
@@ -110,6 +98,10 @@ void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname)
 	if (a->cfg.backhaul_override || agent_bsta_steer_is_active_all(a))
 		return;
 
+#if (EASYMESH_VERSION >= 6)
+	if (a->bstamld && !a->cfg.physical_mld)
+		return;
+#endif
 	dbg("|%s:%d| disabling lower links than bsta:%s override:%d\n",
 	    __func__, __LINE__, ifname, a->cfg.backhaul_override);
 
@@ -160,8 +152,8 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 		if (!re->has_bsta)
 			continue;
 
-		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
-		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
+		dbg("%s: bsta %s enabled %d connected %d priority %u\n",
+		    __func__, bk->ifname, bk->cfg->enabled,
 		    bk->connected, bk->cfg->priority);
 
 		if (!bk->cfg->enabled || !bk->connected)
@@ -174,16 +166,16 @@ struct netif_bk *dynbh_get_best_connected_bsta(struct agent *a)
 
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
-
 	}
+
 #if (EASYMESH_VERSION >= 6)
 	if (a->bstamld) {
 		struct netif_bk *bk = &a->bstamld->bk;
 
-		if (!bk->cfg->enabled || !bk->connected)
-			return best;
+		if (!a->cfg.physical_mld && a->bstamld->setup_link)
+			return a->bstamld->setup_link;
 
-		if (if_nametoindex(bk->ifname) == 0)
+		if (!bk->cfg->enabled || !bk->connected)
 			return best;
 
 		if (!best || (bk->cfg->priority <= best->cfg->priority))
@@ -287,11 +279,18 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	/* exceptions for which triggering dynbh is not relevant */
 	if ((agent_has_downstream(a) && !a->dynbh_upgrade_ongoing) ||
 	    (best && (best->cfg->priority == best_prio) && !a->dynbh_upgrade_ongoing) ||
-	    agent_is_backhaul_type_eth() || a->cfg.backhaul_override) {
-		timer_set(&a->dynbh_scheduler,
-				  timeout * 1000);
+	    agent_is_backhaul_type_eth() || a->cfg.backhaul_override ||
+	    !agent_is_bsta_onboarded(a)) {
+		timer_set(&a->dynbh_scheduler, timeout * 1000);
 		return;
 	}
+
+#if (EASYMESH_VERSION >= 6)
+	if (a->bstamld) {
+		timer_set(&a->dynbh_scheduler, timeout * 1000);
+		return;
+	}
+#endif
 
 
 	if (!a->dynbh_upgrade_ongoing) {
@@ -526,7 +525,8 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 		if (!best || bk->cfg->priority < best->cfg->priority)
 			best = bk;
 #if (EASYMESH_VERSION >= 6)
-		else if ((bk->cfg->priority <= best->cfg->priority) && bk->cfg->is_mld_netdev)
+		else if ((bk->cfg->priority <= best->cfg->priority) &&
+			 (bk->cfg->is_mld_netdev && a->cfg.physical_mld))
 			best = bk;
 #endif
 	}
@@ -574,7 +574,8 @@ void agent_check_bsta_connections(struct agent *a)
 		if (!re->has_bsta)
 			continue;
 #if (EASYMESH_VERSION >= 6)
-		if (bk->is_affiliated_sta && !bk->cfg->is_mld_netdev)
+		if (bk->is_affiliated_sta &&
+		    (!bk->cfg->is_mld_netdev && a->cfg.physical_mld))
 			continue;
 #endif
 		agent_manage_bsta(a, bk);
@@ -584,7 +585,7 @@ void agent_check_bsta_connections(struct agent *a)
 	}
 
 #if (EASYMESH_VERSION >= 6)
-	if (a->bstamld) {
+	if (a->bstamld && a->cfg.physical_mld) {
 		struct netif_bk *bk = &a->bstamld->bk;
 
 		agent_manage_bsta(a, bk);
@@ -635,31 +636,52 @@ void dynbh_dhcp_renew(struct agent *a)
 
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 {
-	bool enabled = false;
 	char *ifname = bk->ifname;
+	bool enabled = false;
 
 	if (agent_is_backhaul_type_eth()) {
-		wifi_bsta_disconnect(bk, 0);
+		if (bk->connected)
+			wifi_bsta_disconnect(bk, 0);
 		return;
 	}
 
 	wifi_get_4addr(bk, &enabled);
-	trace("|%s:%d| %s has got 4addr mode %s\n", __func__, __LINE__,
-			ifname, (enabled ? "enabled" : "disabled"));
-	if (enabled && bk->connected && bk->cfg->enabled) {
+
+	trace("%s: %s has got 4addr mode %s (%d) connected:%d cfg->enabled:%d\n",
+	      __func__, ifname, (enabled > 0 ? "enabled" : "disabled"), enabled,
+	      bk->connected, bk->cfg->enabled);
+
+	if (enabled > 0 && bk->connected && bk->cfg->enabled) {
 		struct netif_bk *best;
 
 		best = dynbh_get_best_connected_bsta(a);
 		if (!best) /* may be hit in case of affiliated bsta */
 			return;
 
+#if (EASYMESH_VERSION >= 6)
+		/* Non-physical MLD: Only setup_link (first connected affiliated BSTA) gets added to bridge.
+		 * Other affiliated BSTAs that connect later should not modify bridge membership.
+		 */
+		if (bk->is_affiliated_sta && !a->cfg.physical_mld && a->bstamld) {
+			if (!a->bstamld->setup_link) {
+				/* assign first connection as setup link */
+				a->bstamld->setup_link = bk;
+			}
+
+			if (bk != a->bstamld->setup_link) {
+				dbg("%s: Affiliated BSTA %s connected, but "\
+				    "setup_link is %s - not modifying bridge\n",
+				    __func__, bk->ifname, a->bstamld->setup_link->ifname);
+				return;
+			}
+		}
+#endif
 		if (!if_isbridge_interface(ifname) &&
 		    (bk == best || agent_bsta_steer_is_active(bk))) {
 			struct wifi_radio_element *re = NULL;
 
-			trace("|%s:%d| Attempting to add interface (%s) "\
-					" to the bridge\n", __func__, __LINE__,
-					ifname);
+			trace("%s: Attempting to add interface (%s) "\
+			      " to the bridge\n", __func__, ifname);
 
 			list_for_each_entry(re, &a->radiolist, list) {
 				if (!re->has_bsta)
@@ -668,16 +690,18 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 				if (if_isbridge_interface(re->bk.ifname))
 					wifi_mod_bridge(a, &re->bk, false);
 			}
-
 			wifi_mod_bridge(a, bk, true);
 			dynbh_dhcp_renew(a);
 		}
 	} else {
-		if (if_isbridge_interface(ifname)) {
+		if (if_isbridge_interface(ifname) > 0)
 			wifi_mod_bridge(a, bk, false);
-			/* Handle bk link loss if this is an active bsta */
-			agent_handle_bh_lost(a, bk, false);
-		}
+
+#if (EASYMESH_VERSION >= 6)
+		if (a->bstamld && !a->cfg.physical_mld && a->bstamld->setup_link != bk)
+			return;
+#endif
+		agent_handle_bh_lost(a, bk, false);
 	}
 }
 

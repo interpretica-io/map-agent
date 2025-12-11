@@ -16,7 +16,6 @@ void dynbh_update_bk_disconnect_t(struct agent *a, struct netif_bk *bk);
 void dynbh_dhcp_renew(struct agent *a);
 
 void dynbh_bsta_enable_all(struct agent *a);
-void dynbh_bsta_swap_to_link(struct agent *a, char *ifname);
 void dynbh_bsta_use_link(struct agent *a, char *ifname);
 void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname);
 void dynbh_bsta_scan_on_enabled(struct agent *a);

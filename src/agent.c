@@ -3318,21 +3318,27 @@ void bk_toggle(struct agent *a, struct netif_bk *bk,
 {
 	/* connect */
 	if (!hwaddr_is_zero(bssid) && memcmp(bk->macaddr, bssid, 6)) {
-		if (if_nametoindex(bk->ifname) > 0)
+#if (EASYMESH_VERSION >= 6)
+		if (!a->bstamld || a->cfg.physical_mld)
 			dynbh_bsta_disable_lower_priority(a, bk->ifname);
+#else
+		dynbh_bsta_disable_lower_priority(a, bk->ifname);
+#endif
 
-		/* checkt previously unconnected */
 		if (!bk->connected) {
+#if (EASYMESH_VERSION >= 6)
+			if (a->bstamld && bk != a->bstamld->setup_link)
+				return;
+#endif
 			wifi_bsta_connect(a, bk, bssid, freq);
 			timer_set(&a->disable_unconnected_bstas_scheduler, 0);
 			timer_del(&a->bh_lost_timer);
 			timer_del(&a->bh_reconf_timer);
 		}
-	/* disconnect */
 	} else {
 		bk->connected = false;
 		/* check if part of the bridge */
-		if (if_isbridge_interface(bk->ifname)) {
+		if (if_isbridge_interface(bk->ifname) > 0) {
 			wifi_mod_bridge(a, bk, false);
 			agent_handle_bh_lost(a, bk, false);
 		}
@@ -3356,8 +3362,10 @@ void parse_bk(struct ubus_request *req, int type,
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
-	if (!tb[0])
+	if (!tb[0]) {
+		dbg("%s: bsta (%s) did not have macaddr\n", __func__, bk->ifname);
 		return;
+	}
 
 	/* macaddr */
 	strncpy(macaddr, blobmsg_data(tb[0]), 17);
@@ -3891,13 +3899,13 @@ static int agent_init_interfaces(struct agent *a)
 
 				a->bstamld = agent_alloc_bstamld(a, b->name);
 				if (!a->bstamld) {
-					err("%s: failed to alloc bSTA bstamld ifname:%s\n", __func__, b->name);
+					agnt_err(LOG_MLO, "%s: failed to alloc bSTA bstamld ifname:%s\n", __func__, b->name);
 					continue;
 				}
 
 				re = agent_get_radio_with_ifname(a, b->name);
 				if (!re) {
-					warn("%s: could not find radio element\n", __func__);
+					agnt_warn(LOG_MLO, "%s: could not find radio element\n", __func__);
 					continue;
 				}
 
@@ -5436,6 +5444,14 @@ int wifiagent_get_status(struct ubus_context *ctx,
 		blobmsg_add_macaddr(&bb, "bssid", agent->bstamld->bk.bssid);
 		blobmsg_add_u32(&bb, "num_affiliated_bsta", agent->bstamld->num_affiliated_bsta);
 
+		if (agent->bstamld->setup_link) {
+			blobmsg_add_string(&bb, "setup_link_ifname", agent->bstamld->setup_link->ifname);
+			blobmsg_add_macaddr(&bb, "setup_link_macaddr", agent->bstamld->setup_link->macaddr);
+			blobmsg_add_u8(&bb, "setup_link_connected", agent->bstamld->setup_link->connected);
+		} else {
+			blobmsg_add_string(&bb, "setup_link_ifname", "");
+		}
+
 		aa = blobmsg_open_array(&bb, "affiliated_sta");
 		for (i = 0; i < agent->bstamld->num_affiliated_bsta; i++) {
 			struct netif_bk *bk;
@@ -5449,6 +5465,7 @@ int wifiagent_get_status(struct ubus_context *ctx,
 			blobmsg_add_string(&bb, "ifname", bk->ifname);
 			blobmsg_add_macaddr(&bb, "macaddr", bk->macaddr);
 			blobmsg_add_macaddr(&bb, "bssid", bk->bssid);
+			blobmsg_add_u8(&bb, "is_setup_link", (bk == agent->bstamld->setup_link));
 			blobmsg_close_table(&bb, tt);
 		}
 		blobmsg_close_array(&bb, aa);

@@ -2380,7 +2380,7 @@ int wifi_ubus_bsta_disconnect(struct ubus_context *ubus_ctx, struct netif_bk *bk
 #if (EASYMESH_VERSION >= 6)
 	if (bk->cfg->is_mld_netdev)
 		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->ifname);
-	else if (bk->is_affiliated_sta)
+	else if (bk->is_affiliated_sta && bk->agent->cfg.physical_mld)
 		snprintf(name, sizeof(name), "wifi.bstamld.%s", bk->mld_ifname);
 #endif
 	ret = ubus_lookup_id(ubus_ctx, name, &id);

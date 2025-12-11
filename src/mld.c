@@ -30,7 +30,7 @@ struct sta_mld *stamld_update(struct agent *a, struct netif_ap *ap, uint8_t *mld
 
 	ret = mld_add_sta(a, mld, s->macaddr);
 	if (ret) {
-		dbg("%s: failed to add affiliated STA:"MACFMT" to STAMLD:"MACFMT"\n", __func__, MAC2STR(s->macaddr), MAC2STR(mld_macaddr));
+		agnt_dbg(LOG_MLO, "%s: failed to add affiliated STA:"MACFMT" to STAMLD:"MACFMT"\n", __func__, MAC2STR(s->macaddr), MAC2STR(mld_macaddr));
 		return NULL;
 	}
 
@@ -141,7 +141,7 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 
 	ml = wifi_find_ie_ext(assocframe, framelen, IE_EXT_ML);
 	if (!ml) {
-		dbg("%s: frame did not include ML IE\n", __func__);
+		agnt_dbg(LOG_MLO, "%s: frame did not include ML IE\n", __func__);
 		return -1;
 	}
 
@@ -151,7 +151,7 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 	presence_bmp[1] = ml_ctrl[1];
 
 	if (type != 0) {
-		dbg("%s: ML IE type non-zero\n", __func__);
+		agnt_dbg(LOG_MLO, "%s: ML IE type non-zero\n", __func__);
 		return -1;
 	}
 
@@ -352,7 +352,7 @@ void apmld_parse(struct ubus_request *req, int type,
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
 	if (!tb[0] || !tb[1] || !tb[2] || !tb[3] || !tb[4] || !tb[5]) {
-		warn("%s: UBUS output missing some mandatory field!\n", __func__);
+		agnt_warn(LOG_MLO, "%s: UBUS output missing some mandatory field!\n", __func__);
 		return;
 	}
 
@@ -370,12 +370,12 @@ void apmld_parse(struct ubus_request *req, int type,
 	}
 
 	if (!hwaddr_aton(blobmsg_data(tb[1]), mld->macaddr)) {
-		warn("%s: MLD macaddr not valid\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD macaddr not valid\n", __func__);
 		return;
 	}
 
 	if (!hwaddr_aton(blobmsg_data(tb[5]), bssid)) {
-		warn("%s: MLD bssid not valid\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD bssid not valid\n", __func__);
 		return;
 	}
 
@@ -397,7 +397,7 @@ void apmld_parse(struct ubus_request *req, int type,
 			int ret;
 
 			if (blobmsg_type(link) != BLOBMSG_TYPE_TABLE) {
-				warn("%s: link was not a table\n", __func__);
+				agnt_warn(LOG_MLO, "%s: link was not a table\n", __func__);
 				continue;
 			}
 
@@ -415,8 +415,14 @@ void apmld_parse(struct ubus_request *req, int type,
 			    num_ap < MAX_AFFILIATED_AP_LINKS_NUM) {
 				memcpy(mld->affiliated_ap[num_ap], ap->bssid, 6);
 				mld->num_affiliated_ap++;
-			} else
-				dbg("%s: link with bssid:"MACFMT" was already in the MLD (or num_ap too high:%d)\n", __func__, MAC2STR(ap->bssid), mld->num_affiliated_ap);
+			} else {
+				agnt_dbg(LOG_MLO, "%s: link with bssid:"MACFMT \
+					 " was already in the MLD (or num_ap"\
+					 " too high: (curr: %d max:%d)\n",
+					 __func__, MAC2STR(ap->bssid),
+					 mld->num_affiliated_ap,
+					 MAX_AFFILIATED_AP_LINKS_NUM);
+			}
 
 			re = agent_get_radio_with_ifname(a, ap->ifname);
 			if (re) {
@@ -438,7 +444,7 @@ void apmld_parse(struct ubus_request *req, int type,
 		}
 
 		if (mld->num_affiliated_ap == 0) {
-			info("%s: no affiliated APs found in MLD, schedule reload\n", __func__);
+			agnt_info(LOG_MLO, "%s: no affiliated APs found in MLD, schedule reload\n", __func__);
 			timer_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
 		}
 
@@ -460,6 +466,7 @@ void mld_parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 			[2] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 			[3] = { .name = "band", .type = BLOBMSG_TYPE_STRING },
 			[4] = { .name = "frequency", .type = BLOBMSG_TYPE_INT32 },
+			[5] = { .name = "setup_link", .type = BLOBMSG_TYPE_BOOL },
 		};
 		struct blob_attr *data[ARRAY_SIZE(mlo_links)];
 		uint8_t link_id;
@@ -469,10 +476,11 @@ void mld_parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 		blobmsg_parse(mlo_links, ARRAY_SIZE(mlo_links), data,
 			blobmsg_data(msg), blobmsg_data_len(msg));
 
-		if (!data[0] || !data[1] || !data[2] || !data[3]) {
-			warn("%s: missing mlo_links data for ifname:%s\n", __func__, bk->ifname);
+		if (!data[0] || !data[1] || !data[2] || !data[3] || !data[4] || !data[5]) {
+			agnt_warn(LOG_MLO, "%s: missing mlo_links data for ifname:%s\n", __func__, bk->ifname);
 			continue;
 		}
+
 
 		link_id = (uint8_t) blobmsg_get_u32(data[0]);
 
@@ -487,6 +495,9 @@ void mld_parse_affiliated_bsta(struct agent *a, struct bsta_mld *mld,
 		memcpy(bk->mld_macaddr, mld->macaddr, 6);
 		bk->is_affiliated_sta = true;
 		bk->mlo_link_id = link_id;
+
+		if (blobmsg_get_bool(data[5]))
+			a->bstamld->setup_link = bk;
 
 		if (!mld_contains_bsta(a, mld, bk->macaddr) &&
 		    num_sta < MAX_AFFILIATED_STA_LINKS_NUM) {
@@ -514,19 +525,19 @@ void bstamld_parse(struct ubus_request *req, int type,
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
 	struct agent *a = bk->agent;
 	uint8_t macaddr[6] = {0};
+	const char *ssid = NULL;
 	uint8_t bssid[6] = {0};
 	const char *ifname;
-	const char *ssid = NULL;
 
 	blobmsg_parse(ap_attr, ARRAY_SIZE(ap_attr), tb, blob_data(msg), blob_len(msg));
 
 	if (!a->bstamld) {
-		warn("%s: BSTAMLD is not yet allocated\n", __func__);
+		agnt_warn(LOG_MLO, "%s: BSTAMLD is not yet allocated\n", __func__);
 		return;
 	}
 
 	if (!tb[0] || !tb[1] || !tb[2] || !tb[5]) {
-		warn("%s: missing some mandatory field(s)!\n", __func__);
+		agnt_warn(LOG_MLO, "%s: missing some mandatory field(s)!\n", __func__);
 		return;
 	}
 
@@ -534,12 +545,12 @@ void bstamld_parse(struct ubus_request *req, int type,
 		ssid = blobmsg_get_string(tb[4]);
 
 	if (!hwaddr_aton(blobmsg_data(tb[2]), macaddr)) {
-		warn("%s: MLD macaddr not valid\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD macaddr not valid\n", __func__);
 		return;
 	}
 
 	if (tb[3] && !hwaddr_aton(blobmsg_data(tb[3]), bssid)) {
-		warn("%s: MLD bssid not valid\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD bssid not valid\n", __func__);
 		return;
 	}
 
@@ -560,7 +571,7 @@ void bstamld_parse(struct ubus_request *req, int type,
 
 		blobmsg_for_each_attr(link, tb[6], rem_links) {
 			if (blobmsg_type(link) != BLOBMSG_TYPE_TABLE) {
-				dbg("%s: link was not a table\n", __func__);
+				agnt_dbg(LOG_MLO, "%s: link was not a table\n", __func__);
 				continue;
 			}
 
@@ -574,7 +585,7 @@ void bstamld_parse(struct ubus_request *req, int type,
 		}
 	}
 
-	if (!bk->is_affiliated_sta || bk->cfg->is_mld_netdev)
+	if (bk->cfg->is_mld_netdev || !a->cfg.physical_mld)
 		bk_toggle(a, bk, bssid, 0);
 }
 
@@ -620,7 +631,7 @@ struct netif_mld *agent_alloc_apmld(struct agent *a, const char *ifname)
 	struct netif_mld *mld;
 
 	if (strlen(ifname) == 0) {
-		warn("%s: MLD can not have empty ifname\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD can not have empty ifname\n", __func__);
 		return NULL;
 	}
 
@@ -628,7 +639,7 @@ struct netif_mld *agent_alloc_apmld(struct agent *a, const char *ifname)
 	if (!mld)
 		return NULL;
 
-	dbg("%s: allocated mld ifname:%s\n", __func__, ifname);
+	agnt_dbg(LOG_MLO, "%s: allocated mld ifname:%s\n", __func__, ifname);
 
 	INIT_LIST_HEAD(&mld->stamldlist);
 
@@ -638,7 +649,7 @@ struct netif_mld *agent_alloc_apmld(struct agent *a, const char *ifname)
 	snprintf(objname, sizeof(objname), "wifi.apmld.%s", ifname);
 	mld->obj_id = ubus_get_object(a->ubus_ctx, objname);
 	if (mld->obj_id == WIFI_OBJECT_INVALID)
-		warn("%s: object:%s missing over UBUS\n", __func__, objname);
+		agnt_warn(LOG_MLO, "%s: object:%s missing over UBUS\n", __func__, objname);
 
 	return mld;
 }
@@ -760,7 +771,7 @@ struct sta_mld *agent_alloc_stamld(struct agent *a, struct netif_mld *mld,
 	if (!s)
 		return NULL;
 
-	trace("%s: allocate sta mac:"MACFMT"\n", __func__, MAC2STR(macaddr));
+	agnt_trace(LOG_MLO, "%s: allocate sta mac:"MACFMT"\n", __func__, MAC2STR(macaddr));
 	memcpy(s->macaddr, macaddr, 6);
 
 	list_add_tail(&s->list, &mld->stamldlist);
@@ -777,7 +788,8 @@ struct bsta_mld *agent_alloc_bstamld(struct agent *a, const char *ifname)
 		return NULL;
 
 	strncpy(bstamld->ifname, ifname, sizeof(bstamld->ifname) - 1);
-	dbg("%s: allocated bsta mld:%s\n", __func__, bstamld->ifname);
+	bstamld->setup_link = NULL;
+	agnt_dbg(LOG_MLO, "%s: allocated bsta mld:%s\n", __func__, bstamld->ifname);
 	return bstamld;
 }
 
@@ -787,7 +799,7 @@ struct bsta_mld *agent_init_bstamld(struct agent *a, char *ifname,
 	struct bsta_mld *bsta = a->bstamld;
 
 	strncpy(bsta->ifname, ifname, sizeof(bsta->ifname));
-	dbg("%s: allocated bsta mld:%s\n", __func__, bsta->ifname);
+	agnt_dbg(LOG_MLO, "%s: allocated bsta mld:%s\n", __func__, bsta->ifname);
 
 	bsta->str_enabled = caps->bsta_str_support;
 	bsta->nstr_enabled = caps->bsta_nstr_support;
@@ -847,6 +859,7 @@ void bstamld_clean(struct agent *a, struct bsta_mld *mld)
 	}
 
 	mld->num_affiliated_bsta = 0;
+	mld->setup_link = NULL;  /* Reset setup_link when cleaning */
 }
 
 
@@ -982,6 +995,4 @@ void mld_set_config_id(char *ifname, uint8_t mld_id)
 				  "ifname", ifname,
 				  "disabled", mld_id ? "0" : "1");
 }
-
-
 #endif

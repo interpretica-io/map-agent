@@ -61,6 +61,10 @@ uint32_t logfeature_to_enum(const char *s)
 
 	if (!strncmp(s, "channel", 7))
 		return BIT(LOG_CHANNEL);
+#if (EASYMESH_VERSION >= 6)
+	if (!strncmp(s, "mlo", 3))
+		return BIT(LOG_MLO);
+#endif
 #ifdef DYNBH
 	if (!strncmp(s, "dynbh", 7))
 		return BIT(LOG_DYNBH);
@@ -90,6 +94,9 @@ const char *logfeature_to_string(uint32_t e)
 	case LOG_TS:      return "ts";
 	case LOG_QOS:     return "qos";
 	case LOG_CHANNEL: return "channel";
+#if (EASYMESH_VERSION >= 6)
+	case LOG_MLO: return "mlo";
+#endif
 #ifdef DYNBH
 	case LOG_DYNBH:   return "dynbh";
 #endif

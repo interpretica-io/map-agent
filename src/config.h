@@ -156,7 +156,6 @@ struct netif_bkcfg {
 	bool onboarded;
 	uint8_t priority;
 	uint8_t bssid[6];
-
 #if (EASYMESH_VERSION >= 6)
 	bool is_mld_netdev;
 	int mld_id;
@@ -309,8 +308,11 @@ struct agent_config {
 	struct policy_cfg *pcfg;  /* policy section */
 	struct ctrl_select_cfg *cscfg;  /* controller select section */
 	struct dyn_bh_cfg dbhcfg;  /* dynamic backhaul section */
+#if (EASYMESH_VERSION <= 6)
 	char mld_ap_prefix[IFNAMSIZ - 1]; /* AP prefix + %1d */
 	char mld_sta_prefix[IFNAMSIZ - 1]; /* STA prefix + %1d */
+	bool physical_mld;
+#endif
 	atimer_t metric_report_timer;
 };
 

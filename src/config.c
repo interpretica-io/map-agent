@@ -2256,8 +2256,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_HIDE_BBSS,
 		A_BACKHAUL_OVERRIDE,
 		A_OFF_CHAN_MONITOR,
+#if (EASYMESH_VERSION >= 6)
 		A_MLD_AP_PREFIX,
 		A_MLD_STA_PREFIX,
+		A_PHYSICAL_MLD,
+#endif
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2295,8 +2298,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		[A_HIDE_BBSS] = { .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
 		[A_BACKHAUL_OVERRIDE] = { .name = "backhaul_override", .type = UCI_TYPE_STRING },
 		[A_OFF_CHAN_MONITOR] = { .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
+#if (EASYMESH_VERSION >= 6)
 		[A_MLD_AP_PREFIX] = { .name = "mld_ap_prefix", .type = UCI_TYPE_STRING },
 		[A_MLD_STA_PREFIX] = { .name = "mld_sta_prefix", .type = UCI_TYPE_STRING },
+		[A_PHYSICAL_MLD] = { .name = "physical_mld", .type = UCI_TYPE_STRING },
+#endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2448,6 +2454,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	if (tb[A_OFF_CHAN_MONITOR])
 		a->off_channel_monitor = !!atoi(tb[A_OFF_CHAN_MONITOR]->v.string);
 
+#if (EASYMESH_VERSION >= 6)
 	if (tb[A_MLD_AP_PREFIX]) {
 		strncpy(a->mld_ap_prefix, tb[A_MLD_AP_PREFIX]->v.string,
 				sizeof(a->mld_ap_prefix) - 1);
@@ -2461,6 +2468,12 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	} else {
 		strncpy(a->mld_sta_prefix, "wlan", sizeof(a->mld_sta_prefix) - 1);
 	}
+
+	if (tb[A_PHYSICAL_MLD])
+		a->physical_mld = !!atoi(tb[A_PHYSICAL_MLD]->v.string);
+	else
+		a->physical_mld = true;
+#endif
 
 	return 0;
 }
@@ -2891,6 +2904,7 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 
 	if (tb[BK_MLD_ID])
 		bk->mld_id = atoi(tb[BK_MLD_ID]->v.string);
+
 #endif
 	if (tb[BK_SSID]) {
 		const char *ssid;

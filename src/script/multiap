@@ -52,8 +52,43 @@ get_network_id() {
 	local ifname=$1
 
 	[ -n "$ifname" ] || return
-	network_id=$(wpa_cli -i $ifname list_n|tail -n 1 | awk '{print $1}')
+	network_id=$(timeout 5s wpa_cli -i $ifname list_n|tail -n 1 | awk '{print $1}')
 	echo ${network_id}
+}
+
+is_sta_disabled() {
+	local ifname=$1
+
+	wpa_cli -i $ifname list_n 2>/dev/null | grep -q '\[DISABLED\]'
+}
+
+is_physical_mld() {
+	local physical_mld=""
+
+	config_load mapagent
+	config_get physical_mld agent physical_mld "0"
+
+	[ "$physical_mld" = "0" ] && return 0
+	return 1
+}
+
+get_affiliated_bstas() {
+	local target_band=$1
+	local affiliated_list=""
+
+	get_bsta_by_band() {
+		local section=$1
+		local ifname is_mld
+
+		config_get ifname "$section" ifname
+		config_get is_mld "$section" is_mld "0"
+
+		[ "$is_mld" = "0" ] && affiliated_list="$affiliated_list $ifname"
+	}
+
+	config_load mapagent
+	config_foreach get_bsta_by_band bsta
+	echo $affiliated_list
 }
 
 get_type_by_section() {
@@ -1071,7 +1106,11 @@ bsta_scan_on_enabled() {
 				[ "$onboarded_band" != "$band" ] && continue
 
 				# skip affiliated APs, interact directly with mld dev
-				[ "$mld_id" != "0" -a "$is_mld" = "0" ] && continue
+				if ! is_physical_mld; then
+					[ "$mld_id" != "0" -a "$is_mld" = "0" ] && continue
+				else
+					[ "$is_mld" = "1" ] &&  continue
+				fi
 
 				[ -n "$ifname" ] || return
 
@@ -1268,20 +1307,6 @@ bsta_use_link() {
 	config_foreach mapagent_disable_bk bsta $bsta
 }
 
-bsta_swap_to_link() {
-	local ifname=$1
-
-	[ -n "$ifname" ] || return
-
-	bsta_disable_lower_priority $1
-	bsta_use_link $1
-
-	network_id=$(get_network_id $1)
-	wpa_cli -i "$1" enable_network $network_id > /dev/null
-	wpa_cli -i "$1" reconnect > /dev/null
-	wpa_cli -i "$1" save_config > /dev/null
-}
-
 bsta_get_radio() {
 	local iface=$1
 	local radio=""
@@ -1423,8 +1448,6 @@ set_uplink_backhaul_info() {
 		json_cleanup
 	) 200>/var/lock/map.backhaul.lock
 }
-
-
 
 update_isolate_ebtables() {
 	parse_fh() {
@@ -1583,6 +1606,15 @@ bstas_down() {
 		local section="$1"
 		config_get ifname "$section" ifname
 		config_get enabled "$section" enabled 0
+		config_get mld_id $1 mld_id "0"
+		config_get is_mld $1 is_mld "0"
+
+		if ! is_physical_mld; then
+			[ "$mld_id" != "0" -a "$is_mld" = "0" ] && continue
+		else
+			[ "$is_mld" = "1" ] &&  continue
+		fi
+
 		bsta_updown "$ifname" "down" $enabled
 	}
 	rm -f "$MAPFILE"
@@ -1675,7 +1707,6 @@ case "$func" in
 	bsta_disable_lower_priority) bsta_disable_lower_priority $@;;
 	bsta_scan_on_enabled) bsta_scan_on_enabled $@;;
 	bsta_use_link) bsta_use_link $@;;
-	bsta_swap_to_link) bsta_swap_to_link $@;;
 	update_acs) update_acs $@;;
 	bsta_set_channel) bsta_set_channel $@;;
 	set_uplink) set_uplink $@;;

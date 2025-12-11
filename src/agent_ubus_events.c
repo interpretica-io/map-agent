@@ -1957,6 +1957,15 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			dynbh_update_bk_disconnect_t(a, bk);
 			bk->connected = false;
 
+#if (EASYMESH_VERSION >= 6)
+			if (bk->is_affiliated_sta && !a->cfg.physical_mld && a->bstamld) {
+				if (a->bstamld->setup_link == bk) {
+					agnt_trace(LOG_MLO, "%s: Setup_link %s disconnected - resetting setup_link\n",
+					    	   __func__, bk->ifname);
+					a->bstamld->setup_link = NULL;
+				}
+			}
+#endif
 			/* Handle link loss if this was supposed to be an active bsta */
 			agent_handle_bh_lost(a, bk, false);
 		}

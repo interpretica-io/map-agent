@@ -54,7 +54,8 @@ struct bsta_mld {
 	uint8_t bssid[6];
 	char ifname[16];
 
-	struct netif_bk bk;
+	struct netif_bk bk; /* mld dev */
+	struct netif_bk *setup_link;
 
 	bool str_enabled;
 	bool nstr_enabled;
@@ -148,7 +149,6 @@ int bstamld_teardown_band(struct agent *a, enum wifi_band band);
 bool is_affiliated_ap(struct agent *a, uint8_t *bssid);
 bool agent_radio_support_ap_mlo(struct wifi7_radio_capabilities *wifi7_caps);
 bool agent_radio_support_bsta_mlo(struct wifi7_radio_capabilities *wifi7_caps);
-
 
 void mld_set_config_id(char *ifname, uint8_t mld_id);
 #endif
