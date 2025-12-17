@@ -2561,7 +2561,8 @@ int fill_metric_report_policy_from_tlv(struct agent *a,
 			snprintf(buf, sizeof(buf) - 1, "%s.%s.device",
 					pkg->e.name, s->e.name);
 			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ptr.value && (ret != UCI_OK)) {
+			if (ret != UCI_OK || !(ptr.flags & UCI_LOOKUP_COMPLETE) ||
+					!ptr.o || ptr.o->type != UCI_TYPE_STRING) {
 				fprintf(stderr, "value not found\n");
 				continue;
 			}
