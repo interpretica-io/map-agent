@@ -1431,6 +1431,18 @@ struct netif_apcfg *agent_config_get_ap_by_ssid_on_band(struct agent_config *cfg
 	return NULL;
 }
 
+static void build_mld_ifname(char *ifname, size_t size, const char *prefix,
+			     unsigned int id)
+{
+	int num_len, prefix_len;
+
+	num_len = snprintf(NULL, 0, "%u", id);
+	prefix_len = (int)size - 1 - num_len;
+	if (prefix_len < 0)
+		prefix_len = 0;
+	snprintf(ifname, size, "%.*s%u", prefix_len, prefix, id);
+}
+
 int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid,
 			       char *key, enum wifi_band band)
 {
@@ -1457,7 +1469,7 @@ int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid
 	if (!pkg)
 		return -1;
 
-	snprintf(ifname, sizeof(ifname), "%s%1u", cfg->mld_sta_prefix, id - 1);
+	build_mld_ifname(ifname, sizeof(ifname), cfg->mld_sta_prefix, id - 1);
 	snprintf(idstr, sizeof(idstr), "%d", id);
 	section = config_get_section(ctx, pkg, "bsta", "ifname", ifname);
 	if (!section) {
@@ -1535,6 +1547,7 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 	char ifname[16] = {0};
 	char idstr[4] = {0};
 	int rc = -1;
+	const char *prefix;
 
 	if (id == 0) {
 		warn("%s: invalid mld-id:%d\n", __func__, id);
@@ -1589,9 +1602,8 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 
 	mld->type = type;
 
-	snprintf(ifname, sizeof(ifname), "%s%1u",
-		type == MLD_TYPE_BACKHAUL_STA ? cfg->mld_sta_prefix : cfg->mld_ap_prefix,
-		id - 1);
+	prefix = (type == MLD_TYPE_BACKHAUL_STA) ? cfg->mld_sta_prefix : cfg->mld_ap_prefix;
+	build_mld_ifname(ifname, sizeof(ifname), prefix, id - 1);
 	set_value(ctx, pkg, section, "ifname", ifname, UCI_TYPE_STRING);
 	strncpy(mld->ifname, ifname, sizeof(mld->ifname) - 1);
 
@@ -1618,7 +1630,7 @@ int uci_apply_agent_mld_config(struct agent_config *cfg, uint8_t id, char *ssid,
 	}
 
 	if (is_vid_valid(vlanid)) {
-		char vlanidstr[5] = {0};
+		char vlanidstr[6] = {0};
 
 		snprintf(vlanidstr, sizeof(vlanidstr), "%d", vlanid);
 		set_value(ctx, pkg, section, "vid", vlanidstr, UCI_TYPE_STRING);
@@ -1650,6 +1662,7 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 	struct uci_element *e;
 	struct uci_ptr ptr = {0};
 	char ifname[16] = {0};
+	const char *prefix;
 
 	if (id == 0) {
 		warn("%s: invalid mld-id:%d\n", __func__, id);
@@ -1668,9 +1681,8 @@ int uci_apply_wireless_mld_config(struct agent_config *cfg, uint8_t id,
 		return -1;
 
 	snprintf(mldname, sizeof(mldname), "mld%d", id);
-	snprintf(ifname, sizeof(ifname), "%s%1u",
-		strcmp(mode, "sta") == 0 ? cfg->mld_sta_prefix : cfg->mld_ap_prefix,
-		id - 1);
+	prefix = (strcmp(mode, "sta") == 0) ? cfg->mld_sta_prefix : cfg->mld_ap_prefix;
+	build_mld_ifname(ifname, sizeof(ifname), prefix, id - 1);
 
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
