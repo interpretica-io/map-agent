@@ -1996,7 +1996,7 @@ int agent_apply_traffic_separation(struct agent *a)
 		return 0;
 
 	if (!is_vid_valid(c->pvid)) {
-		warn("Invalid primary vlan id %u", c->pvid);
+		warn("Invalid primary vlan id %u\n", c->pvid);
 		return -1;
 	}
 
@@ -2033,7 +2033,7 @@ bool agent_is_ts_enabled(struct agent *a)
 		return false;
 
 	if (!is_vid_valid(c->pvid)) {
-		warn("Invalid primary vlan id %u", c->pvid);
+		warn("Invalid primary vlan id %u\n", c->pvid);
 		return false;
 	}
 

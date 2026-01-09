@@ -105,7 +105,7 @@ int wifi_ubus_ap_set_state(struct ubus_context *ubus_ctx, const char *ifname, bo
 	uint32_t id;
 	int ret;
 
-	trace("[%s] %s %s", ifname, __func__, up ? "up" : "down");
+	trace("[%s] %s %s\n", ifname, __func__, up ? "up" : "down");
 
 	snprintf(name, sizeof(name), "wifi.ap.%s", ifname);
         ret = ubus_lookup_id(ubus_ctx, name, &id);

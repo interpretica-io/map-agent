@@ -2870,10 +2870,10 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 	else if (tb[BK_BAND_LIST]) {
 		struct uci_element *xi;
 
-		dbg("band: param: ");
+		dbg("band: param: \n");
 		uci_foreach_element(&tb[BK_BAND_LIST]->v.list, xi) {
 			int band = atoi(xi->name);
-			dbg("%s ", xi->name);
+			dbg("\t%s\n", xi->name);
 
 			bk->band &= ~BAND_UNKNOWN;
 
@@ -2884,7 +2884,6 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 			else if (band == 6)
 				bk->band |= BAND_6;
 		}
-		dbg("\n");
 	}
 
 	if (tb[BK_IS_MLD])
@@ -3046,12 +3045,12 @@ static int agent_config_get_ap(struct agent_config *a,
 	if (tb[AP_STEER]) {
 		struct uci_element *xi;
 
-		dbg("Steer: param: ");
+		dbg("Steer: param:\n");
 		uci_foreach_element(&tb[AP_STEER]->v.list, xi) {
 			struct steer_policy *p = NULL;
 			struct steer_rule *r;
 
-			dbg("%s ", xi->name);
+			dbg("\t%s\n", xi->name);
 			p = get_steer_policy_by_name(ap, xi->name);
 			if (!p) {
 				/* TODO? */
@@ -3063,7 +3062,6 @@ static int agent_config_get_ap(struct agent_config *a,
 			if (r)
 				r->enabled = true;
 		}
-		dbg("\n");
 	}
 
 	if (tb[AP_DEVICE]) {
@@ -3237,29 +3235,27 @@ static int agent_config_get_policy_param(struct agent_config *a,
 	if (tb[POL_EXCLUDE]) {
 		struct uci_element *xi;
 
-		dbg("Steer: exclude: ");
+		dbg("Steer: exclude:\n");
 		uci_foreach_element(&tb[POL_EXCLUDE]->v.list, xi) {
 			uint8_t macaddr[ETH_ALEN];
 
-			dbg("%s ", xi->name);
+			dbg("\t%s\n", xi->name);
 			hwaddr_aton(xi->name, macaddr);
 			stax_add_entry(&cfg->steer_excludelist, macaddr);
 		}
-		dbg("\n");
 	}
 
 	if (tb[POL_EXCLUDE_BTM]) {
 		struct uci_element *xi;
 
-		dbg("Steer: exclude_btm: ");
+		dbg("Steer: exclude_btm:\n");
 		uci_foreach_element(&tb[POL_EXCLUDE_BTM]->v.list, xi) {
 			uint8_t macaddr[ETH_ALEN];
 
-			dbg("%s ", xi->name);
+			dbg("\t%s\n", xi->name);
 			hwaddr_aton(xi->name, macaddr);
 			stax_add_entry(&cfg->steer_btm_excludelist, macaddr);
 		}
-		dbg("\n");
 	}
 
 	if (a->pcfg) {

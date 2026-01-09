@@ -1771,7 +1771,8 @@ struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *
 	ap->cfg = NULL;
 	strncpy(ap->radio_name, re->name, IFNAMSIZ - 1);
 	list_add_tail(&ap->list, &re->aplist);
-	dbg("[%s %d] new interface added",__func__, __LINE__);
+	dbg("[%s %d] new interface added\n",__func__, __LINE__);
+
 	return ap;
 }
 
@@ -2591,7 +2592,7 @@ static void sync_neighbor_lists(struct netif_ap *ap)
 			continue;
 
 		/* update nbr in wifi driver */
-		dbg("[%s] Update neighbor "
+		dbg("[%s] Update neighbor " \
 		    MACFMT " entry in driver\n",
 		    ap->ifname,
 		    MAC2STR(n->nbr.bssid));
@@ -2617,7 +2618,7 @@ static void sync_neighbor_lists(struct netif_ap *ap)
 
 		if (!found) {
 			/* Remove dead entry from driver list */
-			dbg("[%s] Delete neighbor "
+			dbg("[%s] Delete neighbor " \
 			    MACFMT " entry in driver\n",
 			    ap->ifname, MAC2STR(nbr[i].bssid));
 			wifi_del_neighbor(ap->ifname, nbr[i].bssid);
@@ -2673,7 +2674,7 @@ static void refresh_bssinfo(atimer_t *t)
 			ap->bssload = ap_status.ap.bss.load.utilization;
 		ap->max_sta = ap_status.ap.assoclist_max;
 
-		dbg("%s: ap: %s  max_sta: %d  bssid: " MACFMT
+		dbg("%s: ap: %s  max_sta: %d  bssid: " MACFMT \
 		    "  channel: %d  bssload: %d\n",
 			__func__, ap->ifname, ap->max_sta,
 			MAC2STR(ap->bssid), ap->channel, ap->bssload);
@@ -4019,7 +4020,7 @@ static void agent_boot_scan_cb(atimer_t *t)
 	if (!a)
 		return; /* err */
 
-	dbg("|%s:%d| boot scan %s", __func__, __LINE__,
+	dbg("|%s:%d| boot scan %s\n", __func__, __LINE__,
 	    a->cfg.scan_on_boot_only ? "enabled" : "disabled");
 
 	if (!a->cfg.scan_on_boot_only) {

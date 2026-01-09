@@ -319,7 +319,7 @@ int qos_apply_dscp_rules(void *agent)
 			rv = wifi_set_qos_map(fcfg->name, qos_map, qos_map_len);
 			if (rv != 0) {
 				if (qos_map_likely_broken == 0) {
-					err("%s: setting qos map on '%s' failed. "
+					err("%s: setting qos map on '%s' failed. " \
 						"Silencing errors on future attempts\n",
 						__func__,
 						fcfg->name);

@@ -33,27 +33,27 @@ static void assoc_ctrl_remove_client(struct json_object *arr, uint8_t *macaddr)
 
 		t = json_object_array_get_idx(arr, i);
 		if (!t) {
-			warn("%s: couldn't get entry:%d from restriction array",
+			warn("%s: couldn't get entry:%d from restriction array\n",
 			     __func__, i);
 			continue;
 		}
 
 		p = json_get_string(t, "macaddr");
 		if (!p) {
-			warn("%s: couldn't get macaddr from entry:%d",
+			warn("%s: couldn't get macaddr from entry:%d\n",
 			     __func__, i);
 			continue;
 		}
 
 		if (!hwaddr_aton(p, mac)) {
-			warn("%s: couldn't convert macaddr from entry:%d",
+			warn("%s: couldn't convert macaddr from entry:%d\n",
 			     __func__, i);
 			continue;
 		}
 
 		if (!memcmp(mac, macaddr, 6)) {
 			if (json_object_array_del_idx(arr, i, 1) < 0) {
-				warn("%s: couldn't remove entry:%d from restriction array",
+				warn("%s: couldn't remove entry:%d from restriction array\n",
 					 __func__, i);
 				return;
 			}
@@ -91,7 +91,7 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 
 	/* macaddr */
 	if (!hwaddr_ntoa(macaddr, macstr)) {
-		warn("%s: couldn't convert macstr", __func__);
+		warn("%s: couldn't convert macstr\n", __func__);
 		return;
 	}
 
@@ -144,7 +144,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 
 		restr_json = json_object_new_object();
 		if (!restr_json) {
-			warn("%s: failed to create json obj, error:%s. ",
+			warn("%s: failed to create json obj, error:%s\n",
 			     __func__, json_util_get_last_err());
 			goto out;
 		}
@@ -156,7 +156,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 		/* Create bssids array if not found */
 		bssids = json_object_new_array();
 		if (!bssids) {
-			warn("%s: failed to add bssid array, error:%s. ",
+			warn("%s: failed to add bssid array, error:%s\n",
 			     __func__, json_util_get_last_err());
 			goto out_bssid;
 		}
@@ -176,18 +176,18 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 
 		t = json_object_array_get_idx(bssids, i);
 		if (!t) {
-			warn("%s: couldn't get entry:%d from bssid array", __func__, i);
+			warn("%s: couldn't get entry:%d from bssid array\n", __func__, i);
 			continue;
 		}
 
 		p = json_get_string(t, "bssid");
 		if (!p) {
-			warn("%s: couldn't get bssid from entry:%d", __func__, i);
+			warn("%s: couldn't get bssid from entry:%d\n", __func__, i);
 			continue;
 		}
 
 		if (!hwaddr_aton(p, t_bssid)) {
-			warn("%s: couldn't convert bssid from entry:%d", __func__, i);
+			warn("%s: couldn't convert bssid from entry:%d\n", __func__, i);
 			continue;
 		}
 
@@ -448,7 +448,7 @@ static void wifi_sta_restrict_timeout_cb(atimer_t *t)
 
 	ap = agent_get_ap(s->agent, s->bssid);
 	if (!ap) {
-		trace("[%s:%d] Error BSSID not present", __func__, __LINE__);
+		trace("[%s:%d] Error BSSID not present\n", __func__, __LINE__);
 		return;
 	}
 

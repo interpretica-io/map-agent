@@ -142,7 +142,7 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 		ret = ctx.status;
 
 	if (ret) {
-		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|",
+		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|\n",
 					__func__, __LINE__);
 		goto out;
 	}
@@ -220,7 +220,7 @@ int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx,
 	                  &msgid,
 	                  1000);
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |ieee1905 frag_scheme|",
+		trace("[%s:%d] ubus call failed for |ieee1905 frag_scheme|\n",
 		      __func__, __LINE__);
 		goto out;
 	}
@@ -346,13 +346,13 @@ int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx, uint32_t obj_id,
 	blobmsg_add_u32(&b, "vid", (uint32_t)vid);
 
 	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
-		dbg("|%s:%d| not present ieee1905", __func__, __LINE__);
+		dbg("|%s:%d| not present ieee1905\n", __func__, __LINE__);
 		goto out;
 	}
 
 	ret = ubus_invoke(ubus_ctx, id, "vlan", b.head, NULL, NULL, 2000);
 	if (ret) {
-		dbg("|%s:%d| ubus call failed for |ieee1905 vlan|",
+		dbg("|%s:%d| ubus call failed for |ieee1905 vlan|\n",
 					__func__, __LINE__);
 		goto out;
 	}

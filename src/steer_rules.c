@@ -22,9 +22,9 @@ int get_registered_steer_rules(void)
 	struct steer_rule *r = NULL;
 	int nr = 0;
 
-	info("Registered steering rules: ");
+	info("Registered steering rules:\n");
 	list_for_each_entry(r, &regd_steer_rules, list) {
-		info("%s ", r->name);
+		info("\t%s\n", r->name);
 		nr++;
 	}
 	info("\n");

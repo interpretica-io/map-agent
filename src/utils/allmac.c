@@ -71,7 +71,7 @@ int allmac_clean_entry(void *htbl, unsigned char *macaddr, enum allmac_type type
 
 	hidx = mac_hash(macaddr, type);
 	hlist_del(&entry->hlist, &htable->table[hidx]);
-	dbg("Remove MAC "
+	dbg("Remove MAC " \
 	    MACFMT " of type %s from MAC hashtable\n",
 	    MAC2STR(macaddr),
 	    allmac_type2str(type));
@@ -83,7 +83,7 @@ static struct map_macaddr_entry *empty_entry_with_dbg(
 		unsigned char *macaddr, enum allmac_type type)
 {
 	/* No entry found for this type & MAC pair */
-	dbg("Couldn't find allmac entry for MAC addr "
+	dbg("Couldn't find allmac entry for MAC addr " \
 	    MACFMT " of type %s\n",
 	    MAC2STR(macaddr),
 	    allmac_type2str(type));
@@ -164,8 +164,7 @@ struct map_macaddr_entry *allmac_insert(void *htbl,
 	entry = allmac_lookup(htbl, macaddr, type);
 	if (entry) {
 		/* Same MAC entry reinserted - possible error? */
-		dbg("%s: MAC "
-		    MACFMT " of type %s already on the list!\n",
+		err("%s: MAC " MACFMT " of type %s already on the list!\n",
 		    __func__, MAC2STR(macaddr), allmac_type2str(entry->type));
 
 		/* Expected same type, otherwise hash func must be broken */
@@ -183,8 +182,7 @@ struct map_macaddr_entry *allmac_insert(void *htbl,
 		return NULL;
 	}
 
-	err("%s: Add MAC entry "
-	    MACFMT " of type %s\n",
+	err("%s: Add MAC entry " MACFMT " of type %s\n",
 	    __func__, MAC2STR(macaddr), allmac_type2str(type));
 
 	memcpy(entry->macaddr, macaddr, 6);
