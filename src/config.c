@@ -1119,6 +1119,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	set_value(ctx, pkg, section, "multi_ap_profile", multiap_profile_str, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "disabled", (exts->enabled ? "0" : "1"), UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "mbo", (mfp ? "1" : "0"), UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "ieee80211v", "1", UCI_TYPE_STRING);
 	if (mfp > 0)
 		set_value(ctx, pkg, section, "ieee80211w", (mfp == 1 ? "1" : "2"), UCI_TYPE_STRING);
 	else
