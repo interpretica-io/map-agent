@@ -275,6 +275,7 @@ int mld_parse_affiliated_ap(struct ubus_request *req, int type,
 		[14] = { .name = "hidden", .type = BLOBMSG_TYPE_BOOL },
 		[15] = { .name = "supp_security", .type = BLOBMSG_TYPE_ARRAY },
 		[16] = { .name = "capabilities", .type = BLOBMSG_TYPE_TABLE },
+		[17] = { .name = "enabled", .type = BLOBMSG_TYPE_BOOL },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_attr)];
 	enum wifi_band band;
@@ -306,6 +307,8 @@ int mld_parse_affiliated_ap(struct ubus_request *req, int type,
 
 	if (tb[10])
 		ap->num_sta = blobmsg_get_u32(tb[10]);
+
+	ap->enabled = tb[17] ? blobmsg_get_bool(tb[17]) : false;
 
 	return 0;
 }
@@ -406,7 +409,6 @@ void apmld_parse(struct ubus_request *req, int type,
 			memcpy(ap->mld_macaddr, mld->macaddr, 6);
 			ap->is_affiliated_ap = true;
 			strncpy(ap->ssid, ssid, sizeof(ap->ssid));
-			ap->enabled = true;
 
 			num_ap = mld->num_affiliated_ap;
 			if (!mld_contains_ap(a, mld, ap->bssid) &&
