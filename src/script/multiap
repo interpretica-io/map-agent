@@ -719,6 +719,40 @@ teardown_iface() {
 		config_foreach write_wireless wifi-iface $1
 	}
 
+	mapagent_teardown_wireless_mld() {
+		local mld=$1
+
+		uci -q delete wireless.$mld
+
+		write_wireless_mld() {
+			local section=$1
+			local mld_name=$2
+
+			config_get mld $section mld
+
+			[ "$mld" != "$mld_name" ] && return
+
+			uci -q delete wireless.${section}.mld
+		}
+
+		config_load wireless
+
+		config_foreach write_wireless_mld wifi-iface $mld
+	}
+
+	mapagent_teardown_bss_mld() {
+		local section=$1
+		local id=$2
+
+		multi_ap=$(get_type_by_section $section)
+		[ "$multi_ap" == "0" ] && return
+
+		config_get mld_id $section mld_id
+
+		[ "$mld_id" != "$id" ] && return
+
+		uci -q delete mapagent.${section}.mld_id
+	}
 
 	mapagent_teardown_mld() {
 		local section=$1
@@ -729,6 +763,7 @@ teardown_iface() {
 		[ "$mld_id" != "$id" ] && return
 
 		uci -q delete mapagent.${section}
+		config_foreach mapagent_teardown_bss_mld ap $id
 	}
 
 	mapagent_teardown_bss() {
@@ -746,14 +781,12 @@ teardown_iface() {
 		uci -q set mapagent.${section}.enabled="0"
 
 		[ "$mld_id" != "" ] && {
-			uci -q delete mapagent.${section}.mld_id
-			uci -q delete wireless.mld${mld_id}
 			config_foreach mapagent_teardown_mld mld $mld_id
+			(mapagent_teardown_wireless_mld mld${mld_id})
 		}
 
 		(mapagent_teardown_wireless $ifname)
 	}
-
 
 	config_foreach mapagent_teardown_bss ap $iface
 
