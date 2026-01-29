@@ -687,6 +687,7 @@ int get_ethportslist(int *num, char ifs[][16])
 			static const struct blobmsg_policy lan_attr[] = {
 				[0] = { .name = "ports", .type = BLOBMSG_TYPE_ARRAY },
 				[1] = { .name = "protocol", .type = BLOBMSG_TYPE_STRING },
+				[2] = { .name = "device", .type = BLOBMSG_TYPE_STRING },
 			};
 			struct blob_attr *tb2[ARRAY_SIZE(lan_attr)];
 
@@ -707,6 +708,15 @@ int get_ethportslist(int *num, char ifs[][16])
 					ifs[*num][15] = '\0';
 					*num += 1;
 				}
+			} else if (tb2[2]) {
+				char *ifname = blobmsg_data(tb2[2]);
+
+				if (ifname && strcmp(ifname, ".") &&
+				    strcmp(ifname, "..")) {
+					strncpy(ifs[*num], ifname, 15);
+					ifs[*num][15] = '\0';
+					*num += 1;
+				}
 			}
 		}
 
@@ -722,9 +732,8 @@ int get_ethportslist(int *num, char ifs[][16])
 			if (tb2[0]) {
 				char *ifname = blobmsg_data(tb2[0]);
 
-				if (ifname &&
-						strcmp(ifname, ".") &&
-						strcmp(ifname, "..")) {
+				if (ifname && strcmp(ifname, ".") &&
+				    strcmp(ifname, "..")) {
 					strncpy(ifs[*num], ifname, 15);
 					ifs[*num][15] = '\0';
 					*num += 1;
