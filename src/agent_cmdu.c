@@ -1698,7 +1698,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	int ret;
 	struct cmdu_buff *resp;
 	struct sta *s = NULL;
-	struct tlv_client_info *tmp = NULL;
+	struct tlv_client_info *cl_info = NULL;
 	struct tlv *tv[CLIENT_CAPABILITY_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	/* parse received CMDU */
@@ -1721,14 +1721,24 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 
 	memcpy(resp->origin, rx_cmdu->origin, 6);
 
-	tmp = (struct tlv_client_info *)tv[CLIENT_CAPABILITY_QUERY_CLIENT_INFO_IDX][0]->data;
+	cl_info = (struct tlv_client_info *)tv[CLIENT_CAPABILITY_QUERY_CLIENT_INFO_IDX][0]->data;
 
 	/* Client Info TLV */
-	ret = agent_gen_client_info(a, resp, tmp->macaddr, tmp->bssid);
+	ret = agent_gen_client_info(a, resp, cl_info->macaddr, cl_info->bssid);
 	if (ret)
 		goto error;
 
-	s = agent_get_sta(a, tmp->macaddr);
+	s = agent_get_sta(a, cl_info->macaddr);
+#if (EASYMESH_VERSION >= 6)
+	if (!s) {
+		struct sta_mld *stamld;
+
+		stamld = agent_get_stamld(a, cl_info->macaddr);
+		if (stamld && stamld->num_affiliated_sta > 0)
+			s = agent_get_sta(a, stamld->affiliated_sta[0]);
+	}
+#endif
+
 	if (s && (s->assoc_frame)) {
 		/* sta is associated */
 		trace("sta associated\n");
@@ -1745,7 +1755,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 		if (s) {
 			/* assoc frame is not available */
 			trace("no assoc frame for sta " MACFMT "\n",
-					MAC2STR(tmp->macaddr));
+					MAC2STR(cl_info->macaddr));
 			reason_code = 0x03;
 		} else {
 			/* sta is not associated with any BSS*/
@@ -1761,7 +1771,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 
 		/* Error Code TLV */
 		ret = agent_gen_tlv_error_code(a, resp,
-				tmp->macaddr, reason_code);
+				cl_info->macaddr, reason_code);
 		if (ret)
 			goto error;
 	}
