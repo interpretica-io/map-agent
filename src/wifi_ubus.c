@@ -1307,6 +1307,15 @@ struct radio_scanresults_ctx {
 	int status;
 };
 
+static int wifi_bss_rssi_cmp(const void *a, const void *b)
+{
+	const struct wifi_bss *aa = (const struct wifi_bss *)a;
+	const struct wifi_bss *bb = (const struct wifi_bss *)b;
+
+	/* strongest first (higher RSSI value = closer to zero) */
+	return bb->rssi - aa->rssi;
+}
+
 static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
 					   int type,
 					   struct blob_attr *msg)
@@ -1387,6 +1396,10 @@ static void wifi_ubus_radio_scanresults_cb(struct ubus_request *req,
 
 	ctx->num = num;
 	ctx->status = 0;
+
+	/* sort by RSSI strongest first */
+	if (ctx->num > 1)
+		qsort(ctx->bss, ctx->num, sizeof(struct wifi_bss), wifi_bss_rssi_cmp);
 }
 
 int wifi_ubus_radio_scanresults(struct ubus_context *ubus_ctx, const char *radio,

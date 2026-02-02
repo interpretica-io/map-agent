@@ -286,6 +286,7 @@ struct agent_config {
 	bool ap_follow_sta_dfs;
 	bool guest_isolation;
 	bool scan_on_boot_only;
+	uint8_t limit_scanresults;
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 	bool chan_ch_relay_mcast;
 #endif

@@ -3179,7 +3179,7 @@ void scan_result_tlv_update_num_nbr(struct tlv *t, uint32_t num_nbr)
 /* Reserves reserve_len bytes for scan response TLV and fills in repeatable data */
 struct tlv *cmdu_reserve_scan_response_tlv(struct cmdu_buff *cmdu,
 		int reserve_len, char *tsp, uint8_t *radio_mac, uint8_t opclass_id,
-		struct wifi_scanres_channel_element *ch, uint8_t status, int *offset)
+		struct wifi_scanres_channel_element *ch, uint8_t status, uint32_t num_neighbors, int *offset)
 {
 	trace("%s ---->\n", __func__);
 
@@ -3215,7 +3215,7 @@ struct tlv *cmdu_reserve_scan_response_tlv(struct cmdu_buff *cmdu,
 	t->data[*offset] = ch->anpi;		/* noise */
 	*offset += 1;
 	/* num neighbors */
-	BUF_PUT_BE16(t->data[*offset], ch->num_neighbors);
+	BUF_PUT_BE16(t->data[*offset], num_neighbors);
 	*offset += 2;
 
 	return t;
@@ -3235,15 +3235,20 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	uint8_t bssload_elem_pres = CH_SCAN_RESULT_BSSLOAD_PRESENT;
 	int i, ret, offset = 0;
 	int reserve_len = CH_SCAN_RESP_TLV_MAX_LEN;
-	uint32_t num_nbr = 0;
+	uint32_t num_nbr = 0, max_nbr = 0;
 
 	trace("\t %s:INFO: radio " MACFMT ", opclass %d, channel %d\n", __func__,
 		  MAC2STR(radio_mac), opclass_id, ch->channel);
 
+	if (ch->num_neighbors > a->cfg.limit_scanresults)
+		max_nbr = a->cfg.limit_scanresults;
+	else
+		max_nbr = ch->num_neighbors;
+
 	time_to_timestamp(NULL, tsp);
 	memcpy(ch->tsp, tsp, strlen(tsp));
 	t = cmdu_reserve_scan_response_tlv(cmdu, reserve_len,
-				tsp, radio_mac, opclass_id, ch, status, &offset);
+				tsp, radio_mac, opclass_id, ch, status, max_nbr, &offset);
 	if (!t)
 		return -1;
 
@@ -3251,7 +3256,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	if (status != CH_SCAN_STATUS_SUCCESS)
 		goto put_tlv;
 
-	for (i = 0; i < ch->num_neighbors; i++) {
+	for (i = 0; i < max_nbr; i++) {
 		char bw_str[16] = {0};
 		struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + i;
 
@@ -3267,7 +3272,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 			/* Update the TLV length */
 			t->len = offset;
 			/* Update NumberOfNeighbors */
-			if (num_nbr != ch->num_neighbors)
+			if (num_nbr != max_nbr)
 				scan_result_tlv_update_num_nbr(t, num_nbr);
 			/* Put intermediate TLV into CMDU ... */
 			ret = cmdu_put_tlv(cmdu, t);
@@ -3284,6 +3289,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 						opclass_id,
 						ch,
 						status,
+						max_nbr,
 						&offset);
 			if (!t)
 				return -1;
@@ -3321,7 +3327,7 @@ put_tlv:
 	/* update the tlv length */
 	t->len = offset;
 	/* Update NumberOfNeighbors */
-	if (num_nbr != ch->num_neighbors)
+	if (num_nbr != max_nbr)
 		scan_result_tlv_update_num_nbr(t, num_nbr);
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
