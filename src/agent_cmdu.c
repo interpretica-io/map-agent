@@ -1177,18 +1177,21 @@ error:
 }
 
 struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
-		struct sta *s, uint8_t *bssid, uint8_t assoc_event)
+		struct sta *s, struct netif_ap *ap, uint8_t assoc_event)
 {
 
 	struct cmdu_buff *frm = NULL;
 	uint8_t *macaddr = s->macaddr;
+	uint8_t *bssid = ap->bssid;
 	int ret = 0;
 	uint16_t mid = 0;
 	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
 #if (EASYMESH_VERSION >= 6)
-	if (s->is_affiliated_sta)
+	if (s->is_affiliated_sta) {
 		macaddr = s->mld_macaddr;
+		bssid = ap->mld_macaddr;
+	}
 #endif
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_NOTIFICATION, &mid);
@@ -1217,8 +1220,8 @@ out:
 	return NULL;
 }
 
-struct cmdu_buff *agent_gen_client_disassoc(struct agent *a,
-		struct sta *s, uint8_t *bssid, uint16_t reason_code)
+struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
+					    uint16_t reason_code)
 {
 	uint16_t mid = 0;
 	int ret;

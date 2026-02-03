@@ -63,7 +63,7 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		struct cmdu_buff *cmdu);
 struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
-		struct sta *s, uint8_t *bssid, uint8_t assoc_event);
+		struct sta *s, struct netif_ap *ap, uint8_t assoc_event);
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 		struct wifi_radio_element *radio);
 struct cmdu_buff *agent_gen_cmdu_1905_ack(
@@ -82,7 +82,7 @@ struct cmdu_buff *agent_gen_link_metric_response(struct agent *a,
 		uint8_t *neighbor, uint8_t query_type);
 
 struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
-					    uint8_t *bssid, uint16_t reason);
+					    uint16_t reason);
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 						      uint16_t mid,
 						      uint8_t *origin,

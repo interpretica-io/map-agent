@@ -1469,7 +1469,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 		if (hwaddr_is_zero(mlsta.sta[0].macaddr)) {
 			dbg("%s: sta:"MACFMT" is no longer connected\n",
 			    __func__, MAC2STR(s->macaddr));
-			wifi_topology_notification(a, s, ap->ifname,
+			wifi_topology_notification(a, s, ap,
 					0x00 /* left */,
 					0x01 /* unspecified reason */);
 			wifi_del_sta(a, ap->ifname, s->macaddr);
@@ -1496,7 +1496,7 @@ static void wifi_sta_periodic_run(atimer_t *t)
 				WIFI_REASON_DISASSOC_STA_HAS_LEFT);
 
 		/* Clean up STA in map */
-		wifi_topology_notification(a, s, ap->ifname,
+		wifi_topology_notification(a, s, ap,
 				    0x00 /* left */,
 				    0x01 /* unspecified reason */);
 		wifi_del_sta(a, ap->ifname, s->macaddr);
@@ -1720,26 +1720,22 @@ int wifi_del_sta(struct agent *a, const char *ifname,
 	return -2;
 }
 
-int wifi_topology_notification(struct agent *a, struct sta *s, char *ifname, uint8_t assoc_event, uint16_t reason)
+int wifi_topology_notification(struct agent *a, struct sta *s,
+			       struct netif_ap *ap, uint8_t assoc_event,
+			       uint16_t reason)
 {
 	trace("%s: --->\n", __func__);
 	struct cmdu_buff *cmdu;
-	struct netif_ap *ap;
-
-	ap = agent_get_ap_by_ifname(a, ifname);
-	if (!ap)
-		return -1;
-
 
 	if (!assoc_event) {
-		cmdu = agent_gen_client_disassoc(a, s, ap->bssid, reason);
+		cmdu = agent_gen_client_disassoc(a, s, reason);
 		if (cmdu) {
 			agent_send_cmdu(a, cmdu);
 			cmdu_free(cmdu);
 		}
 	}
 
-	cmdu = agent_gen_topology_notification(a, s, ap->bssid, assoc_event);
+	cmdu = agent_gen_topology_notification(a, s, ap, assoc_event);
 	if (!cmdu)
 		return -1;
 

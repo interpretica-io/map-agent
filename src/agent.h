@@ -1062,8 +1062,9 @@ struct sta *wifi_add_sta(struct agent *a, const char *ifname,
                unsigned char *macaddr);
 int wifi_del_sta(struct agent *a, const char *ifname,
                uint8_t *macaddr);
-int wifi_topology_notification(struct agent *agent, struct sta *s,
-               char *ifname, uint8_t assoc_event, uint16_t reason);
+int wifi_topology_notification(struct agent *a, struct sta *s,
+			       struct netif_ap *ap, uint8_t assoc_event,
+			       uint16_t reason);
 
 void bk_toggle(struct agent *a, struct netif_bk *bk,
 	       uint8_t *bssid, uint32_t freq);
