@@ -802,15 +802,20 @@ void stamld_clean(struct agent *a, struct sta_mld *mld)
 	int i;
 
 	for (i = (mld->num_affiliated_sta - 1); i >= 0; i--) {
+		struct netif_ap *ap;
 		struct sta *s;
 
 		s = agent_get_sta(a, mld->affiliated_sta[i]);
 		if (!s)
 			continue;
-
 		memset(s->mld_macaddr, 0, 6);
 		s->is_affiliated_sta = false;
-		memset(mld->affiliated_sta[i], 0, 6);;
+
+		ap = agent_get_ap(a, s->bssid);
+		if (ap)
+			wifi_del_sta(a, ap->ifname, s->macaddr);
+
+		memset(mld->affiliated_sta[i], 0, 6);
 	}
 
 	mld->num_affiliated_sta = 0;

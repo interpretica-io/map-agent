@@ -554,6 +554,7 @@ static void process_sta_con_dis_evt(struct agent *a,
 	char ifname[16] = {0};
 	struct sta *s;
 #if (EASYMESH_VERSION >= 6)
+	struct sta_mld *stamld = NULL;
 	uint8_t mlo_macaddr[6] = {0};
 	struct netif_ap *ap = NULL;
 	uint8_t bssid[6] = {0};
@@ -599,7 +600,6 @@ static void process_sta_con_dis_evt(struct agent *a,
 		struct netif_mld *apmld;
 		uint8_t mlo_bssid[6] = {0};
 		uint8_t mlo_link_id = 0;
-		struct sta_mld *stamld;
 
 		mlo_link_id = (uint8_t) blobmsg_get_u32(data[4]);
 
@@ -633,6 +633,16 @@ static void process_sta_con_dis_evt(struct agent *a,
 	else {
 		wifi_topology_notification(a, s, ifname, 0x00 /* left */,
 					   0x01 /* unspecified reason */);
+
+#if (EASYMESH_VERSION >= 6)
+		if (data[3] && hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr)) {
+			stamld = agent_get_stamld(a, mlo_macaddr);
+			if (stamld) {
+				stamld_free(a, stamld);
+				return;
+			}
+		}
+#endif
 		wifi_del_sta(a, ifname, macaddr);
 	}
 #endif
