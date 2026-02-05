@@ -103,7 +103,6 @@ void dpp_relay_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 			break;
 		}
 		}
-		err("|%s:%d|\n", __func__, __LINE__);
 	} else if (FRAME_IS_DPP_GAS_FRAME(frame + 1)) {
 		uint8_t *ptr;
 
@@ -133,8 +132,6 @@ static uint8_t *dpp_frags_to_gas_response(struct agent *a, uint8_t dialog_token,
 {
 	uint8_t *payload, *conf_resp;
 	uint16_t payload_len, conf_resp_len;
-
-	dbg("|%s:%d|\n", __func__, __LINE__);
 
 	payload = dppfrag_defrag_payload(a, DPP_GAS_INITIAL_RESP_HEADER_LEN,
 		dialog_token, src, &payload_len);

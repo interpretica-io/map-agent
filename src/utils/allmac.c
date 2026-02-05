@@ -164,7 +164,7 @@ struct map_macaddr_entry *allmac_insert(void *htbl,
 	entry = allmac_lookup(htbl, macaddr, type);
 	if (entry) {
 		/* Same MAC entry reinserted - possible error? */
-		err("%s: MAC "
+		dbg("%s: MAC "
 		    MACFMT " of type %s already on the list!\n",
 		    __func__, MAC2STR(macaddr), allmac_type2str(entry->type));
 
