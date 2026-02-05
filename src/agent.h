@@ -590,6 +590,7 @@ struct wifi_radio_element {
 	uint32_t obj_id;
 	enum wifi_band band;
 	bool enabled;
+	bool acs_enabled;
 	int anpi;
 	uint8_t total_utilization;   /** in %age, linearly scaled 0..255 */
 	uint8_t tx_utilization;

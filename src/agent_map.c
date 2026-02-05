@@ -3627,6 +3627,15 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	trace("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
 	re = agent_get_radio(a, radio_id);
 	if (re) {
+		if (!re->acs_enabled) {
+			warn("%s radio %s has disabled local ACS\n", __func__, re->name);
+			memcpy(channel_resp[*channel_resp_nr].radio_id,
+				re->macaddr, 6);
+			channel_resp[*channel_resp_nr].response = 0x02;
+			*channel_resp_nr = *channel_resp_nr + 1;
+			return 0;
+		}
+
 		ret = agent_radio_has_active_bsta(a, re);
 		if (ret != 0) {
 			err("radio has active bsta connection\n");

@@ -2955,6 +2955,7 @@ static void parse_radio(struct ubus_request *req, int type,
 		[17] = { .name = "sta_caps", .type = BLOBMSG_TYPE_TABLE },
 		[18] = { .name = "ap_akms", .type = BLOBMSG_TYPE_ARRAY },
 		[19] = { .name = "sta_akms", .type = BLOBMSG_TYPE_ARRAY },
+		[20] = { .name = "acs_mode", .type = BLOBMSG_TYPE_STRING },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)] = {0};
 	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
@@ -3034,6 +3035,16 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[19])
 		parse_radio_sta_akms(req, type, tb[19]);
+
+	if (tb[20]) {
+		char *acs_mode;
+
+		acs_mode = blobmsg_get_string(tb[20]);
+		if (!strncmp(acs_mode, "enabled", 7))
+			re->acs_enabled = true;
+		else
+			re->acs_enabled = false;
+	}
 
 	agent_config_opclass(re);
 
