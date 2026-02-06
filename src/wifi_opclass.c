@@ -741,6 +741,31 @@ void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t pr
 	}
 }
 
+void wifi_opclass_lower_preferences(struct wifi_radio_opclass *opclass,
+				    uint8_t opclass_id,
+				    uint8_t ctrl_channel,
+				    uint8_t preference)
+{
+	int i, j;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		struct wifi_radio_opclass_entry *entry = &opclass->entry[i];
+		struct wifi_radio_opclass_channel *skip = NULL;
+
+		if (entry->id == opclass_id)
+			skip = wifi_opclass_find_ctrl_channel(entry, ctrl_channel);
+
+		for (j = 0; j < entry->channel_num; j++) {
+			if (&entry->channel[j] == skip)
+				continue;
+
+			entry->channel[j].preference =
+				(entry->channel[j].preference & CHANNEL_PREF_REASON) |
+				(preference << 4);
+		}
+	}
+}
+
 static struct wifi_radio_opclass_channel *
 _wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass,
 				    int req_bandwidth,

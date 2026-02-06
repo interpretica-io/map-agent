@@ -72,6 +72,10 @@ enum wifi_band wifi_opclass_get_band(int opclass);
 uint8_t wifi_opclass_get_id(struct wifi_radio_opclass *opclass, uint8_t channel, int bandwidth);
 bool wifi_opclass_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 void wifi_opclass_set_preferences(struct wifi_radio_opclass *opclass, uint8_t preference);
+void wifi_opclass_lower_preferences(struct wifi_radio_opclass *opclass,
+				    uint8_t opclass_id,
+				    uint8_t ctrl_channel,
+				    uint8_t preference);
 int wifi_opclass_get_higest_preference(struct wifi_radio_opclass *opclass, int bandwith,
 				       uint8_t *opclass_id, uint8_t *channel);
 bool wifi_opclass_id_supported(struct wifi_radio_opclass *opclass, uint8_t id);

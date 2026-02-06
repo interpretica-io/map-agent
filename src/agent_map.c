@@ -5318,6 +5318,11 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 		return 0;
 	}
 
+	if (!re->acs_enabled)
+		wifi_opclass_lower_preferences(&opclass,
+					       re->current_opclass,
+					       re->current_channel, 1);
+
 	if (wifi_opclass_changed(&re->opclass, &opclass))
 		send_pref_report = 1;
 
