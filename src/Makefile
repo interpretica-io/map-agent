@@ -5,7 +5,7 @@ CFLAGS+=-I. -Iutils -D_GNU_SOURCE -DCONFIG_ALL_RADIOS #DEBUG=1
 CFLAGS+= -ggdb3 -Wall -Werror
 CFLAGS += -I/usr/include/libnl3
 
-CFLAGS += -DVENDOR_EXTENSION -DPERSIST_CONTROLLER
+CFLAGS += -DVENDOR_EXTENSION
 
 ifeq (,$(findstring EASYMESH_VERSION,$(CFLAGS)))
 $(info EASYMESH_VERSION is not set. Build for 6)
