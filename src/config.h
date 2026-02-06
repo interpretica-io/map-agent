@@ -275,6 +275,9 @@ struct agent_config {
 	bool brcm_setup;
 	bool configured;
 	bool dyn_cntlr_sync;
+#ifdef DYNBH
+	bool dynbh;
+#endif
 	int resend_num;
 	uint8_t cntlr_almac[6];
 	char al_bridge[16];

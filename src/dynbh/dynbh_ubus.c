@@ -57,6 +57,7 @@ int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
 {
 	struct agent *a = container_of(obj, struct agent, obj);
 	struct dynbh_ctx *c = &a->dbh;
+	bool enabled = dynbh_is_enabled(a);
 	struct blob_buf bb;
 	struct ethport *port = NULL;
 	struct wifi_radio_element *radio = NULL;
@@ -82,7 +83,9 @@ int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
 	memset(&bb, 0, sizeof(bb));
 	blob_buf_init(&bb, 0);
 
-	blobmsg_add_u8(&bb, "enabled", dynbh_is_enabled(a));
+	blobmsg_add_u8(&bb, "enabled", enabled);
+	if (!enabled)
+		goto out;
 
 	ar = blobmsg_open_array(&bb, "ports");
 
@@ -121,7 +124,7 @@ int dynbhd_status(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	blobmsg_close_array(&bb, ar);
-
+out:
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 	return UBUS_STATUS_OK;

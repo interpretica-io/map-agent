@@ -47,7 +47,7 @@ static struct ethport *dynbh_get_ethport_by_mid(struct dynbh_ctx *ctx, uint16_t 
 
 bool dynbh_is_enabled(struct agent *a)
 {
-	return a->cfg.cscfg->local == false;
+	return (a->cfg.cscfg->local == false && a->cfg.dynbh);
 }
 
 static bool is_loop(struct ethport *port)

@@ -2232,6 +2232,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_NETDEV,
 		A_IFPREFIX,
 		A_RESEND_NUM,
+#ifdef DYNBH
+		A_DYNBH,
+#endif
 		A_DYN_CNTLR_SYNC,
 #ifdef AGENT_ISLAND_PREVENTION
 		A_ISL_PREV,
@@ -2268,6 +2271,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		{ .name = "netdev", .type = UCI_TYPE_STRING },
 		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
 		{ .name = "resend_num", .type = UCI_TYPE_STRING },
+#ifdef DYNBH
+		{ .name = "dynbh", .type = UCI_TYPE_STRING },
+#endif
 		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 #ifdef AGENT_ISLAND_PREVENTION
 		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
@@ -2359,6 +2365,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->dyn_cntlr_sync = !!atoi(tb[A_DYN_CNTLR_SYNC]->v.string);
 	else
 		a->dyn_cntlr_sync = true;
+
+#ifdef DYNBH
+	if (tb[A_DYNBH])
+		a->dynbh = !!atoi(tb[A_DYNBH]->v.string);
+	else
+		a->dynbh = true;
+#endif
 
 #ifdef AGENT_ISLAND_PREVENTION
 	if (tb[A_ISL_PREV])

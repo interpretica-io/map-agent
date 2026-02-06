@@ -4971,7 +4971,8 @@ void run_agent(void *opts)
 
 	timestamp_update(&w->start_t);
 #ifdef DYNBH
-	dynbh_init(w);
+	if (w->cfg.dynbh)
+		dynbh_init(w);
 #endif
 	uloop_run();
 
@@ -5009,7 +5010,8 @@ void run_agent(void *opts)
 	agent_unload_extensions(w);
 #endif
 #ifdef DYNBH
-	dynbh_free(w);
+	if (w->cfg.dynbh)
+		dynbh_free(w);
 #endif
 	uloop_done();
 	nl_free_main_sock(w->ts.nl_main_sk);
