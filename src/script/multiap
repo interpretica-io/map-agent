@@ -1544,21 +1544,28 @@ reset() {
 	rm /etc/config/wireless
 	wifi config > /dev/null 2>&1
 	rm /etc/config/mapagent
-	rm /etc/multiap/dpp_uris.json
 	rm /etc/multiap/wsc_m2.json
 	cp /rom/etc/config/mapagent /etc/config/mapagent
+	. /rom/etc/uci-defaults/991-map-agent-unset-pvid
+	. /rom/etc/uci-defaults/994-map-set-cntlr-sel-mode
+	uci -q commit mapagent
 	cp /rom/etc/config/ieee1905 /etc/config/ieee1905
 	. /rom/etc/uci-defaults/30-set-ieee1905-al-macaddr
-	uci commit ieee1905
+	uci -q commit ieee1905
 
 	if [ -x /usr/sbin/mapcontroller ]; then
 		/etc/init.d/mapcontroller stop
+		rm /etc/multiap/dpp_uris.json
 		rm /etc/config/mapcontroller
 		cp /rom/etc/config/mapcontroller /etc/config/mapcontroller
 		. /rom/etc/uci-defaults/99-mapcntlr > /dev/null 2>&1
+		. /rom/etc/uci-defaults/99-mapcntlr-add-qos-rule-id
+		. /rom/etc/uci-defaults/99-mapcntlr-uci-rename-singletons
+		. /rom/etc/uci-defaults/99-mapcontroller-sta-steering
 		if [ -f /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap ]; then
 			. /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap
 		fi
+		uci -q commit mapcontroller
 	fi
 
 	setup_conf > /dev/null 2>&1
