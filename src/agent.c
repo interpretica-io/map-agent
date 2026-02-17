@@ -3499,52 +3499,37 @@ void parse_ap_stats(struct ubus_request *req, int type,
 {
 	struct wifi_bss_element *bss = (struct wifi_bss_element *)req->priv;
 	static const struct blobmsg_policy ap_stats_attr[] = {
-		[0] = { .name = "tx_packets", .type = BLOBMSG_TYPE_INT64},
-		[1] = { .name = "rx_packets", .type = BLOBMSG_TYPE_INT64},
-		[2] = { .name = "tx_error_packets", .type = BLOBMSG_TYPE_INT64},
-		[3] = { .name = "tx_unicast_packets", .type = BLOBMSG_TYPE_INT64},
-		[4] = { .name = "rx_unicast_packets", .type = BLOBMSG_TYPE_INT64},
-		[5] = { .name = "tx_multicast_packets", .type = BLOBMSG_TYPE_INT64},
-		[6] = { .name = "rx_multicast_packets", .type = BLOBMSG_TYPE_INT64},
-		[7] = { .name = "tx_broadcast_packets", .type = BLOBMSG_TYPE_INT64},
-		[8] = { .name = "rx_broadcast_packets", .type = BLOBMSG_TYPE_INT64},
-		[9] = { .name = "load", .type = BLOBMSG_TYPE_TABLE},
+		[0] = { .name = "tx_bytes", .type = BLOBMSG_TYPE_INT64},
+		[1] = { .name = "rx_bytes", .type = BLOBMSG_TYPE_INT64},
+		[2] = { .name = "tx_packets", .type = BLOBMSG_TYPE_INT64},
+		[3] = { .name = "rx_packets", .type = BLOBMSG_TYPE_INT64},
+		[4] = { .name = "tx_error_packets", .type = BLOBMSG_TYPE_INT64},
+		[5] = { .name = "load", .type = BLOBMSG_TYPE_TABLE},
+		/* TODO: mcast/bcast bytes not available in UBUS output */
 	};
 	struct blob_attr *tb[ARRAY_SIZE(ap_stats_attr)];
 
-	blobmsg_parse(ap_stats_attr, ARRAY_SIZE(ap_stats_attr), tb, blob_data(msg), blob_len(msg));
+	blobmsg_parse(ap_stats_attr, ARRAY_SIZE(ap_stats_attr),
+		      tb, blob_data(msg), blob_len(msg));
 
 	if (tb[0])
-		bss->tx_packets = blobmsg_get_u64(tb[0]);
+		bss->tx_ucast_bytes = blobmsg_get_u64(tb[0]);
 
 	if (tb[1])
-		bss->rx_packets = blobmsg_get_u64(tb[1]);
+		bss->rx_ucast_bytes = blobmsg_get_u64(tb[1]);
 
 	if (tb[2])
-		bss->tx_error_packets = blobmsg_get_u64(tb[2]);
+		bss->tx_packets = blobmsg_get_u64(tb[2]);
 
 	if (tb[3])
-		bss->tx_ucast_bytes = blobmsg_get_u64(tb[3]);
+		bss->rx_packets = blobmsg_get_u64(tb[3]);
 
 	if (tb[4])
-		bss->rx_ucast_bytes = blobmsg_get_u64(tb[4]);
+		bss->tx_error_packets = blobmsg_get_u64(tb[4]);
 
 	if (tb[5])
-		bss->tx_mcast_bytes = blobmsg_get_u64(tb[5]);
-
-	if (tb[6])
-		bss->rx_mcast_bytes = blobmsg_get_u64(tb[6]);
-
-	if (tb[7])
-		bss->tx_bcast_bytes = blobmsg_get_u64(tb[7]);
-
-	if (tb[8])
-		bss->rx_bcast_bytes = blobmsg_get_u64(tb[8]);
-
-	if (tb[9])
-		parse_ap_stats_load(tb[9], bss);
+		parse_ap_stats_load(tb[5], bss);
 }
-
 static void parse_ap(struct ubus_request *req, int type,
 		struct blob_attr *msg)
 {
