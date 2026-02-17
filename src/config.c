@@ -2261,42 +2261,42 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "enabled", .type = UCI_TYPE_STRING },
-		{ .name = "debug", .type = UCI_TYPE_STRING },
-		{ .name = "profile", .type = UCI_TYPE_STRING },
-		{ .name = "brcm_setup", .type = UCI_TYPE_STRING },
-		/*{ .name = "configured", .type = UCI_TYPE_STRING },*/
-		{ .name = "controller_macaddr", .type = UCI_TYPE_STRING },
-		{ .name = "al_bridge", .type = UCI_TYPE_STRING },
-		{ .name = "netdev", .type = UCI_TYPE_STRING },
-		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
-		{ .name = "resend_num", .type = UCI_TYPE_STRING },
+		[A_ENABLED] = { .name = "enabled", .type = UCI_TYPE_STRING },
+		[A_DEBUG] = { .name = "debug", .type = UCI_TYPE_STRING },
+		[A_PROFILE] = { .name = "profile", .type = UCI_TYPE_STRING },
+		[A_BRCM_SETUP] = { .name = "brcm_setup", .type = UCI_TYPE_STRING },
+		/*[A_CONFIGURED] = { .name = "configured", .type = UCI_TYPE_STRING },*/
+		[A_CNTLR_MAC] = { .name = "controller_macaddr", .type = UCI_TYPE_STRING },
+		[A_AL_BRIDGE] = { .name = "al_bridge", .type = UCI_TYPE_STRING },
+		[A_NETDEV] = { .name = "netdev", .type = UCI_TYPE_STRING },
+		[A_IFPREFIX] = { .name = "ifprefix", .type = UCI_TYPE_STRING },
+		[A_RESEND_NUM] = { .name = "resend_num", .type = UCI_TYPE_STRING },
 #ifdef DYNBH
-		{ .name = "dynbh", .type = UCI_TYPE_STRING },
+		[A_DYNBH] = { .name = "dynbh", .type = UCI_TYPE_STRING },
 #endif
-		{ .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
+		[A_DYN_CNTLR_SYNC] = { .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 #ifdef AGENT_ISLAND_PREVENTION
-		{ .name = "island_prevention", .type = UCI_TYPE_STRING },
+		[A_ISL_PREV] = { .name = "island_prevention", .type = UCI_TYPE_STRING },
 #endif
-		{ .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
-		{ .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
-		{ .name = "guest_isolation", .type = UCI_TYPE_STRING },
-		{ .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
-		{ .name = "limit_scanresults", .type = UCI_TYPE_STRING },
+		[A_ETH_ONBOARD] = { .name = "eth_onboards_wifi_bhs", .type = UCI_TYPE_STRING },
+		[A_FOLLOW_STA_DFS] = { .name = "ap_follow_sta_dfs", .type = UCI_TYPE_STRING },
+		[A_GUEST_ISOLATION] = { .name = "guest_isolation", .type = UCI_TYPE_STRING },
+		[A_ON_BOOT_ONLY_SCAN] = { .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
+		[A_LIMIT_SCAN_RESULTS] = { .name = "limit_scanresults", .type = UCI_TYPE_STRING },
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-		{ .name = "chan_ch_relay_mcast", .type = UCI_TYPE_STRING },
+		[A_CH_CHAN_RELAY_MCAST] = { .name = "chan_ch_relay_mcast", .type = UCI_TYPE_STRING },
 #endif
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
-		{ .name = "partial_wifi_reload", .type = UCI_TYPE_STRING },
+		[A_PARTIAL_WIFI_RELOAD] = { .name = "partial_wifi_reload", .type = UCI_TYPE_STRING },
 #endif
 #ifdef VENDOR_EXTENSION
-		{ .name = "extplugin", .type = UCI_TYPE_LIST },
+		[A_EXTENSION_PLUGIN] = { .name = "extplugin", .type = UCI_TYPE_LIST },
 #endif
-		{ .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
-		{ .name = "backhaul_override", .type = UCI_TYPE_STRING },
-		{ .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
-		{ .name = "mld_ap_prefix", .type = UCI_TYPE_STRING },
-		{ .name = "mld_sta_prefix", .type = UCI_TYPE_STRING },
+		[A_HIDE_BBSS] = { .name = "hide_backhaul_bss", .type = UCI_TYPE_STRING },
+		[A_BACKHAUL_OVERRIDE] = { .name = "backhaul_override", .type = UCI_TYPE_STRING },
+		[A_OFF_CHAN_MONITOR] = { .name = "off_channel_monitor", .type = UCI_TYPE_STRING },
+		[A_MLD_AP_PREFIX] = { .name = "mld_ap_prefix", .type = UCI_TYPE_STRING },
+		[A_MLD_STA_PREFIX] = { .name = "mld_sta_prefix", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2484,16 +2484,16 @@ static int agent_config_get_controller_select(struct agent_config *a,
 	};
 
 	const struct uci_parse_option opts[] = {
-		{ .name = "local", .type = UCI_TYPE_STRING },
+		[CTRL_SELECT_LOCAL] = { .name = "local", .type = UCI_TYPE_STRING },
 #ifdef DYNBH
 #ifdef PERSIST_CONTROLLER
-		{ .name = "mode", .type = UCI_TYPE_STRING },
+		[CTRL_SELECT_MODE] = { .name = "mode", .type = UCI_TYPE_STRING },
 #endif
 #endif
-		{ .name = "probe_int", .type = UCI_TYPE_STRING },
-		{ .name = "retry_int", .type = UCI_TYPE_STRING },
+		[CTRL_SELECT_PROBE_INT] = { .name = "probe_int", .type = UCI_TYPE_STRING },
+		[CTRL_SELECT_RETRY_INT] = { .name = "retry_int", .type = UCI_TYPE_STRING },
 #ifdef AGENT_DYNAMIC_CNTRL
-		{ .name = "autostart", .type = UCI_TYPE_STRING },
+		[CTRL_SELECT_AUTOSTART] = { .name = "autostart", .type = UCI_TYPE_STRING },
 #endif
 	};
 
@@ -2556,8 +2556,8 @@ static void agent_config_get_dynamic_backhaul(struct agent_config *cfg,
 	};
 
 	const struct uci_parse_option opts[] = {
-		{ .name = "missing_bh_timer", .type = UCI_TYPE_STRING },
-		{ .name = "missing_bh_reconfig_timer", .type = UCI_TYPE_STRING },
+		[DYN_BH_MISS_TMO] = { .name = "missing_bh_timer", .type = UCI_TYPE_STRING },
+		[DYN_BH_RECONF_TMO] = { .name = "missing_bh_reconfig_timer", .type = UCI_TYPE_STRING },
 	};
 
 	struct uci_option *tb[NUM_DYN_BH_POLICIES];
@@ -2603,24 +2603,24 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 		NUM_WIFI_RADIO_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_LIST },
-		{ .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
-		{ .name = "steer_policy", .type = UCI_TYPE_STRING },
-		{ .name = "util_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "include_sta_stats", .type = UCI_TYPE_STRING },
-		{ .name = "include_sta_metric", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_DEVICE] = { .name = "device", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_BAND] = { .name = "band", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_ENCRYPTION] = { .name = "encryption", .type = UCI_TYPE_LIST },
+		[WIFI_RADIO_DEDICATED] = { .name = "dedicated_backhaul", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_STEER_POLICY] = { .name = "steer_policy", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_UTIL_THRESHOLD] = { .name = "util_threshold", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_RCPI_THRESHOLD] = { .name = "rcpi_threshold", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_REPORT_RCPI_THRESHOLD] = { .name = "report_rcpi_threshold", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_INCLUDE_STA_STATS] = { .name = "include_sta_stats", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_INCLUDE_STA_METRIC] = { .name = "include_sta_metric", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION > 2)
-		{ .name = "include_wifi6_sta_status", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_INCLUDE_WIFI6_STA_STATUS] = { .name = "include_wifi6_sta_status", .type = UCI_TYPE_STRING },
 #endif
-		{ .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
-		{ .name = "report_util_threshold", .type = UCI_TYPE_STRING },
-		{ .name = "ifprefix", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_RCPI_HYSTERESIS_MARGIN] = { .name = "rcpi_hysteresis_margin", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_REPORT_UTIL_THRESHOLD] = { .name = "report_util_threshold", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_IFPREFIX] = { .name = "ifprefix", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION >= 6)
-		{ .name = "punct_bitmap", .type = UCI_TYPE_STRING },
+		[WIFI_RADIO_PUNCT_BITMAP] = { .name = "punct_bitmap", .type = UCI_TYPE_STRING },
 #endif
 	};
 	struct uci_option *tb[NUM_WIFI_RADIO_POLICIES];
@@ -2803,20 +2803,20 @@ static int agent_config_get_bk_iface(struct agent_config *a,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "ifname", .type = UCI_TYPE_STRING },
-		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "enabled", .type = UCI_TYPE_STRING },
-		{ .name = "onboarded", .type = UCI_TYPE_STRING },
-		{ .name = "ssid", .type = UCI_TYPE_STRING },
-		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING },
-		{ .name = "bssid", .type = UCI_TYPE_STRING },
-		{ .name = "priority", .type = UCI_TYPE_STRING },
+		[BK_IFNAME] = { .name = "ifname", .type = UCI_TYPE_STRING },
+		[BK_DEVICE] = { .name = "device", .type = UCI_TYPE_STRING },
+		[BK_BAND] = { .name = "band", .type = UCI_TYPE_STRING },
+		[BK_ENABLED] = { .name = "enabled", .type = UCI_TYPE_STRING },
+		[BK_ONBOARDED] = { .name = "onboarded", .type = UCI_TYPE_STRING },
+		[BK_SSID] = { .name = "ssid", .type = UCI_TYPE_STRING },
+		[BK_KEY] = { .name = "key", .type = UCI_TYPE_STRING },
+		[BK_ENCRYPTION] = { .name = "encryption", .type = UCI_TYPE_STRING },
+		[BK_BSSID] = { .name = "bssid", .type = UCI_TYPE_STRING },
+		[BK_PRIORITY] = { .name = "priority", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION >= 6)
-		{ .name = "is_mld", .type = UCI_TYPE_STRING },
-		{ .name = "mld_id", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_LIST },
+		[BK_IS_MLD] = { .name = "is_mld", .type = UCI_TYPE_STRING },
+		[BK_MLD_ID] = { .name = "mld_id", .type = UCI_TYPE_STRING },
+		[BK_BAND_LIST] = { .name = "band", .type = UCI_TYPE_LIST },
 #endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
@@ -2982,23 +2982,23 @@ static int agent_config_get_ap(struct agent_config *a,
 		NUM_POLICIES,
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "ifname", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "steer", .type = UCI_TYPE_LIST },
-		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "btm_retry", .type = UCI_TYPE_STRING },
-		{ .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
-		{ .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING },
-		{ .name = "ssid", .type = UCI_TYPE_STRING },
-		{ .name = "key", .type = UCI_TYPE_STRING },
-		{ .name = "encryption", .type = UCI_TYPE_STRING },
-		{ .name = "enabled", .type = UCI_TYPE_STRING },
-		{ .name = "vid", .type = UCI_TYPE_STRING },
-		{ .name = "type", .type = UCI_TYPE_STRING },
-		{ .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST },
-		{ .name = "disallow_assoc", .type = UCI_TYPE_STRING },
+		[AP_IFNAME] = { .name = "ifname", .type = UCI_TYPE_STRING },
+		[AP_BAND] = { .name = "band", .type = UCI_TYPE_STRING },
+		[AP_STEER] = { .name = "steer", .type = UCI_TYPE_LIST },
+		[AP_DEVICE] = { .name = "device", .type = UCI_TYPE_STRING },
+		[AP_BTM_RETRY] = { .name = "btm_retry", .type = UCI_TYPE_STRING },
+		[AP_BTM_RETRY_SECS] = { .name = "btm_retry_secs", .type = UCI_TYPE_STRING },
+		[AP_ASSOC_CTRL_SECS] = { .name = "assoc_ctrl_secs", .type = UCI_TYPE_STRING },
+		[AP_SSID] = { .name = "ssid", .type = UCI_TYPE_STRING },
+		[AP_KEY] = { .name = "key", .type = UCI_TYPE_STRING },
+		[AP_ENCRYPTION] = { .name = "encryption", .type = UCI_TYPE_STRING },
+		[AP_ENABLED] = { .name = "enabled", .type = UCI_TYPE_STRING },
+		[AP_VID] = { .name = "vid", .type = UCI_TYPE_STRING },
+		[AP_TYPE] = { .name = "type", .type = UCI_TYPE_STRING },
+		[AP_BSTA_DISALLOW] = { .name = "disallow_bsta_profile", .type = UCI_TYPE_LIST },
+		[AP_DISALLOW_ASSOC] = { .name = "disallow_assoc", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION >= 6)
-		{ .name = "mld_id", .type = UCI_TYPE_STRING },
+		[AP_MLD_ID] = { .name = "mld_id", .type = UCI_TYPE_STRING },
 #endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
@@ -3192,14 +3192,14 @@ static int agent_config_get_policy_param(struct agent_config *a,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "report_interval", .type = UCI_TYPE_STRING },
-		{ .name = "pvid", .type = UCI_TYPE_STRING },
-		{ .name = "pcp_default", .type = UCI_TYPE_STRING },
-		{ .name = "report_scan", .type = UCI_TYPE_STRING },
-		{ .name = "report_sta_assocfails", .type = UCI_TYPE_STRING },
-		{ .name = "report_sta_assocfails_rate", .type = UCI_TYPE_STRING },
-		{ .name = "steer_exclude", .type = UCI_TYPE_LIST },
-		{ .name = "steer_exclude_btm", .type = UCI_TYPE_LIST },
+		[POL_REPORT_INTERVAL] = { .name = "report_interval", .type = UCI_TYPE_STRING },
+		[POL_PVID] = { .name = "pvid", .type = UCI_TYPE_STRING },
+		[POL_PCP_DEFAULT] = { .name = "pcp_default", .type = UCI_TYPE_STRING },
+		[POL_REPORT_SCAN] = { .name = "report_scan", .type = UCI_TYPE_STRING },
+		[POL_REPORT_STA_ASSOCFAILS] = { .name = "report_sta_assocfails", .type = UCI_TYPE_STRING },
+		[POL_REPORT_STA_ASSOCFAILS_RATE] = { .name = "report_sta_assocfails_rate", .type = UCI_TYPE_STRING },
+		[POL_EXCLUDE] = { .name = "steer_exclude", .type = UCI_TYPE_LIST },
+		[POL_EXCLUDE_BTM] = { .name = "steer_exclude_btm", .type = UCI_TYPE_LIST },
 	};
 
 	struct uci_option *tb[NUM_POLICIES];
@@ -3280,7 +3280,7 @@ static int agent_config_get_dpp(struct agent_config *a,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "persist_uri", .type = UCI_TYPE_STRING },
+		[DPP_PERSIST_URI] = { .name = "persist_uri", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 
@@ -3305,12 +3305,12 @@ static int agent_config_get_dpp_chirp(struct agent_config *a,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
-		{ .name = "ifname", .type = UCI_TYPE_STRING },
-		{ .name = "device", .type = UCI_TYPE_STRING },
-		{ .name = "band", .type = UCI_TYPE_STRING },
-		{ .name = "type", .type = UCI_TYPE_STRING },
-		{ .name = "channel", .type = UCI_TYPE_LIST },
-		{ .name = "chirp_interval", .type = UCI_TYPE_STRING },
+		[DPP_IFNAME] = { .name = "ifname", .type = UCI_TYPE_STRING },
+		[DPP_DEVICE] = { .name = "device", .type = UCI_TYPE_STRING },
+		[DPP_BAND] = { .name = "band", .type = UCI_TYPE_STRING },
+		[DPP_TYPE] = { .name = "type", .type = UCI_TYPE_STRING },
+		[DPP_CHAN] = { .name = "channel", .type = UCI_TYPE_LIST },
+		[DPP_CHIRP_INT] = { .name = "chirp_interval", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	const char *ifname;
@@ -4490,10 +4490,10 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	};
 
 	const struct uci_parse_option opts[] = {
-		{ .name = "opclassid", .type = UCI_TYPE_STRING },
-		{ .name = "preference", .type = UCI_TYPE_STRING },
-		{ .name = "radio", .type = UCI_TYPE_STRING },
-		{ .name = "channel", .type = UCI_TYPE_LIST },
+		[OP_CLASSID] = { .name = "opclassid", .type = UCI_TYPE_STRING },
+		[OP_PREF] = { .name = "preference", .type = UCI_TYPE_STRING },
+		[OP_RADIO] = { .name = "radio", .type = UCI_TYPE_STRING },
+		[OP_CHANNEL] = { .name = "channel", .type = UCI_TYPE_LIST },
 	};
 
 	struct uci_option *tb[NUM_POLICIES];
