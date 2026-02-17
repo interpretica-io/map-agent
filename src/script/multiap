@@ -1592,7 +1592,7 @@ bstas_down() {
 }
 
 persist_cntlr() {
-	local mode=$(uci -q get mapagent.@controller_select[0].id)
+	local mode=$(uci -q get mapagent.@controller_select[0].mode)
 	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
 
 	agent_update_acs() {
