@@ -2785,8 +2785,7 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap)
 
 	if (!ap) {
 		list_for_each_entry(re, &a->radiolist, list) {
-			struct netif_ap *ap = NULL;
-			int i = 0;
+			struct netif_ap *fn = NULL;
 
 			/* Radio Identifier TLV */
 			ret = agent_gen_ap_radio_identifier(a,
@@ -2794,22 +2793,20 @@ struct cmdu_buff *prepare_ap_metrics_query(void *agent, struct netif_ap *ap)
 			if (ret)
 				goto error;
 
-			list_for_each_entry(ap, &re->aplist, list) {
-				bss = &ap->bss;
+			list_for_each_entry(fn, &re->aplist, list) {
+				bss = &fn->bss;
 
-				total_bss++;
 				bsslist_orig = bsslist;
 				bsslist = (uint8_t *)realloc(bsslist,
-						total_bss * 6 * sizeof(uint8_t));
+						(total_bss + 1) * 6 * sizeof(uint8_t));
 				if (!bsslist)
 					goto error;
 				bsslist_orig = NULL;
-				memcpy(&bsslist[i * 6], bss->bssid, 6);
-				i++;
+				memcpy(&bsslist[total_bss * 6], bss->bssid, 6);
+				total_bss++;
 			}
 		}
 	} else {
-
 		re = agent_get_radio_by_band(a, ap->band);
 		if (!re)
 			goto error;
