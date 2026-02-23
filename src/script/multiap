@@ -1539,7 +1539,6 @@ reset() {
 
 	/etc/init.d/mapagent stop
 	/etc/init.d/ieee1905 stop
-	/etc/init.d/wifimngr stop
 	wifi down
 	rm /etc/config/wireless
 	wifi config > /dev/null 2>&1
@@ -1570,7 +1569,7 @@ reset() {
 
 	setup_conf > /dev/null 2>&1
 	/etc/init.d/ieee1905 start
-	/etc/init.d/wifimngr start
+	kill -SIGHUP $(pidof wifimngr)
 	wireless_reload
 	/etc/init.d/mapagent start > /dev/null 2>&1
 	if [ "$(uci -q get mapcontroller.controller.enabled)" = "1" -a -x /usr/sbin/mapcontroller ]; then
