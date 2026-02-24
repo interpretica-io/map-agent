@@ -103,17 +103,19 @@ static void generate_agent_caps_vht(struct wifi_caps_vht *in, struct tlv_ap_vht_
 		out->cap[0] |= VHT_SGI80_MASK;
 	if (in->byte[0] & BIT(6))
 		out->cap[0] |= VHT_SGI160_8080_MASK;
-	if (in->byte[2] & BIT(3))
+	if (in->byte[1] & BIT(3))
 		out->cap[1] |= VHT_SU_BFR;
-	if (in->byte[2] & BIT(4))
+	if (in->byte[2] & BIT(3))
 		out->cap[1] |= VHT_MU_BFR;
 
-	width = in->byte[0] & 0xc;
-	nss = in->byte[3] & 0xc;
+	width = (in->byte[0] >> 2) & 0x3;
+	nss = (in->byte[3] >> 6) & 0x3;
 
-	if (width >= 1)
+	if (width >= 1 || nss >= 1)
 		out->cap[1] |= VHT_160_MASK;
-	if (width>= 2 || (width == 1 && nss >= 3))
+	if (width >= 2 ||
+			(width == 0 && nss >= 2) ||
+			(width == 1 && nss >= 1))
 		out->cap[1] |= VHT_8080_MASK;
 }
 
