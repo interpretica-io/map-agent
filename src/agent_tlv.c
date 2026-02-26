@@ -4471,6 +4471,9 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 			list_for_each_entry(subr, &a->radiolist, list) {
 				struct wifi7_radio_capabilities *caps2 = &subr->wifi7_caps;
 
+				if (!memcmp(subr->macaddr, re->macaddr, 6))
+					continue;
+
 				if (cap_iter == 0 && caps->ap_str_support &&
 					   caps2->ap_str_support) {
 					(*num)++;
