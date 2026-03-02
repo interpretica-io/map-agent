@@ -87,6 +87,8 @@ static void generate_agent_caps_vht(struct wifi_caps_vht *in, struct tlv_ap_vht_
 	uint16_t *rx_mcs, *tx_mcs;
 	uint8_t rx_nss, tx_nss;
 	uint8_t width, nss;
+	bool ext_nss_bw_capable;
+	bool has_atleast_2ss;
 
 	rx_mcs = (uint16_t *) &in->supp_mcs[0];
 	tx_mcs = (uint16_t *) &in->supp_mcs[4];
@@ -95,6 +97,8 @@ static void generate_agent_caps_vht(struct wifi_caps_vht *in, struct tlv_ap_vht_
 
 	rx_nss = caps_vht_he_max_nss(*rx_mcs);
 	tx_nss = caps_vht_he_max_nss(*tx_mcs);
+
+	has_atleast_2ss = tx_nss >= 2;
 
 	out->cap[0] |= ((tx_nss - 1) & 0x07) << 5;
 	out->cap[0] |= ((rx_nss - 1) & 0x07) << 2;
@@ -109,13 +113,16 @@ static void generate_agent_caps_vht(struct wifi_caps_vht *in, struct tlv_ap_vht_
 		out->cap[1] |= VHT_MU_BFR;
 
 	width = (in->byte[0] >> 2) & 0x3;
-	nss = (in->byte[3] >> 6) & 0x3;
 
-	if (width >= 1 || nss >= 1)
+	ext_nss_bw_capable = !!(in->supp_mcs[7] & BIT(5));
+	nss = ext_nss_bw_capable ? ((in->byte[3] >> 6) & 0x3) : 0;
+
+	if (width >= 1 ||
+			(nss >= 1 && has_atleast_2ss))
 		out->cap[1] |= VHT_160_MASK;
+
 	if (width >= 2 ||
-			(width == 0 && nss >= 2) ||
-			(width == 1 && nss >= 1))
+			(nss >= 1 && has_atleast_2ss))
 		out->cap[1] |= VHT_8080_MASK;
 }
 
