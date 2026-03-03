@@ -245,7 +245,11 @@ static uint16_t ethport_send_autoconf_search(struct agent *a, struct ethport *po
 	i1905_addif(a, port);
 
 	cmdu = agent_gen_ap_autoconfig_search(a, 0x01, a->cfg.map_profile);
+	if (!cmdu)
+		return 0xffff;
+
 	ieee1905_ubus_send_al_cmdu(a->ubus_ctx, cmdu, &mid, port->ifname, a->pvid);
+	cmdu_free(cmdu);
 
 	port->mid[port->num_mid] = mid;
 	if (port->num_mid < 31)
