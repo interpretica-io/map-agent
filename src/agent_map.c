@@ -6665,16 +6665,19 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	if (!n) {
 		if (cmdutype != CMDU_TYPE_TOPOLOGY_DISCOVERY &&
 		    cmdutype != CMDU_TYPE_TOPOLOGY_NOTIFICATION &&
-		    cmdutype != CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH)
+		    cmdutype != CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH) {
+			cmdu_free(cmdu);
 			return -1;
+		}
 	}
 
 	if (f[idx]) {
 		memcpy(cmdu->origin, origin, 6);
 		dbg("%s: cmdu_alloc_custom() succeeded! cmdu->cdata->hdr.mid %u\n", __func__, cmdu_get_mid(cmdu));
 		ret = f[idx](a, cmdu, n);
-		cmdu_free(cmdu);
 	}
+
+	cmdu_free(cmdu);
 
 	return ret;
 }
