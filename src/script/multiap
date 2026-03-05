@@ -1563,10 +1563,21 @@ reset() {
 	/etc/init.d/mapagent stop
 	/etc/init.d/ieee1905 stop
 	wifi down
+
+	# wait up to 5s for all wifi interfaces to go down
+	for i in 1 2 3 4 5; do
+		for f in /sys/class/ieee80211/*/device/net/*/flags; do
+			[ $(( $(cat "$f") & 1 )) -ne 0 ] && sleep 1 && continue 2
+		done
+		break
+	done
+
 	rm /etc/config/wireless
 	wifi config > /dev/null 2>&1
+	uci commit wireless
 	rm /etc/config/mapagent
 	rm /etc/multiap/wsc_m2.json
+
 	cp /rom/etc/config/mapagent /etc/config/mapagent
 	sh /rom/etc/uci-defaults/991-map-agent-unset-pvid
 	sh /rom/etc/uci-defaults/994-map-set-cntlr-sel-mode
