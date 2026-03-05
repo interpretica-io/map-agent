@@ -3294,7 +3294,7 @@ void agent_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
 {
 	char ul_ifname[16] = {0};
 
-	if (!bk->cfg->enabled)
+	if (!bk->cfg->enabled || !bk->cfg->onboarded)
 		return;
 
 	dynbh_handle_bh_lost(a, bk, immediate);
