@@ -31,8 +31,10 @@ static uint8_t caps_ht_max_nss(const uint8_t *mcs_set)
 	int i;
 
 	for (i = 0; i < 4; i++) {
-		if (mcs_set[i] != 0)
-			nss++;
+		if (mcs_set[i] == 0)
+			break;
+
+		nss++;
 	}
 
 	return nss;
@@ -51,9 +53,11 @@ static void generate_agent_caps_ht(struct wifi_caps_ht *in, struct tlv_ap_ht_cap
 
 	rx_nss = caps_ht_max_nss(&in->supp_mcs[0]);
 
-	if (!(in->supp_mcs[12] & BIT(4)))
-		/* tx/rx equal */
-		tx_nss = rx_nss;
+	if (!(in->supp_mcs[12] & BIT(0)) ||
+			!(in->supp_mcs[12] & BIT(1)))
+		tx_nss = rx_nss;  /* Tx/Rx equal */
+	else
+		tx_nss = ((in->supp_mcs[12] >> 2) & 0x3) + 1; /* Tx differs, use Tx Max SS */
 
 	if (tx_nss)
 		tx_nss--;
