@@ -148,7 +148,7 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 		out->he_cap.cap[0] |= HE_8080_MASK;
 	}
 
-	for (i = 0; i < mcs_len; i+=2) {
+	for (i = 0; i < mcs_len; i += 2) {
 		if (i + 1 > sizeof(out->he_cap.mcs))
 			break;
 		/* change order */
@@ -168,9 +168,9 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 		out->he_cap.cap[1] |= HE_UL_MUMIMO_OFDMA;
 	if (in->byte_phy[6] & BIT(6))
 		out->he_cap.cap[1] |= HE_DL_MUMIMO_OFDMA;
-	if (in->byte_phy[2] & BIT(7))
+	if (in->byte_phy[6] & BIT(3))
 		out->he_cap.cap[1] |= HE_UL_OFDMA;
-	if (in->byte_phy[2] & BIT(7))
+	if (in->byte_phy[6] & BIT(2))
 		out->he_cap.cap[1] |= HE_DL_OFDMA;
 
 	rx_mcs = (uint16_t *) &in->byte_mcs[0];
@@ -179,8 +179,11 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 	rx_nss = caps_vht_he_max_nss(*rx_mcs);
 	tx_nss = caps_vht_he_max_nss(*tx_mcs);
 
-	out->he_cap.cap[0] |= (rx_nss - 1) << 5;
-	out->he_cap.cap[0] |= (tx_nss - 1) << 2;
+	if (rx_nss)
+		out->he_cap.cap[0] |= (rx_nss - 1) << 5;
+
+	if (tx_nss)
+		out->he_cap.cap[0] |= (tx_nss - 1) << 2;
 }
 
 static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi_caps *out)
@@ -205,7 +208,7 @@ static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi
 	/* Parse wifi_caps phy/mac and set more */
 	if (in->byte_phy[3] & BIT(7))
 		out->wifi6_cap.beamform_caps |= SU_BEAMFORMER_SUPPORTED;
-	if (in->byte_phy[4] & BIT(9))
+	if (in->byte_phy[4] & BIT(0))
 		out->wifi6_cap.beamform_caps |= SU_BEAMFORMEE_SUPPORTED;
 	if (in->byte_phy[4] & BIT(1))
 		out->wifi6_cap.beamform_caps |= MU_B_FORMER_STATUS_SUPPORTED;
@@ -215,9 +218,9 @@ static void generate_agent_caps_wifi6(struct wifi_caps_he *in, struct agent_wifi
 		out->wifi6_cap.beamform_caps |= B_FORMEE_STS_GT_80_SUPPORTED;
 	if (in->byte_phy[2] & BIT(6))
 		out->wifi6_cap.beamform_caps |= UL_MU_MIMO_SUPPORTED;
-	if (in->byte_mac[3] & BIT(2))
+	if (in->byte_phy[6] & BIT(2))
 		out->wifi6_cap.beamform_caps |= DL_OFDMA_SUPPORTED;
-	if (in->byte_mac[3] & BIT(2))
+	if (in->byte_phy[6] & BIT(3))
 		out->wifi6_cap.beamform_caps |= UL_OFDMA_SUPPORTED;
 
 	if (in->byte_mac[0] & BIT(1))
