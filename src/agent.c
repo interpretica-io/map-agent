@@ -5716,7 +5716,7 @@ int agent_reset_stack(struct agent *a)
 	if (agent_is_ts_enabled(a))
 		ts_configure_isolation(a, false);
 
-	ret = agent_exec_platform_scripts("reset &");
+	ret = agent_exec_platform_scripts("reset > /dev/null 2>&1 &");
 	if (ret != 0) {
 		trace("%s: reset command failed with code %d\n", __func__, ret);
 		return UBUS_STATUS_UNKNOWN_ERROR;
