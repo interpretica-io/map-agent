@@ -11,6 +11,14 @@ Selectable from OpenWrt configuration:
 Compile-time CFLAG:
 - `DYNBH`
 
+When compiled in, _dynbh_ can be further enabled or disabled at runtime via the
+`dynbh` option in the `agent` UCI section. Defaults to enabled.
+
+```
+config agent
+        option dynbh '1'
+```
+
 ## Mechanism
 
 When an Ethernet port is plugged in, _map-agent_ will:

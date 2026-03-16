@@ -243,7 +243,24 @@
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">eth_onboards_wifi_bhs</div>
+                      <div class="td_row_odd">dynbh</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">boolean</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">no</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">true</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">Enable or disable dynamic backhaul Ethernet management. Must additionally be compile-time selected</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="td_row_even">
+                      <div class="td_row_even">eth_onboards_wifi_bhs</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">boolean</div>

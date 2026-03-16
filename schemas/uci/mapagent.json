@@ -81,6 +81,13 @@
                     "description": "Allow map-agent to sync its local controller config (if any) using HLD messages"
                 },
                 {
+                    "name": "dynbh",
+                    "type": "boolean",
+                    "required": "no",
+                    "default": true,
+                    "description": "Enable or disable dynamic backhaul Ethernet management. Must additionally be compile-time selected"
+                },
+                {
                     "name": "eth_onboards_wifi_bhs",
                     "type": "boolean",
                     "required": "no",
