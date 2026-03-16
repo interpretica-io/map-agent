@@ -136,7 +136,6 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 	uint16_t *rx_mcs, *tx_mcs;
 	uint8_t rx_nss, tx_nss;
 	int mcs_len = 4;
-	int i;
 
 	if (in->byte_phy[0] & BIT(3)) {
 		mcs_len += 4;
@@ -148,14 +147,8 @@ static void generate_agent_caps_he(struct wifi_caps_he *in, struct agent_wifi_ca
 		out->he_cap.cap[0] |= HE_8080_MASK;
 	}
 
-	for (i = 0; i < mcs_len; i += 2) {
-		if (i + 1 > sizeof(out->he_cap.mcs))
-			break;
-		/* change order */
-		out->he_cap.mcs[i] = in->byte_mcs[i + 1];
-		out->he_cap.mcs[i + 1] = in->byte_mcs[i];
-	}
-	out->he_cap.mcs_len = i;
+	memcpy(out->he_cap.mcs, in->byte_mcs, mcs_len);
+	out->he_cap.mcs_len = mcs_len;
 
 	/* set more bits */
 	if (in->byte_phy[3] & BIT(7))
