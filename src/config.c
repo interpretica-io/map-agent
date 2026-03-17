@@ -314,7 +314,7 @@ int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid)
 	if (bssid && !hwaddr_is_zero(bssid))
 		hwaddr_ntoa(bssid, bssid_str);
 
-	dbg("|%s:%d| setting bssid to %s\n", __func__, __LINE__, bssid_str);
+	dbg("%s: setting bssid to %s\n", __func__, bssid_str);
 
 	ret = set_value(ctx, pkg, section, "bssid", bssid_str, UCI_TYPE_STRING);
 	uci_commit(ctx, &pkg, false);
@@ -3050,8 +3050,8 @@ static int agent_config_get_ap(struct agent_config *a,
 		else if (band == 6)
 			ap->band = BAND_6;
 	} else {
-		dbg("|%s:%d| FH:%s is missing band option, discarding!\n",
-		    __func__, __LINE__, ap->name);
+		dbg("%s: FH:%s is missing band option, discarding!\n",
+		    __func__, ap->name);
 		clean_ap(ap);
 		return -1;
 	}
@@ -3085,8 +3085,8 @@ static int agent_config_get_ap(struct agent_config *a,
 
 		strncpy(ap->device, device, sizeof(ap->device) - 1);
 	} else {
-		dbg("|%s:%d| FH:%s is missing device option, discarding!\n",
-		    __func__, __LINE__, ap->name);
+		dbg("%s: FH:%s is missing device option, discarding!\n",
+		    __func__, ap->name);
 		clean_ap(ap);
 		return -1;
 	}
@@ -3462,13 +3462,13 @@ static int agent_config_get_mld(struct agent_config *a,
 		if (!mld) {
 			mld = agent_create_mld(a, id);
 			if (!mld) {
-				warn("%s: OOM!\n", __func__);
+				agnt_warn(LOG_MLO, "%s: OOM!\n", __func__);
 				return -1;
 			}
 		} else
 			a->num_mld++;
 	} else {
-		warn("%s: MLD section missing ID!\n", __func__);
+		agnt_warn(LOG_MLO, "%s: MLD section missing ID!\n", __func__);
 		return -1;
 	}
 
@@ -3499,8 +3499,7 @@ static int agent_config_get_mld(struct agent_config *a,
 	if (tb[MLD_VLAN]) {
 		mld->vlanid = (uint16_t) atoi(tb[MLD_VLAN]->v.string);
 		if (!is_vid_valid(mld->vlanid)) {
-			dbg("|%s:%d| cred:%s vid:%d is not valid\n", __func__,
-			     __LINE__, mld->ssid, mld->vlanid);
+			agnt_dbg(LOG_MLO, "%s: cred:%s vid:%d is not valid\n", __func__, mld->ssid, mld->vlanid);
 			free(mld);
 			return -1;
 		}
@@ -4047,8 +4046,8 @@ int agent_config_prepare(struct agent_config *cfg)
 				band_map.dev_band[band_map.count++].band = BAND_6;
 				band = BAND_6;
 			} else {
-				dbg("|%s:%d| band:%s not supported, skip\n",
-				    __func__, __LINE__, band_str);
+				dbg("%s: band:%s not supported, skip\n",
+				    __func__, band_str);
 				continue;
 			}
 
@@ -4111,7 +4110,7 @@ int agent_config_prepare(struct agent_config *cfg)
 				}
 			}
 
-			dbg("[%s %d] device = %s band = %d \n", __func__, __LINE__,
+			dbg("%s: device = %s band = %d\n", __func__,
 				wdevice, band);
 
 			if (band == BAND_UNKNOWN)
@@ -4311,8 +4310,7 @@ int config_calc_ifname(struct agent_config *cfg,
 
 	rcfg = get_agent_config_radio(cfg, device);
 	if (!rcfg) {
-		dbg("|%s:%d| radio config not found for %s\n", __func__,
-		    __LINE__, device);
+		dbg("%s: radio config not found for %s\n", __func__, device);
 		return -1;
 	}
 
@@ -4369,7 +4367,7 @@ int del_value_list(struct uci_context *ctx, struct uci_package *pkg,
 	//struct uci_option *op;
 	struct uci_ptr ptr = {0};
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	trace("Inside %s\n", __func__);
 
 	ptr.p = pkg;
 	ptr.s = s;
@@ -4390,7 +4388,7 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	char channel_str[200];
 	struct uci_context *ctx;
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	agnt_trace(LOG_CHANNEL, "Inside %s\n", __func__);
 
 	ctx = uci_alloc_context();
 	if (!ctx)
@@ -4403,7 +4401,7 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	}
 
 	snprintf(opclassid_str, 20, "%u", opclass_id);
-	trace("|%s %d| opclass [ %s] channel no. [%d]\n", __func__, __LINE__,
+	agnt_trace(LOG_CHANNEL, "%s: opclass [ %s] channel no. [%d]\n", __func__,
 		opclassid_str, channel_num);
 	s = config_add_section(ctx, pkg, UCI_AGENT, "opclass", NULL, "opclassid",
 			       opclassid_str);
@@ -4439,7 +4437,7 @@ struct uci_section *config_get_name_section(struct uci_context *ctx,
 	struct uci_section *section;
 	int ret = 0;
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	trace("Inside %s\n", __func__);
 
 	/* get the wet iface section */
 	uci_foreach_element(&pkg->sections, e) {
@@ -4448,7 +4446,7 @@ struct uci_section *config_get_name_section(struct uci_context *ctx,
 			continue;
 
 		ret = strcmp(section->e.name, value);
-		dbg("Inside %s %d section name %s value %s \n", __func__, __LINE__,
+		dbg("Inside %s: section name %s value %s \n", __func__,
 			section->e.name, value);
 		if (ret == 0)
 			return section;
@@ -4464,7 +4462,7 @@ int wifi_set_transmit_power(char *ifname, uint32_t tx_power)
 	char txpower_str[18] = {0};
 	int ret = -1;
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	trace("Inside %s\n", __func__);
 	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
 	if (!pkg)
 		return ret;
@@ -4476,7 +4474,7 @@ int wifi_set_transmit_power(char *ifname, uint32_t tx_power)
 	if (tx_power)
 		snprintf(txpower_str, 18, "%u", tx_power);
 
-	dbg("|%s:%d| setting tx_power to %s\n",  __func__, __LINE__, txpower_str);
+	dbg("%s: setting tx_power to %s\n",  __func__, txpower_str);
 
 	ret = set_value(ctx, pkg, section, "txpower", txpower_str, UCI_TYPE_STRING);
 
@@ -4513,7 +4511,7 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	int pref = 0;
 	int ret = 0;
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	trace("Inside %s\n", __func__);
 
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
@@ -4560,7 +4558,7 @@ int agent_config_opclass(struct  wifi_radio_element *radio)
 	struct uci_package *pkg;
 	struct uci_element *e;
 
-	trace("Inside %s %d\n", __func__, __LINE__);
+	trace("Inside %s\n", __func__);
 
 	ctx = uci_alloc_context();
 	if (!ctx)

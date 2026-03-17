@@ -69,7 +69,7 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 			entry = &results->entry[results->entry_num];
 			results->entry_num++;
 		} else {
-			dbg("%s: error getting entry for bssid " MACFMT "\n",
+			agnt_dbg(LOG_SCAN, "%s: error getting entry for bssid " MACFMT "\n",
 			    __func__, MAC2STR(bss->bssid));
 			return -1;
 		}
@@ -87,17 +87,17 @@ static int _wifi_scanresults_update(struct wifi_scanresults *results,
 	classid_bw20 = wifi_opclass_find_id_from_channel(opclass, bss->channel, 20);
 
 	if (classid_bw20 == OPCLASS_124) {
-		dbg("%s: duplicating entry for class id = %d\n", __func__, OPCLASS_124);
+		agnt_dbg(LOG_SCAN, "%s: duplicating entry for class id = %d\n", __func__, OPCLASS_124);
 		entry = wifi_scanresults_get_opclass_entry(results, bss->bssid, OPCLASS_125);
 		if (!entry) {
 			if (results->entry_num < SCANRESULTS_MAX_NUM) {
 				/* add new entry at the end */
-				dbg("%s: adding opclass entry for bssid " MACFMT "\n",
+				agnt_dbg(LOG_SCAN, "%s: adding opclass entry for bssid " MACFMT "\n",
 					__func__, MAC2STR(bss->bssid));
 				entry = &results->entry[results->entry_num];
 				results->entry_num++;
 			} else {
-				dbg("%s: error getting entry for bssid " MACFMT "\n",
+				agnt_dbg(LOG_SCAN, "%s: error getting entry for bssid " MACFMT "\n",
 					__func__, MAC2STR(bss->bssid));
 				return -1;
 			}
@@ -116,7 +116,7 @@ int wifi_scanresults_add(struct wifi_scanresults *results,
 		struct wifi_radio_opclass *opclass, struct wifi_bss *bsss,
 		int bss_num)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s: --->\n", __func__);
 
 	int i;
 
@@ -153,12 +153,12 @@ static struct wifi_bss *bss_get_fresh(char *ifname,
 	num = 256;
 	data = calloc(num, sizeof(struct wifi_bss));
 	if (!data) {
-		warn("OOM scan results\n");
+		agnt_warn(LOG_SCAN, "OOM scan results\n");
 		return NULL;
 	}
 	bsss = (struct wifi_bss *)data;
 	if (wifi_get_scan_results(ifname, bsss, &num, false) != 0) {
-		dbg("error getting scanresults '%s'\n", ifname);
+		agnt_dbg(LOG_SCAN, "error getting scanresults '%s'\n", ifname);
 		goto out_free;
 	}
 
@@ -170,7 +170,7 @@ static struct wifi_bss *bss_get_fresh(char *ifname,
 			return out;
 		}
 	}
-	dbg("Neighbor " MACFMT " NOT in scanresults\n", MAC2STR(bssid));
+	agnt_dbg(LOG_SCAN, "Neighbor " MACFMT " NOT in scanresults\n", MAC2STR(bssid));
 out_free:
 	free(data);
 	return NULL;

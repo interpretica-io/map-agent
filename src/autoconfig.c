@@ -211,7 +211,7 @@ static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 	char *sha256_str;
 	json_bool found_in_file;
 
-	dbg("%s: file:%s\n", __func__, AUTOCFG_FILE);
+	agnt_dbg(LOG_APCFG, "%s: file:%s\n", __func__, AUTOCFG_FILE);
 
 	strncpy(type_str,
 		((type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256"),
@@ -313,7 +313,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 
 	strtob(sha256_str, blen, sha256_out);
 
-	dbg("%s: Read %s SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	agnt_dbg(LOG_APCFG, "%s: Read %s SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 	    ((type == AP_MLD) ? "AP MLD" : "BSTA MLD"),
 	    sha256_out[0], sha256_out[1],
 	    sha256_out[2], sha256_out[3],
@@ -366,7 +366,7 @@ int autoconfig_radio_hash_to_file(uint8_t *macaddr, uint8_t *sha256)
 	json_bool ret;
 	int len, i;
 
-	dbg("%s: file:%s\n", __func__, AUTOCFG_FILE);
+	agnt_dbg(LOG_APCFG, "%s: file:%s\n", __func__, AUTOCFG_FILE);
 
 	/* Get the json object from the file */
 	wsc_json = json_object_from_file(AUTOCFG_FILE);
@@ -559,7 +559,7 @@ int autoconfig_radio_hash_from_file(uint8_t *macaddr, uint8_t *sha256_out)
 		strtob(sh256_str, blen, sha256_out);
 	}
 
-	dbg("%s: Read autoconfig SHA256 for radio " MACFMT ": %02x%02x%02x%02x%02x%02x...\n",
+	agnt_dbg(LOG_APCFG, "%s: Read autoconfig SHA256 for radio " MACFMT ": %02x%02x%02x%02x%02x%02x...\n",
 		__func__, MAC2STR(macaddr),
 		sha256_out[0], sha256_out[1],
 		sha256_out[2], sha256_out[3],

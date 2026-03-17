@@ -107,8 +107,8 @@ static void bsta_steer_cb(atimer_t *t)
 	char fmt[64] = {0};
 	uint8_t *prev_bssid = bk->bsta_steer.prev_bssid;
 
-	dbg("|%s:%d| steer timer expired, restoring old bssid (" MACFMT ") for"\
-	    "bsta %s\n", __func__, __LINE__, MAC2STR(prev_bssid), bk->ifname);
+	agnt_dbg(LOG_BSTEER, "%s: steer timer expired, restoring old bssid (" MACFMT ") for"\
+	    "bsta %s\n", __func__, MAC2STR(prev_bssid), bk->ifname);
 
 	wifi_set_iface_bssid(bk, prev_bssid);
 
@@ -169,7 +169,7 @@ struct node *agent_alloc_node(struct agent *a, uint8_t *almac)
 	list_add(&n->list, &a->nodelist);
 	a->num_nodes++;
 
-	dbg("|%s:%d| ------- " MACFMT "\n", __func__, __LINE__, MAC2STR(almac));
+	dbg("%s: ------- " MACFMT "\n", __func__, MAC2STR(almac));
 	return n;
 }
 
@@ -181,8 +181,8 @@ struct node *agent_add_node(struct agent *a, uint8_t *almac)
 	if (!n) {
 		n = agent_alloc_node(a, almac);
 		if (!n) {
-			err("|%s:%d| failed to allocate node "MACFMT"\n",
-			    __func__, __LINE__, MAC2STR(almac));
+			err("%s: failed to allocate node "MACFMT"\n",
+			    __func__, MAC2STR(almac));
 			return NULL;
 		}
 	} else {
@@ -329,8 +329,8 @@ static const char *wifi_ifname_to_radioname(struct agent *a, char *ifname)
 		return name;
 	}
 
-	trace("|%s %d| couldn't find radio for ifname %s\n",
-		   __func__, __LINE__, ifname);
+	trace("%s: couldn't find radio for ifname %s\n",
+		   __func__, ifname);
 
 	return NULL;
 }
@@ -1447,8 +1447,8 @@ static void wifi_sta_periodic_run(atimer_t *t)
 	//trace("%s: STA = " MACFMT " ref = %d\n", __func__,
 	//					MAC2STR(s->macaddr), s->ref);
 
-	//err("|%s:%d| ap:%s mac:"MACFMT"\n",
-	//    __func__, __LINE__,
+	//err("%s: ap:%s mac:"MACFMT"\n",
+	//    __func__,
 	//    ap->ifname,MAC2STR(s->macaddr));
 
 #if (EASYMESH_VERSION >= 6)
@@ -1771,7 +1771,7 @@ struct netif_ap *agent_gen_netif_ap(struct agent *a, struct wifi_radio_element *
 	ap->cfg = NULL;
 	strncpy(ap->radio_name, re->name, IFNAMSIZ - 1);
 	list_add_tail(&ap->list, &re->aplist);
-	dbg("[%s %d] new interface added\n",__func__, __LINE__);
+	dbg("%s: new interface added\n", __func__);
 
 	return ap;
 }
@@ -1820,8 +1820,7 @@ int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add)
 
 	/* add wds iface to bridge */
 
-	dbg("|%s:%d| %s interface %s to bridge %s using libeasy API\n", __func__,
-	    __LINE__, (add ? "Adding" : "Deleting"),
+	dbg("%s: %s interface %s to bridge %s using libeasy API\n", __func__, (add ? "Adding" : "Deleting"),
 	    ifname, a->cfg.al_bridge);
 
 	if (add /* && !if_isbridge_interface(ifname) */) {
@@ -1842,8 +1841,7 @@ int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add)
 		int rc;
 
 		rc = wifi_set_4addr(ifname, false);
-		dbg("|%s:%d| Disabled 4addr mode for %s (rc:%d)\n", __func__,
-				__LINE__, ifname, rc);
+		dbg("%s: Disabled 4addr mode for %s (rc:%d)\n", __func__, ifname, rc);
 	}
 	return ret;
 }
@@ -1870,7 +1868,7 @@ void agent_enable_local_cntlr(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, cntlr_scheduler);
 
-	dbg("|%s:%d| Attempting to start local controller\n", __func__, __LINE__);
+	dbg("%s: Attempting to start local controller\n", __func__);
 
 	if (is_local_cntlr_running()) {
 		warn("Skip starting local mapcontroller: already running\n");
@@ -1881,14 +1879,14 @@ void agent_enable_local_cntlr(atimer_t *t)
 
 void agent_disable_local_cntlr(struct agent *a)
 {
-	dbg("|%s:%d| Disable local controller in UCI\n", __func__, __LINE__);
+	dbg("%s: Disable local controller in UCI\n", __func__);
 	agent_reload_local_cntlr(a, false);
 }
 
 static void agent_schedule_cntlr_start(struct agent *a, int secs)
 {
-	dbg("|%s:%d| Scheduled controller start in %d sec\n",
-			__func__, __LINE__, secs);
+	dbg("%s: Scheduled controller start in %d sec\n",
+			__func__, secs);
 	timer_set(&a->cntlr_scheduler, secs * 1000);
 }
 
@@ -1909,8 +1907,8 @@ static int agent_ap_set_state(struct agent *a, struct netif_ap *ap, bool up)
 
 	is_enabled = agent_ap_get_state(a, ap);
 
-	dbg("|%s:%d| setting AP %s %s (current: %s)\n",
-	    __func__, __LINE__,
+	dbg("%s: setting AP %s %s (current: %s)\n",
+	    __func__,
 	    ap->ifname, up ? "up" : "down",
 	    is_enabled ? "up" : "down");
 
@@ -1919,17 +1917,17 @@ static int agent_ap_set_state(struct agent *a, struct netif_ap *ap, bool up)
 
 	if (up && ap->cfg && !ap->cfg->enabled) {
 		/* start_disabled set for given ap in cfg */
-		dbg("|%s:%d| will not enable ap %s - start_disabled set\n",
-		    __func__, __LINE__, ap->ifname);
+		dbg("%s: will not enable ap %s - start_disabled set\n",
+		    __func__, ap->ifname);
 		return 0;
 	}
 
 	if (wifi_ap_set_state(ap->ifname, up)) {
-		dbg("|%s:%d| failed to set AP %s %s\n",
-		    __func__, __LINE__, ap->ifname, up ? "up" : "down");
+		dbg("%s: failed to set AP %s %s\n",
+		    __func__, ap->ifname, up ? "up" : "down");
 		return -1;
 	} /* check if the state has changed */ if (agent_ap_get_state(a, ap) != up) {
-		dbg("|%s:%d| sheduling iface init\n", __func__, __LINE__);
+		dbg("%s: sheduling iface init\n", __func__);
 		timer_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
 	}
@@ -1943,7 +1941,7 @@ static void agent_enable_fronthauls(struct agent *a)
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 
-		dbg("|%s:%d| enabling all fronthauls\n", __func__, __LINE__);
+		dbg("%s: enabling all fronthauls\n", __func__);
 
 		list_for_each_entry(ap, &re->aplist, list)
 			agent_ap_set_state(a, ap, true);
@@ -1973,8 +1971,8 @@ static int agent_req_btm_steer(struct agent *a, const char *ifname, unsigned cha
 	req.validity_int = validity_int / WIFI_BEACON_PERIOD_MS;
 
 	if (wifi_req_btm(ifname, sta_macaddr, pref_num, pref, &req)) {
-		err("|%s:%d|Failed calling wifi.ap.%s request_btm for sta " MACFMT "\n",
-		    __func__, __LINE__, ifname, MAC2STR(sta_macaddr));
+		err("%s: Failed calling wifi.ap.%s request_btm for sta " MACFMT "\n",
+		    __func__, ifname, MAC2STR(sta_macaddr));
 		return -1;
 	}
 
@@ -2051,7 +2049,7 @@ static int agent_req_btm_bssterm(struct agent *a, const char *ap_name,
 	req.dialog_token = agent_steer_next_dialog_token(a);
 
 	if (wifi_req_btm(ap_name, sta_macaddr, 0, NULL, &req)) {
-		dbg("|%s:%d| failed to send wifi_req_btm\n", __func__, __LINE__);
+		dbg("%s: failed to send wifi_req_btm\n", __func__);
 		return -1;
 	}
 
@@ -2068,8 +2066,8 @@ void agent_schedule_fh_disable(struct agent *a)
 		/* backhaul regained, don't send BTM */
 		return;
 
-	dbg("|%s:%d| will disable aps in %d seconds\n",
-	    __func__, __LINE__, STA_DISCONNECT_TM + 2);
+	dbg("%s: will disable aps in %d seconds\n",
+	    __func__, STA_DISCONNECT_TM + 2);
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 
@@ -2148,8 +2146,8 @@ int wifiagent_toggle_fh(struct agent *a, bool isl_prev,
 #ifdef AGENT_ISLAND_PREVENTION
 	if (isl_prev && a->cfg.island_prevention && !enable) {
 		/* schedule bringing down all STAs & FHs */
-		dbg("|%s:%d| island prevention: schedule FHs down\n",
-		    __func__, __LINE__);
+		dbg("%s: island prevention: schedule FHs down\n",
+		    __func__);
 		agent_schedule_fh_disable(a);
 		return 0;
 	}
@@ -2310,8 +2308,7 @@ int agent_bsta_steer_handler(struct agent *a, struct netif_bk *bk, uint8_t *bssi
 	if (bk->bsta_steer.trigger == BK_STEER_MANDATE)
 		send_backhaul_sta_steer_response(a, bk, bk->ifname);
 
-	err("\n\n%s %d bssid = " MACFMT ", target = " MACFMT "\n", __func__,
-	    __LINE__, MAC2STR(bssid), MAC2STR(target_bssid));
+	agnt_info(LOG_BSTEER, "%s: bssid = " MACFMT ", target = " MACFMT "\n", __func__, MAC2STR(bssid), MAC2STR(target_bssid));
 
 	timer_del(&bk->steer_timeout);
 	agent_bsta_steer_clear(bk);
@@ -2486,7 +2483,7 @@ void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 
 	/* no operation if no bsta on same band is onboarded! */
 	if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
-		dbg("|%s:%d| band %d is not onboard\n", __func__, __LINE__,
+		dbg("%s: band %d is not onboard\n", __func__,
 		    bk->cfg->band);
 		return;
 	}
@@ -2494,7 +2491,7 @@ void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	if (!a->cntlr_select.local)
 		agent_disable_local_cntlr(a);
 
-	dbg("|%s:%d| connect event received\n", __func__, __LINE__);
+	dbg("%s: connect event received\n", __func__);
 
 	agent_enable_fronthauls(a);
 
@@ -2529,7 +2526,7 @@ void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	if (!agent_is_backhaul_type_eth())
 		agent_update_active_uplink(a, bk);
 	a->autocfg_interval = 5;
-	dbg("|%s:%d| Scheduling next ACS in %u seconds\n", __func__, __LINE__,
+	dbg("%s: Scheduling next ACS in %u seconds\n", __func__,
 			a->autocfg_interval);
 	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 
@@ -3711,7 +3708,7 @@ int agent_get_system_info(struct agent *a)
 	strncpy(a->device_inventory.sw_version, buf,
 		sizeof(a->device_inventory.sw_version) - 1);
 
-	dbg("|%s:%d| serial number:%s software version:%s\n", __func__, __LINE__, a->device_inventory.serial_number,
+	dbg("%s: serial number:%s software version:%s\n", __func__, a->device_inventory.serial_number,
 		a->device_inventory.sw_version);
 	return 0;
 }
@@ -4028,7 +4025,7 @@ static void agent_boot_scan_cb(atimer_t *t)
 	if (!a)
 		return; /* err */
 
-	dbg("|%s:%d| boot scan %s\n", __func__, __LINE__,
+	dbg("%s: boot scan %s\n", __func__,
 	    a->cfg.scan_on_boot_only ? "enabled" : "disabled");
 
 	if (!a->cfg.scan_on_boot_only) {
@@ -4113,7 +4110,7 @@ static void agent_periodic_run(atimer_t *t)
 
 	if (sigismember(&waiting_mask, SIGHUP)) {
 		uint32_t diff;
-		dbg("|%s:%d| Received SIGHUP, reload config\n", __func__, __LINE__);
+		dbg("%s: Received SIGHUP, reload config\n", __func__);
 		signal(SIGHUP, SIG_IGN);
 
 		diff = agent_config_reload(a);
@@ -4127,7 +4124,7 @@ static void agent_periodic_run(atimer_t *t)
 		}
 	}
 
-	trace("|%s:%d| periodic time (elapsed:%"PRIu64")\n", __func__, __LINE__,
+	trace("%s: periodic time (elapsed:%"PRIu64")\n", __func__,
 	      a->uptime);
 
 	if ((a->uptime % OPER_CHAN_REP_INTERVAL) == 0)
@@ -4192,22 +4189,22 @@ static void agent_reload_cb(atimer_t *t)
 
 	agent_exec_platform_scripts("sync_credentials");
 
-	dbg("|%s:%d| reconfig_reason = %d\n", __func__, __LINE__, a->reconfig_reason);
+	dbg("%s: reconfig_reason = %d\n", __func__, a->reconfig_reason);
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_TEARDOWN)) {
-		dbg("|%s:%d| ts teardown\n", __func__, __LINE__);
+		dbg("%s: ts teardown\n", __func__);
 		agent_clear_traffic_sep(a);
 	}
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_VLAN_SETUP)) {
-		dbg("|%s:%d| ts setup\n", __func__, __LINE__);
+		dbg("%s: ts setup\n", __func__);
 		agent_apply_traffic_separation(a);
 	}
 
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_CRED)) {
 		struct wifi_radio_element *re = NULL;
 
-		dbg("|%s:%d| apconf reload APs credentials\n", __func__, __LINE__);
+		dbg("%s: apconf reload APs credentials\n", __func__);
 		list_for_each_entry(re, &a->radiolist, list) {
 			struct netif_ap *ap = NULL;
 
@@ -4238,10 +4235,10 @@ static void agent_reload_cb(atimer_t *t)
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF) ||
 	    !!(a->reconfig_reason & AGENT_RECONFIG_REASON_PUNCT_BITMAP) ||
 	    !!(a->reconfig_reason & AGENT_RECONFIG_REASON_MLD_ID)) {
-		dbg("|%s:%d| reload wireless\n", __func__, __LINE__);
+		dbg("%s: reload wireless\n", __func__);
 #else
 	if (!!(a->reconfig_reason & AGENT_RECONFIG_REASON_AP_AUTOCONF)) {
-		dbg("|%s:%d| apconf reload wireless\n", __func__, __LINE__);
+		dbg("%s: apconf reload wireless\n", __func__);
 #endif
 
 		/*
@@ -4285,12 +4282,12 @@ static void agent_start_controller_conditionally(struct agent *a)
 				HEARTBEAT_AUTOCFG_INTERVAL + 5);
 	bool start_controller = false;
 
-	trace("|%s:%d| Entry max_misstime %d\n", __func__, __LINE__, max_misstime);
+	trace("%s: Entry max_misstime %d\n", __func__, max_misstime);
 
 	if (!timestamp_expired(&a->observed_time, (try * probe_int) * 1000)
 			|| is_local_cntlr_running()) {
-		dbg("|%s:%d| Active controller available\n",
-			__func__, __LINE__);
+		dbg("%s: Active controller available\n",
+			__func__);
 		a->cntlr_miss_count = 0;
 		a->active_cntlr = true;
 		return;
@@ -4305,8 +4302,8 @@ static void agent_start_controller_conditionally(struct agent *a)
 
 	memset(a->cntlr_almac, 0, sizeof(a->cntlr_almac));
 
-	dbg("|%s:%d| No controller observed for over %d seconds\n",
-	    __func__, __LINE__, max_misstime);
+	dbg("%s: No controller observed for over %d seconds\n",
+	    __func__, max_misstime);
 
 #ifdef AGENT_DYNAMIC_CNTRL
 	if (a->cntlr_select.autostart)
@@ -4342,7 +4339,7 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 	struct agent *a = container_of(t, struct agent, autocfg_dispatcher);
 	struct wifi_radio_element *re = NULL;
 
-	trace("|%s:%d| Triggering AP-Autoconfig Search\n", __func__, __LINE__);
+	agnt_trace(LOG_APCFG, "%s: Triggering AP-Autoconfig Search\n", __func__);
 
 	agent_start_controller_conditionally(a);
 	a->autocfg_interval = a->cntlr_select.probe_int;
@@ -4354,7 +4351,7 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 		uint8_t ieee1905band;
 
 		if (!a->active_cntlr) {
-			trace("|%s:%d| No active Controller present!\n", __func__, __LINE__);
+			agnt_trace(LOG_APCFG, "%s: No active Controller present!\n", __func__);
 			re->state = AUTOCFG_ACTIVE;
 		}
 
@@ -4363,16 +4360,16 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 		if (!cmdu)
 			continue;
 
-		trace("|%s:%d| Sending Autoconfig Search for radio %s(%sGHz), ieee1905band:%d\n",
-				__func__, __LINE__, re->name,
+		agnt_trace(LOG_APCFG, "%s: Sending Autoconfig Search for radio %s(%sGHz), ieee1905band:%d\n",
+				__func__, re->name,
 				band_to_str(re->band), ieee1905band);
 		re->mid = agent_send_cmdu(a, cmdu);
 
 		cmdu_free(cmdu);
 	}
 
-	dbg("|%s:%d| Scheduling next autoconfig search in %u seconds\n",
-				__func__, __LINE__, a->autocfg_interval);
+	agnt_dbg(LOG_APCFG, "%s: Scheduling next autoconfig search in %u seconds\n",
+				__func__, a->autocfg_interval);
 	timer_set(&a->autocfg_dispatcher, a->autocfg_interval * 1000);
 }
 
@@ -4407,7 +4404,7 @@ static int wifi_clean_iface(const char *ifname)
 	snprintf(fmt, sizeof(fmt), "clean_stale_ifaces %s", ifname);
 	agent_exec_platform_scripts(fmt);
 
-	dbg("|%s:%d| Cleaned interface %s\n", __func__, __LINE__, ifname);
+	dbg("%s: Cleaned interface %s\n", __func__, ifname);
 	return 0;
 }
 
@@ -5639,8 +5636,8 @@ int wifiagent_initiate_wpspbc(struct ubus_context *ctx, struct ubus_object *obj,
 
 			bk = &re->bk;
 			if (bk->cfg && bk->cfg->enabled) {
-				trace("|%s: %d|: Triggering WPS on bSTA: %s\n",
-						__func__, __LINE__, bk->ifname);
+				trace("%s: Triggering WPS on bSTA: %s\n",
+						__func__, bk->ifname);
 				wifi_initiate_wpspbc(bk->ifname, true);
 				bk->wps_active = true;
 				triggered++;
@@ -5654,8 +5651,8 @@ int wifiagent_initiate_wpspbc(struct ubus_context *ctx, struct ubus_object *obj,
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			if (ap->cfg && ap->cfg->enabled && ap->cfg->multi_ap == 2) {
-				trace("|%s: %d|: Triggering WPS on AP: %s\n",
-						__func__, __LINE__, ap->ifname);
+				trace("%s: Triggering WPS on AP: %s\n",
+						__func__, ap->ifname);
 				wifi_initiate_wpspbc(ap->ifname, false);
 				triggered++;
 			}
@@ -5685,8 +5682,8 @@ int agent_switch_according_to_pref(struct agent *a)
 
 		/* The operating class channel preference has been set
 		 * now we want to switch the channel to the max preference */
-		trace("agent|%s: %d|: opclass is %d channel is %d--->\n",
-				__func__, __LINE__, opclass, channel);
+		trace("%s: opclass is %d channel is %d--->\n",
+				__func__, opclass, channel);
 
 		if ((re->current_opclass == opclass) && (re->current_channel == channel))
 			continue;

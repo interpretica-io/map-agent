@@ -401,8 +401,7 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 
 	rcfg = get_agent_config_radio(&a->cfg, radio->name);
 	if (!rcfg) {
-		dbg("|%s:%d| radio config not found for %s\n", __func__,
-		    __LINE__, radio->name);
+		agnt_dbg(LOG_APCFG, "%s: radio config not found for %s\n", __func__, radio->name);
 		return -1;
 	}
 
@@ -430,7 +429,7 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_APCFG, "%s: error: cmdu_put_tlv()\n", __func__);
 		goto error;
 	}
 
@@ -440,7 +439,7 @@ int agent_gen_wsc(struct agent *a, struct cmdu_buff *frm,
 	radio->autconfig.m1_size = m1_size;
 	radio->autconfig.key = key;
 
-	dbg("size = %d\n", m1_size);
+	agnt_dbg(LOG_APCFG, "size = %d\n", m1_size);
 	return 0;
 error:
 	if (m1)
@@ -456,7 +455,7 @@ error:
 
 int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 {
-	trace("%s ---->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s ---->\n", __func__);
 	struct wifi_radio_opclass_channel *channel;
 	struct wifi_radio_opclass_entry *entry;
 	struct wifi_radio_opclass *opclass;
@@ -534,7 +533,7 @@ int agent_gen_ch_scan_cap(struct agent *a, struct cmdu_buff *cmdu)
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_SCAN, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -774,7 +773,7 @@ int agent_gen_oper_channel_report(struct agent *a,
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_CHANNEL, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -801,7 +800,7 @@ int agent_gen_channel_selection_resp(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_CHANNEL, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -916,7 +915,7 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_CHANNEL, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -974,7 +973,7 @@ int agent_gen_radio_oper_restrict(struct agent *a, struct cmdu_buff *frm,
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_CHANNEL, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1570,7 +1569,7 @@ int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 		num_sta = metrics[i].num_sta;
 
 		if (num_sta > MAX_UNASSOC_STAMACS) {
-			dbg("%s: error: num_sta (%d) greater than %d\n",
+			agnt_dbg(LOG_STA, "%s: error: num_sta (%d) greater than %d\n",
 				__func__, num_sta, MAX_UNASSOC_STAMACS);
 			num_sta = MAX_UNASSOC_STAMACS;
 		}
@@ -1585,7 +1584,7 @@ int agent_gen_tlv_unassoc_sta_lm_query(struct agent *a,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1639,7 +1638,7 @@ int agent_gen_tlv_unassoc_sta_lm_report(struct agent *a,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1700,7 +1699,7 @@ int agent_gen_steer_btm_report(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STEER, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1731,7 +1730,7 @@ int agent_gen_autoconf_freq_band(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_APCFG, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1930,7 +1929,7 @@ int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -1991,7 +1990,7 @@ int agent_gen_assoc_sta_link_metrics(struct agent *a,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -2032,7 +2031,7 @@ int agent_gen_assoc_sta_ext_link_metric(struct agent *a,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -2716,7 +2715,7 @@ int agent_fill_8021q_setting(struct agent *a, uint16_t pvid, uint8_t pcp)
 		uci_save(ctx, pkg);
 	}
 
-	dbg("Received Primary VID %u\n", pvid);
+	agnt_dbg(LOG_TS, "Received Primary VID %u\n", pvid);
 
 	memset(buf, 0, sizeof(buf));
 	snprintf(buf, sizeof(buf) - 1, "%s.%s.pvid=%d",
@@ -2763,7 +2762,7 @@ int agent_fill_8021q_setting_from_tlv(struct agent *a,
 
 int agent_clear_traffic_sep(struct agent *a)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_TS, "%s: --->\n", __func__);
 
 	bool reload = false;
 
@@ -3129,6 +3128,7 @@ int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm)
 	struct tlv *t;
 	char tsp[TIMESTAMP_TLV_MAX_LEN] = {0};
 	struct tlv_timestamp *data;
+
 	/* Allocate the TLV of the cmdu_data */
 	t = cmdu_reserve_tlv(frm, 256);
 	if (!t)
@@ -3181,7 +3181,7 @@ struct tlv *cmdu_reserve_scan_response_tlv(struct cmdu_buff *cmdu,
 		int reserve_len, char *tsp, uint8_t *radio_mac, uint8_t opclass_id,
 		struct wifi_scanres_channel_element *ch, uint8_t status, uint32_t num_neighbors, int *offset)
 {
-	trace("%s ---->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s ---->\n", __func__);
 
 	struct tlv *t;
 	*offset = 0;
@@ -3228,7 +3228,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 			uint8_t *radio_mac, uint8_t opclass_id,
 			struct wifi_scanres_channel_element *ch, uint8_t status)
 {
-	trace("%s ---->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s ---->\n", __func__);
 
 	char tsp[32] = {0};
 	struct tlv *t;
@@ -3237,7 +3237,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 	int reserve_len = CH_SCAN_RESP_TLV_MAX_LEN;
 	uint32_t num_nbr = 0, max_nbr = 0;
 
-	trace("\t %s:INFO: radio " MACFMT ", opclass %d, channel %d\n", __func__,
+	agnt_trace(LOG_SCAN, "\t %s:INFO: radio " MACFMT ", opclass %d, channel %d\n", __func__,
 		  MAC2STR(radio_mac), opclass_id, ch->channel);
 
 	if (ch->num_neighbors > a->cfg.limit_scanresults)
@@ -3277,7 +3277,7 @@ int agent_gen_ch_scan_response_tlv(struct agent *a, struct cmdu_buff *cmdu,
 			/* Put intermediate TLV into CMDU ... */
 			ret = cmdu_put_tlv(cmdu, t);
 			if (ret) {
-				warn("%s: error: cmdu_put_tlv()\n", __func__);
+				agnt_warn(LOG_SCAN, "%s: error: cmdu_put_tlv()\n", __func__);
 				return -1;
 			}
 
@@ -3331,7 +3331,7 @@ put_tlv:
 		scan_result_tlv_update_num_nbr(t, num_nbr);
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_SCAN, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3399,7 +3399,7 @@ int agent_gen_client_assoc_event_tlv(struct agent *agent, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3424,7 +3424,7 @@ int agent_gen_sta_mac(struct agent *agent,
 	memcpy(data->macaddr, mac, 6);
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3712,7 +3712,7 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_err(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3740,7 +3740,7 @@ int agent_gen_tlv_backhaul_steer_resp(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_BSTEER, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3778,7 +3778,7 @@ int agent_gen_assoc_status_notif(struct agent *a, struct cmdu_buff *frm,
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3804,7 +3804,7 @@ int agent_gen_client_info(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -3858,7 +3858,7 @@ int agent_gen_client_cap_report(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -4253,7 +4253,7 @@ int agent_gen_assoc_wifi6_sta_status_report(struct agent *a,
 	t->len = offset;
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_warn(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -4528,7 +4528,7 @@ int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 
 int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_MLO, "%s: --->\n", __func__);
 
 	struct tlv_ap_mld_config *data;
 	struct netif_mld *mld = NULL;
@@ -4621,7 +4621,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_err(LOG_MLO, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -4630,7 +4630,7 @@ int agent_gen_ap_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_MLO, "%s: --->\n", __func__);
 
 	struct tlv *t;
 	struct tlv_bsta_mld_config *data;
@@ -4732,7 +4732,7 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_err(LOG_MLO, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -4876,7 +4876,7 @@ int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_err(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 
@@ -4940,7 +4940,7 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
-		err("%s: error: cmdu_put_tlv()\n", __func__);
+		agnt_err(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 		return -1;
 	}
 

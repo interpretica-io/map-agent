@@ -33,27 +33,27 @@ static void assoc_ctrl_remove_client(struct json_object *arr, uint8_t *macaddr)
 
 		t = json_object_array_get_idx(arr, i);
 		if (!t) {
-			warn("%s: couldn't get entry:%d from restriction array\n",
+			agnt_warn(LOG_STEER, "%s: couldn't get entry:%d from restriction array\n",
 			     __func__, i);
 			continue;
 		}
 
 		p = json_get_string(t, "macaddr");
 		if (!p) {
-			warn("%s: couldn't get macaddr from entry:%d\n",
+			agnt_warn(LOG_STEER, "%s: couldn't get macaddr from entry:%d\n",
 			     __func__, i);
 			continue;
 		}
 
 		if (!hwaddr_aton(p, mac)) {
-			warn("%s: couldn't convert macaddr from entry:%d\n",
+			agnt_warn(LOG_STEER, "%s: couldn't convert macaddr from entry:%d\n",
 			     __func__, i);
 			continue;
 		}
 
 		if (!memcmp(mac, macaddr, 6)) {
 			if (json_object_array_del_idx(arr, i, 1) < 0) {
-				warn("%s: couldn't remove entry:%d from restriction array\n",
+				agnt_warn(LOG_STEER, "%s: couldn't remove entry:%d from restriction array\n",
 					 __func__, i);
 				return;
 			}
@@ -73,7 +73,7 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 		return;
 
 	if (!json_object_is_type(arr, json_type_array)) {
-		warn("%s: clients is not an array\n", __func__);
+		agnt_warn(LOG_STEER, "%s: clients is not an array\n", __func__);
 		return;
 	}
 
@@ -91,7 +91,7 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 
 	/* macaddr */
 	if (!hwaddr_ntoa(macaddr, macstr)) {
-		warn("%s: couldn't convert macstr\n", __func__);
+		agnt_warn(LOG_STEER, "%s: couldn't convert macstr\n", __func__);
 		return;
 	}
 
@@ -133,18 +133,18 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 	json_bool ret;
 	int len, i;
 
-	dbg("%s: file:%s\n", __func__, ASSOC_CTRL_FILE);
+	agnt_dbg(LOG_STEER, "%s: file:%s\n", __func__, ASSOC_CTRL_FILE);
 
 	/* Get the json object from the file */
 	restr_json = json_object_from_file(ASSOC_CTRL_FILE);
 	if (!restr_json) {
-		dbg("%s: failed to read json:%s, error:%s. "\
+		agnt_dbg(LOG_STEER, "%s: failed to read json:%s, error:%s. "\
 		     "Try to generate new\n", __func__,
 		     ASSOC_CTRL_FILE, json_util_get_last_err());
 
 		restr_json = json_object_new_object();
 		if (!restr_json) {
-			warn("%s: failed to create json obj, error:%s\n",
+			agnt_warn(LOG_STEER, "%s: failed to create json obj, error:%s\n",
 			     __func__, json_util_get_last_err());
 			goto out;
 		}
@@ -156,13 +156,13 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 		/* Create bssids array if not found */
 		bssids = json_object_new_array();
 		if (!bssids) {
-			warn("%s: failed to add bssid array, error:%s\n",
+			agnt_warn(LOG_STEER, "%s: failed to add bssid array, error:%s\n",
 			     __func__, json_util_get_last_err());
 			goto out_bssid;
 		}
 		json_object_object_add(restr_json, "bssids", bssids);
 	} else if (!json_object_is_type(bssids, json_type_array)) {
-		warn("%s: file: %s has wrong format\n",
+		agnt_warn(LOG_STEER, "%s: file: %s has wrong format\n",
 		     __func__, ASSOC_CTRL_FILE);
 		goto out_bssid;
 	}
@@ -176,18 +176,18 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 
 		t = json_object_array_get_idx(bssids, i);
 		if (!t) {
-			warn("%s: couldn't get entry:%d from bssid array\n", __func__, i);
+			agnt_warn(LOG_STEER, "%s: couldn't get entry:%d from bssid array\n", __func__, i);
 			continue;
 		}
 
 		p = json_get_string(t, "bssid");
 		if (!p) {
-			warn("%s: couldn't get bssid from entry:%d\n", __func__, i);
+			agnt_warn(LOG_STEER, "%s: couldn't get bssid from entry:%d\n", __func__, i);
 			continue;
 		}
 
 		if (!hwaddr_aton(p, t_bssid)) {
-			warn("%s: couldn't convert bssid from entry:%d\n", __func__, i);
+			agnt_warn(LOG_STEER, "%s: couldn't convert bssid from entry:%d\n", __func__, i);
 			continue;
 		}
 
@@ -232,8 +232,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 		json_object_object_add(bssid_obj, "clients", clients);
 	} else {
 		if (!json_object_is_type(clients, json_type_array)) {
-			warn("|%s:%d| file:%s is not expected format\n", __func__,
-			     __LINE__, ASSOC_CTRL_FILE);
+			agnt_warn(LOG_STEER, "%s: file:%s is not expected format\n", __func__, ASSOC_CTRL_FILE);
 			json_object_put(bssid_obj);
 			goto out_bssid;
 		}
@@ -272,7 +271,7 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 	blob_buf_init(&bssids, 0);
 
 	if (!blobmsg_add_json_from_file(&bssids, ASSOC_CTRL_FILE)) {
-		warn("Failed to parse %s\n", ASSOC_CTRL_FILE);
+		agnt_warn(LOG_STEER, "Failed to parse %s\n", ASSOC_CTRL_FILE);
 		ret = -1;
 		goto out;
 	}
@@ -299,7 +298,7 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 
 		strncpy(bssid_str, blobmsg_data(tb1[0]), sizeof(bssid_str) - 1);
 		if (!hwaddr_aton(bssid_str, bssid_mac)) {
-			warn("Failed to convert macaddr %s\n", bssid_str);
+			agnt_warn(LOG_STEER, "Failed to convert macaddr %s\n", bssid_str);
 			continue;
 		}
 
@@ -325,7 +324,7 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 
 			strncpy(mac_str, blobmsg_data(tb2[0]), sizeof(mac_str) - 1);
 			if (!hwaddr_aton(mac_str, macaddr)) {
-				warn("Failed to convert macaddr %s\n", mac_str);
+				agnt_warn(LOG_STEER, "Failed to convert macaddr %s\n", mac_str);
 				continue;
 			}
 
@@ -378,7 +377,7 @@ static void assoc_ctrl_clean_expired(struct agent *a, uint8_t *bssid,
 static void agent_disconnect_stas(struct agent *a, int num_sta,
 		uint8_t sta_macs[][6], struct netif_ap *ap)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	int i;
 
@@ -391,7 +390,7 @@ static void agent_disconnect_stas(struct agent *a, int num_sta,
 		if (!s_ap || s_ap != ap)
 			continue;
 
-		dbg("%s: Disconnect STA: " MACFMT " from %s\n",
+		agnt_dbg(LOG_STEER, "%s: Disconnect STA: " MACFMT " from %s\n",
 		    __func__, MAC2STR(sta_macs[i]), ap->ifname);
 		wifi_disconnect_sta(ap->ifname, sta_macs[i],
 				WIFI_REASON_AP_INITIATED);
@@ -401,7 +400,7 @@ static void agent_disconnect_stas(struct agent *a, int num_sta,
 static int assoc_ctrl_restrict_sta(struct agent *a, uint32_t num_sta,
 		uint8_t sta_list[][6], struct netif_ap *ap, uint8_t mode)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	int ret = 0;
 	int i;
@@ -421,7 +420,7 @@ static int assoc_ctrl_restrict_sta(struct agent *a, uint32_t num_sta,
 
 int assoc_ctrl_reapply(struct netif_ap *ap)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	uint8_t client_sta[ASSOC_CTRL_MAX_STA][6] = {0};
 	struct restrict_sta_entry *s = NULL;
@@ -440,7 +439,7 @@ int assoc_ctrl_reapply(struct netif_ap *ap)
 
 static void wifi_sta_restrict_timeout_cb(atimer_t *t)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct restrict_sta_entry *s =
 		container_of(t, struct restrict_sta_entry, restrict_timer);
@@ -448,7 +447,7 @@ static void wifi_sta_restrict_timeout_cb(atimer_t *t)
 
 	ap = agent_get_ap(s->agent, s->bssid);
 	if (!ap) {
-		trace("[%s:%d] Error BSSID not present\n", __func__, __LINE__);
+		agnt_trace(LOG_STEER, "%s: Error BSSID not present\n", __func__);
 		return;
 	}
 
@@ -474,7 +473,7 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 		uint32_t num_fr, struct rsta fr[],
 		bool update_config)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	int i = 0;
 
@@ -523,14 +522,14 @@ int assoc_ctrl_block_sta(struct agent *a, struct netif_ap *ap,
 		uint16_t validity_period, uint8_t mode,
 		uint32_t num_sta, uint8_t sta_list[][6])
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct rsta fr[ASSOC_CTRL_MAX_STA];
 	int num_fr = 0;
 	int i, ret = 0;
 
 	if (num_sta > ASSOC_CTRL_MAX_STA) {
-		err("[%s:%d] Invalid number of STAs\n", __func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: Invalid number of STAs\n", __func__);
 		return -1;
 	}
 
@@ -553,7 +552,7 @@ int assoc_ctrl_block_sta(struct agent *a, struct netif_ap *ap,
 int assoc_ctrl_del_sta(struct agent *a, struct netif_ap *ap,
 		uint32_t num_sta, uint8_t sta_list[][6], bool update_config)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	int i = 0;
 
@@ -585,7 +584,7 @@ int assoc_ctrl_del_sta(struct agent *a, struct netif_ap *ap,
 int assoc_ctrl_unblock_sta(struct agent *a, struct netif_ap *ap,
 		uint32_t num_sta, uint8_t sta_list[][6])
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	int ret = 0;
 
 	/* Remove STAs from runtime and file lists */
@@ -600,7 +599,7 @@ int assoc_ctrl_unblock_sta(struct agent *a, struct netif_ap *ap,
 /* Sync runtime list from file list only - do not apply restriction */
 int assoc_ctrl_sync_from_file(struct agent *a, struct netif_ap *ap)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct rsta fr[ASSOC_CTRL_MAX_STA];
 	int num_fr = 0;
@@ -608,7 +607,7 @@ int assoc_ctrl_sync_from_file(struct agent *a, struct netif_ap *ap)
 	int ret = 0;
 
 	if (!ap || !ap->cfg) {
-		trace("%s: ap has NULL cfg\n", __func__);
+		agnt_trace(LOG_STEER, "%s: ap has NULL cfg\n", __func__);
 		return -EINVAL;
 	}
 
@@ -652,7 +651,7 @@ int assoc_ctrl_sync_from_file(struct agent *a, struct netif_ap *ap)
 /* Blocks all stas from the ap->restrict_stalist in WiFi */
 int assoc_ctrl_apply_restriction(struct agent *a, struct netif_ap *ap)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	uint8_t wifi_res_stas[ASSOC_CTRL_MAX_STA * 6] = {0};
 	int num_wifi_res_stas = ASSOC_CTRL_MAX_STA;
@@ -660,14 +659,14 @@ int assoc_ctrl_apply_restriction(struct agent *a, struct netif_ap *ap)
 	int ret = 0;
 
 	if (list_empty(&ap->restrict_stalist)) {
-		dbg("%s: restrict STA list empty for %s\n", __func__, ap->ifname);
+		agnt_dbg(LOG_STEER, "%s: restrict STA list empty for %s\n", __func__, ap->ifname);
 		return 0;
 	}
 
 	/* Get the list of STAs currently blocked in WiFi */
 	ret = wifi_get_restricted_stas(ap, wifi_res_stas, &num_wifi_res_stas);
 	if (ret) {
-		err("[%s:%d] Failed to get restricted STAs\n", __func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: Failed to get restricted STAs\n", __func__);
 		return -1;
 	}
 
@@ -686,19 +685,19 @@ int assoc_ctrl_apply_restriction(struct agent *a, struct netif_ap *ap)
 
 		if (blocked) {
 			/* STA already blocked in WiFi */
-			dbg("%s: STA already blocked in WiFi\n", __func__);
+			agnt_dbg(LOG_STEER, "%s: STA already blocked in WiFi\n", __func__);
 			continue;
 		}
 
 		if ((s->mode == ASSOC_CTRL_TIMED_BLOCK || s->mode == ASSOC_CTRL_BLOCK)
 				&& !timer_pending(&s->restrict_timer)) {
 			/* Timer expired: do not block in WiFi */
-			dbg("%s: Timer expired for " MACFMT " - won't block in WiFi\n",
+			agnt_dbg(LOG_STEER, "%s: Timer expired for " MACFMT " - won't block in WiFi\n",
 			    __func__, MAC2STR(s->macaddr));
 			continue;
 		}
 
-		dbg("%s: Block STA: " MACFMT " in %s\n",
+		agnt_dbg(LOG_STEER, "%s: Block STA: " MACFMT " in %s\n",
 		    __func__, MAC2STR(s->macaddr), ap->ifname);
 		assoc_ctrl_restrict_sta(a, 1, &s->macaddr, ap, s->mode);
 	}
@@ -735,7 +734,7 @@ int assoc_ctrl_apply_restriction(struct agent *a, struct netif_ap *ap)
 int assoc_ctrl_process_request(void *agent, uint8_t *p,
 				 struct cmdu_buff *cmdu)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct tlv_client_assoc_ctrl_request *data =
 		(struct tlv_client_assoc_ctrl_request *)p;
@@ -750,7 +749,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 	int i;
 
 	if (!data->num_sta || data->num_sta > ASSOC_CTRL_MAX_STA) {
-		err("[%s:%d] Invalid number of STAs\n", __func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: Invalid number of STAs\n", __func__);
 		ret = -1;
 		goto send_ack;
 	}
@@ -763,7 +762,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 
 	ap = agent_get_ap(a, data->bssid);
 	if (!ap) {
-		err("[%s:%d] BSSID not present\n", __func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: BSSID not present\n", __func__);
 		ret = -1;
 		goto send_ack;
 	}
@@ -779,7 +778,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 		if (data->control == ASSOC_CTRL_BLOCK)
 			disallow = true;
 
-		trace("%s: %s assoc. for bBSS: " MACFMT " [%s]\n",
+		agnt_trace(LOG_STEER, "%s: %s assoc. for bBSS: " MACFMT " [%s]\n",
 			  __func__, disallow ? "Disallow" : "Allow",
 			  MAC2STR(data->bssid), ap->ifname);
 
@@ -801,7 +800,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 			struct netif_ap *s_ap = agent_get_ap_with_sta(a, sta_list[i]);
 
 			if (s_ap == ap) {
-				dbg("STA already associated with BSSID!\n");
+				agnt_dbg(LOG_STEER, "STA already associated with BSSID!\n");
 				/* 11.6: "include an Error Code TLV with the
 				 * reason set to 0x01 and the STA MAC address
 				 * field included"
@@ -814,7 +813,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 
 		if (num_err == data->num_sta) {
 			/* All STAs are already associated with the BSSID */
-			warn("All STAs already associated with given BSSID!\n");
+			agnt_warn(LOG_STEER, "All STAs already associated with given BSSID!\n");
 			ret = -1;
 			goto send_ack;
 		}
@@ -823,7 +822,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 		/* Validity Period mandatory for Client Blocking and Timed Block */
 		validity_period = BUF_GET_BE16(data->validity_period);
 		if (!validity_period) {
-			warn("Validity period unset, while expected!\n");
+			agnt_warn(LOG_STEER, "Validity period unset, while expected!\n");
 			ret = -1;
 			goto send_ack;
 		}
@@ -838,7 +837,7 @@ int assoc_ctrl_process_request(void *agent, uint8_t *p,
 		WARN_ON(assoc_ctrl_unblock_sta(a, ap, data->num_sta, sta_list));
 		break;
 	default:
-		warn("Reserved Association Control mode!\n");
+		agnt_warn(LOG_STEER, "Reserved Association Control mode!\n");
 		ret = -1;
 		goto send_ack;
 	}

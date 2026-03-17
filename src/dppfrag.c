@@ -125,7 +125,7 @@ uint8_t *dpp_build_gas_comeback_response(uint16_t buflen, uint8_t *buf,
 	uint8_t *frame, *frame_start;
 
 	if (buflen > DPP_FRAG_SIZE) {
-		err("%s: input buffer too large:%u -- max size:%d\n", __func__,
+		agnt_err(LOG_DPP, "%s: input buffer too large:%u -- max size:%d\n", __func__,
 		    buflen, DPP_FRAG_SIZE);
 		return NULL;
 	}
@@ -221,7 +221,7 @@ uint8_t *dppfrag_defrag_payload(struct agent *a, uint8_t hlen,
 
 	payload = calloc(1, len);
 	if (!payload) {
-		err("%s: failed to alloc frame\n", __func__);
+		agnt_err(LOG_DPP, "%s: failed to alloc frame\n", __func__);
 		return NULL;
 	}
 
@@ -252,7 +252,7 @@ static struct dppfrag_rx *dppfrag_rx_alloc(uint16_t frametype, uint8_t *frame,
 
 	frag = calloc(1, sizeof(*frag));
 	if (!frag) {
-		err("calloc failed. err = NOMEM\n");
+		agnt_err(LOG_DPP, "calloc failed. err = NOMEM\n");
 		return NULL;
 	}
 
@@ -274,7 +274,7 @@ static struct dppfrag_rx *dppfrag_rx_alloc(uint16_t frametype, uint8_t *frame,
 	frag->last = frag;
 	frag->numfrags = 1;
 	frag->totlen = framelen;
-	dbg("CREATE frag: id = %u framelen = %u fid = %u  lastfrag = %d  src = " MACFMT " ptr = %p\n",
+	agnt_dbg(LOG_DPP, "CREATE frag: id = %u framelen = %u fid = %u  lastfrag = %d  src = " MACFMT " ptr = %p\n",
 		frag->id,
 		frag->framelen,
 		frag->fid,
@@ -300,7 +300,7 @@ static void dppfrag_queue_delete_chain(struct dppfrag_rx *frag)
 
 	for (e = frag->next; e; e = e->next) {
 		if (ee) {
-			dbg("freeing ee ..fid = %d ....\n", ee->fid);
+			agnt_dbg(LOG_DPP, "freeing ee ..fid = %d ....\n", ee->fid);
 			free(ee->frame);
 			free(ee);
 		}
@@ -308,7 +308,7 @@ static void dppfrag_queue_delete_chain(struct dppfrag_rx *frag)
 	}
 
 	if (ee) {
-		dbg("freeing ee ..fid = %d ...\n", ee->fid);
+		agnt_dbg(LOG_DPP, "freeing ee ..fid = %d ...\n", ee->fid);
 		free(ee->frame);
 		free(ee);
 	}
@@ -338,7 +338,7 @@ int dppfrag_queue_enqueue(struct agent *a, uint16_t frametype, uint8_t *frame,
 	lastfrag = !BIT1(7, fragbyte);
 	frag = dppfrag_lookup_fid(a, fid, id, src);
 	if (frag) {
-		err("DROP duplicate: fid = %u id = %u src = " MACFMT "\n",
+		agnt_err(LOG_DPP, "DROP duplicate: fid = %u id = %u src = " MACFMT "\n",
 			fid, id, MAC2STR(src));
 
 		return -1;
@@ -366,12 +366,12 @@ int dppfrag_queue_enqueue(struct agent *a, uint16_t frametype, uint8_t *frame,
 			if (lastfrag)
 				firstfrag->totfrags = (fid + 1);
 
-			dbg("%s: totlen = %d   numfrags = %d totfrags = %d\n",
+			agnt_dbg(LOG_DPP, "%s: totlen = %d   numfrags = %d totfrags = %d\n",
 				__func__, firstfrag->totlen,
 				firstfrag->numfrags, firstfrag->totfrags);
 
 			if (firstfrag->numfrags == firstfrag->totfrags) {
-				dbg("%s: all fragments received for id:%u!\n", __func__, firstfrag->id);
+				agnt_dbg(LOG_DPP, "%s: all fragments received for id:%u!\n", __func__, firstfrag->id);
 				return 1;
 			}
 			return 0;

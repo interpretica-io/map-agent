@@ -1749,7 +1749,7 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 
 	if (param->ssid_len && param->ssid) {
 		if (param->ssid_len > 32) {
-			trace("[%s:%d] ssid too long\n", __func__, __LINE__);
+			trace("%s: ssid too long\n", __func__);
 			goto out;
 		}
 		snprintf(ssid_str, 33, "%s", param->ssid);
@@ -1766,8 +1766,8 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 	if (param->num_report && param->channel == 255) {
 		void *aa;
 
-		dbg("|%s:%d| adding AP Channel Reports\n",
-				__func__, __LINE__);
+		dbg("%s: adding AP Channel Reports\n",
+				__func__);
 
 		aa = blobmsg_open_array(&bb, "channel_report");
 		pos = param->report;
@@ -1791,8 +1791,8 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 	if (param->num_element) {
 		void *c;
 
-		dbg("|%s:%d| adding Element IDs\n",
-				__func__, __LINE__);
+		dbg("%s: adding Element IDs\n",
+				__func__);
 
 		c = blobmsg_open_array(&bb, "request_element");
 		pos = param->element;
@@ -1803,15 +1803,15 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 		blobmsg_close_array(&bb, c);
 	}
 
-	dbg("|%s:%d| ubus call request_neighbor on %s\n",
-		__func__, __LINE__, ifname);
+	dbg("%s: ubus call request_neighbor on %s\n",
+		__func__, ifname);
 
 	ret = ubus_invoke(ubus_ctx, id, "request_neighbor", bb.head,
 		NULL, NULL, 2 * 1000);
 
 	if (ret) {
-		trace("[%s:%d] ubus call failed for %s send, ret = %d\n",
-			__func__, __LINE__, objname, ret);
+		trace("%s: ubus call failed for %s send, ret = %d\n",
+			__func__, objname, ret);
 		goto out;
 	}
 
@@ -2850,13 +2850,13 @@ int wifi_ubus_ap_send_actframe(struct ubus_context *ubus_ctx,
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {
-		warn("|%s:%d| fail\n", __func__, __LINE__);
+		warn("%s: fail\n", __func__);
 		goto out;
 	}
 
 	buf = calloc(1, (framelen * 2) + 1);
 	if (!buf) {
-		warn("|%s:%d| fail\n", __func__, __LINE__);
+		warn("%s: fail\n", __func__);
 		goto out;
 	}
 
@@ -2895,7 +2895,7 @@ int wifi_ubus_dpp_listen(struct ubus_context *ubus_ctx,
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {
-		warn("|%s:%d| fail\n", __func__, __LINE__);
+		warn("%s: fail\n", __func__);
 		return -1;
 	}
 
@@ -2927,7 +2927,7 @@ int wifi_ubus_dpp_stop_listen(struct ubus_context *ubus_ctx,
 
 	ret = ubus_lookup_id(ubus_ctx, name, &id);
 	if (ret != UBUS_STATUS_OK) {
-		warn("|%s:%d| fail\n", __func__, __LINE__);
+		warn("%s: fail\n", __func__);
 		return -1;
 	}
 

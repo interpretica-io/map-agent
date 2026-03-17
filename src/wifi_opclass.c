@@ -684,7 +684,7 @@ uint8_t wifi_opclass_get_id(struct wifi_radio_opclass *opclass, uint8_t channel,
 	int i, j;
 
 	if (!opclass) {
-		dbg("%s: opclass parameter missing\n", __func__);
+		agnt_dbg(LOG_CHANNEL, "%s: opclass parameter missing\n", __func__);
 		return 0;
 	}
 

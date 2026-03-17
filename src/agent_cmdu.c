@@ -53,7 +53,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_SEARCH, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_APCFG, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -103,7 +103,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 	memcpy(frm->origin, origin, 6);
 	cmdu_put_eom(frm);
 
-	dbg("%s:%d: band = 0x%x\n", __func__, __LINE__, ieee1905band);
+	agnt_dbg(LOG_APCFG, "%s: band = 0x%x\n", __func__, ieee1905band);
 	return frm;
 out:
 	cmdu_free(frm);
@@ -113,7 +113,7 @@ out:
 struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 		struct wifi_radio_element *radio)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_APCFG, "agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
 	uint16_t mid = 0;
 	int ret = 0;
@@ -121,7 +121,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_AP_AUTOCONFIGURATION_WSC, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_APCFG, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -143,7 +143,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_wsc(struct agent *a, uint8_t *origin,
 	if (ret)
 		goto out;
 
-	trace("build ap autoconfig wsc!\n");
+	agnt_trace(LOG_APCFG, "build ap autoconfig wsc!\n");
 	cmdu_put_eom(frm);
 
 	return frm;
@@ -391,7 +391,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_ASSOC_STA_LINK_METRICS_RESPONSE, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STA, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -425,7 +425,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_responsex(struct agent *a,
 		data->num_bss = 0;
 		ret = cmdu_put_tlv(frm, t);
 		if (ret) {
-			dbg("%s: error: cmdu_put_tlv()\n", __func__);
+			agnt_dbg(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 			goto error;
 		}
 
@@ -458,7 +458,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	ret = map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (!ret) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_STA, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
@@ -470,7 +470,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 
 	frm = cmdu_alloc_simple(CMDU_ASSOC_STA_LINK_METRICS_RESPONSE, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STA, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -509,7 +509,7 @@ struct cmdu_buff *agent_gen_assoc_sta_metric_response(
 		data->num_bss = 0;
 		ret = cmdu_put_tlv(frm, t);
 		if (ret) {
-			dbg("%s: error: cmdu_put_tlv()\n", __func__);
+			agnt_dbg(LOG_STA, "%s: error: cmdu_put_tlv()\n", __func__);
 			goto error;
 		}
 
@@ -541,14 +541,14 @@ struct cmdu_buff *agent_gen_beacon_metrics_query(struct agent *a,
 	int ret = 0;
 	uint16_t mid = 0;
 
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	if (!agent_mac || !sta_addr || !bssid)
 		return NULL;
 
 	frm = cmdu_alloc_simple(CMDU_BEACON_METRICS_QUERY, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STEER, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -634,7 +634,7 @@ struct cmdu_buff *agent_gen_unassoc_sta_metric_query(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_UNASSOC_STA_LINK_METRIC_QUERY, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STA, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -731,7 +731,7 @@ struct cmdu_buff *agent_gen_vendor_specific_cmdu(struct agent *a,
 static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmdu,
 		struct wifi_radio_element *re, uint8_t status)
 {
-	trace("%s --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s --->\n", __func__);
 
 	struct wifi_scanres_element *sl;
 	int i, ret;
@@ -777,8 +777,8 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 			if (ret)
 				return ret;
 
-			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-				__func__, __LINE__);
+			agnt_dbg(LOG_SCAN, "%s: Added Channel Scan Result TLV.\n",
+				__func__);
 		}
 	}
 
@@ -800,8 +800,8 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 	if (!a || !cmdu || !re || !req_opc)
 		return -1;
 
-	trace("|%s:%d| response_opc id %d channels %d\n",
-	      __func__, __LINE__, req_opc->classid, req_opc->num_channel);
+	agnt_trace(LOG_SCAN, "%s: response_opc id %d channels %d\n",
+	      __func__, req_opc->classid, req_opc->num_channel);
 
 	/* No Channels specified in the request */
 	if (req_opc->num_channel == 0) {
@@ -824,8 +824,8 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 
 	for (ci = 0; ci < num_chan ; ci++) {
 
-		dbg("|%s:%d| Add Channel Scan Result TLV, op: %u, ch: %u\n",
-		    __func__, __LINE__, req_opc->classid, channels[ci]);
+		agnt_dbg(LOG_SCAN, "%s: Add Channel Scan Result TLV, op: %u, ch: %u\n",
+		    __func__, req_opc->classid, channels[ci]);
 
 		/* Scan failed: add Scan Status only */
 		if (status != CH_SCAN_STATUS_SUCCESS) {
@@ -837,8 +837,8 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 			if (ret)
 				return ret;
 
-			dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-			    __func__, __LINE__);
+			agnt_dbg(LOG_SCAN, "%s: Added Channel Scan Result TLV.\n",
+			    __func__);
 			num_tlv++;
 
 			continue;
@@ -846,7 +846,7 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 
 		/* Scan succesful: add full Channel Scan Result TLV */
 		if (!re->scanlist) {
-			dbg("|%s:%d| missing scanlist\n", __func__, __LINE__);
+			agnt_dbg(LOG_SCAN, "%s: missing scanlist\n", __func__);
 			return -1;
 		}
 		sl = re->scanlist;
@@ -858,16 +858,16 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 				int k;
 
 				ch = op->channel_scanlist + j;
-				trace("%s: scan opclass %d channel %d num_neighbors %d\n",
+				agnt_trace(LOG_SCAN, "%s: scan opclass %d channel %d num_neighbors %d\n",
 				      __func__, op->opclass, ch->channel, ch->num_neighbors);
 				for (k = 0; k < ch->num_neighbors; k++) {
 					struct wifi_scanres_neighbor_element *nbr = ch->nbrlist + k;
-					trace("\t %s: neigh " MACFMT " ssid %s\n", __func__, MAC2STR(nbr->bssid), nbr->ssid);
+					agnt_trace(LOG_SCAN, "\t %s: neigh " MACFMT " ssid %s\n", __func__, MAC2STR(nbr->bssid), nbr->ssid);
 				}
 			}
 
 			if (req_opc->classid != op->opclass) {
-				trace("%s: skip opclass %d\n", __func__, op->opclass);
+				agnt_trace(LOG_SCAN, "%s: skip opclass %d\n", __func__, op->opclass);
 				continue;
 			}
 
@@ -892,16 +892,16 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 				if (ret)
 					return ret;
 
-				dbg("|%s:%d| Added Channel Scan Result TLV.\n",
-				    __func__, __LINE__);
+				agnt_dbg(LOG_SCAN, "%s: Added Channel Scan Result TLV.\n",
+				    __func__);
 				num_tlv++;
 			}
 		}
 	}
 
 	if (!num_tlv) {
-		dbg("|%s:%d| No Scan Result TLV added.\n",
-		    __func__, __LINE__);
+		agnt_dbg(LOG_SCAN, "%s: No Scan Result TLV added.\n",
+		    __func__);
 		return -1;
 	}
 
@@ -914,11 +914,11 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
 	struct cmdu_buff *cmdu_data;
 	int ret;
 
-	trace("%s --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s --->\n", __func__);
 
 	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_MAX_BYTES);
 	if (!cmdu_data) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_SCAN, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -929,7 +929,7 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
 	if (ret)
 		goto error; /* err */
 
-	dbg("|%s:%d| added MAP_TLV_TIMESTAMP\n", __func__, __LINE__);
+	agnt_dbg(LOG_SCAN, "%s: added MAP_TLV_TIMESTAMP\n", __func__);
 
 	ret = agent_gen_ch_scan_response_all(a, cmdu_data, re,
 			CH_SCAN_STATUS_SUCCESS);
@@ -941,7 +941,7 @@ struct cmdu_buff *agent_gen_independent_ch_scan_response(struct agent *a,
 	return cmdu_data;
 
 error:
-	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
+	agnt_dbg(LOG_SCAN, "%s: failed to build cmdu!\n", __func__);
 	cmdu_free(cmdu_data);
 
 	return NULL;
@@ -951,7 +951,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 		struct wifi_radio_element *re,
 		struct wifi_scan_request_radio *req, uint8_t status)
 {
-	trace("%s --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s --->\n", __func__);
 
 	int i, ret;
 	struct cmdu_buff *cmdu_data; /* The response cmdu */
@@ -965,7 +965,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 	/* Allocate the cmdu */
 	cmdu_data = cmdu_alloc_frame(CH_SCAN_RESP_MAX_BYTES);
 	if (!cmdu_data) {
-		trace("%s: -ENOMEM\n", __func__);
+		agnt_trace(LOG_SCAN, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -979,7 +979,7 @@ struct cmdu_buff *agent_gen_ch_scan_response_radio(struct agent *a,
 	if (ret)
 		goto free_cmdu; /* err */
 
-	trace("|%s:%d| Added Timestamp TLV\n", __func__, __LINE__);
+	agnt_trace(LOG_SCAN, "%s: Added Timestamp TLV\n", __func__);
 
 	/* Opclass not provided or fresh_scan == 0 */
 	if (req->num_opclass == 0) {
@@ -1006,7 +1006,7 @@ put_tlv:
 	cmdu_put_eom(cmdu_data);
 	return cmdu_data;
 free_cmdu:
-	dbg("|%s:%d| failed to build cmdu!\n", __func__, __LINE__);
+	agnt_dbg(LOG_SCAN, "%s: failed to build cmdu!\n", __func__);
 	cmdu_free(cmdu_data);
 	return NULL;
 }
@@ -1019,7 +1019,7 @@ struct cmdu_buff *agent_gen_ap_caps_query(struct agent *a, uint8_t *origin)
 	/* Allocate the cmdu_data structure */
 	resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_QUERY, &mid);
 	if (!resp) {
-		dbg("%s: -ENOMEM\n", __func__);
+		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1040,7 +1040,7 @@ struct cmdu_buff *agent_gen_ap_caps_response(struct agent *a,
 	//resp = cmdu_alloc_simple(CMDU_AP_CAPABILITY_REPORT, &mid);
 	resp = cmdu_alloc_frame(2500);
 	if (!resp) {
-		fprintf(stderr, "%s: -ENOMEM\n", __func__);
+		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1154,7 +1154,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 	mid = cmdu_get_mid(cmdu);
 	cmdu_data = cmdu_alloc_simple(CMDU_BACKHAUL_STA_CAPABILITY_REPORT, &mid);
 	if (!cmdu_data) {
-		fprintf(stderr, "%s: -ENOMEM\n", __func__);
+		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1166,7 +1166,7 @@ struct cmdu_buff *agent_gen_bk_caps_response(struct agent *a,
 		ret = agent_gen_bk_sta_radio_cap_tlv(a, cmdu_data, re);
 		if (ret)
 			goto error;
-		trace("|%s:%d| Added MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY\n", __func__, __LINE__);
+		trace("%s: Added MAP_TLV_BACKHAUL_STA_RADIO_CAPABILITY\n", __func__);
 	}
 
 	cmdu_put_eom(cmdu_data);
@@ -1230,7 +1230,7 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
 
 	cmdu = cmdu_alloc_simple(CMDU_CLIENT_DISASSOCIATION_STATS, &mid);
 	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STA, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1316,8 +1316,8 @@ struct cmdu_buff *agent_gen_topology_response(struct agent *a, uint8_t *origin,
 	resp = ieee1905_ubus_buildcmdu(a->ubus_ctx, a->i1905obj_id,
 				       CMDU_TYPE_TOPOLOGY_RESPONSE, ifname, 0, NULL);
 	if (!resp) {
-		dbg("No response from stack when generating 0x%04x\n",
-				CMDU_TYPE_TOPOLOGY_RESPONSE);
+		dbg("%s: No response from stack when generating 0x%04x\n",
+				__func__, CMDU_TYPE_TOPOLOGY_RESPONSE);
 		return NULL;
 	}
 
@@ -1474,14 +1474,14 @@ struct cmdu_buff *agent_gen_cmdu_backhaul_steer_resp(struct agent *a,
 		uint8_t *target_bssid, uint8_t *macaddr, uint8_t res,
 		uint16_t mid)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_BSTEER, "agent: %s: --->\n", __func__);
 	struct cmdu_buff *frm = NULL;
 	int ret = 0;
 
 
 	frm = cmdu_alloc_simple(CMDU_BACKHAUL_STEER_RESPONSE, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_BSTEER, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1517,14 +1517,14 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_CHANNEL_PREFERENCE_REPORT, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_CHANNEL, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
 	if (a->num_radios) {
 		ext = cmdu_realloc(frm, a->num_radios * 2048);
 		if (!ext) {
-			dbg("%s: realloc -ENOMEM\n", __func__);
+			agnt_dbg(LOG_CHANNEL, "%s: realloc -ENOMEM\n", __func__);
 			goto error;
 		}
 
@@ -1616,7 +1616,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 
 	cmdu = cmdu_alloc_simple(CMDU_OPERATING_CHANNEL_REPORT, &mid);
 	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_CHANNEL, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1707,7 +1707,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	/* parse received CMDU */
 	ret = map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (!ret) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_STA, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return NULL;
 	}
@@ -1718,7 +1718,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 	mid = cmdu_get_mid(rx_cmdu);
 	resp = cmdu_alloc_simple(CMDU_CLIENT_CAPABILITY_REPORT, &mid);
 	if (!resp) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STA, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1744,7 +1744,7 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 
 	if (s && (s->assoc_frame)) {
 		/* sta is associated */
-		trace("sta associated\n");
+		agnt_trace(LOG_STA, "%s: sta associated\n", __func__);
 
 		/* Client Capability Report TLV */
 		ret = agent_gen_client_cap_report(a, resp,
@@ -1757,12 +1757,13 @@ struct cmdu_buff *agent_gen_sta_caps_response(struct agent *a,
 
 		if (s) {
 			/* assoc frame is not available */
-			trace("no assoc frame for sta " MACFMT "\n",
-					MAC2STR(cl_info->macaddr));
+			agnt_trace(LOG_STA, "%s: no assoc frame for sta " MACFMT "\n",
+					__func__, MAC2STR(cl_info->macaddr));
 			reason_code = 0x03;
 		} else {
 			/* sta is not associated with any BSS*/
-			trace("sta not associated\n");
+			agnt_trace(LOG_STA, "%s: sta not associated\n",
+					__func__);
 			reason_code = 0x02;
 		}
 
@@ -1798,7 +1799,7 @@ struct cmdu_buff *agent_gen_topology_discovery(struct agent *a, uint8_t *almac,
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_DISCOVERY, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1828,7 +1829,7 @@ struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_FAILED_CONNECTION, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -1979,7 +1980,7 @@ struct cmdu_buff *agent_gen_dpp_bootstrapping_uri_notification(
 
 	frm = cmdu_alloc_simple(CMDU_DPP_BOOTSTRAPING_URI, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2010,7 +2011,7 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_PROXIED_ENCAP_DPP, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2019,14 +2020,14 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 	/* One 1905 Encap DPP TLV */
 	if (agent_gen_1905_encap_dpp_tlv(a, frm, enrollee,
 					 frametype, framelen, frame)) {
-		dbg("%s: agent_gen_1905_encap_dpp_tlv failed.\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: agent_gen_1905_encap_dpp_tlv failed.\n", __func__);
 		goto out;
 	}
 
 	/* Zero or One Chirp Value TLV */
 	if (hashlen && hash) {
 		if (agent_gen_dpp_chirp_value(a, frm, enrollee, 1, hashlen, hash)) {
-			dbg("%s: agent_gen_chirp_value_tlv failed.\n", __func__);
+			agnt_dbg(LOG_DPP, "%s: agent_gen_chirp_value_tlv failed.\n", __func__);
 			goto out;
 		}
 	}
@@ -2035,7 +2036,7 @@ struct cmdu_buff *agent_gen_proxied_encap_dpp(struct agent *a,
 	return frm;
 
 out:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	agnt_trace(LOG_DPP, "%s: cmdu gen error\n", __func__);
 	cmdu_free(frm);
 	return NULL;
 }
@@ -2053,7 +2054,7 @@ struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_ERROR_RESPONSE, &mid);
 	if (!frm) {
-		trace("%s |%d|: cmdu alloc error\n", __func__, __LINE__);
+		trace("%s: cmdu alloc error\n", __func__);
 
 		dbg("%s: -ENOMEM\n", __func__);
 		return NULL;
@@ -2071,7 +2072,7 @@ struct cmdu_buff *agent_gen_profile2_error_code_cmdu(struct agent *a,
 	cmdu_put_eom(frm);
 	return frm;
 error:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	trace("%s: cmdu gen error\n", __func__);
 	cmdu_free(frm);
 	return NULL;
 }
@@ -2086,7 +2087,7 @@ struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_DIRECT_ENCAP_DPP, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2094,7 +2095,7 @@ struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
 
 	/* One DPP Message TLV */
 	if (agent_gen_dpp_message_tlv(a, frm, framelen, frame)) {
-		dbg("%s: agent_gen_dpp_message_tlv failed.\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: agent_gen_dpp_message_tlv failed.\n", __func__);
 		goto out;
 	}
 
@@ -2102,7 +2103,7 @@ struct cmdu_buff *agent_gen_direct_encap_dpp(struct agent *a,
 	return frm;
 
 out:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	agnt_trace(LOG_DPP, "%s: cmdu gen error\n", __func__);
 	cmdu_free(frm);
 	return NULL;
 }
@@ -2117,7 +2118,7 @@ struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
 
 	frm = cmdu_alloc_simple(CMDU_CHIRP_NOTIFICATION, &mid);
 	if (!frm) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2125,7 +2126,7 @@ struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
 
 	/* One DPP Chirp Value TLV */
 	if (agent_gen_dpp_chirp_value(a, frm, enrollee, 1, hashlen, hash)) {
-		dbg("%s: agent_gen_chirp_value_tlv failed.\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: agent_gen_chirp_value_tlv failed.\n", __func__);
 		goto out;
 	}
 
@@ -2133,7 +2134,7 @@ struct cmdu_buff *agent_gen_chirp_notification(struct agent *a,
 	return frm;
 
 out:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	agnt_trace(LOG_DPP, "%s: cmdu gen error\n", __func__);
 	cmdu_free(frm);
 	return NULL;
 }
@@ -2204,7 +2205,7 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 	return frm;
 
 out:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	trace("%s: cmdu gen error\n", __func__);
 	cmdu_free(frm);
 	return NULL;
 }
@@ -2216,7 +2217,7 @@ struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
 
 	resp = cmdu_alloc_simple(CMDU_AP_MLD_CONFIG_RESPONSE, &mid);
 	if (!resp) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_MLO, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2224,7 +2225,7 @@ struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
 	cmdu_set_mid(resp, mid);
 
 	if (agent_gen_bsta_mld_config(a, resp)) {
-		trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+		agnt_trace(LOG_MLO, "%s: cmdu gen error\n", __func__);
 		cmdu_free(resp);
 		return NULL;
 	}
@@ -2240,7 +2241,7 @@ struct cmdu_buff *agent_gen_bsta_mld_configuration_response(struct agent *a,
 
 	resp = cmdu_alloc_simple(CMDU_BSTA_MLD_CONFIG_RESPONSE, &mid);
 	if (!resp) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_MLO, "%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
 
@@ -2256,7 +2257,7 @@ struct cmdu_buff *agent_gen_bsta_mld_configuration_response(struct agent *a,
 	cmdu_put_eom(resp);
 	return resp;
 out:
-	trace("%s |%d|: cmdu gen error\n", __func__, __LINE__);
+	agnt_trace(LOG_MLO, "%s: cmdu gen error\n", __func__);
 	cmdu_free(resp);
 	return NULL;
 }

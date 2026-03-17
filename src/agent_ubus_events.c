@@ -181,7 +181,7 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 			radio->current_channel, radio->current_bandwidth);
 
 	/* Finally send this to controller */
-	dbg("[%s] oper_channel_response chan %d bw %d opclass %d\n",
+	agnt_dbg(LOG_CHANNEL, "[%s] oper_channel_response chan %d bw %d opclass %d\n",
 	    ifname, radio->current_channel, radio->current_bandwidth,
 	    radio->current_opclass);
 
@@ -278,7 +278,7 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 		}
 
 		if (elem_len > len - (i + 2)) {
-			dbg("|%s:%d| WFA Element len exceeds raw frame len!\n", __func__, __LINE__);
+			agnt_dbg(LOG_TS, "%s: WFA Element len exceeds raw frame len!\n", __func__);
 			break;
 		}
 
@@ -315,7 +315,7 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 
 		p++; /* len */
 		memcpy(&pvid, p, 2);
-		dbg("|%s:%d| Found 8021q PVID %d\n", __func__, __LINE__, pvid);
+		agnt_dbg(LOG_TS, "%s: Found 8021q PVID %d\n", __func__, pvid);
 		break;
 	}
 
@@ -450,7 +450,7 @@ static int wifi_parse_assoc_frame(struct agent *a, struct json_object *frameobj)
 	int len;
 	uint8_t *frame;
 
-	trace("|%s:%d| parsing wifi frame\n", __func__, __LINE__);
+	trace("%s: parsing wifi frame\n", __func__);
 
 	macaddr = json_get_string(frameobj, "macaddr");
 	if (!macaddr)
@@ -1268,8 +1268,8 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 		if (!s)
 			goto out_frame;
 
-		trace("|%s:%d| Action Frame belongs to category %d\n",
-				__func__, __LINE__, frame_ptr->category_code);
+		trace("%s: Action Frame belongs to category %d\n",
+				__func__, frame_ptr->category_code);
 
 		if (frame_ptr->category_code == WIFI_ACTION_RADIO_MEASUREMENT) {
 			if (frame_ptr->u.rrm.action_code == WIFI_RRM_RADIO_MEASUREMENT_REPORT) {
@@ -1284,23 +1284,23 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 				/* Count action frame elements (Measurement Reports) */
 				while (pos < tags_len) {
 					if (frame_ptr->u.rrm.tags[pos] != 0x27) /* EID 39 - Meas Report */
-						warn("|%s:%d| Measurement report frame contains unsupported" \
-							 "Element ID\n", __func__, __LINE__);
+						warn("%s: Measurement report frame contains unsupported" \
+							 "Element ID\n", __func__);
 					/* +2 for tag_no & tag_len */
 					pos += (frame_ptr->u.rrm.tags[pos+1] + 2);
 					count++;
 				}
 
-				trace("|%s:%d| sending beacon metrics response to the cntlr\n",
-						__func__, __LINE__);
+				trace("%s: sending beacon metrics response to the cntlr\n",
+						__func__);
 
 				send_beacon_metrics_response(a, frame_ptr->src,
 						count, frame_ptr->u.rrm.tags, tags_len);
 
 				free(frame);
 			} else {
-				trace("|%s:%d| Action Frame is not a Radio Measurement Response\n",
-					__func__, __LINE__);
+				trace("%s: Action Frame is not a Radio Measurement Response\n",
+					__func__);
 			}
 		}
 	}
@@ -1324,8 +1324,8 @@ static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
 		const char *framestr = json_get_string(frameobj, "action");
 
 		if (framestr) {
-			dbg("|%s:%d| processing action frame %s\n",
-					__func__, __LINE__, framestr);
+			dbg("%s: processing action frame %s\n",
+					__func__, framestr);
 			return wifi_process_action_frame(a, framestr);
 		}
 	}
@@ -1420,7 +1420,7 @@ static void wifi_radio_handle_survey_evt(struct wifi_radio_element *r,
 		blobmsg_data(tb_data), blobmsg_data_len(tb_data));
 
 	if (!data[0] || !data[1] || !data[2]) {
-		dbg("|%s:%d| Wifi event parse error.\n", __func__, __LINE__);
+		dbg("%s: Wifi event parse error.\n", __func__);
 		return;
 	}
 	cur_ch = (uint8_t)blobmsg_get_u32(data[0]);
@@ -1562,7 +1562,7 @@ static void wifi_channel_event_handler(void *c, struct blob_attr *msg)
 	struct json_object *jmsg;
 	char *str;
 
-	trace("%s: ------------>\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: ------------>\n", __func__);
 	str = blobmsg_format_json(msg, true);
 	if (!str)
 		return;
@@ -1637,8 +1637,7 @@ static void netdev_event_handler(void *agent, struct blob_attr *msg)
 	UNUSED(down);
 
 	if (up) {
-		dbg("|%s:%d| Scheduling next ACS in 1 second\n", __func__,
-				__LINE__);
+		dbg("%s: Scheduling next ACS in 1 second\n", __func__);
 		timer_set(&a->autocfg_dispatcher, 1 * 1000);
 		timestamp_update(&a->eth_connect_t);
 	}
@@ -1731,7 +1730,7 @@ static void uobj_add_event_handler(void *agent, struct blob_attr *msg)
 		char *ifname = path + 10;
 		struct netif_bk *bk;
 
-		warn("|%s:%d| iface = [%s]\n", __func__, __LINE__, ifname);
+		warn("%s: iface = [%s]\n", __func__, ifname);
 		bk = agent_get_bsta_by_ifname(a, ifname);
 		if (!bk)
 			return;
@@ -1874,9 +1873,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 
 		/* don't handle event if bk is not enabled */
 		if (!bk->cfg->enabled) {
-			dbg("|%s:%d| bsta is not enabled - higher prio is "\
+			dbg("%s: bsta is not enabled - higher prio is "\
 					"active, disconnect\n",
-					__func__, __LINE__);
+					__func__);
 			wifi_bsta_disconnect(bk, 0);
 			return;
 		}
@@ -2115,8 +2114,8 @@ static void wifi_wps_creds_event_handler(void *agent, struct blob_attr *msg)
 		if (!(a->cfg.pcfg)) {
 			a->cfg.pcfg = (struct policy_cfg *)calloc(1, sizeof(struct policy_cfg));
 			if (!(a->cfg.pcfg)) {
-				err("%s:%d - memory allocation failed\n",
-				    __func__, __LINE__);
+				err("%s: memory allocation failed\n",
+				    __func__);
 				return;
 			}
 		}

@@ -355,7 +355,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		radio = blobmsg_get_string(tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO]);
 		re = agent_get_radio_by_name(agent, radio);
 		if (!re) {
-			dbg("failed to get radio by name\n");
+			agnt_dbg(LOG_SCAN, "failed to get radio by name\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 	} else if (tb[DBG_WIFI_RADIO_SCANRESULTS_RADIO_MAC]) {
@@ -364,13 +364,13 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 							 sizeof(mac_str) - 1);
 
 		if (!hwaddr_aton(mac_str, radio_mac)) {
-			dbg("wrongly formated radio MAC\n");
+			agnt_dbg(LOG_SCAN, "wrongly formated radio MAC\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 
 		re = agent_get_radio(agent, radio_mac);
 		if (!re) {
-			dbg("failed to get radio by MAC\n");
+			agnt_dbg(LOG_SCAN, "failed to get radio by MAC\n");
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 	}
@@ -398,7 +398,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		bss_num = ARRAY_SIZE(bss);
 		ret = wifi_get_scan_results(c_re->name, bss, &bss_num, use_wifimgr_cache);
 		if (ret) {
-			dbg("failed to get scan results for radio %s\n", c_re->name);
+			agnt_dbg(LOG_SCAN, "failed to get scan results for radio %s\n", c_re->name);
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 

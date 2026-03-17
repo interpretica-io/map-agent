@@ -73,7 +73,7 @@ static struct ts_iface *ts_configure_iface(struct ts_context *ts,
 	}
 
 	if (i >= TS_IFACE_MAX_NUM) {
-		warn("Number of TS interfaces too small\n");
+		agnt_warn(LOG_TS, "Number of TS interfaces too small\n");
 		return NULL;
 	}
 
@@ -86,7 +86,7 @@ static struct ts_iface *ts_configure_iface(struct ts_context *ts,
 		if (ts->num_vids < MAX_VIDS)
 			ts->all_vids[ts->num_vids++] = tsif->vid;
 		else
-			warn("Too many vids\n");
+			agnt_warn(LOG_TS, "Too many vids\n");
 	}
 
 	return tsif;
@@ -169,7 +169,7 @@ static void ts_set_mod_vlan(struct ts_context *ts, struct ts_iface *tsif,
 
 		ret = send_bridge_vlan_info(ts, action, ifi, mod_vinfo, n_mod);
 		if (ret < 0)
-			warn("Failed to %s vlan info for %s\n",
+			agnt_warn(LOG_TS, "Failed to %s vlan info for %s\n",
 			     (mod ? "add" : "del"), tsif->name);
 	}
 }
@@ -202,8 +202,7 @@ void ts_teardown(struct agent *a, struct ts_context *ts)
 
 		ifi.ifi_index = tsif->ifi_index;
 		if (ifi.ifi_index <= 0) {
-			warn("|%s:%d| Wrong index %d for %s\n", __func__,
-			     __LINE__, tsif->ifi_index, tsif->name);
+			agnt_warn(LOG_TS, "%s: Wrong index %d for %s\n", __func__, tsif->ifi_index, tsif->name);
 			continue;
 		}
 
@@ -222,14 +221,14 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 
 	ifi.ifi_index = tsif->ifi_index;
 	if (ifi.ifi_index <= 0) {
-		warn("Wrong index %d for %s\n", tsif->ifi_index, tsif->name);
+		agnt_warn(LOG_TS, "Wrong index %d for %s\n", tsif->ifi_index, tsif->name);
 		return;
 	}
 
 	n_del = 0;
 	n_add = 0;
 
-	dbg("|%s:%d| ifname:%s type:%s vid:%d primary:%d\n", __func__, __LINE__,
+	agnt_dbg(LOG_TS, "%s: ifname:%s type:%s vid:%d primary:%d\n", __func__,
 	    tsif->name, tsif->vid ? "fronthaul" : "backhaul",
 	    tsif->vid, ts->primary_vid);
 
@@ -260,7 +259,7 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	if (n_add == 0)
 		return;
 
-	dbg("add %d del %d vids for %s iface %s %d\n", n_add, n_del,
+	agnt_dbg(LOG_TS, "add %d del %d vids for %s iface %s %d\n", n_add, n_del,
 	    tsif->vid ? "fronthaul" : "backhaul", tsif->name, tsif->ifi_index);
 
 	/* BRIDGE_VLAN_FILTERING will come up with VID 1 as default primary
@@ -273,13 +272,13 @@ static void ts_set_iface_vlan(struct ts_context *ts, struct ts_iface *tsif)
 	if (n_del > 0) {
 		ret = send_bridge_vlan_info(ts, RTM_DELLINK, &ifi, del_vinfo, n_del);
 		if (ret < 0)
-			warn("Failed to remove vlan info %s\n", tsif->name);
+			agnt_warn(LOG_TS, "Failed to remove vlan info %s\n", tsif->name);
 	}
 
 	if (n_add > 0) {
 		ret = send_bridge_vlan_info(ts, RTM_SETLINK, &ifi, add_vinfo, n_add);
 		if (ret < 0)
-			warn("Failed to add vlan info for %s\n", tsif->name);
+			agnt_warn(LOG_TS, "Failed to add vlan info for %s\n", tsif->name);
 	}
 }
 
@@ -298,7 +297,7 @@ static void ts_set_system(struct ts_context *ts)
 		uint16_t vid;
 
 		vid = ts->all_vids[i];
-		warn("/lib/wifi/multiap ts create %u\n",vid);
+		agnt_warn(LOG_TS, "/lib/wifi/multiap ts create %u\n",vid);
 		Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts create %u", vid);
 		snprintf(cmd + strlen(cmd),  sizeof(cmd) - strlen(cmd), " %hu", vid);
 	}
@@ -307,7 +306,7 @@ static void ts_set_system(struct ts_context *ts)
 	if (ts->num_vids)
 		Cmd(buf, sizeof(buf), cmd);
 
-	warn("/lib/wifi/multiap ts reload\n");
+	agnt_warn(LOG_TS, "/lib/wifi/multiap ts reload\n");
 	Cmd(buf, sizeof(buf), "/lib/wifi/multiap ts reload");
 }
 
@@ -330,7 +329,7 @@ static void ts_check_ifi(struct agent *a, struct ifinfomsg *ifi, const char *ifn
 	tsif = ts_find_iface(ts, ifname);
 	if (tsif) {
 		ts->check_tags = true;
-		dbg("found %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
+		agnt_dbg(LOG_TS, "found %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
 		return;
 	}
 
@@ -342,9 +341,9 @@ static void ts_check_ifi(struct agent *a, struct ifinfomsg *ifi, const char *ifn
 	if (tsif) {
 		tsif->ifi_index = ifi->ifi_index;
 		ts->check_tags = true;
-		dbg("added %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
+		agnt_dbg(LOG_TS, "added %s tsif %p ifi_index %d\n", ifname, tsif, tsif->ifi_index);
 	} else {
-		warn("Fail to add %s interface to ts array\n", ifname);
+		agnt_warn(LOG_TS, "Fail to add %s interface to ts array\n", ifname);
 	}
 }
 
@@ -393,21 +392,21 @@ int nl_wds_checkadd_to_bridge(struct agent *a, const char *ifname, bool up)
 		char if_list[max][16];
 
 		if (br_get_iflist(bridge, &num, if_list)) {
-			printf("Failed to check bridge affiliation\n");
+			agnt_dbg(LOG_TS, "Failed to check bridge affiliation\n");
 			return -1;
 		}
 
 		max = (num < max) ? num : max;
 		for (i = 0; i < max; i++) {
 			if (!strncmp(ifname, if_list[i], 15)) {
-				printf("Interface %s is already a part of bridge\n",
+				agnt_dbg(LOG_TS, "Interface %s is already a part of bridge\n",
 					   ifname);
 
 				if (up) {
 					ret = if_updown(ifname, true);
 					if (!ret)
-						printf("|%s:%d| Successfully brought up interface %s\n",
-							   __func__, __LINE__, ifname);
+						agnt_dbg(LOG_TS, "%s: Successfully brought up interface %s\n",
+							   __func__, ifname);
 				}
 
 				return 0;
@@ -415,20 +414,20 @@ int nl_wds_checkadd_to_bridge(struct agent *a, const char *ifname, bool up)
 		}
 	}
 
-	printf("Adding interface %s to bridge %s!\n", ifname, bridge);
+	agnt_dbg(LOG_TS, "Adding interface %s to bridge %s!\n", ifname, bridge);
 
 	/* add wds iface to bridge */
 	ret = br_addif(bridge, ifname);
 	if (!ret)
-		printf("Successfully added interface %s to bridge %s\n",
+		agnt_dbg(LOG_TS, "Successfully added interface %s to bridge %s\n",
 			   ifname, bridge);
 
 	/* bring up wds interface */
 	if (up) {
 		ret = if_updown(ifname, true);
 		if (!ret)
-			printf("|%s:%d| Successfully brought up interface %s\n",
-				   __func__, __LINE__, ifname);
+			agnt_dbg(LOG_TS, "%s: Successfully brought up interface %s\n",
+				   __func__, ifname);
 	}
 
 	return 0;
@@ -519,7 +518,7 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 
 void ts_configure_isolation(struct agent *a, bool add)
 {
-	trace("%s--->Enter\n", __func__);
+	agnt_trace(LOG_TS, "%s--->Enter\n", __func__);
 	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
 
@@ -536,13 +535,13 @@ void ts_configure_isolation(struct agent *a, bool add)
 			isolate = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid));
 
 		if (a->cfg.brcm_setup) {
-			dbg("/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), apcfg->name);
+			agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), apcfg->name);
 			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (isolate ? "add" : "del"), apcfg->name);
 		} else {
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
+				agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
 				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
 			}
 		}
@@ -561,14 +560,14 @@ void ts_configure_isolation(struct agent *a, bool add)
 			continue;
 		}
 
-		dbg("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s %d %u %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_ap %s: %u %d  %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s: %u %d %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
 	}
 }
 
 static void ts_read_configs(struct agent *a)
 {
-	trace("%s--->Enter\n", __func__);
+	agnt_trace(LOG_TS, "%s--->Enter\n", __func__);
 	struct netif_bkcfg *bkcfg = NULL;
 	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
@@ -590,14 +589,14 @@ static void ts_read_configs(struct agent *a)
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		uint16_t vid;
 
-		dbg("%s: FH/BH apcfg name %s multi_ap %d\n",
+		agnt_dbg(LOG_TS, "%s: FH/BH apcfg name %s multi_ap %d\n",
 		    __func__, apcfg->name, apcfg->multi_ap);
 		vid = apcfg->vid;
 
 		/* VID 1 is not allowed as guest VID */
 		if (!is_vid_valid(vid) || (ts->primary_vid > 1 && vid == 1)) {
-			dbg("|%s:%d| vid:%d was not valid change to primary_vid:%d\n",
-					__func__, __LINE__, vid, ts->primary_vid);
+			agnt_dbg(LOG_TS, "%s: vid:%d was not valid change to primary_vid:%d\n",
+					__func__, vid, ts->primary_vid);
 			vid = ts->primary_vid;
 		}
 
@@ -608,7 +607,7 @@ static void ts_read_configs(struct agent *a)
 	list_for_each_entry(bkcfg, &a->cfg.bklist, list) {
 		struct ts_iface *tsif;
 
-		dbg("BK name %s\n", bkcfg->name);
+		agnt_dbg(LOG_TS, "BK name %s\n", bkcfg->name);
 		tsif = ts_configure_iface(ts, bkcfg->name, 0);
 		if (tsif)
 			tsif->is_bsta = true;
@@ -629,11 +628,11 @@ struct nl_sock *nl_init_main_sock(struct agent *a)
 
 	ret = nl_connect(sk, NETLINK_ROUTE);
 	if (ret)
-		warn("%s: nl_connect failed! ret = %d\n", __func__, ret);
+		agnt_warn(LOG_TS, "%s: nl_connect failed! ret = %d\n", __func__, ret);
 
 	ret = nl_socket_add_memberships(sk, RTNLGRP_LINK, 0);
 	if (ret)
-		warn("%s: nl_socket_add_memberships failed! ret = %d\n", __func__, ret);
+		agnt_warn(LOG_TS, "%s: nl_socket_add_memberships failed! ret = %d\n", __func__, ret);
 
 	nl_rtgen_request(sk, RTM_GETLINK, AF_UNSPEC, NLM_F_DUMP);
 	nl_socket_set_nonblocking(sk);
@@ -663,7 +662,7 @@ void nl_check_vlan(struct agent *a, bool reconf)
 	if (ts->check_tags) {
 		int i;
 
-		dbg("Reading bridge %s vlan config\n", bridge);
+		agnt_dbg(LOG_TS, "Reading bridge %s vlan config\n", bridge);
 		for (i = 0; i < TS_IFACE_MAX_NUM; i++) {
 			int j;
 
@@ -681,7 +680,7 @@ void nl_check_vlan(struct agent *a, bool reconf)
 			if (tsif->name[0] == '\0')
 				break;
 
-			dbg("checking vlan settings for %s tsif %p index %d\n",
+			agnt_dbg(LOG_TS, "checking vlan settings for %s tsif %p index %d\n",
 				tsif->name, tsif, tsif->ifi_index);
 
 			/* Add to the bridge if not added already and if not backhaul sta,
@@ -691,11 +690,11 @@ void nl_check_vlan(struct agent *a, bool reconf)
 				int ret;
 
 				ret = br_addif(bridge, tsif->name);
-				dbg("(re)added %s interface to %s with status %d\n",
+				agnt_dbg(LOG_TS, "(re)added %s interface to %s with status %d\n",
 					tsif->name, bridge, ret);
 
 				ts->iface_array[i].ifi_index = if_nametoindex(tsif->name);
-				dbg("get %s index %d\n", tsif->name, tsif->ifi_index);
+				agnt_dbg(LOG_TS, "get %s index %d\n", tsif->name, tsif->ifi_index);
 
 			}
 
@@ -720,7 +719,7 @@ void nl_event_uloop_cb(struct uloop_fd *fd, unsigned int events)
 	ret = nl_recvmsgs_default(ts->nl_main_sk);
 
 	if (ret < 0) {
-		dbg("read error ENETDOWN - rearm uloop fd monitor\n");
+		agnt_dbg(LOG_TS, "read error ENETDOWN - rearm uloop fd monitor\n");
 		uloop_fd_delete(fd);
 		uloop_fd_add(fd, ULOOP_READ);
 	}

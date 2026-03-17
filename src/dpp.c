@@ -223,7 +223,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				// insert only if does not exist
 #endif
 
-			dbg("|%s:%d| Wi-Fi Alliance frametype:%s\n", __func__, __LINE__, dpp_frame_type2str(frametype));
+			agnt_dbg(LOG_DPP, "%s: Wi-Fi Alliance frametype:%s\n", __func__, dpp_frame_type2str(frametype));
 			switch (frametype) {
 			case DPP_PA_AUTHENTICATION_REQ:
 			case DPP_PA_AUTHENTICATION_CONF:
@@ -247,7 +247,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				break;
 			}
 		} else if (FRAME_IS_DPP_GAS_FRAME(frame + 1)) {
-			dbg("|%s:%d| Wi-Fi GAS frametype:%d\n", __func__, __LINE__, frametype);
+			agnt_dbg(LOG_DPP, "%s: Wi-Fi GAS frametype:%d\n", __func__, frametype);
 			switch (frametype) {
 			case DPP_PUB_AF_GAS_COMEBACK_RESP:
 			case DPP_PUB_AF_GAS_INITIAL_RESP: {
@@ -266,7 +266,7 @@ void dpp_sta_event_handler(void *agent, struct blob_attr *msg)
 				break;
 			}
 		} else {
-			dbg("|%s:%d| Unknown Public Action frame with frametype:%d\n", __func__, __LINE__, frametype);
+			agnt_dbg(LOG_DPP, "%s: Unknown Public Action frame with frametype:%d\n", __func__, frametype);
 		}
 out:
 		free(frame);
@@ -336,7 +336,7 @@ int dpp_send_wifi_frame(struct agent *a, char *ifname, uint8_t *dst,
 
 void dpp_legacy_timeout_cb(atimer_t *t)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_DPP, "%s: --->\n", __func__);
 	struct agent *a = container_of(t, struct agent, dpp_legacy_timeout);
 	struct wifi_radio_element *re = NULL;
 
@@ -359,10 +359,10 @@ void dpp_legacy_timeout_cb(atimer_t *t)
 			mid = agent_send_cmdu(a, cmdu);
 			if (mid) {
 				re->wsc_mid = mid;
-				trace("assigned radio mid %d %d\n", re->wsc_mid, mid);
+				agnt_trace(LOG_DPP, "assigned radio mid %d %d\n", re->wsc_mid, mid);
 			}
 		} else {
-			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			agnt_warn(LOG_DPP, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 				__func__, cmdu_get_type(cmdu));
 		}
 
@@ -380,7 +380,7 @@ void dpp_send_chirp(atimer_t *t)
 	if (agent_has_active_backhaul(a))
 		goto out;
 
-	dbg("%s: Here I want to send PA!\n", __func__);
+	agnt_dbg(LOG_DPP, "%s: Here I want to send PA!\n", __func__);
 #ifdef DEBUG
 	dump(a->pa_frame, a->pa_framelen, "Presence Announcement");
 #endif
@@ -394,12 +394,12 @@ void dpp_send_chirp(atimer_t *t)
 			continue;
 
 		if (!bk->cfg || !bk->dpp_cfg || bk->cfg->onboarded) {
-			dbg("%s: do not chirp on bsta %s\n", __func__, bk->ifname);
+			agnt_dbg(LOG_DPP, "%s: do not chirp on bsta %s\n", __func__, bk->ifname);
 			continue;
 		}
 
 		if (bk->wps_active) {
-			dbg("%s: do not chirp on bsta %s while WPS is active\n", __func__, bk->ifname);
+			agnt_dbg(LOG_DPP, "%s: do not chirp on bsta %s while WPS is active\n", __func__, bk->ifname);
 			continue;
 		}
 
@@ -414,7 +414,7 @@ void dpp_send_chirp(atimer_t *t)
 
 		freq = channel_to_freq(bk->cfg->band, channel);
 		if (!freq) {
-			err("%s: unknown freq for channel:%d on bsta:%s\n",
+			agnt_err(LOG_DPP, "%s: unknown freq for channel:%d on bsta:%s\n",
 				__func__, channel, bk->ifname);
 			continue;
 		}
@@ -424,7 +424,7 @@ void dpp_send_chirp(atimer_t *t)
 			wifi_ubus_dpp_listen(a->ubus_ctx, bk->ifname, freq, false);
 		}
 
-		dbg("%s: Sending PA for bsta:%s freq:%u\n", __func__, bk->ifname,
+		agnt_dbg(LOG_DPP, "%s: Sending PA for bsta:%s freq:%u\n", __func__, bk->ifname,
 				freq);
 		wifi_ubus_ap_send_actframe(a->ubus_ctx, bk->ifname, bcast,
 					   a->pa_frame, a->pa_framelen, freq,

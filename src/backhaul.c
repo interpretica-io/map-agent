@@ -102,8 +102,8 @@ void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname)
 	if (a->bstamld && !a->cfg.physical_mld)
 		return;
 #endif
-	dbg("|%s:%d| disabling lower links than bsta:%s override:%d\n",
-	    __func__, __LINE__, ifname, a->cfg.backhaul_override);
+	dbg("%s: disabling lower links than bsta:%s override:%d\n",
+	    __func__, ifname, a->cfg.backhaul_override);
 
 	snprintf(fmt, sizeof(fmt), "bsta_disable_lower_priority %s", ifname);
 	agent_exec_platform_scripts(fmt);
@@ -366,19 +366,19 @@ void dynbh_bh_reconf_cb(atimer_t *t)
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		err("%s: missing configuration!\n", __func__);
 		return;
 	}
 
 	c = &cfg->dbhcfg;
 	if (!c) {
-		err("%s:%d - missing dynamic backhaul configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing dynamic backhaul configuration!\n",
+		    __func__);
 		return;
 	}
 
-	dbg("|%s:%d| backhaul fallback link loss timeout: %d sec\n",
-		  __func__, __LINE__, c->bh_reconf_tmo);
+	dbg("%s: backhaul fallback link loss timeout: %d sec\n",
+		  __func__, c->bh_reconf_tmo);
 
 	if (agent_is_backhaul_type_eth() && c->bh_reconf_tmo) {
 		/* additional time */
@@ -402,19 +402,19 @@ static int dynbh_bh_lost(struct agent *a)
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		err("%s: missing configuration!\n", __func__);
 		return -1;
 	}
 
 	c = &cfg->dbhcfg;
 	if (!c) {
-		err("%s:%d - missing dynamic backhaul configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing dynamic backhaul configuration!\n",
+		    __func__);
 		return -1;
 	}
 
-	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
-		  __func__, __LINE__, c->bh_miss_tmo);
+	dbg("%s: backhaul link loss timeout: %d sec\n",
+		  __func__, c->bh_miss_tmo);
 
 	if (agent_is_backhaul_type_eth() && c->bh_miss_tmo) {
 		/* additional time */
@@ -460,8 +460,8 @@ void dynbh_bh_lost_cb(atimer_t *t)
 
 int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
 {
-	trace("|%s:%d| detected backhaul link loss bk:%s!\n",
-		  __func__, __LINE__, bk->ifname);
+	trace("%s: detected backhaul link loss bk:%s!\n",
+		  __func__, bk->ifname);
 
 	struct agent_config *cfg;
 	struct dyn_bh_cfg *c;
@@ -478,20 +478,20 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing configuration!\n",
+		    __func__);
 		return -1;
 	}
 
 	c = &cfg->dbhcfg;
 	if (!c) {
-		err("%s:%d - missing dynamic backhaul configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing dynamic backhaul configuration!\n",
+		    __func__);
 		return -1;
 	}
 
-	dbg("|%s:%d| backhaul link loss timeout: %d sec\n",
-	    __func__, __LINE__, c->bh_miss_tmo);
+	dbg("%s: backhaul link loss timeout: %d sec\n",
+	    __func__, c->bh_miss_tmo);
 
 	/* Trigger bh link loss timer */
 	if (immediate)
@@ -516,8 +516,8 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 		if (!re->has_bsta)
 			continue;
 
-		dbg("|%s:%d| bsta %s enabled %d connected %d priority %u\n",
-		    __func__, __LINE__, bk->ifname, bk->cfg->enabled,
+		dbg("%s: bsta %s enabled %d connected %d priority %u\n",
+		    __func__, bk->ifname, bk->cfg->enabled,
 		    bk->connected, bk->cfg->priority);
 		if (!bk->cfg->enabled || !bk->connected)
 			continue;

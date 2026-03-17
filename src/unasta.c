@@ -55,7 +55,7 @@ static int unassoc_sta_meas_valid(struct wifi_unassoc_sta_element *usta)
 
 	if (!usta->meas.rssi) {
 		/* RSSI is missing in measurement */
-		dbg("%s: RSSI missing in measurement of STA ("MACFMT")\n",
+		agnt_dbg(LOG_STA, "%s: RSSI missing in measurement of STA ("MACFMT")\n",
 		    __func__, MAC2STR(usta->macaddr));
 		return false;
 	}
@@ -65,20 +65,20 @@ static int unassoc_sta_meas_valid(struct wifi_unassoc_sta_element *usta)
 
 static int agent_get_monitor_rssi(struct wifi_unassoc_sta_element *usta)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STA, "agent: %s: --->\n", __func__);
 
 	struct wifi_monsta monsta = {};
 	int ret = 0;
 
 	ret = wifi_get_monitor_sta(usta->mon_ifname, usta->macaddr, &monsta);
 	if (!ret) {
-		dbg("%s: RSSI measured for " MACFMT ": %d, time delta = %d seconds\n",
+		agnt_dbg(LOG_STA, "%s: RSSI measured for " MACFMT ": %d, time delta = %d seconds\n",
 		    __func__, MAC2STR(usta->macaddr), monsta.rssi_avg, monsta.last_seen);
 		usta->meas.rssi = monsta.rssi_avg;
 		usta->meas.rcpi = rssi_to_rcpi(monsta.rssi_avg);
 		usta->meas.last_seen_ms = monsta.last_seen * 1000; /* convert to ms */
 	} else {
-		warn("%s: failed to get RSSI for unassociated STA "MACFMT"\n",
+		agnt_warn(LOG_STA, "%s: failed to get RSSI for unassociated STA "MACFMT"\n",
 			 __func__, MAC2STR(usta->macaddr));
 		usta->meas.rssi = 0;
 		usta->meas.rcpi = 255;
@@ -93,7 +93,7 @@ int radio_free_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta)
 	struct wifi_unassoc_sta_element *s = NULL, *tmp;
 
 	list_for_each_entry_safe(s, tmp, &re->unassocstalist, list) {
-		dbg("%s: Delete unassociated STA " MACFMT " record\n",
+		agnt_dbg(LOG_STA, "%s: Delete unassociated STA " MACFMT " record\n",
 		    __func__, MAC2STR(sta));
 		if (!memcmp(s->macaddr, sta, 6)) {
 			list_del(&s->list);
@@ -180,15 +180,15 @@ static struct wifi_unassoc_sta_element *unassoc_sta_list_add(uint8_t *macaddr,
 	if (re->num_unassoc_sta >= MAX_UNASSOC_STA) {
 		struct wifi_unassoc_sta_element *oldest = NULL;
 
-		dbg("%s: max number of unassociated STAs reached\n", __func__);
+		agnt_dbg(LOG_STA, "%s: max number of unassociated STAs reached\n", __func__);
 		oldest = unassoc_sta_get_oldest(re);
 		if (oldest) {
-			dbg("%s: removing oldest requested unassociated STA "MACFMT"\n",
+			agnt_dbg(LOG_STA, "%s: removing oldest requested unassociated STA "MACFMT"\n",
 			    __func__, MAC2STR(oldest->macaddr));
 			if (agent_del_unassoc_sta_radio(re, oldest->macaddr))
 				return NULL;
 		} else {
-			err("%s: failed to add unassociated sta "MACFMT"\n",
+			agnt_err(LOG_STA, "%s: failed to add unassociated sta "MACFMT"\n",
 			    __func__, MAC2STR(macaddr));
 			return NULL;
 		}
@@ -198,19 +198,19 @@ static struct wifi_unassoc_sta_element *unassoc_sta_list_add(uint8_t *macaddr,
 	/* TODO: use interface with least associated STAs */
 	ap = list_first_entry(&re->aplist, struct netif_ap, list);
 	if (!ap) {
-		err("%s: no AP found on radio %s\n", __func__, re->name);
+		agnt_err(LOG_STA, "%s: no AP found on radio %s\n", __func__, re->name);
 		return NULL;
 	}
 
 	usta = calloc(1, sizeof(*usta));
 	if (!usta) {
-		err("%s: failed to allocate unassoc sta "MACFMT"\n",
+		agnt_err(LOG_STA, "%s: failed to allocate unassoc sta "MACFMT"\n",
 		    __func__, MAC2STR(macaddr));
 		return NULL;
 	}
 
-	dbg("|%s:%d| allocated unassociated sta " MACFMT "\n",
-	    __func__, __LINE__, MAC2STR(macaddr));
+	agnt_dbg(LOG_STA, "%s: allocated unassociated sta " MACFMT "\n",
+	    __func__, MAC2STR(macaddr));
 
 	memcpy(usta->macaddr, macaddr, sizeof(usta->macaddr));
 	usta->meas.opclass = opclass;
@@ -246,15 +246,15 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 	uint8_t remaining = 0;
 	uint8_t opclass = re->current_opclass;
 
-	dbg("agent: %s: --->\n", __func__);
+	agnt_dbg(LOG_STA, "agent: %s: --->\n", __func__);
 
 	if (!re) {
-		dbg("%s: radio element not found\n", __func__);
+		agnt_dbg(LOG_STA, "%s: radio element not found\n", __func__);
 		return -1;
 	}
 
 	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0) {
-		dbg("%s: no unassociated STAs under measurement\n", __func__);
+		agnt_dbg(LOG_STA, "%s: no unassociated STAs under measurement\n", __func__);
 		return -1;
 	}
 
@@ -277,11 +277,11 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 		if (ret || !usta->meas.rssi) {
 			/* No RSSI: reenable monitoring in driver */
 			if (!wifi_monitor_sta_add(usta->mon_ifname, usta->macaddr)) {
-				dbg("%s: restarted monitoring of unassociated STA " MACFMT "\n",
+				agnt_dbg(LOG_STA, "%s: restarted monitoring of unassociated STA " MACFMT "\n",
 					__func__, MAC2STR(usta->macaddr));
 				timestamp_update(&usta->meas.start_time);
 			} else {
-				warn("%s: failed to restart monitoring of unassoc sta "MACFMT"!\n",
+				agnt_warn(LOG_STA, "%s: failed to restart monitoring of unassoc sta "MACFMT"!\n",
 					 __func__, MAC2STR(usta->macaddr));
 				timestamp_reset(&usta->meas.start_time);
 				usta->is_monitored = false;
@@ -295,10 +295,10 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 			reset = true;
 		} else {
 			/* Measurement not available yet, retry */
-			dbg("%s: measurement for "MACFMT" unavailable\n",
+			agnt_dbg(LOG_STA, "%s: measurement for "MACFMT" unavailable\n",
 				 __func__, MAC2STR(usta->macaddr));
 			if (usta->meas.num_tries >= UNASSOC_STA_MEAS_MAXTRIES) {
-				dbg("%s: exceeded max number of tries to get metrics for " MACFMT "\n",
+				agnt_dbg(LOG_STA, "%s: exceeded max number of tries to get metrics for " MACFMT "\n",
 				    __func__, MAC2STR(usta->macaddr));
 				reset = true;
 			} else {
@@ -319,7 +319,7 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 	}
 
 	if (num_metrics > MAX_UNASSOC_STA_METRICS) {
-		dbg("%s: too many measurements (%d) to send\n",
+		agnt_dbg(LOG_STA, "%s: too many measurements (%d) to send\n",
 		    __func__, num_metrics);
 		return -1;
 	}
@@ -332,13 +332,13 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 	 */
 	if (num_metrics > 0 || !remaining) {
 		/* TODO: offchannel */
-		dbg("%s: sending measurement from %d stations (opclass = %d)\n",
+		agnt_dbg(LOG_STA, "%s: sending measurement from %d stations (opclass = %d)\n",
 		    __func__, num_metrics, opclass);
 		send_unassoc_sta_link_metrics_response(re->agent, num_metrics, metrics, opclass);
 	}
 
 	if (remaining) {
-		dbg("%s: awaiting measurement for %d client(s) - retry in %dsec\n",
+		agnt_dbg(LOG_STA, "%s: awaiting measurement for %d client(s) - retry in %dsec\n",
 		    __func__, remaining, UNASSOC_STA_MEAS_RETRY_TIME / 1000);
 		timer_set(&re->unassoc_sta_meas_timer, UNASSOC_STA_MEAS_RETRY_TIME);
 	}
@@ -352,7 +352,7 @@ static bool unassoc_sta_update_params(struct wifi_unassoc_sta_element *usta,
 	bool updated = false;
 
 	if (usta->meas.opclass != opclass) {
-		dbg("%s: STA ("MACFMT"): opc(meas)=%d, opc(req)=%d\n",
+		agnt_dbg(LOG_STA, "%s: STA ("MACFMT"): opc(meas)=%d, opc(req)=%d\n",
 		    __func__, MAC2STR(usta->macaddr),
 		    usta->meas.opclass, opclass);
 		usta->meas.opclass = opclass;
@@ -360,7 +360,7 @@ static bool unassoc_sta_update_params(struct wifi_unassoc_sta_element *usta,
 	}
 
 	if (usta->meas.channel != channel) {
-		dbg("%s: STA ("MACFMT"): ch(meas)=%d, ch(req)=%d\n",
+		agnt_dbg(LOG_STA, "%s: STA ("MACFMT"): ch(meas)=%d, ch(req)=%d\n",
 		    __func__, MAC2STR(usta->macaddr),
 		    usta->meas.channel, channel);
 		usta->meas.channel = channel;
@@ -383,17 +383,17 @@ struct wifi_unassoc_sta_element *radio_monitor_unassoc_sta(struct wifi_radio_ele
 		/* Not on the list, add */
 		usta = unassoc_sta_list_add(sta_mac, re, opclass, channel);
 		if (!usta) {
-			warn("%s: failed to add unassoc sta "MACFMT"\n",
+			agnt_warn(LOG_STA, "%s: failed to add unassoc sta "MACFMT"\n",
 				 __func__, MAC2STR(sta_mac));
 			return NULL;
 		}
-		dbg("%s: added unassociated STA " MACFMT " to the list\n",
+		agnt_dbg(LOG_STA, "%s: added unassociated STA " MACFMT " to the list\n",
 			__func__, MAC2STR(sta_mac));
 	} else {
 		/* Already on the list, updated params(?) */
 		if (usta->is_monitored) {
 			/* Already monitored */
-			dbg("%s: unassociated STA " MACFMT " already monitored\n",
+			agnt_dbg(LOG_STA, "%s: unassociated STA " MACFMT " already monitored\n",
 			    __func__, MAC2STR(sta_mac));
 		}
 		/* New request, reset tries */
@@ -412,14 +412,14 @@ struct wifi_unassoc_sta_element *radio_monitor_unassoc_sta(struct wifi_radio_ele
 
 	/* new params and/or sta not monitored yet, setup monitor */
 	if (wifi_monitor_sta_add(usta->mon_ifname, sta_mac)) {
-		warn("%s: monitoring of unassoc sta "MACFMT" failed!\n",
+		agnt_warn(LOG_STA, "%s: monitoring of unassoc sta "MACFMT" failed!\n",
 			 __func__, MAC2STR(sta_mac));
 		timestamp_reset(&usta->meas.start_time);
 		usta->is_monitored = false;
 		goto out;
 	}
 
-	dbg("%s: (re)started monitoring of unassociated STA " MACFMT " on %s\n",
+	agnt_dbg(LOG_STA, "%s: (re)started monitoring of unassociated STA " MACFMT " on %s\n",
 		__func__, MAC2STR(sta_mac), usta->mon_ifname);
 
 	timestamp_update(&usta->meas.start_time);
@@ -436,7 +436,7 @@ static int unassoc_sta_stop_radio_monitoring(struct wifi_radio_element *re)
 	struct wifi_unassoc_sta_element *s = NULL;
 	int num = 0;
 
-	dbg("%s: stop monitoring of all clients on radio " MACFMT "\n",
+	agnt_dbg(LOG_STA, "%s: stop monitoring of all clients on radio " MACFMT "\n",
 	    __func__, MAC2STR(re->macaddr));
 
 	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
@@ -453,7 +453,7 @@ static int unassoc_sta_stop_radio_monitoring(struct wifi_radio_element *re)
 
 	clear_unassocstalist_in_radio(re);
 
-	dbg("%s: stopped monitoring of %d clients\n", __func__, num);
+	agnt_dbg(LOG_STA, "%s: stopped monitoring of %d clients\n", __func__, num);
 
 	return 0;
 }
@@ -462,7 +462,7 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 		struct tlv_unassoc_sta_link_metrics_query *query,
 		struct cmdu_buff *cmdu)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STA, "agent: %s: --->\n", __func__);
 
 	enum wifi_band band = BAND_UNKNOWN;
 	struct wifi_radio_element *re;
@@ -471,23 +471,23 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 	int num_sta_new_or_updated = 0;
 	int i;
 
-	dbg("%s: query opc = %d\n", __func__, query->opclass);
+	agnt_dbg(LOG_STA, "%s: query opc = %d\n", __func__, query->opclass);
 
 	band = wifi_opclass_get_band(query->opclass);
 	if (band == BAND_UNKNOWN) {
-		dbg("%s: invalid opclass %d\n", __func__, query->opclass);
+		agnt_dbg(LOG_STA, "%s: invalid opclass %d\n", __func__, query->opclass);
 		return -1;
 	}
 
 	re = agent_get_radio_by_band(a, band);
 	if (!re) {
-		dbg("%s: radio not found for band %d\n", __func__, band);
+		agnt_dbg(LOG_STA, "%s: radio not found for band %d\n", __func__, band);
 		return -1;
 	}
 
 	opc_entry = wifi_opclass_find_entry(&re->opclass, query->opclass);
 	if (!opc_entry) {
-		dbg("%s: opclass %d not supported\n", __func__, query->opclass);
+		agnt_dbg(LOG_STA, "%s: opclass %d not supported\n", __func__, query->opclass);
 		return -1;
 	}
 
@@ -497,14 +497,14 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 
 		chan = wifi_opclass_find_ctrl_channel(opc_entry, query->ch[i].channel);
 		if (!chan) {
-			dbg("%s: channel %d not supported for opclass %d\n",
+			agnt_dbg(LOG_STA, "%s: channel %d not supported for opclass %d\n",
 				__func__, query->ch[i].channel, query->opclass);
 			continue;
 		}
 
 		if (a->cfg.off_channel_monitor == false &&
 			re->current_channel != query->ch[i].channel) {
-			dbg("%s channel[%d]=%d differs from current (%d)\n",
+			agnt_dbg(LOG_STA, "%s channel[%d]=%d differs from current (%d)\n",
 			    __func__, i, query->ch[i].channel, re->current_channel);
 			continue;
 		}
@@ -513,7 +513,7 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 
 		if (query->ch[i].num_sta == 0) {
 			/* Stop any monitoring on this radio */
-			dbg("%s: num_sta = 0 for channel %d, stop monitring radio " MACFMT "\n",
+			agnt_dbg(LOG_STA, "%s: num_sta = 0 for channel %d, stop monitring radio " MACFMT "\n",
 			    __func__, query->ch[i].channel, MAC2STR(re->macaddr));
 			unassoc_sta_stop_radio_monitoring(re);
 			timer_del(&re->unassoc_sta_meas_timer);
@@ -526,7 +526,7 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 
 			if (agent_get_ap_with_sta(a, query->ch[i].sta[j].macaddr)) {
 				/* Do not monitor associated STAs */
-				dbg("%s skip monitoring of associated sta " MACFMT "\n",
+				agnt_dbg(LOG_STA, "%s skip monitoring of associated sta " MACFMT "\n",
 				    __func__, MAC2STR(query->ch[i].sta[j].macaddr));
 				continue;
 			}
@@ -545,12 +545,12 @@ int agent_process_unassoc_sta_lm_query_tlv(struct agent *a,
 	}
 
 	if (num_sta_monitor) {
-		dbg("%s: %d STAs monitored, %d new/updated\n",
+		agnt_dbg(LOG_STA, "%s: %d STAs monitored, %d new/updated\n",
 		    __func__, num_sta_monitor, num_sta_new_or_updated);
 
 		/* Do not decrease timer if already waiting for retry on given radio */
 		if (!timer_pending(&re->unassoc_sta_meas_timer)) {
-			dbg("%s: getting measurements in 1 sec\n", __func__);
+			agnt_dbg(LOG_STA, "%s: getting measurements in 1 sec\n", __func__);
 			timer_set(&re->unassoc_sta_meas_timer, 1);
 		}
 	}

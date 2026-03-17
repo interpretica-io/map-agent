@@ -73,7 +73,7 @@ static void ieee1905_ubus_buildcmdu_cb(struct ubus_request *req,
 		return;
 	}
 
-	dbg("|%s:%d| type = %u data = %s\n", __func__, __LINE__,
+	dbg("%s: type = %u data = %s\n", __func__,
 			cmdu_type, data);
 
 	b_len = strlen(data) / 2;
@@ -115,7 +115,7 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 	};
 
 
-	dbg("|%s:%d| Entry\n", __func__, __LINE__);
+	dbg("%s: Entry\n", __func__);
 
 	blob_buf_init(&b, 0);
 
@@ -142,8 +142,8 @@ struct cmdu_buff *ieee1905_ubus_buildcmdu(struct ubus_context *ubus_ctx,
 		ret = ctx.status;
 
 	if (ret) {
-		dbg("|%s:%d| ubus call failed for |ieee1905 buildcmdu|\n",
-					__func__, __LINE__);
+		dbg("%s: ubus call failed for |ieee1905 buildcmdu|\n",
+					__func__);
 		goto out;
 	}
 out:
@@ -188,7 +188,7 @@ static void ieee1905_ubus_send_cmdu_cb(struct ubus_request *req,
 	}
 
 	mid = json_get_int(jobj, "mid");
-	dbg("[%s:%d] agent map-mid:%d\n", __func__, __LINE__, mid);
+	dbg("%s: agent map-mid:%d\n", __func__, mid);
 
 	if (mid > 0)
 		ctx->mid = (uint16_t)mid;
@@ -206,7 +206,7 @@ int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx,
 	uint16_t msgid = 0;
 	int ret = 0;
 
-	trace("|%s:%d| Entry\n", __func__, __LINE__);
+	trace("%s: Entry\n", __func__);
 
 	memset(&b, 0, sizeof(struct blob_buf));
 	blob_buf_init(&b, 0);
@@ -220,12 +220,12 @@ int ieee1905_ubus_send_frag_scheme(struct ubus_context *ubus_ctx,
 	                  &msgid,
 	                  1000);
 	if (ret) {
-		trace("[%s:%d] ubus call failed for |ieee1905 frag_scheme|\n",
-		      __func__, __LINE__);
+		trace("%s: ubus call failed for |ieee1905 frag_scheme|\n",
+		      __func__);
 		goto out;
 	}
 
-	trace("|%s:%d| msgid = %d\n", __func__, __LINE__, msgid);
+	trace("%s: msgid = %d\n", __func__, msgid);
 	blob_buf_free(&b);
 	return msgid;
 
@@ -262,8 +262,8 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 	if (vid)
 		blobmsg_add_u32(&bb, "vid", (uint32_t)vid);
 
-	dbg("|%s:%d|cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
-	      __func__, __LINE__, cmdu_get_type(cmdu), dst_addr,
+	dbg("%s: cmdu:0x%04x|dst:%s|mid:%u|datalen:%u|ifname:%s|vid:%u\n",
+	      __func__, cmdu_get_type(cmdu), dst_addr,
 	      cmdu_get_mid(cmdu), cmdu->datalen, cmdu->dev_ifname, vid);
 	if (cmdu->datalen) {
 		char *tlv_str = NULL;
@@ -281,7 +281,7 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 		tlv_str[len-1] = '\0';
 
 		blobmsg_add_string(&bb, "data", tlv_str);
-		dbg("|%s:%d|data:%s|\n", __func__, __LINE__, tlv_str);
+		dbg("%s: data:%s|\n", __func__, tlv_str);
 		free(tlv_str);
 	}
 
@@ -292,13 +292,13 @@ static int ieee1905_send_cmdu(struct ubus_context *ubus_ctx,
 		ret = ctx.status;
 
 	if (ret) {
-		err("[%s:%d] ubus call failed for |ieee1905 send| rc: %d\n",
-					__func__, __LINE__, ret);
+		err("%s: ubus call failed for |ieee1905 send| rc: %d\n",
+					__func__, ret);
 		goto out;
 	}
 
 	*msgid = ctx.mid;
-	dbg("|%s:%d| msgid = %d\n", __func__, __LINE__, *msgid);
+	dbg("%s: msgid = %d\n", __func__, *msgid);
 
 out:
 	blob_buf_free(&bb);
@@ -339,21 +339,21 @@ int ieee1905_ubus_set_vid(struct ubus_context *ubus_ctx, uint32_t obj_id,
 	uint32_t id;
 
 
-	dbg("|%s:%d| Entry\n", __func__, __LINE__);
+	dbg("%s: Entry\n", __func__);
 
 	blob_buf_init(&b, 0);
 
 	blobmsg_add_u32(&b, "vid", (uint32_t)vid);
 
 	if (ubus_lookup_id(ubus_ctx, "ieee1905", &id)) {
-		dbg("|%s:%d| not present ieee1905\n", __func__, __LINE__);
+		dbg("%s: not present ieee1905\n", __func__);
 		goto out;
 	}
 
 	ret = ubus_invoke(ubus_ctx, id, "vlan", b.head, NULL, NULL, 2000);
 	if (ret) {
-		dbg("|%s:%d| ubus call failed for |ieee1905 vlan|\n",
-					__func__, __LINE__);
+		dbg("%s: ubus call failed for |ieee1905 vlan|\n",
+					__func__);
 		goto out;
 	}
 out:

@@ -46,10 +46,10 @@ int qos_add_dscp_rule(void *agent,
 	struct agent *a = (struct agent *)agent;
 	struct qos_rule *r = NULL;
 
-	dbg("%s: adding DSCP rule...\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: adding DSCP rule...\n", __func__);
 	list_for_each_entry(r, &a->qos_rules, list) {
 		if (r->spr.rule_id == spr->rule_id) {
-			err("%s: DSCP rule exists\n", __func__);
+			agnt_err(LOG_QOS, "%s: DSCP rule exists\n", __func__);
 			return -1;
 		}
 	}
@@ -63,7 +63,7 @@ int qos_add_dscp_rule(void *agent,
 	memcpy(&r->spr, spr, sizeof(struct tlv_spr));
 	memcpy(&r->dscp, dscp_pcp, sizeof(struct tlv_dscp_pcp));
 
-	dbg("%s: DSCP rule added\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: DSCP rule added\n", __func__);
 	list_add_tail(&r->list, &a->qos_rules);
 	return 0;
 }
@@ -74,17 +74,17 @@ int qos_del_dscp_rule(void *agent,
 	struct agent *a = (struct agent *)agent;
 	struct qos_rule *r = NULL, *tmp;
 
-	dbg("%s: removing DSCP rule...\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: removing DSCP rule...\n", __func__);
 	list_for_each_entry_safe(r, tmp, &a->qos_rules, list) {
 		if (r->spr.rule_id == spr->rule_id) {
 			list_del(&r->list);
 			qos_rule_free(r);
-			dbg("%s: DSCP rule removed\n", __func__);
+			agnt_dbg(LOG_QOS, "%s: DSCP rule removed\n", __func__);
 			return 0;
 		}
 	}
 
-	err("%s: rule is not found\n", __func__);
+	agnt_err(LOG_QOS, "%s: rule is not found\n", __func__);
 	return -1;
 }
 
@@ -262,7 +262,7 @@ int qos_apply_dscp_rules(void *agent)
 	size_t i;
 	int qos_map_likely_broken = 0;
 
-	dbg("%s: finding DSCP rule with the highest precedence\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: finding DSCP rule with the highest precedence\n", __func__);
 	i = 0;
 	list_for_each_entry(r, &a->qos_rules, list) {
 		if (r->spr.precedence > biggest_precedence) {
@@ -272,7 +272,7 @@ int qos_apply_dscp_rules(void *agent)
 		++i;
 	}
 
-	dbg("%s: applying DSCP rules...\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: applying DSCP rules...\n", __func__);
 	i = 0; /* cppcheck-suppress redundantAssignment */
 	r = NULL;
 	list_for_each_entry(r, &a->qos_rules, list) {
@@ -288,12 +288,12 @@ int qos_apply_dscp_rules(void *agent)
 		 *       loop without the explicit check for the precedence.
 		 */
 		if ((i++) != biggest_precedence_idx) {
-			dbg("%s: ignore rule with smaller precedence\n", __func__);
+			agnt_dbg(LOG_QOS, "%s: ignore rule with smaller precedence\n", __func__);
 			continue;
 		}
 
 		if (!(r->spr.match_flags & SPR_FLAG_ALWAYS_MATCH)) {
-			dbg("%s: don't install not always-match rule\n", __func__);
+			agnt_dbg(LOG_QOS, "%s: don't install not always-match rule\n", __func__);
 			continue;
 		}
 
@@ -303,13 +303,13 @@ int qos_apply_dscp_rules(void *agent)
 		} else if (r->spr.output == 0x08) {
 			rc = dscp_pcp2qosmap(r->dscp.dscp_pcp, qos_map, &qos_map_len);
 		} else {
-			err("%s: unsupported SPR output value\n", __func__);
+			agnt_err(LOG_QOS, "%s: unsupported SPR output value\n", __func__);
 			rc = DSCP_PCP_CONV_RESULT_FAIL;
 		}
 
 		if (rc != DSCP_PCP_CONV_RESULT_OK &&
 			rc != DSCP_PCP_CONV_RESULT_OK_TOO_MANY_EXC) {
-			err("%s: wrong QoS map\n", __func__);
+			agnt_err(LOG_QOS, "%s: wrong QoS map\n", __func__);
 			continue;
 		}
 
@@ -319,23 +319,23 @@ int qos_apply_dscp_rules(void *agent)
 			rv = wifi_set_qos_map(fcfg->name, qos_map, qos_map_len);
 			if (rv != 0) {
 				if (qos_map_likely_broken == 0) {
-					err("%s: setting qos map on '%s' failed. " \
+					agnt_err(LOG_QOS, "%s: setting qos map on '%s' failed. " \
 						"Silencing errors on future attempts\n",
 						__func__,
 						fcfg->name);
 					qos_map_likely_broken = 1;
 				} else {
-					info("Failed to set QoS Map on '%s'\n", fcfg->name);
+					agnt_info(LOG_QOS, "Failed to set QoS Map on '%s'\n", fcfg->name);
 				}
 			}
 		}
 
-		dbg("%s: DSCP rule applied\n", __func__);
+		agnt_dbg(LOG_QOS, "%s: DSCP rule applied\n", __func__);
 	}
 
 	qos_sync_rules_to_nodes(agent);
 
-	dbg("%s: done with DSCP rules\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: done with DSCP rules\n", __func__);
 
 	return 0;
 }
@@ -356,7 +356,7 @@ int qos_sync_rules_to_nodes(void *agent)
 
 			rv = wifi_send_qos_map_conf(fcfg->name, n->alid);
 			if (rv != 0) {
-				err("%s: sending QoS map configuration failed with code %d\n",
+				agnt_err(LOG_QOS, "%s: sending QoS map configuration failed with code %d\n",
 					__func__, rv);
 			}
 		}
@@ -371,9 +371,9 @@ int qos_get_rules(void *agent)
 	struct qos_rule *r = NULL;
 	int nr = 0;
 
-	info("Registered QoS rules:\n");
+	agnt_info(LOG_QOS, "Registered QoS rules:\n");
 	list_for_each_entry(r, &a->qos_rules, list) {
-		info("[%d] add %d prec %doutput %d always %d\n",
+		agnt_info(LOG_QOS, "[%d] add %d prec %doutput %d always %d\n",
 		     r->spr.rule_id,
 		     !!(r->spr.rule_flags & SPR_FLAG_ADD_REMOVE),
 		     r->spr.precedence,

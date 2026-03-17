@@ -32,7 +32,7 @@ int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re)
 	int num_channels;
 	int i, j, k;
 
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "agent: %s: --->\n", __func__);
 
 	opclass = &re->opclass;
 	k = 0;
@@ -41,7 +41,7 @@ int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re)
 
 	re->scanlist = calloc(1, sizeof(*re->scanlist));
 	if (!re->scanlist) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+		agnt_dbg(LOG_SCAN, "%s: out of memory!\n", __func__);
 		return -1;
 	}
 
@@ -51,7 +51,7 @@ int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re)
 			sizeof(struct wifi_scanres_opclass_element));
 
 	if (!re->scanlist->opclass_scanlist) {
-		dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+		agnt_dbg(LOG_SCAN, "%s: out of memory!\n", __func__);
 		goto error;
 	}
 
@@ -75,7 +75,7 @@ int scan_init_scanlist(struct agent *a, struct wifi_radio_element *re)
 				sizeof(struct wifi_scanres_channel_element));
 
 		if (!re->scanlist->opclass_scanlist[k].channel_scanlist) {
-			dbg("|%s:%d| out of memory!\n", __func__, __LINE__);
+			agnt_dbg(LOG_SCAN, "%s: out of memory!\n", __func__);
 			goto error;
 		}
 		/* Store for all supported opclasses */
@@ -99,7 +99,7 @@ error:
 
 void scan_free_scanlist(struct wifi_radio_element *re)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "agent: %s: --->\n", __func__);
 
 	struct wifi_scanres_element *scanres_el;
 	int j;
@@ -161,7 +161,7 @@ static struct wifi_scanres_channel_element *wifi_get_scanres_ch_element(
 		}
 	}
 
-	dbg("No operating class with channel %d\n", ch);
+	agnt_dbg(LOG_SCAN, "No operating class with channel %d\n", ch);
 	return NULL;
 }
 
@@ -213,7 +213,7 @@ int scan_cache_to_scanlist(const struct agent *a,
 
 		if (fresh && entry->expired) {
 			/* don't use expired entries if fresh requested */
-			dbg("%s [%d/%d] won't report expired nbr " MACFMT "\n",
+			agnt_dbg(LOG_SCAN, "%s [%d/%d] won't report expired nbr " MACFMT "\n",
 			    __func__, entry->opclass, bss->channel, MAC2STR(bss->bssid));
 			continue;
 		}
@@ -293,7 +293,7 @@ int scan_radio_all_channels(const char *radio)
 	/* Use native WiFi scan without specifying channels - let driver decide */
 	ret = wifi_scan(radio, &param, 0, NULL, 0, NULL);
 	if (ret)
-		dbg("%s: wifi_scan (all channels) failed with error %d for radio %s\n",
+		agnt_dbg(LOG_SCAN, "%s: wifi_scan (all channels) failed with error %d for radio %s\n",
 		    __func__, ret, radio);
 
 	return ret;
@@ -307,7 +307,7 @@ int scan_radio_opclass(const char *radio, int num_opclasses, uint8_t *opclasses)
 	/* Use native WiFi scan with opclasses only - let driver handle channel selection */
 	ret = wifi_scan(radio, &param, num_opclasses, opclasses, 0, NULL);
 	if (ret)
-		dbg("%s: wifi_scan (opclass only) failed with error %d for radio %s\n",
+		agnt_dbg(LOG_SCAN, "%s: wifi_scan (opclass only) failed with error %d for radio %s\n",
 		    __func__, ret, radio);
 
 	return ret;
@@ -317,7 +317,7 @@ int issue_channel_scan(struct agent *a, const char *radio_name,
 			      struct wifi_radio_opclass *opclass,
 			      struct wifi_scan_request_radio *req)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s: --->\n", __func__);
 
 	uint8_t opclasses[128] = {};
 	uint8_t channels[128] = {};
@@ -328,7 +328,7 @@ int issue_channel_scan(struct agent *a, const char *radio_name,
 	if (WARN_ON(!a || !req))
 		return -1;
 
-	trace("Attempting to scan radio %s neighbors\n", radio_name);
+	agnt_trace(LOG_SCAN, "Attempting to scan radio %s neighbors\n", radio_name);
 
 	/* pass all opclasses & channels */
 	for (i = 0; i < req->num_opclass; i++) {
@@ -381,7 +381,7 @@ int issue_channel_scan(struct agent *a, const char *radio_name,
 		ret = scan_radio(a, radio_name, NULL, op_idx, opclasses,
 					  ch_idx, channels);
 	else
-		dbg("%s: no opclass/channel to scan\n", __func__);
+		agnt_dbg(LOG_SCAN, "%s: no opclass/channel to scan\n", __func__);
 
 	return ret;
 }
@@ -392,7 +392,7 @@ int issue_channel_scan(struct agent *a, const char *radio_name,
 static bool scan_supported(struct agent *a, struct wifi_scan_request_radio *req,
 		struct wifi_radio_element *re)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s: --->\n", __func__);
 
 	uint8_t classid;
 	int i, j;
@@ -444,13 +444,13 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 
 		re = agent_get_radio(a, scan_req->radio);
 		if (!re) {
-			dbg("%s: radio not found:"MACFMT"\n",
+			agnt_dbg(LOG_SCAN, "%s: radio not found:"MACFMT"\n",
 				__func__, MAC2STR(scan_req->radio));
 			continue;
 		}
 
 		if (!(ch_scan_req->mode & SCAN_REQUEST_FRESH_SCAN)) {
-			dbg("%s: return scan cache for radio:%s\n", __func__, re->name);
+			agnt_dbg(LOG_SCAN, "%s: return scan cache for radio:%s\n", __func__, re->name);
 			if (a->cfg.scan_on_boot_only &&
 			    re->scan_state != SCAN_DONE) {
 				/* Some boot scan results missing yet */
@@ -462,7 +462,7 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 		}
 
 		if (!scan_req->num_opclass) {
-			dbg("%s: no opclass provided, dropping scan req for radio:"MACFMT"\n",
+			agnt_dbg(LOG_SCAN, "%s: no opclass provided, dropping scan req for radio:"MACFMT"\n",
 			    __func__, MAC2STR(scan_req->radio));
 			continue;
 		}
@@ -470,7 +470,7 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 		/* 'Pefrorm Fresh Scan' while 'On boot only' set in Caps */
 		if (a->cfg.scan_on_boot_only
 				&& ch_scan_req->mode & SCAN_REQUEST_FRESH_SCAN) {
-			dbg("%s: [Scan Status] radio %s: BOOT SCAN ONLY\n\n", __func__,
+			agnt_dbg(LOG_SCAN, "%s: [Scan Status] radio %s: BOOT SCAN ONLY\n\n", __func__,
 			    re->name);
 
 			/* Special status in 'boot only' mode for 'fresh scan' */
@@ -479,7 +479,7 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 		/* Check all requested opc/chan pairs supported by radio */
 		else if (!scan_supported(a, scan_req, re)) {
 			/* Scan not supported for some opc/channel pairs */
-			dbg("%s: [Status code] SCAN NOT SUPPORTED\n\n", __func__);
+			agnt_dbg(LOG_SCAN, "%s: [Status code] SCAN NOT SUPPORTED\n\n", __func__);
 
 			//TODO: separate status for individual opc/ch pairs
 
@@ -488,13 +488,13 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 		/* Scan too soon */
 		else if (!timestamp_expired(&re->last_scan_tsp,
 						MIN_SCAN_ITV_SEC * 1000)) {
-			dbg("%s: [Status code] SCAN TOO SOON\n\n", __func__);
+			agnt_dbg(LOG_SCAN, "%s: [Status code] SCAN TOO SOON\n\n", __func__);
 
 			scan_req->status = CH_SCAN_STATUS_TOO_SOON;
 		}
 		/* Ongoing scan in progress */
 		else if (re->scan_state == SCAN_SCANNING) {
-			dbg("%s: [Status code] ONGOING SCAN NOT COMPLETED\n\n", __func__);
+			agnt_dbg(LOG_SCAN, "%s: [Status code] ONGOING SCAN NOT COMPLETED\n\n", __func__);
 
 			scan_req->status = CH_SCAN_STATUS_SCAN_NOT_COMPLETED;
 		} else
@@ -517,13 +517,13 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 		/* Mark radio unscanned prior to a new scan (only) */
 		re->scan_state = SCAN_NONE;
 
-		trace("%s: Trying to issue channel scan on the request of mid: %d\n", __func__,
+		agnt_trace(LOG_SCAN, "%s: Trying to issue channel scan on the request of mid: %d\n", __func__,
 			  scan_req->mid);
 
 		/* Issue channel scan & check return code */
 		ret = issue_channel_scan(a, re->name, &re->opclass, scan_req);
 		if (ret) {
-			dbg("%s: [Status code] RADIO BUSY\n\n", __func__);
+			agnt_dbg(LOG_SCAN, "%s: [Status code] RADIO BUSY\n\n", __func__);
 
 			/* Send the 'busy' response */
 			scan_req->status = CH_SCAN_STATUS_TOO_BUSY;
@@ -534,7 +534,7 @@ int scan_process_request(struct agent *a, struct wifi_scan_request *ch_scan_req)
 			continue;
 		}
 
-		trace("%s: Scan started successfully.\n", __func__);
+		agnt_trace(LOG_SCAN, "%s: Scan started successfully.\n", __func__);
 		re->scan_state = SCAN_REQUESTED;
 
 		/* Wait (up to 5min) for the results */
@@ -557,7 +557,7 @@ static int agent_radio_update_scanresults_element(struct wifi_radio_element *re,
 	struct wifi_scanres_channel_element *scanres_el;
 	int idx;
 
-	dbg("%s: classid = %d\n", __func__, classid);
+	agnt_dbg(LOG_SCAN, "%s: classid = %d\n", __func__, classid);
 
 	scanres_el = wifi_get_scanres_ch_element(re, classid, bsss->channel);
 	if (!scanres_el)
@@ -625,7 +625,7 @@ static int radio_update_scanlist(struct agent *a,
 {
 	int i;
 
-	trace("%s: update results for [%s]\n", __func__, re->name);
+	agnt_trace(LOG_SCAN, "%s: update results for [%s]\n", __func__, re->name);
 
 	/* add neighbors */
 	for (i = 0; i < bss_num; i++) {
@@ -638,7 +638,7 @@ static int radio_update_scanlist(struct agent *a,
 			continue;
 
 		if (classid == OPCLASS_124) {
-			dbg("%s: duplicate entries from classid %d to %d\n",
+			agnt_dbg(LOG_SCAN, "%s: duplicate entries from classid %d to %d\n",
 			    __func__, OPCLASS_124, OPCLASS_125);
 			if (agent_radio_update_scanresults_element(re, &bsss[i], OPCLASS_125))
 				continue;
@@ -701,26 +701,26 @@ int scan_get_results(struct agent *a, struct wifi_radio_element *re)
 	if (!re->scanlist)
 		scan_init_scanlist(a, re);
 
-	trace("%s: radio %s scanresults\n", __func__, re->name);
+	agnt_trace(LOG_SCAN, "%s: radio %s scanresults\n", __func__, re->name);
 
 	/* Get scan results from the driver */
 	ret = wifi_get_scan_results(re->name, bss, &bss_num, false);
 
 	if (ret) {
-		dbg("%s: failed to get radio %s scanresults\n", __func__, re->name);
+		agnt_dbg(LOG_SCAN, "%s: failed to get radio %s scanresults\n", __func__, re->name);
 		return -1;
 	}
 
 	/* Update scan cache */
 	ret = wifi_scanresults_add(&re->scanresults, &re->opclass, bss, bss_num);
 	if (ret) {
-		dbg("%s: failed to update scan cache for radio %s\n", __func__, re->name);
+		agnt_dbg(LOG_SCAN, "%s: failed to update scan cache for radio %s\n", __func__, re->name);
 		return -1;
 	}
 	ret = wifi_get_channels_info(re->name, ch_entry, &ch_entry_num);
 	if (ret) {
 		ch_entry_num = 0;
-		dbg("%s: failed to fetch channels info for radio %s\n", __func__, re->name);
+		agnt_dbg(LOG_SCAN, "%s: failed to fetch channels info for radio %s\n", __func__, re->name);
 	}
 
 	/* TODO: update scanlist using fresh results from the cache */
@@ -755,19 +755,19 @@ static void radio_scan_post_action_opclass(struct agent *a,
 {
 	bool action_required = false;
 
-	trace("[%s] scan request finished - opclass action\n", re->name);
+	agnt_trace(LOG_SCAN, "[%s] scan request finished - opclass action\n", re->name);
 
 	/* Update requested on demand or due to age */
 	if (re->post_scan_action.opclass_preferences) {
-		trace("[%s] scan request finished - opclass action on demand\n",
+		agnt_trace(LOG_SCAN, "[%s] scan request finished - opclass action on demand\n",
 			  re->name);
 		action_required = true;
 	} else if (wifi_opclass_expired(&re->opclass, 120)) {
-		trace("[%s] scan request finished - opclass action due to age\n",
+		agnt_trace(LOG_SCAN, "[%s] scan request finished - opclass action due to age\n",
 			  re->name);
 		action_required = true;
 	} else
-		trace("[%s] scan request finished - opclass action skip age\n",
+		agnt_trace(LOG_SCAN, "[%s] scan request finished - opclass action skip age\n",
 			  re->name);
 
 	if (!action_required)
@@ -782,7 +782,7 @@ static void radio_scan_post_action_opclass(struct agent *a,
 static void radio_scan_post_actions(struct agent *a,
 		struct wifi_radio_element *re)
 {
-	trace("%s --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s --->\n", __func__);
 
 	radio_scan_post_action_opclass(a, re);
 
@@ -793,7 +793,7 @@ static void radio_scan_post_actions(struct agent *a,
 int handle_wifi_radio_scan_finished(struct agent *a,
 		struct wifi_radio_element *re)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s: --->\n", __func__);
 
 	/* If the scan was not completed in available time (0x04) */
 	int ret = 0;
@@ -809,7 +809,7 @@ int handle_wifi_radio_scan_finished(struct agent *a,
 	if (re->scan_req.mid) {
 		/* Scan finished, stop waiting */
 		timer_del(&re->available_scan_timer);
-		trace("%s ---> scan_finished for radio %s\n",
+		agnt_trace(LOG_SCAN, "%s ---> scan_finished for radio %s\n",
 			  __func__, re->name);
 
 		if (re->scan_state == SCAN_CANCELED)
@@ -835,7 +835,7 @@ int scan_send_response(struct agent *a, struct wifi_radio_element *re,
 	struct cmdu_buff *cmdu_data = NULL;
 	int ret = 0;
 
-	dbg("%s: called.\n", __func__);
+	agnt_dbg(LOG_SCAN, "%s: called.\n", __func__);
 
 	/* Generate the response cmdu */
 	if (WARN_ON(!re))

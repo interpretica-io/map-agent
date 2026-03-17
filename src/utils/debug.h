@@ -39,6 +39,7 @@ enum {
 	LOG_QOS,	/* QoS and Service Prioritization */
 	LOG_MISC,	/* Misc logs to aid debugging */
 	LOG_CHANNEL,	/* Channel preferences */
+	LOG_SCAN,	/* Channel scanning */
 #if (EASYMESH_VERSION >= 6)
 	LOG_MLO,	/* MLO logging */
 #endif

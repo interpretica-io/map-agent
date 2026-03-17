@@ -212,7 +212,7 @@ int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(agent, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -223,7 +223,7 @@ int send_oper_channel_report(void *agent, struct cmdu_buff *rx_cmdu)
 
 int send_sta_steer_complete(void *agent, uint8_t *origin)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	struct cmdu_buff *cmdu;
@@ -232,7 +232,7 @@ int send_sta_steer_complete(void *agent, uint8_t *origin)
 
 	cmdu = cmdu_alloc_simple(CMDU_STEERING_COMPLETED, &mid);
 	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STEER, "%s: -ENOMEM\n", __func__);
 		return -1;
 	}
 
@@ -259,7 +259,7 @@ int send_sta_steer_complete(void *agent, uint8_t *origin)
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_STEER, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -273,7 +273,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin,
 		uint8_t *sta, uint8_t status_code)
 {
 
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int ret = 0, all_complete = 1;
 	struct cmdu_buff *cmdu;
@@ -281,7 +281,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin,
 
 	cmdu = cmdu_alloc_simple(CMDU_CLIENT_STEERING_BTM_REPORT, &mid);
 	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_STEER, "%s: -ENOMEM\n", __func__);
 		return -1;
 	}
 
@@ -303,13 +303,13 @@ int send_steer_btm_report(void *agent, uint8_t *origin,
 	if (ret != CMDU_DROP) {
 		ret = agent_send_cmdu(agent, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_STEER, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
 	cmdu_free(cmdu);
 
-	trace("is_steer is %d steer count %d\n",
+	agnt_trace(LOG_STEER, "is_steer is %d steer count %d\n",
 			a->is_sta_steer_start, a->sta_steerlist_count);
 
 	/**
@@ -481,7 +481,7 @@ int send_backhaul_sta_steer_response(void *agent, struct netif_bk *bk,
 	if (ret != CMDU_DROP) {
 		ret = agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_BSTEER, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -695,8 +695,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 
 	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
 	if (!t) {
-		dbg("|%s:%d| Malformed topology notification!\n", __func__,
-		    __LINE__);
+		dbg("%s: Malformed topology notification!\n", __func__);
 		return -1;
 	}
 
@@ -713,8 +712,8 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 
 	n = agent_add_node(a, almac);
 	if (!n) {
-		err("|%s:%d| node allocation for "MACFMT" failed!\n",
-		      __func__, __LINE__, MAC2STR(almac));
+		err("%s: node allocation for "MACFMT" failed!\n",
+		      __func__, MAC2STR(almac));
 		return -1;
 	}
 
@@ -729,7 +728,7 @@ int handle_topology_discovery(void *agent, struct cmdu_buff *cmdu,
 	blob_buf_init(&bk, 0);
 
 	if (!blobmsg_add_json_from_file(&bk, MAP_UPLINK_PATH)) {
-		dbg("|%s:%d| Failed to parse %s\n", __func__, __LINE__,
+		dbg("%s: Failed to parse %s\n", __func__,
 		    MAP_UPLINK_PATH);
 		goto out;
 	}
@@ -769,8 +768,7 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 	trace("%s: --->\n", __func__);
 	t = map_cmdu_get_tlv(cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
 	if (!t) {
-		dbg("|%s:%d| Malformed topology notification!\n", __func__,
-		    __LINE__);
+		dbg("%s: Malformed topology notification!\n", __func__);
 		return -1;
 	}
 
@@ -787,8 +785,8 @@ int handle_topology_notification(void *agent, struct cmdu_buff *cmdu,
 
 	n = agent_add_node(a, almac);
 	if (!n) {
-		err("|%s:%d| node allocation for "MACFMT" failed!\n",
-		      __func__, __LINE__, MAC2STR(almac));
+		err("%s: node allocation for "MACFMT" failed!\n",
+		      __func__, MAC2STR(almac));
 		return -1;
 	}
 
@@ -1004,8 +1002,8 @@ static int add_neighbor(struct agent *a,
 	struct nbr nbr = { 0 };
 	struct wifi_radio_element *r;
 
-	dbg("|%s:%d| adding neighbor " MACFMT " for %s\n",
-	    __func__, __LINE__, MAC2STR(bssid), ap->ifname);
+	dbg("%s: adding neighbor " MACFMT " for %s\n",
+	    __func__, MAC2STR(bssid), ap->ifname);
 
 	/* add new neighbor to the nbrlist & fill in basic info */
 	memcpy(nbr.bssid, bssid, 6);
@@ -1061,11 +1059,11 @@ static int add_or_update_neighbor(struct agent *a, uint8_t *radio_id,
 		list_for_each_entry(ap, &re->aplist, list) {
 			if (!strncmp(ssid, ap->ssid, len)) {
 				if (!maybe_update_neighbor(a, ap, bssid))
-					dbg("|%s:%d| updated neighbor " MACFMT "\n",
-					__func__, __LINE__, MAC2STR(bssid));
+					dbg("%s: updated neighbor " MACFMT "\n",
+					__func__, MAC2STR(bssid));
 				else if (!add_neighbor(a, ap, bssid, radio_id)) {
-					dbg("|%s:%d| added neighbor " MACFMT "\n",
-					__func__, __LINE__, MAC2STR(bssid));
+					dbg("%s: added neighbor " MACFMT "\n",
+					__func__, MAC2STR(bssid));
 					num_added++;
 				}
 			}
@@ -1319,8 +1317,8 @@ static void agent_trigger_immediate_autocfg(struct agent *a)
 
 	if (remaining > (MAX_IMMEDIATE_AUTOCFG_DELAY * 1000) || remaining < 0) { /* ms */
 		/* slight delay to allow local controller to have time to teardown */
-		agnt_dbg(LOG_APCFG, "|%s:%d| Scheduling AP-Autoconfig search "\
-			 "in 1 second\n", __func__, __LINE__);
+		agnt_dbg(LOG_APCFG, "%s: Scheduling AP-Autoconfig search "\
+			 "in 1 second\n", __func__);
 		timer_set(&a->autocfg_dispatcher, 1 * 1000);
 	}
 }
@@ -1328,7 +1326,7 @@ static void agent_trigger_immediate_autocfg(struct agent *a)
 int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 				struct node *n)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_APCFG, "agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	bool cntlr = false;
 	int i;
@@ -1340,8 +1338,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 
 	t = map_cmdu_get_tlv(rx_cmdu, TLV_TYPE_AL_MAC_ADDRESS_TYPE);
 	if (!t) {
-		dbg("|%s:%d| Malformed topology notification!\n", __func__,
-		    __LINE__);
+		agnt_dbg(LOG_APCFG, "%s: Malformed topology notification!\n", __func__);
 		return -1;
 	}
 
@@ -1350,7 +1347,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	memcpy(almac, aladdr->macaddr, 6);
 
 	if (hwaddr_is_zero(almac)) {
-		trace("%s: Discard topology notification from aladdr = 0!\n",
+		agnt_trace(LOG_APCFG, "%s: Discard topology notification from aladdr = 0!\n",
 			__func__);
 
 		return -1;
@@ -1358,15 +1355,15 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 
 	n = agent_add_node(a, almac);
 	if (!n) {
-		err("|%s:%d| node allocation for "MACFMT" failed!\n",
-		      __func__, __LINE__, MAC2STR(almac));
+		agnt_err(LOG_APCFG, "%s: node allocation for "MACFMT" failed!\n",
+		      __func__, MAC2STR(almac));
 		return -1;
 	}
 
 	agent_set_link_profile(a, n, rx_cmdu);
 
 	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_APCFG, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -1374,8 +1371,8 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	/* Discard autoconfig search in case it's been sent by ourself */
 	list_for_each_entry(re, &a->radiolist, list) {
 		if (re->mid == cmdu_get_mid(rx_cmdu)) {
-			trace("%s %d skip handling autoconfig sent by self\n",
-					__func__, __LINE__);
+			agnt_trace(LOG_APCFG, "%s: skip handling autoconfig sent by self\n",
+					__func__);
 			return -1;
 		}
 	}
@@ -1395,10 +1392,10 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 
 	if (cntlr) {
 		if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
-			agnt_dbg(LOG_APCFG, "|%s:%d| new controller found!"\
+			agnt_dbg(LOG_APCFG, "%s: new controller found!"\
 				 " Activate autoconfig configuration"\
 				 " for all radios\n",
-				 __func__, __LINE__);
+				 __func__);
 
 			re = NULL;
 			list_for_each_entry(re, &a->radiolist, list)
@@ -1408,8 +1405,8 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 			wifiagent_log_cntlrinfo(a);
 
 
-			agnt_dbg(LOG_APCFG, "|%s:%d| Triggering immediate "\
-				 "autoconfig search\n", __func__, __LINE__);
+			agnt_dbg(LOG_APCFG, "%s: Triggering immediate "\
+				 "autoconfig search\n", __func__);
 			agent_trigger_immediate_autocfg(a);
 		} else {
 			re = NULL;
@@ -1454,8 +1451,8 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 
 	a->autocfg_interval = interval;
 
-	dbg("|%s:%d| Rescheduling autoconfig in %u seconds\n",
-			__func__, __LINE__, a->autocfg_interval - elapsed);
+	agnt_dbg(LOG_APCFG, "%s: Rescheduling autoconfig in %u seconds\n",
+			__func__, a->autocfg_interval - elapsed);
 
 	timer_set(&a->autocfg_dispatcher,
 			(a->autocfg_interval - elapsed) * 1000);
@@ -1464,7 +1461,7 @@ static void agent_reschedule_heartbeat_autocfg(struct agent *a, uint16_t interva
 int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 				  struct node *n)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_APCFG, "agent: %s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	struct wifi_radio_element *re = NULL;
@@ -1482,7 +1479,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	agent_set_link_profile(a, n, rx_cmdu);
 
 	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_APCFG, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -1496,30 +1493,29 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 #endif
 
 	if (hwaddr_is_zero(rx_cmdu->origin)) {
-		dbg("|%s:%d| origin is zeroed out, drop response\n", __func__,
-				__LINE__);
+		agnt_dbg(LOG_APCFG, "%s: origin is zeroed out, drop response\n", __func__);
 		return -1;
 	}
 
 	/* If MID is not the one we sent, discard response */
 	list_for_each_entry(re, &a->radiolist, list) {
-		trace("radio %s has mid %d\n", re->name, re->mid);
+		agnt_trace(LOG_APCFG, "radio %s has mid %d\n", re->name, re->mid);
 		if (re->mid != cmdu_get_mid(rx_cmdu))
 			continue;
 		found = true;
 		break;
 	}
 	if (!found) {
-		dbg("autoconfig response mid did not match!\n");
+		agnt_dbg(LOG_APCFG, "autoconfig response mid did not match!\n");
 		return -1;
 	}
 
 	if (!agent_tlv_supported_service_is_controller(tv[AP_AUTOCONFIGURATION_RESP_SUPPORTED_SERVICE_IDX][0])) {
-		dbg("autoconfig response does not support controller!\n");
+		agnt_dbg(LOG_APCFG, "autoconfig response does not support controller!\n");
 		return -1;
 	}
 
-	dbg("cntlr_almac " MACFMT " origin " MACFMT "\n",
+	agnt_dbg(LOG_APCFG, "cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
 #if (EASYMESH_VERSION >= 6) /* supported already in 3 */
@@ -1543,8 +1539,8 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
 		struct wifi_radio_element *r = NULL;
 
-		dbg("|%s:%d| new controller found! Activate autoconfiguration"\
-				" for all radios\n", __func__, __LINE__);
+		agnt_dbg(LOG_APCFG, "%s: new controller found! Activate autoconfiguration"\
+				" for all radios\n", __func__);
 
 		list_for_each_entry(r, &a->radiolist, list)
 			r->state = AUTOCFG_ACTIVE;
@@ -1559,19 +1555,19 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 
 		if (a->cntlr_select.local == true &&
 				memcmp(rx_cmdu->origin, a->almac, 6)) {
-			dbg("|%s:%d| local set in controller_select - don't"\
+			agnt_dbg(LOG_APCFG, "%s: local set in controller_select - don't"\
 					"trigger WSC with "\
 					"non-local controller\n",
-					__func__, __LINE__);
+					__func__);
 			/* local cntlr enforced: don't WSC with non-local one */
 			return -1;
 		}
 
 #if 0
 		if (re->dedicated_backhaul) {
-			dbg("|%s:%d| don't trigger WSC for dedicated backhaul,"\
+			agnt_dbg(LOG_APCFG, "%s: don't trigger WSC for dedicated backhaul,"\
 					"setting re to heartbeat\n",
-					__func__, __LINE__);
+					__func__);
 			return -1;
 		}
 #endif
@@ -1583,7 +1579,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		if (band != data->band)
 			return -1;
 
-		dbg("|%s:%d| generate wsc for radio %s\n", __func__, __LINE__,
+		agnt_dbg(LOG_APCFG, "%s: generate wsc for radio %s\n", __func__,
 				re->name);
 
 
@@ -1639,10 +1635,10 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 			mid = agent_send_cmdu(a, resp);
 			if (mid) {
 				re->wsc_mid = mid;
-				trace("assigned radio mid %d %d\n", re->wsc_mid, mid);
+				agnt_trace(LOG_APCFG, "assigned radio mid %d %d\n", re->wsc_mid, mid);
 			}
 		} else {
-			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			agnt_warn(LOG_APCFG, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 				__func__, cmdu_get_type(resp));
 		}
 
@@ -1650,8 +1646,8 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 		agent_reschedule_heartbeat_autocfg(a, a->cntlr_select.probe_int);
 	} else if (re->state == AUTOCFG_HEARTBEAT) {
 		/* heartbeat from controller - no activity */
-		dbg("|%s:%d| Received autoconfig search response from" \
-				" controller during heartbeat\n", __func__, __LINE__);
+		agnt_dbg(LOG_APCFG, "%s: Received autoconfig search response from" \
+				" controller during heartbeat\n", __func__);
 		/* Autoconfig answered - increase search interval if needed */
 		agent_reschedule_heartbeat_autocfg(a, HEARTBEAT_AUTOCFG_INTERVAL);
 	}
@@ -1666,7 +1662,7 @@ int wifi_teardown_iface(const char *ifname)
 	snprintf(fmt, sizeof(fmt), "teardown_iface %s", ifname);
 	agent_exec_platform_scripts(fmt);
 
-	dbg("|%s:%d|Disabled interface %s\n", __func__, __LINE__, ifname);
+	dbg("%s: Disabled interface %s\n", __func__, ifname);
 	return 0;
 }
 
@@ -1982,13 +1978,13 @@ int agent_apply_traffic_separation(struct agent *a)
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		err("%s: missing configuration!\n", __func__);
 		return -1;
 	}
 
 	c = cfg->pcfg;
 	if (!c) {
-		err("%s:%d - missing policy configuration!\n", __func__, __LINE__);
+		err("%s: missing policy configuration!\n", __func__);
 		return -1;
 	}
 
@@ -2019,13 +2015,13 @@ bool agent_is_ts_enabled(struct agent *a)
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n", __func__, __LINE__);
+		err("%s: missing configuration!\n", __func__);
 		return false;
 	}
 
 	c = cfg->pcfg;
 	if (!c) {
-		err("%s:%d - missing policy configuration!\n", __func__, __LINE__);
+		err("%s: missing policy configuration!\n", __func__);
 		return false;
 	}
 
@@ -2368,16 +2364,16 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 #endif /* CHECK_PARTIAL_WIFI_RELOAD */
 	int diff = DIFF_NONE;
 
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_APCFG, "%s: --->\n", __func__);
 
 	if (memcmp(rx_cmdu->origin, a->cntlr_almac, 6)) {
-		dbg("|%s:%d| response not from an active controller!\n",
-				__func__, __LINE__);
+		agnt_dbg(LOG_APCFG, "%s: response not from an active controller!\n",
+				__func__);
 		return -1;
 	}
 
 	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: AP-Autoconfiguration WSC validate failed,  err = (%d) '%s'\n",
+		agnt_dbg(LOG_APCFG, "%s: AP-Autoconfiguration WSC validate failed,  err = (%d) '%s'\n",
 		    __func__, map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -2385,7 +2381,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	wsc_mtype = wsc_get_message_type(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]->data,
 					 tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]));
 	if (wsc_mtype != WPS_M2) {
-		dbg("%s: WSC msg not M2, drop\n", __func__);
+		agnt_dbg(LOG_APCFG, "%s: WSC msg not M2, drop\n", __func__);
                 return -1;
         }
 
@@ -2395,21 +2391,21 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (!radio)
 		return -1;
 
-	dbg("|%s:%d| found radio = %s\n", __func__, __LINE__, radio->name);
+	agnt_dbg(LOG_APCFG, "%s: found radio = %s\n", __func__, radio->name);
 
 	diff = autoconfig_wsc_m2_diff(radio, tv,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
 				new_sha256);
 
 	if (diff == DIFF_NONE || diff == DIFF_ERR) {
-		info("%s: The same config received, skip radio configuration for: " MACFMT "\n",
+		agnt_info(LOG_APCFG, "%s: The same config received, skip radio configuration for: " MACFMT "\n",
 		     __func__, MAC2STR(radio->macaddr));
 
 		radio->state = AUTOCFG_HEARTBEAT;
 		goto teardown;
 	}
 
-	dbg("%s: New config received for radio: " MACFMT"\n",
+	agnt_dbg(LOG_APCFG, "%s: New config received for radio: " MACFMT"\n",
 		     __func__, MAC2STR(radio->macaddr));
 
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_DEFAULT_8021Q_SETTINGS_IDX][0]) {
@@ -2420,9 +2416,9 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	if (radio->dedicated_backhaul) {
-		dbg("|%s:%d| %s is dedicated backhaul"\
+		agnt_dbg(LOG_APCFG, "%s: %s is dedicated backhaul"\
 				" radio found - discard WSC and set to"\
-				" HEARTBEAT\n", __func__, __LINE__,
+				" HEARTBEAT\n", __func__,
 				radio->name);
 		radio->state = AUTOCFG_HEARTBEAT;
 		goto exit;
@@ -2448,7 +2444,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][num]),
 				&out, &ext, &extlen);
 		if (ret) {
-			err("Failed to process M2 target for interface "\
+			agnt_err(LOG_APCFG, "Failed to process M2 target for interface "\
 					MACFMT "!\n", MAC2STR(bssid));
 
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -2464,7 +2460,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		memcpy(ssid, out.ssid, out.ssidlen);
 		ret = wsc_get_exts(ext, extlen, &exts);
 		if (ret) {
-			err("Failed to process IOPSYS vendor ext for interface "\
+			agnt_err(LOG_APCFG, "Failed to process IOPSYS vendor ext for interface "\
 					MACFMT "!\n", MAC2STR(bssid));
 
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -2480,7 +2476,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 
 		if (BIT1(4, out.mapie)) {
-			err("MAP Extension had teardown bit set, tearing down "\
+			agnt_err(LOG_APCFG, "MAP Extension had teardown bit set, tearing down "\
 					"all MAP interfaces for bssid "	MACFMT \
 					"\n", MAC2STR(bssid));
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -2508,7 +2504,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		apcfg = uci_apply_wps_credentials(&a->cfg, ap->ifname, radio->name, &out, &exts);
 		if (!apcfg) {
-			err("Failure to apply M2, tearing down all MAP "\
+			agnt_err(LOG_APCFG, "Failure to apply M2, tearing down all MAP "\
 					" interfaces for bssid " MACFMT "\n",
 					MAC2STR(bssid));
 			wifi_teardown_map_ifaces_by_radio(a, radio->name);
@@ -2525,50 +2521,50 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			ap->reconfig_reason = 0;
 
 			if (!ap->cfg) {
-				dbg("[%s, %s] apconf !apcfg - do full reconf\n", radio->name, ifname);
+				agnt_dbg(LOG_APCFG, "[%s, %s] apconf !apcfg - do full reconf\n", radio->name, ifname);
 				full_reconf_required = true;
 			} else {
 				char enc[20];
 				int mfp;
 
 				if (strcmp(ap->cfg->ssid, (char *) out.ssid)) {
-					dbg("[%s, %s] apconf ssid different %s vs %s - RECONFIG_SSID\n", radio->name, ifname,
+					agnt_dbg(LOG_APCFG, "[%s, %s] apconf ssid different %s vs %s - RECONFIG_SSID\n", radio->name, ifname,
 						(char *) out.ssid, ap->cfg->ssid);
 					ap->reconfig_reason |= AGENT_AP_RECONFIG_SSID;
 				}
 
 				if (strcmp(ap->cfg->key, (char *) out.key)) {
-					dbg("[%s, %s] apconf key different %s vs %s - RECONFIG_PSK\n", radio->name, ifname,
+					agnt_dbg(LOG_APCFG, "[%s, %s] apconf key different %s vs %s - RECONFIG_PSK\n", radio->name, ifname,
 						(char *) out.key, ap->cfg->key);
 					ap->reconfig_reason |= AGENT_AP_RECONFIG_PSK;
 				}
 
 				memset(enc, 0, sizeof(enc));
 				if (!get_encryption_value(out.auth_type, out.enc_type, enc, sizeof(enc), &mfp)) {
-					dbg("[%s, %s] apconf !encryption - do full reconf\n", radio->name, ifname);
+					agnt_dbg(LOG_APCFG, "[%s, %s] apconf !encryption - do full reconf\n", radio->name, ifname);
 					full_reconf_required = true;
 				} else {
 					if (strcmp(enc, ap->cfg->encryption)) {
-						dbg("[%s, %s] apconf encryption changed %s vs %s\n", radio->name, ifname, enc, ap->cfg->encryption);
+						agnt_dbg(LOG_APCFG, "[%s, %s] apconf encryption changed %s vs %s\n", radio->name, ifname, enc, ap->cfg->encryption);
 						full_reconf_required = true;
 					}
 				}
 			}
 
 			if (!strlen(ap->ssid)) {
-				dbg("[%s, %s] apconf no AP ssid configured do issue full reconf\n", radio->name, ifname);
+				agnt_dbg(LOG_APCFG, "[%s, %s] apconf no AP ssid configured do issue full reconf\n", radio->name, ifname);
 				full_reconf_required = true;
 			}
 
 			if (!ap->enabled) {
-				dbg("[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
+				agnt_dbg(LOG_APCFG, "[%s, %s] apconf AP not enabled do issue full reconf\n", radio->name, ifname);
 				full_reconf_required = true;
 			}
 		}
 
 		/* Do default/old wifi reconf */
 		if (!a->cfg.partial_wifi_reload) {
-			dbg("[%s, %s] apconf issue full reconf - partial_wifi_reload not set\n", radio->name, ifname);
+			agnt_dbg(LOG_APCFG, "[%s, %s] apconf issue full reconf - partial_wifi_reload not set\n", radio->name, ifname);
 			full_reconf_required = true;
 		}
 #endif
@@ -2583,7 +2579,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		struct tlv_traffic_sep_policy *tlv = (struct tlv_traffic_sep_policy *)
 			tv[AP_AUTOCONFIGURATION_WSC_M2_TRAFFIC_SEPARATION_POLICY_IDX][0]->data;
 
-		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__, __LINE__, tlv->num_ssid);
+		agnt_dbg(LOG_APCFG, "%s: TS policy received, num_ssid = %u\n", __func__, tlv->num_ssid);
 
 		if (tlv->num_ssid > 0) {
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
@@ -2624,7 +2620,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		if (diff & DIFF_BSTA_MLD)
 			autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
 	} else {
-		dbg("%s: Missing BSTA MLD config TLV, teardown\n",
+		agnt_dbg(LOG_APCFG, "%s: Missing BSTA MLD config TLV, teardown\n",
 		    __func__);
 		bstamld_teardown_band(a, radio->band);
 	}
@@ -2632,8 +2628,8 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 #endif
 
-	dbg("|%s:%d| radio (%s) was configured! Apply heartbeat for this radio\n",
-				__func__, __LINE__, radio->name);
+	agnt_dbg(LOG_APCFG, "%s: radio (%s) was configured! Apply heartbeat for this radio\n",
+				__func__, radio->name);
 
 	agent_autoconfig_event(a, radio->name, "success", "completed");
 
@@ -2641,12 +2637,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	autoconfig_update_wsc_hash(&radio->autconfig, new_sha256);
 	autoconfig_radio_hash_to_file(radio->macaddr, new_sha256);
 
-	dbg("%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
+	agnt_dbg(LOG_APCFG, "%s: Applied autoconfig SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
 	    new_sha256[0], new_sha256[1], new_sha256[2], new_sha256[3], new_sha256[4], new_sha256[5]);
 
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 	if (!full_reconf_required) {
-		dbg("apconf %s skip full reconf\n", radio->name);
+		agnt_dbg(LOG_APCFG, "apconf %s skip full reconf\n", radio->name);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_CRED;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 		goto teardown;
@@ -2687,10 +2683,10 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	/* local cntlr enforced: accept renew from self only */
 	if (a->cntlr_select.local == true &&
 			memcmp(aladdr->macaddr, a->almac, 6)) {
-		dbg("|%s:%d| local set in controller_select - don't"\
+		dbg("%s: local set in controller_select - don't"\
 				"trigger WSC with "\
 				"non-local controller\n",
-				__func__, __LINE__);
+				__func__);
 		/* local cntlr enforced: don't WSC with non-local one */
 		return -1;
 	}
@@ -3170,8 +3166,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 		struct tlv_traffic_sep_policy *p = (struct tlv_traffic_sep_policy *)
 			tv[MAP_POLICY_CONFIG_REQ_TRAFFIC_SEPARATION_POLICY_IDX][0]->data;
 
-		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__,
-		    __LINE__, p->num_ssid);
+		dbg("%s: TS policy received, num_ssid = %u\n", __func__, p->num_ssid);
 
 		if (p->num_ssid > 0) {
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
@@ -3227,7 +3222,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 			      struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 	struct agent *a = (struct agent *)agent;
 	struct cmdu_buff *cmdu;
 	uint16_t mid;
@@ -3244,7 +3239,7 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -3262,7 +3257,7 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 		struct channel_response *channel_resp,
 		uint32_t channel_response_nr)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "agent: %s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	uint32_t j, ret = 0;
@@ -3272,7 +3267,7 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 	mid = cmdu_get_mid(rx_cmdu);
 	cmdu = cmdu_alloc_simple(CMDU_CHANNEL_SELECTION_RESPONSE, &mid);
 	if (!cmdu) {
-		dbg("%s: -ENOMEM\n", __func__);
+		agnt_dbg(LOG_CHANNEL, "%s: -ENOMEM\n", __func__);
 		return -1;
 	}
 
@@ -3297,7 +3292,7 @@ int send_channel_sel_response(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -3314,7 +3309,7 @@ int agent_fill_radio_max_preference(void *agent,
 		struct channel_response *channel_resp,
 		uint32_t *channel_response_nr)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "agent: %s: --->\n", __func__);
 	struct agent *a = agent;
 	struct wifi_radio_element *re = NULL;
 	int i = 0;
@@ -3464,7 +3459,7 @@ enum wifi_bw get_op_class_wifi_bw(int op_class)
 
 int agent_set_channel_preference_to_default(struct wifi_radio_element *radio)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 	wifi_opclass_set_preferences(&radio->req_opclass, 0x0f << 4);
 	return 0;
 }
@@ -3474,7 +3469,7 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 		uint32_t op_class_id, uint32_t *channel_to_move,
 		uint32_t *opclass_to_move)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 	uint8_t opclass;
 	uint8_t channel;
 
@@ -3483,7 +3478,7 @@ int agent_get_highest_preference(struct wifi_radio_element *radio,
 
 	*opclass_to_move = opclass;
 	*channel_to_move = channel;
-	trace("|%s %d| channel switch to channel %d opclass %d\n", __func__, __LINE__, *channel_to_move, *opclass_to_move);
+	agnt_trace(LOG_CHANNEL, "%s: channel switch to channel %d opclass %d\n", __func__, *channel_to_move, *opclass_to_move);
 	return 0;
 }
 
@@ -3495,7 +3490,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 	int found = 0;
 	int ret;
 
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 
 	re = agent_get_radio(a, radio_id);
 	if (!re)
@@ -3541,8 +3536,8 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 
 	ret = wifi_chan_switch(ap->ifname, &param);
 
-	info("|%s %d| channel %d bandwidth %d sec %d ht/vht/he/eht: %d/%d/%d/%d auto-ht %d ret %d\n",
-		__func__, __LINE__, channel, param.bandwidth, param.sec_chan_offset,
+	agnt_info(LOG_CHANNEL, "%s: channel %d bandwidth %d sec %d ht/vht/he/eht: %d/%d/%d/%d auto-ht %d ret %d\n",
+		__func__, channel, param.bandwidth, param.sec_chan_offset,
 		param.ht, param.vht, param.he, param.eht, param.auto_ht, ret);
 
 	return ret;
@@ -3556,7 +3551,7 @@ int agent_config_channel_preference(struct agent *a,
 	int ret = 0;
 	int i;
 
-	trace("|%s %d| radio_id: " MACFMT "\n", __func__, __LINE__,
+	agnt_trace(LOG_CHANNEL, "%s: radio_id: " MACFMT "\n", __func__,
 			MAC2STR(radio_id));
 
 	/* Here we need to write the preferences in the config file
@@ -3584,7 +3579,7 @@ int agent_config_channel_preference(struct agent *a,
 			ret = wifi_set_opclass_preference(re->name,
 					opclass_id, pref, channel_list, k);
 			if (ret != 0)
-				err("cannot write preference in config\n");
+				agnt_err(LOG_CHANNEL, "cannot write preference in config\n");
 		}
 	}
 
@@ -3616,16 +3611,16 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	int ret = 0;
 	int i, j;
 
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 
 	/* Check radio and active bsta */
 	memcpy(radio_id, &data[offset], 6);
 	offset += 6;
-	trace("\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
+	agnt_trace(LOG_CHANNEL, "\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
 	re = agent_get_radio(a, radio_id);
 	if (re) {
 		if (!re->acs_enabled) {
-			warn("%s radio %s has disabled local ACS\n", __func__, re->name);
+			agnt_warn(LOG_CHANNEL, "%s radio %s has disabled local ACS\n", __func__, re->name);
 			memcpy(channel_resp[*channel_resp_nr].radio_id,
 				re->macaddr, 6);
 			channel_resp[*channel_resp_nr].response = 0x02;
@@ -3635,7 +3630,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 		ret = agent_radio_has_active_bsta(a, re);
 		if (ret != 0) {
-			err("radio has active bsta connection\n");
+			agnt_err(LOG_CHANNEL, "radio has active bsta connection\n");
 			memcpy(channel_resp[*channel_resp_nr].radio_id,
 				re->macaddr, 6);
 			channel_resp[*channel_resp_nr].response = 0x03;
@@ -3658,7 +3653,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	opclass_offset= offset;
 
 	opclass_nr = data[offset++];
-	trace("[%s]: ch_preference_op_class_nr: %d\n", re->name, opclass_nr);
+	agnt_trace(LOG_CHANNEL, "[%s]: ch_preference_op_class_nr: %d\n", re->name, opclass_nr);
 
 	/* Build E-4 table first */
 	memcpy(&opclass, &re->opclass, sizeof(opclass));
@@ -3700,7 +3695,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		if (WARN_ON(!entry))
 			continue;
 
-		trace("[%s] -- opclass %d channels %d pref 0x%02X\n", re->name, id, channel_num, preference);
+		agnt_trace(LOG_CHANNEL, "[%s] -- opclass %d channels %d pref 0x%02X\n", re->name, id, channel_num, preference);
 		if (channel_num == 0) {
 			/* Setup same preference for all channels inside opclass */
 			wifi_opclass_id_set_preferences(&opclass, id, preference);
@@ -3712,7 +3707,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 				channel.channel = data[offset++];
 				channel.preference = preference;
 				wifi_opclass_add_channel(entry, &channel);
-				trace("[%s] \tchan %d\n", re->name, channel.channel);
+				agnt_trace(LOG_CHANNEL, "[%s] \tchan %d\n", re->name, channel.channel);
 			}
 		}
 
@@ -3732,12 +3727,12 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 #ifdef LOCAL_ACS_SERVICE
 	if (wifi_opclass_channels_operable(&opclass, 20) > 1) {
 		memcpy(&re->req_opclass, &opclass, sizeof(opclass));
-		trace("[%s] enable local ACS service, skip chan switch\n", re->name);
+		agnt_trace(LOG_CHANNEL, "[%s] enable local ACS service, skip chan switch\n", re->name);
 		re->report_oper_channel = true;
 		re->local_acs_enabled = true;
 		goto exit;
 	} else {
-		trace("[%s] disable local ACS service\n", re->name);
+		agnt_trace(LOG_CHANNEL, "[%s] disable local ACS service\n", re->name);
 		re->local_acs_enabled = false;
 	}
 #endif
@@ -3747,7 +3742,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 						 &target_opclass,
 						 &target_channel);
 
-	trace("[%s]: higest pref opclass %u chan %u ret %d\n",
+	agnt_trace(LOG_CHANNEL, "[%s]: higest pref opclass %u chan %u ret %d\n",
 	      re->name, target_opclass, target_channel, ret);
 
 
@@ -3783,7 +3778,7 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 {
 	struct wifi_radio_element *re;
 
-	trace("tlv radio_id: " MACFMT "\n",
+	agnt_trace(LOG_CHANNEL, "tlv radio_id: " MACFMT "\n",
 		MAC2STR(p->radio));
 
 	re = agent_get_radio(a, p->radio);
@@ -3797,8 +3792,8 @@ int agent_process_transmit_power_tlv(struct agent *a, struct tlv_txpower_limit *
 	 */
 	re->transmit_power_limit = p->limit;
 	//wifi_set_transmit_power(radio->name, p->limit);
-	trace("|%s %d| radio name [%s] transmit power [%d]\n",
-		__func__, __LINE__, re->name, p->limit);
+	agnt_trace(LOG_CHANNEL, "%s: radio name [%s] transmit power [%d]\n",
+		__func__, re->name, p->limit);
 	return 0;
 }
 
@@ -3857,7 +3852,7 @@ int agent_process_eht_operations_tlv(struct agent *a,
 					btostr(punct_bitmap, 2, bitmapstr);
 
 				if (memcmp(punct_bitmap, rcfg->punct_bitmap, 2)) {
-					dbg("%s: radio:"MACFMT" puncture "\
+					agnt_dbg(LOG_CHANNEL, "%s: radio:"MACFMT" puncture "\
 					    "bitmap changed, reload wifi\n",
 					    __func__, MAC2STR(re->macaddr));
 					a->reconfig_reason |= AGENT_RECONFIG_REASON_PUNCT_BITMAP;
@@ -3902,13 +3897,13 @@ static void send_operating_channel_report_if_required(struct agent *a)
 		if (ret != CMDU_DROP) {
 			agent_send_cmdu(a, cmdu);
 		} else {
-			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 			     __func__, cmdu_get_type(cmdu));
 		}
 
 		cmdu_free(cmdu);
 
-		dbg("[%s] oper_channel_response (req) chan %d bw %d opclass %d\n",
+		agnt_dbg(LOG_CHANNEL, "[%s] oper_channel_response (req) chan %d bw %d opclass %d\n",
 		    re->name, re->current_channel, re->current_bandwidth,
 		    re->current_opclass);
 		re->report_oper_channel = false;
@@ -3924,7 +3919,7 @@ static void send_operating_channel_report_if_required(struct agent *a)
 int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 			       struct node *n)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "agent: %s: --->\n", __func__);
 
 	struct tlv *tv[CHANNEL_SELECTION_REQUEST_NUM_TLV][TLV_MAXNUM] = {0};
 	struct channel_response channel_resp[MAX_RADIO];
@@ -3935,7 +3930,7 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 	int idx;
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_CHANNEL, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -4003,7 +3998,7 @@ int handle_sta_caps_query(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_STA, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -4022,7 +4017,7 @@ int handle_ap_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 				  struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_STA, "%s: --->\n", __func__);
 	struct cmdu_buff *cmdu;
 	struct agent *a = (struct agent *)agent;
 	int ret;
@@ -4037,7 +4032,7 @@ int handle_sta_link_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_STA, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -4097,8 +4092,8 @@ int handle_unassoc_sta_link_metrics_query(void *agent,
 		 cmdu_get_mid(cmdu), sta_resp, err_tlv_cnt);
 
 	if (err_tlv_cnt)
-		dbg("One or more STAs is associated with a BSS operated "\
-		    "by the Multi-AP Agent!\n");
+		dbg("%s: One or more STAs is associated with a BSS operated "\
+		    "by the Multi-AP Agent!\n", __func__);
 
 	return agent_process_unassoc_sta_lm_query_tlv(a, query, cmdu);
 }
@@ -4132,7 +4127,7 @@ bool agent_rcpi_steer(void)
 	/**
 	 * TODO: Implement proper logic to trigger steer
 	 */
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	return false;
 }
 
@@ -4149,8 +4144,8 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 		struct sta *s = NULL;
 
 		list_for_each_entry(s, &ap->stalist, list) {
-			dbg("|%s:%d| sta: " MACFMT "\n",
-			    __func__, __LINE__, MAC2STR(s->macaddr));
+			agnt_dbg(LOG_STA, "%s: sta: " MACFMT "\n",
+			    __func__, MAC2STR(s->macaddr));
 			res = memcmp(s->macaddr, &sta_list[i * 6], 6);
 			if (!res) {
 				found = true;
@@ -4168,8 +4163,8 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 			}
 		}
 		if (!found) {
-			dbg("|%s:%d| sta: " MACFMT " not found\n",
-			    __func__, __LINE__, MAC2STR(s->macaddr));
+			agnt_dbg(LOG_STA, "%s: sta: " MACFMT " not found\n",
+			    __func__, MAC2STR(s->macaddr));
 			memcpy(sta_resp[count].sta_mac, &sta_list[i * 6], 6);
 			sta_resp[count].response = ERR_REASON_STA_NOT_ASSOCIATED;
 			count++;
@@ -4259,7 +4254,7 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 		radio = agent_get_radio_by_name(a, ap->radio_name);
 		if (!radio) {
-			dbg("[%s:%d] Did not find radio\n", __func__, __LINE__);
+			dbg("%s: Did not find radio\n", __func__);
 			return -1;
 		}
 
@@ -4362,7 +4357,7 @@ static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *
 	struct wifi_btmreq req = {};
 	struct agent *a = (struct agent *) agent;
 
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	if (!client_sta || !pref)
 		return -1;
 
@@ -4394,12 +4389,12 @@ int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bs
 	struct wifi_radio_element *re = NULL;
 	int ret = 0;
 
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			trace("src_bssid = " MACFMT " pbssid = " MACFMT "\n",
+			agnt_trace(LOG_STEER, "src_bssid = " MACFMT " pbssid = " MACFMT "\n",
 				MAC2STR(src_bssid), MAC2STR(ap->bssid));
 
 			/* FIXME: using first non-self ap bssid */
@@ -4463,15 +4458,15 @@ static int agent_sta_disallowed(struct agent *a,
 
 	cfg = &a->cfg;
 	if (!cfg) {
-		err("%s:%d - missing configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing configuration!\n",
+		    __func__);
 		return -1;
 	}
 
 	pcfg = cfg->pcfg;
 	if (!pcfg) {
-		err("%s:%d - missing policy configuration!\n",
-		    __func__, __LINE__);
+		err("%s: missing policy configuration!\n",
+		    __func__);
 		return -1;
 	}
 
@@ -4499,31 +4494,31 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 		struct sta_error_response *sta_resp, uint32_t count,
 		uint8_t steer_req_mode, uint32_t disassoc_tmo)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct pref_neighbor target = {};
 	int ret = 0;
 	int i;
 
-	dbg("steered STA mac: " MACFMT "\n", MAC2STR(sta_mac));
+	agnt_dbg(LOG_STEER, "steered STA mac: " MACFMT "\n", MAC2STR(sta_mac));
 	if (pref_target)
-		dbg("target bssid: " MACFMT "\n", MAC2STR(pref_target->bssid));
+		agnt_dbg(LOG_STEER, "target bssid: " MACFMT "\n", MAC2STR(pref_target->bssid));
 	else
-		dbg("target bssid unspecified!\n");
+		agnt_dbg(LOG_STEER, "target bssid unspecified!\n");
 
 	/* Check if STA is allowed for steering */
 	ret = agent_sta_disallowed(a, sta_mac, STA_DISALLOWED_LOCAL);
 	if (ret == 1)
-		dbg("Error steering: STA disallowed (local)\n");
+		agnt_dbg(LOG_STEER, "Error steering: STA disallowed (local)\n");
 
 	if (ret)
 		return -1;
 
 
 	/* Check if STA is associated with the src bssid */
-	dbg("num of error code stas %d\n", count);
+	agnt_dbg(LOG_STEER, "num of error code stas %d\n", count);
 	for (i = 0; i < count; i++) {
-		dbg("sta error mac: " MACFMT "\n",
+		agnt_dbg(LOG_STEER, "sta error mac: " MACFMT "\n",
 		    MAC2STR(sta_resp[i].sta_mac));
 		if (!memcmp(sta_mac, sta_resp[i].sta_mac, 6))
 			return -1;
@@ -4562,7 +4557,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 		}
 	} else if (ret == 1) {
 		/* BTM disallowed */
-		dbg("Error steering: STA disallowed (BTM)\n");
+		agnt_dbg(LOG_STEER, "Error steering: STA disallowed (BTM)\n");
 		/* TODO: opportunity: try assoc control */
 		//if (req_mode == 0x00) {
 		//}
@@ -4574,7 +4569,7 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 int agent_process_steer_request_tlv(void *agent,
 		struct tlv_steer_request *p, struct cmdu_buff *cmdu, bool is_profile2)
 {
-	trace("agent: %s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	int ret = 0, offset = 0;
@@ -4603,15 +4598,15 @@ int agent_process_steer_request_tlv(void *agent,
 
 	steering_mandate = !!((mode & STEER_REQUEST_MODE) >> 7);
 
-	dbg("|%s|:mode: %x\n", __func__ , mode);
-	dbg("|%s|:steer_mode: %s\n", __func__, steering_mandate ? "mandate" : "opportunity");
-	dbg("|%s|:steer_opp_window: %d\n", __func__, op_window);
-	dbg("|%s|:btm_disassoc_timer: %d\n", __func__, disassoc_tmo);
+	agnt_dbg(LOG_STEER, "%s: mode: %x\n", __func__ , mode);
+	agnt_dbg(LOG_STEER, "%s: steer_mode: %s\n", __func__, steering_mandate ? "mandate" : "opportunity");
+	agnt_dbg(LOG_STEER, "%s: steer_opp_window: %d\n", __func__, op_window);
+	agnt_dbg(LOG_STEER, "%s: btm_disassoc_timer: %d\n", __func__, disassoc_tmo);
 
 	if (steering_mandate == false) {
 		/* Here we start the steer opportunity timer */
 		if (a->is_sta_steer_start == 1) {
-			err("|%s:%d|:Steering opportunity timer already running\n", __func__, __LINE__);
+			agnt_err(LOG_STEER, "%s: Steering opportunity timer already running\n", __func__);
 			return -1;
 		}
 
@@ -4620,7 +4615,7 @@ int agent_process_steer_request_tlv(void *agent,
 		 * satisfied according to section 11.2
 		 */
 		if (op_window == 0) {
-			err("|%s:%d|:Steering opportunity timer value is zero\n", __func__, __LINE__);
+			agnt_err(LOG_STEER, "%s: Steering opportunity timer value is zero\n", __func__);
 			return -1;
 		}
 
@@ -4639,11 +4634,11 @@ int agent_process_steer_request_tlv(void *agent,
 	 * src_bssid according to section 11.1 of the steer mandate
 	 */
 	num_sta = data[offset++];
-	dbg("|%s|: sta_list_cnt: %d\n", __func__ , num_sta);
+	agnt_dbg(LOG_STEER, "%s: sta_list_cnt: %d\n", __func__ , num_sta);
 	if (num_sta > 0) {
 		stalist = calloc(num_sta, 6 * sizeof(uint8_t));
 		if (!stalist) {
-			err("|%s:%d| -ENOMEM\n", __func__, __LINE__);
+			agnt_err(LOG_STEER, "%s: -ENOMEM\n", __func__);
 			return -1;
 		}
 	}
@@ -4651,14 +4646,14 @@ int agent_process_steer_request_tlv(void *agent,
 	for (i = 0; i < num_sta; i++) {
 		memcpy(&stalist[i * 6], &data[offset], 6);
 		offset += 6;
-		dbg("|%s|:sta_mac: " MACFMT "\n", __func__ , MAC2STR(&stalist[i * 6]));
+		agnt_dbg(LOG_STEER, "%s: sta_mac: " MACFMT "\n", __func__ , MAC2STR(&stalist[i * 6]));
 	}
 
 	num_bss = data[offset++];
-	dbg("|%s|:target_bssid_list_cnt: %d\n", __func__, num_bss);
+	agnt_dbg(LOG_STEER, "%s: target_bssid_list_cnt: %d\n", __func__, num_bss);
 
 	if (num_bss == 0 && steering_mandate == true) {
-		err("|%s:%d|:Error steerig mandate: target BSSID not present\n",__func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: Error steerig mandate: target BSSID not present\n",__func__);
 		ret = -1;
 		goto out;
 	}
@@ -4666,7 +4661,7 @@ int agent_process_steer_request_tlv(void *agent,
 	if (num_bss > 0) {
 		pref_arr = calloc(num_bss, sizeof(struct pref_neighbor));
 		if (!pref_arr) {
-			err("|%s:%d| -ENOMEM\n", __func__, __LINE__);
+			agnt_err(LOG_STEER, "%s: -ENOMEM\n", __func__);
 			ret = -1;
 			goto out;
 		}
@@ -4689,8 +4684,8 @@ int agent_process_steer_request_tlv(void *agent,
 	/* Check src bssid present */
 	ap = agent_get_ap(a, bssid);
 	if (!ap) {
-		err("|%s:%d| Error BSSID " MACFMT " not present",
-			 __func__, __LINE__, MAC2STR(bssid));
+		agnt_err(LOG_STEER, "%s: Error BSSID " MACFMT " not present",
+			 __func__, MAC2STR(bssid));
 		for (i = 0; i < num_sta; i++) {
 			memcpy(sta_resp[count].sta_mac, &stalist[i * 6], 6);
 			sta_resp[count++].response = ERR_REASON_STA_NOT_ASSOCIATED;
@@ -4713,8 +4708,8 @@ int agent_process_steer_request_tlv(void *agent,
 						s->macaddr, &pref_arr[0],
 						sta_resp, 0, mode, disassoc_tmo);
 				if (ret)
-					trace("[%s:%d] Couldn't steer " MACFMT "\n",
-					    __func__, __LINE__, MAC2STR(s->macaddr));
+					agnt_trace(LOG_STEER, "%s: Couldn't steer " MACFMT "\n",
+					    __func__, MAC2STR(s->macaddr));
 				else
 					num_steered++;
 			}
@@ -4722,7 +4717,7 @@ int agent_process_steer_request_tlv(void *agent,
 			goto send_ack;
 		/* Zero or more than one BSS */
 		} else {
-			err("|%s:%d| Error condition\n", __func__, __LINE__);
+			agnt_err(LOG_STEER, "%s: Error condition\n", __func__);
 			ret = -1;
 			goto out;
 		}
@@ -4764,7 +4759,7 @@ int agent_process_steer_request_tlv(void *agent,
 	}
 	/* No BSSID specified for the STAs */
 	else if ((num_bss == 0) && (steering_mandate == false)) {
-		dbg("|%s| target BSSID not present\n", __func__);
+		agnt_dbg(LOG_STEER, "|%s| target BSSID not present\n", __func__);
 		for (i = 0; i < num_sta; i++) {
 			/* Call for transition of sta */
 			ret = agent_try_steer_sta(a, ap, bssid,
@@ -4773,7 +4768,7 @@ int agent_process_steer_request_tlv(void *agent,
 		}
 	/* Unspecified error condition */
 	} else {
-		err("[%s:%d] Error condition\n", __func__, __LINE__);
+		agnt_err(LOG_STEER, "%s: Error condition\n", __func__);
 		ret = -1;
 		goto out;
 	}
@@ -4794,7 +4789,7 @@ out:
 int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 			     struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	int ret = 0;
 	struct tlv *tv[CLIENT_STEERING_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
@@ -4802,7 +4797,7 @@ int handle_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	UNUSED(a);
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_STEER, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -4960,13 +4955,13 @@ int handle_beacon_metrics_query(void *agent, struct cmdu_buff *rx_cmdu,
 int handle_sta_assoc_control_request(void *agent, struct cmdu_buff *cmdu,
 				     struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_STEER, "%s: --->\n", __func__);
 
 	int ret = -1, idx;
 	struct tlv *tv[CLIENT_ASSOC_CONTROL_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_STEER, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return ret;
 	}
@@ -5153,7 +5148,7 @@ error:
 int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 				      struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_BSTEER, "%s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv_backhaul_steer_request *steer_req;
 	struct tlv *tv[BACKHAUL_STEERING_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
@@ -5163,7 +5158,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 
 	ret = map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile);
 	if (!ret) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_BSTEER, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5198,7 +5193,7 @@ int handle_backhaul_sta_steer_request(void *agent, struct cmdu_buff *cmdu,
 	ret = agent_bsta_steer(a, bk->ifname, bk->bsta_steer.target_bssid, false);
 	if (ret) {
 		timeout = 0;
-		dbg("%s: failed to exec fmt\n", __func__);
+		agnt_dbg(LOG_BSTEER, "%s: failed to exec fmt\n", __func__);
 	} else {
 		config_enable_bsta(bk->cfg); /* enable bsta as candidate */
 	}
@@ -5220,7 +5215,7 @@ int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 	uint8_t num_radio;
 
 	if (!map_cmdu_validate_parse(req_cmdu, tv, ARRAY_SIZE(tv), map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_SCAN, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5281,7 +5276,7 @@ int parse_channel_scan_req(struct agent *a, struct cmdu_buff *req_cmdu,
 int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 				struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_SCAN, "%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	struct wifi_scan_request ch_scan_req = { 0 };
@@ -5324,13 +5319,13 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 		send_pref_report = 1;
 
 	/* Setup new results */
-	trace("[%s] update opclass preferences %d\n", re->name, opclass.entry_num);
+	agnt_trace(LOG_CHANNEL, "[%s] update opclass preferences %d\n", re->name, opclass.entry_num);
 	memcpy(&re->opclass, &opclass, sizeof(opclass));
 
 	if (!send_report)
 		return 0;
 
-	trace("[%s] send channel_preference_report here %d\n", re->name, send_pref_report);
+	agnt_trace(LOG_CHANNEL, "[%s] send channel_preference_report here %d\n", re->name, send_pref_report);
 	if (!send_pref_report)
 		return 0;
 
@@ -5344,7 +5339,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	if (ret != CMDU_DROP) {
 		agent_send_cmdu(a, cmdu);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
 	}
 
@@ -5356,8 +5351,8 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 void update_neighbor_params(struct agent *a, uint8_t *bssid,
 		uint8_t classid, uint8_t channel, const struct timespec *tsp)
 {
-	dbg("|%s:%d| updating reg for neighbor " MACFMT "\n",
-	    __func__, __LINE__, MAC2STR(bssid));
+	dbg("%s: updating reg for neighbor " MACFMT "\n",
+	    __func__, MAC2STR(bssid));
 	struct wifi_radio_element *re = NULL;
 
 	if (!channel || !classid)
@@ -5392,8 +5387,8 @@ void update_neighbor_params(struct agent *a, uint8_t *bssid,
 static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac,
 		uint8_t classid, uint8_t channel, const struct timespec *tsp)
 {
-	dbg("|%s:%d| updating reg/ch for neighbors on radio " MACFMT "\n",
-	    __func__, __LINE__, MAC2STR(radio_mac));
+	agnt_dbg(LOG_CHANNEL, "%s: updating reg/ch for neighbors on radio " MACFMT "\n",
+	    __func__, MAC2STR(radio_mac));
 	struct wifi_radio_element *re;
 	struct netif_ap *ap = NULL;
 
@@ -5427,14 +5422,14 @@ static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tv[OPER_CHANNEL_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	int idx = 0;
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_CHANNEL, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5794,7 +5789,7 @@ int agent_process_bss_configuration_response_tlv(struct agent *agent, struct tlv
 int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 			      struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_DPP, "%s: --->\n", __func__);
 #if USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *t;
@@ -5808,7 +5803,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	int offset = 0;
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_DPP, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5825,8 +5820,8 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 	/* Destination STA MAC Address */
 	if (!mac_present) {
-		err("|%s:%d| no destination mac, drop proxied frame\n",
-		    __func__, __LINE__);
+		agnt_err(LOG_DPP, "%s: no destination mac, drop proxied frame\n",
+		    __func__);
 		return -1;
 	}
 
@@ -5850,13 +5845,13 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 		e = allmac_lookup(&a->peer_table, enrollee, MAC_ENTRY_DPP_ENROLLEE);
 		if (!e) {
-			warn("%s: Enrollee ("MACFMT")not found in htable\n",
+			agnt_warn(LOG_DPP, "%s: Enrollee ("MACFMT")not found in htable\n",
 			     __func__, MAC2STR(enrollee));
 			break;
 		}
 
 		ap = (struct netif_ap *) e->data;
-		dbg("%s: ===> frmlen:%d\n", __func__, len);
+		agnt_dbg(LOG_DPP, "%s: ===> frmlen:%d\n", __func__, len);
 		if (len > DPP_FRAG_SIZE && frm->type == 255
 		    && *(frm->frame + 1) == DPP_PUB_AF_GAS_INITIAL_RESP) {
 			uint8_t *buf;
@@ -5901,7 +5896,7 @@ int handle_proxied_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 				     struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_DPP, "%s: --->\n", __func__);
 #if USE_LIBDPP
 	struct agent *a = (struct agent *)agent;
 	struct tlv *tlv;
@@ -5913,7 +5908,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	uint8_t bcast[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 	if (!map_cmdu_validate_parse(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_DPP, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5927,7 +5922,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 
 	frametype = dpp_get_frame_type(frame + 1, framelen - 1);
 	if (frametype == 255) {
-		err("|%s:%d| Frame type unknown!\n", __func__, __LINE__);
+		agnt_err(LOG_DPP, "%s: Frame type unknown!\n", __func__);
 		return -1;
 	}
 
@@ -5936,7 +5931,7 @@ int handle_direct_encap_dpp(void *agent, struct cmdu_buff *cmdu,
 	dump(frame, framelen, "dpp direct encap CMDU");
 #endif
 
-	dbg("|%s:%d| frametype:%s\n", __func__, __LINE__,
+	agnt_dbg(LOG_DPP, "%s: frametype:%s\n", __func__,
 	dpp_frame_type2str(frametype));
 
 	switch (frametype) {
@@ -5970,9 +5965,9 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 	struct tlv_dpp_cce *data;
 	struct wifi_radio_element *re = NULL;
 
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_DPP, "%s: --->\n", __func__);
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_DPP, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -5981,7 +5976,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 		return -1;
 
 	data = (struct tlv_dpp_cce *)tv[DPP_CCE_INDICATION_IDX][0]->data;
-	dbg("%s: CCE Advertise flag: %d\n", __func__, data->enable);
+	agnt_dbg(LOG_DPP, "%s: CCE Advertise flag: %d\n", __func__, data->enable);
 
 
 	list_for_each_entry(re, &a->radiolist, list) {
@@ -6034,7 +6029,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	if (tlv) {
 		struct tlv_traffic_sep_policy *ts_tlv = (struct tlv_traffic_sep_policy *) tlv->data;
 
-		dbg("|%s:%d| TS policy received, num_ssid = %u\n", __func__, __LINE__, ts_tlv->num_ssid);
+		dbg("%s: TS policy received, num_ssid = %u\n", __func__, ts_tlv->num_ssid);
 
 		if (ts_tlv->num_ssid > 0) {
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
@@ -6055,7 +6050,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 				      struct node *n)
 {
-	trace("%s: --->\n", __func__);
+	agnt_trace(LOG_DPP, "%s: --->\n", __func__);
 
 	struct agent *a = (struct agent *) agent;
 	struct tlv *t;
@@ -6067,7 +6062,7 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 	UNUSED(a);
 
 	if (!map_cmdu_validate_parse(cmdu, tlvs, ARRAY_SIZE(tlvs), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_DPP, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6075,22 +6070,22 @@ int handle_dpp_bootstrap_uri(void *agent, struct cmdu_buff *cmdu,
 	/* One DPP Bootstraping URI Notification TLV */
 	t = tlvs[DPP_BOOTSTRAP_URI_NOTIF_IDX][0];
 
-	trace("\nTLV type: MAP_TLV_DPP_BOOTSTRAPING_URI_NOTIFICATION\n");
+	agnt_trace(LOG_DPP, "\nTLV type: MAP_TLV_DPP_BOOTSTRAPING_URI_NOTIFICATION\n");
 
 	dpp_uri_notif = (struct tlv_dpp_uri_bootstrap *)t->data;
 
 	/* BSTA/macaddr */
 	enrollee = (uint8_t *) dpp_uri_notif->bsta;
-	trace("\t\tbsta:" MACFMT "\n", MAC2STR(enrollee));
+	agnt_trace(LOG_DPP, "\t\tbsta:" MACFMT "\n", MAC2STR(enrollee));
 
 	/* URI length must be calculated based on TLV length */
 	len = BUF_GET_BE16(t->len) - 18;
 
 	/* URI length */
-	trace("\t\turi_len: %d\n", len);
+	agnt_trace(LOG_DPP, "\t\turi_len: %d\n", len);
 
-	trace("\t\tframe: %s\n\n", dpp_uri_notif->uri);
-	trace("\n");
+	agnt_trace(LOG_DPP, "\t\tframe: %s\n\n", dpp_uri_notif->uri);
+	agnt_trace(LOG_DPP, "\n");
 
 	return 0;
 }
@@ -6136,12 +6131,12 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 	struct tlv_spr *spr;
 	struct tlv *tv[SERVICE_PRIORITIZATION_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 
-	trace("%s:--->\n", __func__);
+	agnt_trace(LOG_QOS, "%s:--->\n", __func__);
 
-	dbg("%s: handle service prioritization request\n", __func__);
+	agnt_dbg(LOG_QOS, "%s: handle service prioritization request\n", __func__);
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_QOS, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6150,7 +6145,7 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 		spr = (struct tlv_spr *)
 			tv[SERVICE_PRIORITIZATION_REQUEST_SERVICE_PRIORITIZATION_RULE_IDX][0]->data;
 	} else {
-		err("%s: no SPR TLV in SPR CMDU\n", __func__);
+		agnt_err(LOG_QOS, "%s: no SPR TLV in SPR CMDU\n", __func__);
 		map_error = MAP_STATUS_ERR_TLV_NUM_LESS;
 		return -1;
 	}
@@ -6161,7 +6156,7 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 			dscp_pcp = (struct tlv_dscp_pcp *)
 				tv[SERVICE_PRIORITIZATION_REQUEST_DSCP_MAPPING_TABLE_IDX][0]->data;
 		} else {
-			dbg("%s: no DSCP TLV in SPR CMDU\n", __func__);
+			agnt_dbg(LOG_QOS, "%s: no DSCP TLV in SPR CMDU\n", __func__);
 			/* It might be correct if there is a different, but unsupported TLV */
 			return 0;
 		}
@@ -6169,7 +6164,7 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 		if (qos_add_dscp_rule(agent, spr, dscp_pcp) != 0) {
 			struct cmdu_buff *err_cmdu;
 
-			err("%s: failed to add rule\n", __func__);
+			agnt_err(LOG_QOS, "%s: failed to add rule\n", __func__);
 			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
 				cmdu->origin,
 				TLV_PROFILE2_ERR_CODE_REASON_TOO_MANY_SPR,
@@ -6186,7 +6181,7 @@ int handle_service_prioritization_request(void *agent, struct cmdu_buff *cmdu,
 		if (qos_del_dscp_rule(agent, spr) != 0) {
 			struct cmdu_buff *err_cmdu;
 
-			err("%s: failed to delete rule\n", __func__);
+			agnt_err(LOG_QOS, "%s: failed to delete rule\n", __func__);
 			err_cmdu = agent_gen_profile2_error_code_cmdu(agent,
 				cmdu->origin,
 				TLV_PROFILE2_ERR_CODE_REASON_SPR_NOT_FOUND,
@@ -6217,13 +6212,13 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	int ret;
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
-		dbg("|%s:%d| response not from an active controller!\n",
-				__func__, __LINE__);
+		agnt_dbg(LOG_MLO, "%s: response not from an active controller!\n",
+				__func__);
 		return -1;
 	}
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_MLO, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6236,13 +6231,13 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 				a->ap_mld_cfg_sha256)) {
 		/* Proces ReConfiguration */
 		mlo_process_ap_mld_config(a, tv[AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX][0]->data);
-		dbg("%s: MLD configuration changed, schedule reconfig\n",
+		agnt_dbg(LOG_MLO, "%s: MLD configuration changed, schedule reconfig\n",
 		    __func__);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 		autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
 	} else {
-		dbg("%s: Skip AP MLD configuration TLV, no change\n",
+		agnt_dbg(LOG_MLO, "%s: Skip AP MLD configuration TLV, no change\n",
 			    __func__);
 	}
 
@@ -6265,7 +6260,7 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	if (ret != CMDU_DROP) {
 		ret = agent_send_cmdu(a, resp);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_MLO, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(resp));
 	}
 
@@ -6276,20 +6271,20 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 
 int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
-	trace("%s:--->\n", __func__);
+	agnt_trace(LOG_MLO, "%s:--->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	struct tlv *tv[BSTA_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
 	int ret;
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
-		dbg("|%s:%d| response not from an active controller!\n",
-				__func__, __LINE__);
+		agnt_dbg(LOG_MLO, "%s: response not from an active controller!\n",
+				__func__);
 		return -1;
 	}
 
 	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
+		agnt_dbg(LOG_MLO, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
 		    map_error, map_strerror(map_error));
 		return -1;
 	}
@@ -6312,14 +6307,14 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 			bstamld_teardown_band(a, band_all);
 		} else {
 			/* re-do all MLD configuration in case TLV has changed */
-			dbg("%s: MLD configuration changed, schedule reconfig\n",
+			agnt_dbg(LOG_MLO, "%s: MLD configuration changed, schedule reconfig\n",
 			    __func__);
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 		}
 		autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
 	} else {
-		dbg("%s: Skip BSTA MLD configuration TLV, no change\n",
+		agnt_dbg(LOG_MLO, "%s: Skip BSTA MLD configuration TLV, no change\n",
 			    __func__);
 	}
 
@@ -6335,7 +6330,7 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	if (ret != CMDU_DROP) {
 		ret = agent_send_cmdu(a, resp);
 	} else {
-		warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+		agnt_warn(LOG_MLO, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(resp));
 	}
 

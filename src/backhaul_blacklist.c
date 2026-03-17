@@ -154,9 +154,9 @@ bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 
 	if (!timestamp_expired(&a->eth_connect_t, 5000) ||
 	    !timestamp_expired(&a->backhaul_change_t, 5000)) {
-		dbg("|%s:%d| [bsta blacklist algo] Learning topology, " \
+		dbg("%s: [bsta blacklist algo] Learning topology, " \
 		    "discard topology response from port:%s\n",
-		    __func__, __LINE__, port);
+		    __func__, port);
 		return false;
 	}
 

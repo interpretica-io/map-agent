@@ -136,7 +136,7 @@ static uint8_t *dpp_frags_to_gas_response(struct agent *a, uint8_t dialog_token,
 	payload = dppfrag_defrag_payload(a, DPP_GAS_INITIAL_RESP_HEADER_LEN,
 		dialog_token, src, &payload_len);
 	if (!payload) {
-		err("%s: failed to concatenate payload\n", __func__);
+		agnt_err(LOG_DPP, "%s: failed to concatenate payload\n", __func__);
 		return NULL;
 	}
 
@@ -145,7 +145,7 @@ static uint8_t *dpp_frags_to_gas_response(struct agent *a, uint8_t dialog_token,
 			dialog_token, false, &conf_resp_len);
 	free(payload);
 	if (!conf_resp) {
-		err("%s: failed to compile gas initial response\n", __func__);
+		agnt_err(LOG_DPP, "%s: failed to compile gas initial response\n", __func__);
 		return NULL;
 	}
 
@@ -206,7 +206,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 				uint16_t conf_resp_len;
 				void *ev;
 
-				dbg("%s: ==> all fragments received (%u)\n",
+				agnt_dbg(LOG_DPP, "%s: ==> all fragments received (%u)\n",
 				    __func__, dialog_token);
 
 				f = dpp_get_config_resp(a, dialog_token,
@@ -243,7 +243,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 
 			dialog_token = *(frame + 2);
 			paylen = buf_get_le16(ptr);
-			dbg("%s: handling frametype:%d (length:%u, dialog:%u, gas_comeback_delay:%u)\n",__func__, frametype, framelen, dialog_token, paylen);
+			agnt_dbg(LOG_DPP, "%s: handling frametype:%d (length:%u, dialog:%u, gas_comeback_delay:%u)\n",__func__, frametype, framelen, dialog_token, paylen);
 			if (paylen > 0) {
 				struct dpp_frame *init_resp;
 				uint8_t *conf_resp;
@@ -260,7 +260,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 				if (!dppfrag_complete(a, dialog_token, src))
 					break;
 
-				dbg("%s: ==> all fragments received (%u)\n",
+				agnt_dbg(LOG_DPP, "%s: ==> all fragments received (%u)\n",
 				    __func__, dialog_token);
 
 				conf_resp = dpp_frags_to_gas_response(a,
@@ -288,7 +288,7 @@ void dpp_enrollee_rx_handler(struct agent *a, char *ifname, uint8_t *src,
 				f = dpp_get_config_resp(a, dialog_token,
 						src);
 				if (f || framelen < 500) {
-					dbg("%s: config_resp (dialog:%u) already cached\n", __func__, dialog_token);
+					agnt_dbg(LOG_DPP, "%s: config_resp (dialog:%u) already cached\n", __func__, dialog_token);
 					break;
 				}
 
@@ -316,15 +316,15 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 	int frametype = 0;
 	struct agent *a;
 
-	dbg("%s: ----->\n", __func__);
+	agnt_dbg(LOG_DPP, "%s: ----->\n", __func__);
 
 	a = dpp_get_ctx_private_data(dpp);
 	if (!a) {
-		dbg("%s: Error no private data!\n", __func__);
+		agnt_dbg(LOG_DPP, "%s: Error no private data!\n", __func__);
 		return -1;
 	}
 
-	dbg("%s: DPP_EVENT: event = %d smac = " MACFMT", frame = %p, len = %zu\n",
+	agnt_dbg(LOG_DPP, "%s: DPP_EVENT: event = %d smac = " MACFMT", frame = %p, len = %zu\n",
 		__func__, ev, MAC2STR(smac), frame, framelen);
 
 	switch (ev) {
@@ -335,23 +335,23 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 		UNUSED(peer);
 
 		if (!smac) {
-			err("%s: Error: smac = NULL\n", __func__);
+			agnt_err(LOG_DPP, "%s: Error: smac = NULL\n", __func__);
 			return -1;
 		}
 
 		if (!frame) {
-			err("%s: Error: frame = NULL\n", __func__);
+			agnt_err(LOG_DPP, "%s: Error: frame = NULL\n", __func__);
 			return -1;
 		}
 
 		if (!framelen) {
-			err("%s: Err: framelen = 0\n", __func__);
+			agnt_err(LOG_DPP, "%s: Err: framelen = 0\n", __func__);
 			return -1;
 		}
 
 		frametype = dpp_get_frame_type(frame + 1, framelen - 1);
 		if (frametype == 255) {
-			err("%s: Invalid frame type!\n", __func__);
+			agnt_err(LOG_DPP, "%s: Invalid frame type!\n", __func__);
 			return -1;
 		}
 
@@ -384,7 +384,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 	}
 	case DPP_EVENT_AUTHENTICATED: {
 		if (!smac) {
-			err("%s: Error: smac = NULL\n", __func__);
+			agnt_err(LOG_DPP, "%s: Error: smac = NULL\n", __func__);
 			return -1;
 		}
 
@@ -406,7 +406,7 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 		bool reload = false;
 		int i;
 
-		warn("DPP: PROVISIONED!\n");
+		agnt_warn(LOG_DPP, "DPP: PROVISIONED!\n");
 
 		for (i = 0; i < peer->e_req.num_bsta; i++) {
 			enum wifi_band band = dpp_chan_list_to_band(peer->e_req.blist[i].chan_list);
@@ -421,11 +421,11 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 			if (band == BAND_6)
 				bandnum = 6;
 
-			dbg("DPP: Trying to find creds for band:%d\n", bandnum);
+			agnt_dbg(LOG_DPP, "DPP: Trying to find creds for band:%d\n", bandnum);
 
 			conf = dpp_config_obj_get_netrole(peer, DPP_NETROLE_MAP_BH_STA, i);
 			if (!conf) {
-				err("DPP: Did not find conf obj for netrole %s\n",
+				agnt_err(LOG_DPP, "DPP: Did not find conf obj for netrole %s\n",
 					dpp_netrole_str(DPP_NETROLE_MAP_BH_STA));
 				continue;
 			}
