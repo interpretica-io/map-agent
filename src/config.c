@@ -2991,6 +2991,8 @@ static int agent_config_get_ap(struct agent_config *a,
 		AP_DISALLOW_ASSOC,
 #if (EASYMESH_VERSION >= 6)
 		AP_MLD_ID,
+		AP_HIDDEN,
+		AP_BSS_INDEX,
 #endif
 		NUM_POLICIES,
 	};
@@ -3012,6 +3014,8 @@ static int agent_config_get_ap(struct agent_config *a,
 		[AP_DISALLOW_ASSOC] = { .name = "disallow_assoc", .type = UCI_TYPE_STRING },
 #if (EASYMESH_VERSION >= 6)
 		[AP_MLD_ID] = { .name = "mld_id", .type = UCI_TYPE_STRING },
+		[AP_HIDDEN] = { .name = "hidden", .type = UCI_TYPE_STRING },
+		[AP_BSS_INDEX] = { .name = "bss_index", .type = UCI_TYPE_STRING },
 #endif
 	};
 	struct uci_option *tb[NUM_POLICIES];
@@ -3169,6 +3173,14 @@ static int agent_config_get_ap(struct agent_config *a,
 		ap->mld_id = atoi(tb[AP_MLD_ID]->v.string);
 	else
 		ap->mld_id = 0;
+
+	if (tb[AP_HIDDEN])
+		ap->hidden = !!atoi(tb[AP_HIDDEN]->v.string);
+
+	if (tb[AP_BSS_INDEX])
+		ap->bss_index = (uint8_t)atoi(tb[AP_BSS_INDEX]->v.string);
+	else
+		ap->bss_index = UINT8_MAX;
 #endif
 	return 0;
 }

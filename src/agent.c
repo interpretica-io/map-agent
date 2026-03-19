@@ -255,6 +255,21 @@ struct wifi_radio_element *agent_get_radio_with_ap(struct agent *a, uint8_t *bss
 	return NULL;
 }
 
+#if (EASYMESH_VERSION >= 6)
+struct netif_ap *agent_get_ap_by_bss_index(struct wifi_radio_element *re,
+		uint8_t bss_index)
+{
+	struct netif_ap *ap;
+
+	list_for_each_entry(ap, &re->aplist, list) {
+		if (ap->cfg && ap->cfg->bss_index == bss_index)
+			return ap;
+	}
+
+	return NULL;
+}
+#endif
+
 struct netif_ap *agent_get_ap_by_ifname(struct agent *a, const char *ifname)
 {
 	struct wifi_radio_element *re = NULL;

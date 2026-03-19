@@ -125,6 +125,8 @@ struct netif_apcfg {
 #endif
 #if (EASYMESH_VERSION >= 6)
 	uint8_t mld_id;
+	bool hidden;
+	uint8_t bss_index;
 #endif
 	/* int steer_policy; */
 

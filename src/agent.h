@@ -912,6 +912,7 @@ struct agent {
 	struct list_head apmldlist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
 	uint8_t bsta_mld_cfg_sha256[SHA256_LENGTH];
+	uint8_t bss_adv_cfg_sha256[SHA256_LENGTH];
 	struct bsta_mld *bstamld; /* not set if no bstamld configured */
 #endif
 };
@@ -1039,6 +1040,10 @@ struct wifi_radio_element *agent_get_radio_by_name(struct agent *a,
 
 struct netif_ap *netif_alloc_ap(struct agent *a, const char *ifname);
 struct netif_ap *agent_get_ap_by_ifname(struct agent *a, const char *ifname);
+#if (EASYMESH_VERSION >= 6)
+struct netif_ap *agent_get_ap_by_bss_index(struct wifi_radio_element *re,
+		uint8_t bss_index);
+#endif
 
 struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname);
 struct netif_wds *agent_get_wds_by_ifname(struct agent *a, const char *ifname);

@@ -43,7 +43,8 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 #if (EASYMESH_VERSION >= 6)
 		AP_MLD_CONFIG = 4,
 		BACKHAUL_STA_MLD_CONFIG = 5,
-		MAX_TLV_TYPES = 6
+		BSS_ADVANCED_CONFIG = 6,
+		MAX_TLV_TYPES = 7
 #else
 		MAX_TLV_TYPES = 4
 #endif
@@ -172,6 +173,18 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			diff |= DIFF_BSTA_MLD;
 		} else
 			agnt_dbg(LOG_APCFG, "%s: no change of BSTA MLD SHA256\n", __func__);
+	}
+
+	if (tlvs[BSS_ADVANCED_CONFIG][0]) {
+		bool bss_adv_updated = update_sha256_hash(
+				tlvs[BSS_ADVANCED_CONFIG][0]->data,
+				tlv_length(tlvs[BSS_ADVANCED_CONFIG][0]),
+				re->agent->bss_adv_cfg_sha256);
+		if (bss_adv_updated) {
+			agnt_dbg(LOG_APCFG, "%s: BSS Advanced Config SHA256 has changed\n", __func__);
+			diff |= DIFF_BSS_ADV_CONFIG;
+		} else
+			agnt_dbg(LOG_APCFG, "%s: no change of BSS Advanced Config SHA256\n", __func__);
 	}
 #endif
 	return diff;

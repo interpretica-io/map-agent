@@ -2349,6 +2349,78 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 	return 0;
 }
 #endif
+
+#if (EASYMESH_VERSION >= 6)
+static void agent_process_bss_advanced_config(struct agent *a,
+		const uint8_t *data, uint16_t len)
+{
+	const uint8_t *p = data;
+	const uint8_t *end = data + len;
+	uint8_t num_radio;
+	int r;
+
+	if (p >= end)
+		return;
+
+	num_radio = *p++;
+
+	for (r = 0; r < num_radio; r++) {
+		struct wifi_radio_element *re;
+		uint8_t ruid[6];
+		uint8_t num_bss;
+		int b;
+
+		if (p + 7 > end)
+			break;
+
+		memcpy(ruid, p, 6);
+		p += 6;
+		num_bss = *p++;
+
+		re = agent_get_radio(a, ruid);
+		if (!re) {
+			p += num_bss * sizeof(struct bss_adv_config_bss);
+			continue;
+		}
+
+		for (b = 0; b < num_bss; b++) {
+			const struct bss_adv_config_bss *bss_entry;
+			struct netif_ap *ap;
+
+			if (p + sizeof(*bss_entry) > end)
+				break;
+
+			bss_entry = (const struct bss_adv_config_bss *)p;
+			p += sizeof(*bss_entry);
+
+			ap = agent_get_ap_by_bss_index(re, bss_entry->bss_index);
+			if (!ap) {
+				agnt_warn(LOG_APCFG,
+					  "%s: no AP with bss_index %u on radio " MACFMT "\n",
+					  __func__, bss_entry->bss_index,
+					  MAC2STR(ruid));
+				continue;
+			}
+
+			ap->cfg->hidden =
+				!(bss_entry->flags & BSS_ADV_CONFIG_SSID_ADVERTISEMENT);
+
+			uci_set_wireless_interface_option("wireless",
+					"wifi-iface", "ifname", ap->ifname,
+					"hidden", ap->cfg->hidden ? "1" : "0");
+
+			uci_set_wireless_interface_option("mapagent",
+					"ap", "ifname", ap->ifname,
+					"hidden", ap->cfg->hidden ? "1" : "0");
+
+			agnt_dbg(LOG_APCFG, "%s: BSS " MACFMT " hidden=%d\n",
+				 __func__, MAC2STR(ap->bssid),
+				 ap->cfg->hidden);
+		}
+	}
+}
+#endif
+
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
@@ -2569,6 +2641,17 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		}
 #endif
 		ap->torndown = false;
+#if (EASYMESH_VERSION >= 6)
+		if (ap->cfg) {
+			char idx_str[4];
+
+			ap->cfg->bss_index = num;
+			snprintf(idx_str, sizeof(idx_str), "%u", num);
+			uci_set_wireless_interface_option("mapagent",
+					"ap", "ifname", ap->ifname,
+					"bss_index", idx_str);
+		}
+#endif
 		if (ext)
 			free(ext);
 		agent_free_wsc_vendor_ies(&exts);
@@ -2625,6 +2708,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		bstamld_teardown_band(a, radio->band);
 	}
 
+	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0])
+		agent_process_bss_advanced_config(a,
+				tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]));
 
 #endif
 
@@ -6247,6 +6334,11 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 
 		agent_process_eht_operations_tlv(a, p);
 	}
+
+	if (tv[AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX][0])
+		agent_process_bss_advanced_config(a,
+				tv[AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX][0]));
 
 	/* Generate AP MLD Configuration Response */
 	resp = agent_gen_ap_mld_configuration_response(a,

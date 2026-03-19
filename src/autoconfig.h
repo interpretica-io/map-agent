@@ -21,8 +21,9 @@ enum autocfg_diff {
 	DIFF_NONE     = 0,
 	DIFF_WSC_M2   = 1 << 0,
 #if (EASYMESH_VERSION >= 6)
-	DIFF_AP_MLD   = 1 << 1,
-	DIFF_BSTA_MLD = 1 << 2,
+	DIFF_AP_MLD        = 1 << 1,
+	DIFF_BSTA_MLD      = 1 << 2,
+	DIFF_BSS_ADV_CONFIG = 1 << 3,
 #endif
 	DIFF_ERR      = 255,
 };
