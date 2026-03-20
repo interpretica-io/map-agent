@@ -2407,11 +2407,11 @@ static void agent_process_bss_advanced_config(struct agent *a,
 
 			uci_set_wireless_interface_option("wireless",
 					"wifi-iface", "ifname", ap->ifname,
-					"hidden", ap->cfg->hidden ? "1" : "0");
+					"hidden", ap->cfg->hidden ? "1" : "");
 
 			uci_set_wireless_interface_option("mapagent",
 					"ap", "ifname", ap->ifname,
-					"hidden", ap->cfg->hidden ? "1" : "0");
+					"hidden", ap->cfg->hidden ? "1" : "");
 
 			agnt_dbg(LOG_APCFG, "%s: BSS " MACFMT " hidden=%d\n",
 				 __func__, MAC2STR(ap->bssid),
