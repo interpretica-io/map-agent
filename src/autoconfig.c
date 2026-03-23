@@ -178,15 +178,53 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 	}
 
 	if (tlvs[BSS_ADVANCED_CONFIG][0]) {
-		bool bss_adv_updated = update_sha256_hash(
-				tlvs[BSS_ADVANCED_CONFIG][0]->data,
-				tlv_length(tlvs[BSS_ADVANCED_CONFIG][0]),
-				re->agent->bss_adv_cfg_sha256);
-		if (bss_adv_updated) {
-			agnt_dbg(LOG_APCFG, "%s: BSS Advanced Config SHA256 has changed\n", __func__);
+		const uint8_t *p = tlvs[BSS_ADVANCED_CONFIG][0]->data;
+		const uint8_t *end = p + tlv_length(tlvs[BSS_ADVANCED_CONFIG][0]);
+		bool changed = false;
+		uint8_t num_radio;
+		int r;
+
+		if (p < end) {
+			num_radio = *p++;
+			for (r = 0; r < num_radio && !changed; r++) {
+				struct wifi_radio_element *r_el;
+				uint8_t ruid[6];
+				uint8_t num_bss;
+				int b;
+
+				if (p + 7 > end)
+					break;
+				memcpy(ruid, p, 6);
+				p += 6;
+				num_bss = *p++;
+
+				r_el = agent_get_radio(re->agent, ruid);
+				if (!r_el) {
+					p += num_bss * sizeof(struct bss_adv_config_bss);
+					continue;
+				}
+
+				for (b = 0; b < num_bss && !changed; b++) {
+					const struct bss_adv_config_bss *entry;
+					struct netif_ap *ap;
+
+					if (p + sizeof(*entry) > end)
+						break;
+					entry = (const struct bss_adv_config_bss *)p;
+					p += sizeof(*entry);
+
+					ap = agent_get_ap_by_bss_index(r_el, entry->bss_index);
+					if (!ap)
+						continue;
+
+					if (ap->cfg->hidden !=
+					    !(entry->flags & BSS_ADV_CONFIG_SSID_ADVERTISEMENT))
+						changed = true;
+				}
+			}
+		}
+		if (changed)
 			diff |= DIFF_BSS_ADV_CONFIG;
-		} else
-			agnt_dbg(LOG_APCFG, "%s: no change of BSS Advanced Config SHA256\n", __func__);
 	}
 #endif
 	return diff;
@@ -216,7 +254,6 @@ static const char *json_get_string(struct json_object *object, const char *key)
 enum autocfg_mld {
 	AP_MLD,
 	BSTA_MLD,
-	BSS_ADV_CFG,
 };
 
 static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
@@ -230,8 +267,7 @@ static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 	agnt_dbg(LOG_APCFG, "%s: file:%s\n", __func__, AUTOCFG_FILE);
 
 	strncpy(type_str,
-		(type == AP_MLD) ? "ap_mld_sha256" :
-		(type == BSTA_MLD) ? "bsta_mld_sha256" : "bss_adv_cfg_sha256",
+		(type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256",
 		sizeof(type_str) - 1);
 
 	/* Get the json object from the file */
@@ -276,8 +312,7 @@ static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 
 	agnt_dbg(LOG_APCFG, "%s: Wrote %s SHA256: %02x%02x%02x%02x%02x%02x... to file %s\n",
 		 __func__,
-		 (type == AP_MLD) ? "AP MLD" :
-		 (type == BSTA_MLD) ? "BSTA MLD" : "BSS Adv Cfg",
+		 (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
 		 sha256[0], sha256[1],
 		 sha256[2], sha256[3],
 		 sha256[4], sha256[5],
@@ -311,8 +346,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 
 	if (!tb[0]) {
 		agnt_dbg(LOG_APCFG, "%s: %s SHA256 key not found in %s\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" :
-			 (type == BSTA_MLD) ? "BSTA MLD" : "BSS Adv Cfg",
+			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
 			 AUTOCFG_FILE);
 		ret = -1;
 		goto free;
@@ -321,8 +355,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	sha256_str = blobmsg_get_string(tb[0]);
 	if (!sha256_str) {
 		agnt_err(LOG_APCFG, "%s: No valid %s SHA256\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" :
-			 (type == BSTA_MLD) ? "BSTA MLD" : "BSS Adv Cfg");
+			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD");
 		ret = -1;
 		goto free;
 	}
@@ -330,8 +363,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	blen = strlen(sha256_str) / 2;
 	if (blen > SHA256_LENGTH) {
 		agnt_err(LOG_APCFG, "%s: %s SHA256 too long\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" :
-			 (type == BSTA_MLD) ? "BSTA MLD" : "BSS Adv Cfg");
+			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD");
 		ret = -1;
 		goto free;
 	}
@@ -339,8 +371,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	strtob(sha256_str, blen, sha256_out);
 
 	agnt_dbg(LOG_APCFG, "%s: Read %s SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
-	    (type == AP_MLD) ? "AP MLD" :
-	    (type == BSTA_MLD) ? "BSTA MLD" : "BSS Adv Cfg",
+	    (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
 	    sha256_out[0], sha256_out[1],
 	    sha256_out[2], sha256_out[3],
 	    sha256_out[4], sha256_out[5]);
@@ -379,146 +410,6 @@ int autoconfig_bsta_mld_hash_from_file(uint8_t *sha256_out)
 	};
 
 	return get_mld_hash_from_file(sha256_out, BSTA_MLD, attr_bsta);
-}
-
-int autoconfig_bss_adv_cfg_hash_to_file(uint8_t *sha256)
-{
-	return autoconfig_mld_hash_to_file(sha256, BSS_ADV_CFG);
-}
-
-int autoconfig_bss_adv_cfg_hash_from_file(uint8_t *sha256_out)
-{
-	static const struct blobmsg_policy attr_bss[] = {
-		[0] = { .name = "bss_adv_cfg_sha256", .type = BLOBMSG_TYPE_STRING },
-	};
-
-	return get_mld_hash_from_file(sha256_out, BSS_ADV_CFG, attr_bss);
-}
-
-int autoconfig_gen_bss_adv_cfg_hash_from_uci(struct agent *a)
-{
-	uint8_t new_sha256[SHA256_LENGTH];
-	uint8_t zero_mac[6] = {0};
-	struct agent_config_radio *rcfg;
-	struct wifi_radio_element *re;
-	struct netif_ap *ap;
-	EVP_MD_CTX *ctx;
-	uint8_t *buf, *p;
-	size_t buf_size;
-	int num_radio = 0;
-	bool any_ap = false;
-
-	/* cfg.radiolist is in UCI config order, which matches the controller's
-	 * radiolist iteration order after it processes our capability report */
-	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
-		re = agent_get_radio_by_name(a, rcfg->name);
-		if (!re)
-			continue;
-		/* All radio MACs must be known; if any is still zero the
-		 * async status callback for that radio hasn't run yet */
-		if (!memcmp(re->macaddr, zero_mac, 6))
-			return -1;
-		num_radio++;
-		list_for_each_entry(ap, &re->aplist, list) {
-			if (ap->cfg)
-				any_ap = true;
-		}
-	}
-
-	if (!num_radio || !any_ap)
-		return -1;
-
-	/* 1 byte num_radio + per-radio: 6 (ruid) + 1 (num_bss) + n*sizeof(bss_adv_config_bss) */
-	buf_size = 1;
-	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
-		int n = 0;
-
-		re = agent_get_radio_by_name(a, rcfg->name);
-		if (!re)
-			continue;
-		list_for_each_entry(ap, &re->aplist, list) {
-			if (ap->cfg)
-				n++;
-		}
-		buf_size += 6 + 1 + n * sizeof(struct bss_adv_config_bss);
-	}
-
-	buf = calloc(1, buf_size);
-	if (!buf)
-		return -1;
-
-	p = buf;
-	*p++ = (uint8_t)num_radio;
-
-	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
-		struct netif_ap *sorted[16];
-		int n = 0, i, j;
-		uint8_t *num_bss_p;
-		uint8_t idx = 0;
-
-		re = agent_get_radio_by_name(a, rcfg->name);
-		if (!re)
-			continue;
-
-		list_for_each_entry(ap, &re->aplist, list) {
-			if (ap->cfg && n < 16)
-				sorted[n++] = ap;
-		}
-
-		/* Sort ascending by bss_index to match controller's AP ordering */
-		for (i = 1; i < n; i++) {
-			struct netif_ap *key = sorted[i];
-
-			for (j = i - 1; j >= 0 &&
-			     sorted[j]->cfg->bss_index > key->cfg->bss_index; j--)
-				sorted[j + 1] = sorted[j];
-			sorted[j + 1] = key;
-		}
-
-		memcpy(p, re->macaddr, 6);
-		p += 6;
-		num_bss_p = p++;
-
-		for (i = 0; i < n; i++) {
-			struct bss_adv_config_bss entry = {0};
-
-			/* bssid is always zero in the TLV — controller never sets it */
-			entry.bss_index = idx++;
-			entry.flags = sorted[i]->cfg->hidden ? 0 :
-					BSS_ADV_CONFIG_SSID_ADVERTISEMENT;
-			memcpy(p, &entry, sizeof(entry));
-			p += sizeof(entry);
-		}
-
-		*num_bss_p = (uint8_t)n;
-	}
-
-	ctx = EVP_MD_CTX_new();
-	if (!ctx) {
-		free(buf);
-		return -1;
-	}
-
-	if (!EVP_DigestInit_ex(ctx, EVP_sha256(), NULL) ||
-	    !EVP_DigestUpdate(ctx, buf, buf_size) ||
-	    !EVP_DigestFinal_ex(ctx, new_sha256, NULL)) {
-		EVP_MD_CTX_free(ctx);
-		free(buf);
-		return -1;
-	}
-
-	EVP_MD_CTX_free(ctx);
-	free(buf);
-
-	agnt_dbg(LOG_APCFG, "%s: pre-cooked BSS Advanced Config SHA256: "
-		 "%02x%02x%02x%02x%02x%02x...\n", __func__,
-		 new_sha256[0], new_sha256[1], new_sha256[2],
-		 new_sha256[3], new_sha256[4], new_sha256[5]);
-
-	memcpy(a->bss_adv_cfg_sha256, new_sha256, SHA256_LENGTH);
-	autoconfig_bss_adv_cfg_hash_to_file(new_sha256);
-
-	return 0;
 }
 #endif /* EASYMESH_VERSION >= 6 */
 

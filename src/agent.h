@@ -912,7 +912,6 @@ struct agent {
 	struct list_head apmldlist;
 	uint8_t ap_mld_cfg_sha256[SHA256_LENGTH];
 	uint8_t bsta_mld_cfg_sha256[SHA256_LENGTH];
-	uint8_t bss_adv_cfg_sha256[SHA256_LENGTH];
 	struct bsta_mld *bstamld; /* not set if no bstamld configured */
 #endif
 };

@@ -51,8 +51,5 @@ int autoconfig_ap_mld_hash_to_file(uint8_t *sha256);
 int autoconfig_ap_mld_hash_from_file(uint8_t *sha256_out);
 int autoconfig_bsta_mld_hash_to_file(uint8_t *sha256);
 int autoconfig_bsta_mld_hash_from_file(uint8_t *sha256_out);
-int autoconfig_bss_adv_cfg_hash_to_file(uint8_t *sha256);
-int autoconfig_bss_adv_cfg_hash_from_file(uint8_t *sha256_out);
-int autoconfig_gen_bss_adv_cfg_hash_from_uci(struct agent *a);
 #endif
 #endif

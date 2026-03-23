@@ -2467,19 +2467,10 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	if (!memcmp(new_sha256, radio->autconfig.sha256, SHA256_LENGTH))
 		autoconfig_gen_radio_hash_from_uci(radio);
-#if (EASYMESH_VERSION >= 6)
-	if (!memcmp(new_sha256, a->bss_adv_cfg_sha256, SHA256_LENGTH))
-		autoconfig_gen_bss_adv_cfg_hash_from_uci(a);
-#endif
 
 	diff = autoconfig_wsc_m2_diff(radio, tv,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
 				new_sha256);
-
-#if (EASYMESH_VERSION >= 6)
-	if (diff != DIFF_ERR)
-		autoconfig_bss_adv_cfg_hash_to_file(a->bss_adv_cfg_sha256);
-#endif
 
 	if (diff == DIFF_NONE || diff == DIFF_ERR) {
 		agnt_info(LOG_APCFG, "%s: The same config received, skip radio configuration for: " MACFMT "\n",

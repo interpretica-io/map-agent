@@ -3195,15 +3195,6 @@ static int agent_init_wifi_radios(struct agent *a)
 	}
 
 	agent_init_wsc_attributes(a);
-#if (EASYMESH_VERSION >= 6)
-	if (autoconfig_bss_adv_cfg_hash_from_file(a->bss_adv_cfg_sha256))
-		dbg("%s: BSS Adv Cfg SHA256 not in file, will detect on first M2\n", __func__);
-	else
-		dbg("%s: BSS Adv Cfg SHA256 loaded: %02x%02x%02x%02x%02x%02x...\n", __func__,
-		    a->bss_adv_cfg_sha256[0], a->bss_adv_cfg_sha256[1],
-		    a->bss_adv_cfg_sha256[2], a->bss_adv_cfg_sha256[3],
-		    a->bss_adv_cfg_sha256[4], a->bss_adv_cfg_sha256[5]);
-#endif
 	return ret;
 }
 
