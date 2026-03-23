@@ -473,6 +473,10 @@ static void async_radio_status_success(struct agent_async_request *req)
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *) req->ubus_req.priv;
 	struct agent *a = re->agent;
+	uint8_t zero_block[SHA256_LENGTH] = {0};
+
+	if (!memcmp(zero_block, re->autconfig.sha256, SHA256_LENGTH))
+		autoconfig_radio_hash_from_file(re->macaddr, re->autconfig.sha256);
 
 	a->band_pending_mask &= ~re->band;
 
@@ -3157,7 +3161,6 @@ static int agent_init_wifi_radios(struct agent *a)
 
 	a->band_pending_mask = 0;
 	list_for_each_entry(rcfg, &a->cfg.radiolist, list) {
-		uint8_t zero_block[SHA256_LENGTH] = {0};
 		struct wifi_radio_element *re;
 		char r_objname[32] = {0};
 
@@ -3182,10 +3185,6 @@ static int agent_init_wifi_radios(struct agent *a)
 		}
 
 		a->band_pending_mask |= rcfg->band;
-		if (!memcmp(zero_block, re->autconfig.sha256, SHA256_LENGTH)) {
-			if (autoconfig_radio_hash_from_file(re->macaddr, re->autconfig.sha256))
-				dbg("%s: Autoconfig SHA256 for radio %s is unset\n", __func__, re->name);
-		}
 
 		/* Get fresh opclass preferences after scan */
 		wifi_radio_update_opclass_preferences(a, re, 1);
@@ -3196,6 +3195,15 @@ static int agent_init_wifi_radios(struct agent *a)
 	}
 
 	agent_init_wsc_attributes(a);
+#if (EASYMESH_VERSION >= 6)
+	if (autoconfig_bss_adv_cfg_hash_from_file(a->bss_adv_cfg_sha256))
+		dbg("%s: BSS Adv Cfg SHA256 not in file, will detect on first M2\n", __func__);
+	else
+		dbg("%s: BSS Adv Cfg SHA256 loaded: %02x%02x%02x%02x%02x%02x...\n", __func__,
+		    a->bss_adv_cfg_sha256[0], a->bss_adv_cfg_sha256[1],
+		    a->bss_adv_cfg_sha256[2], a->bss_adv_cfg_sha256[3],
+		    a->bss_adv_cfg_sha256[4], a->bss_adv_cfg_sha256[5]);
+#endif
 	return ret;
 }
 

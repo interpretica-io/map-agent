@@ -2465,9 +2465,21 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 	agnt_dbg(LOG_APCFG, "%s: found radio = %s\n", __func__, radio->name);
 
+	if (!memcmp(new_sha256, radio->autconfig.sha256, SHA256_LENGTH))
+		autoconfig_gen_radio_hash_from_uci(radio);
+#if (EASYMESH_VERSION >= 6)
+	if (!memcmp(new_sha256, a->bss_adv_cfg_sha256, SHA256_LENGTH))
+		autoconfig_gen_bss_adv_cfg_hash_from_uci(a);
+#endif
+
 	diff = autoconfig_wsc_m2_diff(radio, tv,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
 				new_sha256);
+
+#if (EASYMESH_VERSION >= 6)
+	if (diff != DIFF_ERR)
+		autoconfig_bss_adv_cfg_hash_to_file(a->bss_adv_cfg_sha256);
+#endif
 
 	if (diff == DIFF_NONE || diff == DIFF_ERR) {
 		agnt_info(LOG_APCFG, "%s: The same config received, skip radio configuration for: " MACFMT "\n",
@@ -3259,10 +3271,10 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 			agent_fill_traffic_sep_policy(a, p);
-		} else {
+		} else if (agent_is_ts_enabled(a)) {
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		}
-	} else
+	} else if (agent_is_ts_enabled(a))
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	/* set reload timer */
@@ -6122,10 +6134,10 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 			agent_fill_traffic_sep_policy(a, ts_tlv);
-		} else {
+		} else if (agent_is_ts_enabled(a)) {
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		}
-	} else
+	} else if (agent_is_ts_enabled(a))
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
