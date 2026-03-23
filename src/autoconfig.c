@@ -105,7 +105,7 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 		if (ret)
 			goto error_cleanup;
 
-		if (!EVP_DigestUpdate(ctx, &wps_out, sizeof(wps_out))) {
+		if (!EVP_DigestUpdate(ctx, &wps_out, offsetof(struct wps_credential, uuid))) {
 			free(ext_out);
 			goto error_cleanup;
 		}
@@ -778,20 +778,7 @@ int autoconfig_gen_radio_hash_from_uci(struct wifi_radio_element *re)
 
 		wps_out.band = re->band;
 
-		strncpy(wps_out.manufacturer, re->agent->wscdev.manufacturer,
-			sizeof(wps_out.manufacturer) - 1);
-		strncpy(wps_out.model_name, re->agent->wscdev.model_name,
-			sizeof(wps_out.model_name) - 1);
-		strncpy(wps_out.device_name, re->agent->wscdev.device_name,
-			sizeof(wps_out.device_name) - 1);
-		strncpy(wps_out.model_number, re->agent->wscdev.model_number,
-			sizeof(wps_out.model_number) - 1);
-		strncpy(wps_out.serial_number, re->agent->wscdev.serial_number,
-			sizeof(wps_out.serial_number) - 1);
-		memcpy(wps_out.device_type, re->agent->wscdev.device_type,
-			sizeof(wps_out.device_type));
-
-		if (!EVP_DigestUpdate(ctx, &wps_out, sizeof(wps_out)))
+		if (!EVP_DigestUpdate(ctx, &wps_out, offsetof(struct wps_credential, uuid)))
 			goto error;
 	}
 
