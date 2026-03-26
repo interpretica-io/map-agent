@@ -1128,6 +1128,26 @@ bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8
 	return true;
 }
 
+bool wifi_opclass_id_channel_disallowed(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *chan;
+
+	entry = wifi_opclass_find_entry(opclass, id);
+	if (!entry)
+		return false;
+
+	chan = wifi_opclass_find_channel(entry, channel);
+	if (!chan)
+		return false;
+
+	if (((chan->preference & CHANNEL_PREF_MASK) >> 4) == 0 &&
+			(chan->preference & CHANNEL_PREF_REASON) != 0)
+		return true;
+
+	return false;
+}
+
 bool wifi_opclass_id_channel_available(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel)
 {
 	struct wifi_radio_opclass_entry *entry;
@@ -1459,7 +1479,9 @@ void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_r
 			channel = &entry->channel[j];
 
 			if (!wifi_opclass_id_channel_supported(in, entry->id, channel->channel))
-				channel->preference = 0x0;
+				channel->preference =
+						wifi_opclass_id_channel_disallowed(in, entry->id, channel->channel) ?
+							channel->preference : 0x00;
 		}
 	}
 }
@@ -1477,7 +1499,27 @@ void wifi_opclass_mark_unavailable(struct wifi_radio_opclass *out, struct wifi_r
 			channel = &entry->channel[j];
 
 			if (!wifi_opclass_id_channel_available(in, entry->id, channel->channel))
-				channel->preference = 0x0;
+				channel->preference =
+						wifi_opclass_id_channel_disallowed(in, entry->id, channel->channel) ?
+							channel->preference : 0x00;
+		}
+	}
+}
+
+void wifi_opclass_mark_disallowed(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *channel;
+	int i, j;
+
+	for (i = 0; i < out->entry_num; i++) {
+		entry = &out->entry[i];
+
+		for (j = 0; j < entry->channel_num; j++) {
+			channel = &entry->channel[j];
+
+			if (wifi_opclass_id_channel_disallowed(in, entry->id, channel->channel))
+				channel->preference = 0x01;
 		}
 	}
 }

@@ -3841,8 +3841,29 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 	/* Don't fail if all opclasses/channels with pref=0 */
 	if (!target_opclass || !target_channel) {
-		re->report_oper_channel = true;
-		goto exit;
+		/* If current channel is allowed, do nothing */
+		if (!wifi_opclass_id_channel_disallowed(&re->req_opclass,
+				re->current_opclass, re->current_channel)) {
+			re->report_oper_channel = true;
+			goto exit;
+		}
+
+		agnt_dbg(LOG_CHANNEL, "[%s] Current channel %u (opclass %u) is disallowed\n",
+				re->name, re->current_channel, re->current_opclass);
+
+		/* Update supported opclass/channels by excluding disallowed entries */
+		wifi_opclass_mark_disallowed(&re->opclass, &opclass);
+
+		/* Find best alternative based on supported opclasses */
+		ret = wifi_opclass_get_higest_preference(&re->opclass, re->current_bandwidth,
+							 &target_opclass,
+							 &target_channel);
+
+		if (!target_opclass || !target_channel) {
+			agnt_err(LOG_CHANNEL, "[%s] No alternative channel available; staying on current channel\n", re->name);
+			re->report_oper_channel = true;
+			goto exit;
+		}
 	}
 
 	if (ret) {
@@ -5411,6 +5432,9 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	/* Setup new results */
 	agnt_trace(LOG_CHANNEL, "[%s] update opclass preferences %d\n", re->name, opclass.entry_num);
 	memcpy(&re->opclass, &opclass, sizeof(opclass));
+
+	/* Update supported opclass/channels by excluding disallowed entries */
+	wifi_opclass_mark_disallowed(&re->opclass, &re->req_opclass);
 
 	if (!send_report)
 		return 0;

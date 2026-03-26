@@ -90,6 +90,7 @@ bool wifi_opclass_id_all_channels_supported(struct wifi_radio_opclass *opclass, 
 int wifi_opclass_id_num_channels_supported(struct wifi_radio_opclass *opclass, uint8_t id);
 int wifi_opclass_id_num_channels_unsupported(struct wifi_radio_opclass *opclass, uint8_t id);
 bool wifi_opclass_id_channel_supported(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel);
+bool wifi_opclass_id_channel_disallowed(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel);
 void wifi_opclass_id_set_preferences(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t preference);
 bool wifi_opclass_is_channel_supported(struct wifi_radio_opclass_channel *chan);
 int wifi_opclass_get_supported_channels(struct wifi_radio_opclass *opclass,
@@ -121,6 +122,7 @@ uint32_t wifi_opclass_channel_dfs_cac_time(struct wifi_radio_opclass_channel *ch
 uint32_t wifi_opclass_channel_dfs_nop_time(struct wifi_radio_opclass_channel *chan);
 void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 void wifi_opclass_mark_unavailable(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
+void wifi_opclass_mark_disallowed(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 int wifi_opclass_channels_operable(struct wifi_radio_opclass *opclass, int bandwidth);
 struct wifi_radio_opclass_channel *wifi_opclass_get_channel(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel);
 #endif /* _WIFI_RADIO_OPCLASS_H_ */
