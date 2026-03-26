@@ -1567,7 +1567,8 @@ reset() {
 	# wait up to 5s for all wifi interfaces to go down
 	for i in 1 2 3 4 5; do
 		for f in /sys/class/ieee80211/*/device/net/*/flags; do
-			[ -f "$f" ] && [ $(( $(cat "$f") & 1 )) -ne 0 ] && sleep 1 && continue 2
+			flags=$(cat "$f")
+			[ -n "$flags" ] && [ $(( $flags & 1 )) -ne 0 ] && sleep 1 && continue 2
 		done
 		break
 	done
