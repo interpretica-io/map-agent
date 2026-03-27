@@ -2671,11 +2671,11 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			a->reconfig_reason &= ~AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
 			agent_fill_traffic_sep_policy(a, tlv);
-		} else {
+		} else if (agent_is_ts_enabled(a)) {
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 		}
 
-	} else
+	} else if (agent_is_ts_enabled(a))
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	wifi_clean_torndown_ifaces_on_radio(a, radio);
