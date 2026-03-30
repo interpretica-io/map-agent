@@ -181,10 +181,11 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 		const uint8_t *p = tlvs[BSS_ADVANCED_CONFIG][0]->data;
 		const uint8_t *end = p + tlv_length(tlvs[BSS_ADVANCED_CONFIG][0]);
 		bool changed = false;
-		uint8_t num_radio;
-		int r;
 
 		if (p < end) {
+			uint8_t num_radio;
+			int r;
+
 			num_radio = *p++;
 			for (r = 0; r < num_radio && !changed; r++) {
 				struct wifi_radio_element *r_el;
