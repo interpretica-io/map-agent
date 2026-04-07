@@ -835,6 +835,8 @@ struct agent {
 	bool active_cntlr;
 	/* multiple controllers found in network */
 	bool multiple_cntlr;
+	/* timestamp of most recent secondary controller autoconfig */
+	struct timespec secondary_observed_time;
 	/* current autoconfig search interval - depends on state */
 	uint16_t autocfg_interval;
 
@@ -1010,7 +1012,7 @@ void agent_reload_local_cntlr(struct agent *a, bool on);
 void agent_disable_local_cntlr(struct agent *a);
 
 void agent_schedule_fh_disable(struct agent *a);
-void wifiagent_log_cntlrinfo(struct agent *a);
+void wifiagent_log_cntlrinfo(struct agent *a, uint8_t *secondary_almac);
 
 int wifi_clean_torndown_ifaces_on_radio(struct agent *a, struct wifi_radio_element *re);
 int wifi_clean_torndown_ifaces(struct agent *a);

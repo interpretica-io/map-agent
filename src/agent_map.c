@@ -1251,59 +1251,83 @@ int handle_link_metric_query(void *agent, struct cmdu_buff *rx_cmdu,
 #define CTRL_MAC_OLD		0
 #define CTRL_MAC_NEW		1
 
+static bool should_accept_controller(struct agent *a, uint8_t *origin)
+{
+	return !a->cntlr_select.local || !memcmp(origin, a->almac, 6);
+}
+
+static bool should_disable_local_controller(struct agent *a, uint8_t *origin)
+{
+	return is_local_cntlr_available() &&
+	       is_local_cntlr_running() &&
+	       memcmp(origin, a->almac, 6) &&
+	       should_accept_controller(a, origin);
+}
+
 static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 {
 	int ret = CTRL_MAC_OLD;
 	char mac_str[18] = {0};
+	bool current;
 
-	dbg("cntlr_almac " MACFMT " origin " MACFMT " self " MACFMT "\n",
-			MAC2STR(a->cntlr_almac),
-			MAC2STR(cmdu->origin),
-			MAC2STR(a->almac));
+	dbg("%s: cntlr_almac " MACFMT " origin " MACFMT " self " MACFMT "\n", __func__,
+	    MAC2STR(a->cntlr_almac), MAC2STR(cmdu->origin), MAC2STR(a->almac));
 
 	a->active_cntlr = true;
-	a->multiple_cntlr = false;
 
-	if (is_local_cntlr_available()
-			&& is_local_cntlr_running()
-			&& memcmp(cmdu->origin, a->almac, 6)) {
+	/* Determine if this message is from the current primary controller */
+	current = !hwaddr_is_zero(a->cntlr_almac) &&
+		  !memcmp(a->cntlr_almac, cmdu->origin, 6);
 
-		/* Local controller running and cmdu is not from self */
-
-		if (a->cntlr_select.local) {
-			/* Only notify multiple detected Controller to user.
-			 * Do not update the Controller-ID and the timestamp.
-			 */
-			a->multiple_cntlr = true;
-			wifiagent_log_cntlrinfo(a);
-			return CTRL_MAC_OLD;
-		} else {
-			/* If a MAP controller is running in its own device, and local = false,
-			 * then stop the local Controller once other is detected.
-			 */
-			agent_disable_local_cntlr(a);
-		}
-	}
-
-	/* Expect autoconfig from self if a primary cntlr runs on own device */
-	if (a->cntlr_select.local == false
-			|| !memcmp(cmdu->origin, a->almac, 6)) {
-
-		/* Update the Controller-ID and the last-seen timestamp. */
+	if (current)
 		timestamp_update(&a->observed_time);
+	else if (!hwaddr_is_zero(a->cntlr_almac))
+		timestamp_update(&a->secondary_observed_time);
 
-		/* if it is a new controller, update cntlr_almac and uci */
-		if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
-			memcpy(a->cntlr_almac, cmdu->origin, 6);
-			if (!hwaddr_ntoa(a->cntlr_almac, mac_str))
+	if (hwaddr_is_zero(a->cntlr_almac) ||
+			timestamp_expired(&a->observed_time,
+			(HEARTBEAT_AUTOCFG_INTERVAL + 10) * 1000)) {
+
+		/* No active primary - clear dual controller state */
+		a->multiple_cntlr = false;
+
+		if (should_accept_controller(a, cmdu->origin)) {
+			if (!hwaddr_ntoa(cmdu->origin, mac_str))
 				return CTRL_MAC_ERROR;
 
-			set_value_by_string("mapagent",
-					"agent",
-					"controller_macaddr",
-					mac_str, UCI_TYPE_STRING);
+			if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
+				memcpy(a->cntlr_almac, cmdu->origin, 6);
+				set_value_by_string("mapagent",
+						    "agent",
+						    "controller_macaddr",
+						    mac_str, UCI_TYPE_STRING);
+			}
 
+			timestamp_update(&a->observed_time);
+			wifiagent_log_cntlrinfo(a, NULL);
 			ret = CTRL_MAC_NEW;
+		}
+	} else {
+		/* Primary is active */
+		if (current) {
+			/* Message from current primary - check if secondary timed out */
+			if (a->multiple_cntlr &&
+			    timestamp_expired(&a->secondary_observed_time,
+					      (HEARTBEAT_AUTOCFG_INTERVAL + 10) * 1000)) {
+				a->multiple_cntlr = false;
+				wifiagent_log_cntlrinfo(a, NULL);
+			}
+		} else {
+			/* Message from different controller while primary is active */
+			if (should_disable_local_controller(a, cmdu->origin)) {
+				agent_disable_local_cntlr(a);
+			} else {
+				/* Dual controller detected - block configurations */
+				if (!a->multiple_cntlr) {
+					a->multiple_cntlr = true;
+					wifiagent_log_cntlrinfo(a, cmdu->origin);
+				}
+			}
 		}
 	}
 
@@ -1311,7 +1335,7 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 }
 
 #define MAX_IMMEDIATE_AUTOCFG_DELAY 3
-static void agent_trigger_immediate_autocfg(struct agent *a)
+static void agent_trigger_autocfg(struct agent *a)
 {
 	int remaining = timer_remaining_ms(&a->autocfg_dispatcher);
 
@@ -1402,12 +1426,12 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 				re->state = AUTOCFG_ACTIVE;
 
 			/* Report status of the new map controller to user */
-			wifiagent_log_cntlrinfo(a);
+			wifiagent_log_cntlrinfo(a, NULL);
 
 
-			agnt_dbg(LOG_APCFG, "%s: Triggering immediate "\
-				 "autoconfig search\n", __func__);
-			agent_trigger_immediate_autocfg(a);
+			agnt_dbg(LOG_APCFG, "|%s:%d| Triggering immediate "\
+				 "autoconfig search\n", __func__, __LINE__);
+			agent_trigger_autocfg(a);
 		} else {
 			re = NULL;
 			list_for_each_entry(re, &a->radiolist, list) {
@@ -1416,7 +1440,7 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 						 "not yet autoconfigured, "\
 						 "trigger new search\n",
 						__func__, re->name);
-					agent_trigger_immediate_autocfg(a);
+					agent_trigger_autocfg(a);
 					break;
 				}
 			}
@@ -1546,7 +1570,7 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 			r->state = AUTOCFG_ACTIVE;
 
 		/* report status of the new map controller to user */
-		wifiagent_log_cntlrinfo(a);
+		wifiagent_log_cntlrinfo(a, NULL);
 	}
 
 	if (re->state == AUTOCFG_ACTIVE) {
@@ -2437,6 +2461,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	int diff = DIFF_NONE;
 
 	agnt_trace(LOG_APCFG, "%s: --->\n", __func__);
+
+	if (a->multiple_cntlr) {
+		dbg("%s: Dual controllers detected - rejecting WSC M2 from " MACFMT "\n",
+		    __func__, MAC2STR(rx_cmdu->origin));
+		return -1;
+	}
 
 	if (memcmp(rx_cmdu->origin, a->cntlr_almac, 6)) {
 		agnt_dbg(LOG_APCFG, "%s: response not from an active controller!\n",
@@ -6325,6 +6355,12 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 	struct cmdu_buff *resp;
 	int ret;
 
+	if (a->multiple_cntlr) {
+		dbg("%s: Multiple controllers detected - rejecting AP MLD Config " \
+		    "Request from " MACFMT "\n", __func__, MAC2STR(cmdu->origin));
+		return -1;
+	}
+
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
 		agnt_dbg(LOG_MLO, "%s: response not from an active controller!\n",
 				__func__);
@@ -6395,6 +6431,12 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	struct tlv *tv[BSTA_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct cmdu_buff *resp;
 	int ret;
+
+	if (a->multiple_cntlr) {
+		dbg("%s: Dual controllers detected - rejecting BSTA MLD Config " \
+		    "Request from " MACFMT "\n", __func__, MAC2STR(cmdu->origin));
+		return -1;
+	}
 
 	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
 		agnt_dbg(LOG_MLO, "%s: response not from an active controller!\n",

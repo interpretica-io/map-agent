@@ -434,7 +434,7 @@ static void wifiagent_log_stainfo(struct agent *a, struct sta *s)
 }
 #endif
 
-void wifiagent_log_cntlrinfo(struct agent *a)
+void wifiagent_log_cntlrinfo(struct agent *a, uint8_t *secondary_almac)
 {
 	char ev[512] = {0};
 
@@ -443,15 +443,25 @@ void wifiagent_log_cntlrinfo(struct agent *a)
 	if (!a)
 		return;
 
-	sprintf(ev,
-		"{\"active_cntlr\":%u"
-		",\"cntlr_almac\":\""MACFMT"\""
-		",\"local_cntlr\":%u"
-		",\"multiple_cntlr_found\":%u}",
-		a->active_cntlr ? true : false,
-		MAC2STR(a->cntlr_almac),
-		is_local_cntlr_running() ? 1 : 0,
-		a->multiple_cntlr ? 1 : 0);
+	snprintf(ev, sizeof(ev),
+		 "{\"active_cntlr\":%u," \
+		 "\"cntlr_almac\":\""MACFMT"\"," \
+		 "\"local_cntlr\":%u," \
+		 "\"multiple_cntlr_found\":%u}",
+		 a->active_cntlr ? true : false,
+		 MAC2STR(a->cntlr_almac),
+		 is_local_cntlr_running() ? 1 : 0,
+		 a->multiple_cntlr ? 1 : 0);
+
+	if (secondary_almac) {
+		char sec[64] = {0};
+
+		snprintf(sec, sizeof(sec), ",\"secondary_cntlr_almac\":\""MACFMT"\"",
+			 MAC2STR(secondary_almac));
+		ev[strlen(ev) - 1] = '\0';
+		strncat(ev, sec, sizeof(ev) - strlen(ev) - 1);
+		strncat(ev, "}", sizeof(ev) - strlen(ev) - 1);
+	}
 
 	trace("cntlrinfo: %s\n", ev);
 	agent_notify_event(a, "map.agent", ev);
@@ -4341,7 +4351,7 @@ static void agent_start_controller_conditionally(struct agent *a)
 		/* Report controller absence to the user first time
 		 * it goes missing
 		 */
-		wifiagent_log_cntlrinfo(a);
+		wifiagent_log_cntlrinfo(a, NULL);
 	}
 
 	a->cntlr_miss_count = 0;
@@ -4354,6 +4364,13 @@ static void agent_dispatch_autoconfig(atimer_t *t)
 	struct wifi_radio_element *re = NULL;
 
 	agnt_trace(LOG_APCFG, "%s: Triggering AP-Autoconfig Search\n", __func__);
+
+	if (a->multiple_cntlr &&
+	    timestamp_expired(&a->secondary_observed_time,
+			      (HEARTBEAT_AUTOCFG_INTERVAL + 10) * 1000)) {
+		a->multiple_cntlr = false;
+		wifiagent_log_cntlrinfo(a, NULL);
+	}
 
 	agent_start_controller_conditionally(a);
 	a->autocfg_interval = a->cntlr_select.probe_int;
