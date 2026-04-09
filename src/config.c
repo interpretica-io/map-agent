@@ -1086,6 +1086,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	if (multi_ap == 0x01) {
 		set_value(ctx, pkg, section, "hidden", (cfg->hide_bbss ? "1" : ""), UCI_TYPE_STRING);
 		set_value(ctx, pkg, section, "max_inactivity", "10", UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "wds_sta", "1", UCI_TYPE_STRING);
 #if (EASYMESH_VERSION >= 6)
 		uci_set_wireless_interface_option("mapagent", "ap", "ifname", ifname,
 						  "hidden", cfg->hide_bbss ? "1" : "");
