@@ -955,8 +955,10 @@ static void process_sta_action_evt(struct agent *a,
 
 		cmdu = agent_gen_tunneled_msg(a, protocol, macaddr,
 				framelen, frame);
-		if (!cmdu)
+		if (!cmdu) {
+			free(frame);
 			return;
+		}
 
 		ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
 				cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
@@ -1296,8 +1298,6 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 
 				send_beacon_metrics_response(a, frame_ptr->src,
 						count, frame_ptr->u.rrm.tags, tags_len);
-
-				free(frame);
 			} else {
 				trace("%s: Action Frame is not a Radio Measurement Response\n",
 					__func__);
@@ -1305,6 +1305,7 @@ static int wifi_process_action_frame(struct agent *a, const char *framestr)
 		}
 	}
 
+	free(frame);
 	return 0;
 out_frame:
 	free(frame);
