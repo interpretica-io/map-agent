@@ -493,11 +493,12 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 			memcpy(s->macaddr, fr[i].macaddr, 6);
 			memcpy(s->bssid, ap->bssid, 6);
 			s->agent = a;
-			s->mode = fr[i].mode;
 			list_add_tail(&s->list, &ap->restrict_stalist);
 
 			timer_init(&s->restrict_timer, wifi_sta_restrict_timeout_cb);
 		}
+
+		s->mode = fr[i].mode;
 
 		/* Update validity timer */
 		if ((s->mode == ASSOC_CTRL_TIMED_BLOCK || s->mode == ASSOC_CTRL_BLOCK)) {
@@ -507,6 +508,8 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 				/* error */
 				continue;
 			}
+		} else if (s->mode == ASSOC_CTRL_INDEF_BLOCK) {
+			timer_del(&s->restrict_timer);
 		}
 
 		/* Update restriction file */
