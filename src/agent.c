@@ -513,6 +513,7 @@ static void async_radio_timeout(atimer_t *t)
 	dbg("%s: async cb timed out: %s\n", __func__, async_req->name);
 	list_del(&async_req->list);
 	free(async_req);
+	timer_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
 }
 
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr)
@@ -2989,6 +2990,14 @@ static void parse_radio(struct ubus_request *req, int type,
 	dbg("%s ---> %s\n", __func__, re->name);
 
 	blobmsg_parse(radio_attr, ARRAY_SIZE(radio_attr), tb, blob_data(msg), blob_len(msg));
+
+	if (!tb[1] || !tb[6] || !tb[7] || !tb[10]) {
+		struct agent *a = re->agent;
+
+		warn("%s: insufficient radio data (%s)\n", __func__, re->name);
+		timer_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
+		return;
+	}
 
 	if (tb[0])
 		re->enabled = blobmsg_get_bool(tb[0]);
