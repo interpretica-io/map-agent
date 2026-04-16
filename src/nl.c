@@ -521,6 +521,7 @@ void ts_configure_isolation(struct agent *a, bool add)
 	agnt_trace(LOG_TS, "%s--->Enter\n", __func__);
 	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
+	bool guest_isolated = false;
 
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		uint16_t vid;
@@ -534,15 +535,18 @@ void ts_configure_isolation(struct agent *a, bool add)
 		if (add)
 			isolate = (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid));
 
+		if (isolate)
+			guest_isolated = true;
+
 		if (a->cfg.brcm_setup) {
-			agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds %s %s wds+\n", (isolate ? "add" : "del"), apcfg->name);
-			runCmd("/lib/wifi/multiap ts isolate_wds %s %s wds+", (isolate ? "add" : "del"), apcfg->name);
+			agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_ap %s %s wds+\n", (isolate ? "add" : "del"), apcfg->name);
+			runCmd("/lib/wifi/multiap ts isolate_wds_to_ap %s %s wds+", (isolate ? "add" : "del"), apcfg->name);
 		} else {
 			struct netif_wds *wds = NULL;
 
 			list_for_each_entry(wds, &a->wdslist, list) {
-				agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds %s %s %s\n", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
+				agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_ap %s %s %s\n", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_wds_to_ap %s %s %s", (isolate ? "add" : "del"), apcfg->name, wds->ifname);
 			}
 		}
 
@@ -560,8 +564,45 @@ void ts_configure_isolation(struct agent *a, bool add)
 			continue;
 		}
 
-		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_ap %s: %u %d  %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
-		runCmd("/lib/wifi/multiap ts isolate_ap %s: %u %d %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_ap %s %u %d %d %s\n", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+		runCmd("/lib/wifi/multiap ts isolate_ap %s %u %d %d %s", (isolate ? "add" : "del"), ts->primary_vid, vid, band, apcfg->name);
+	}
+
+	/* Per-WDS port isolation (eth ports + same-WDS rule): managed once per
+	 * WDS interface, not once per (AP, WDS) pair, so that primary-VID AP
+	 * del calls cannot corrupt rules that belong to guest-VID APs.
+	 */
+	if (a->cfg.brcm_setup) {
+		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_mapports %s wds+\n",
+			 (guest_isolated ? "add" : "del"));
+		runCmd("/lib/wifi/multiap ts isolate_wds_to_mapports %s wds+",
+		       (guest_isolated ? "add" : "del"));
+		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_cross_wds %s wds+ wds+\n",
+			 (guest_isolated ? "add" : "del"));
+		runCmd("/lib/wifi/multiap ts isolate_cross_wds %s wds+ wds+",
+		       (guest_isolated ? "add" : "del"));
+	} else {
+		struct netif_wds *wds = NULL;
+
+		list_for_each_entry(wds, &a->wdslist, list) {
+			struct list_head *pos;
+
+			agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_mapports %s %s\n",
+				 (guest_isolated ? "add" : "del"), wds->ifname);
+			runCmd("/lib/wifi/multiap ts isolate_wds_to_mapports %s %s",
+			       (guest_isolated ? "add" : "del"), wds->ifname);
+
+			/* Cross-WDS isolation: prevent traffic between different WDS interfaces */
+			/* Start from wds's successor so each pair is visited once */
+			for (pos = wds->list.next; pos != &a->wdslist; pos = pos->next) {
+				struct netif_wds *peer_wds = list_entry(pos, struct netif_wds, list);
+
+				agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_cross_wds %s %s %s\n",
+					 (guest_isolated ? "add" : "del"), wds->ifname, peer_wds->ifname);
+				runCmd("/lib/wifi/multiap ts isolate_cross_wds %s %s %s",
+				       (guest_isolated ? "add" : "del"), wds->ifname, peer_wds->ifname);
+			}
+		}
 	}
 }
 

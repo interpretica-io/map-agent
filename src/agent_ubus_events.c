@@ -858,6 +858,7 @@ static void process_sta_wds_station_evt(struct agent *a,
 	char wdsname[16] = {0};
 	struct ts_context *ts = &a->ts;
 	struct wifi_radio_element *re = NULL;
+	bool guest_isolated = false;
 
 	if (a->cfg.brcm_setup)
 		return;
@@ -880,6 +881,7 @@ static void process_sta_wds_station_evt(struct agent *a,
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			uint16_t vid;
+			bool is_guest;
 
 			if (!ap->cfg)
 				continue;
@@ -888,10 +890,38 @@ static void process_sta_wds_station_evt(struct agent *a,
 			if (!is_vid_valid(vid))
 				vid = ts->primary_vid;
 
-			if (a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid)) {
-				dbg("/lib/wifi/multiap ts isolate_wds %s %s %s\n", (add ? "add" : "del"), ap->ifname, wdsname);
-				runCmd("/lib/wifi/multiap ts isolate_wds %s %s %s", (add ? "add" : "del"), ap->ifname, wdsname);
+			is_guest = a->cfg.guest_isolation && (vid != 1 && vid != ts->primary_vid);
+
+			if (!add || is_guest) {
+				agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_ap %s %s %s\n", (add ? "add" : "del"), ap->ifname, wdsname);
+				runCmd("/lib/wifi/multiap ts isolate_wds_to_ap %s %s %s", (add ? "add" : "del"), ap->ifname, wdsname);
+				if (add && is_guest)
+					guest_isolated = true;
 			}
+		}
+	}
+
+	/* Per-WDS port isolation (eth ports + same-WDS rule) for this WDS.
+	 * Called once here rather than once per AP to prevent primary-VID AP
+	 * del calls from corrupting rules shared by guest-VID APs.
+	 * Always attempt cleanup on removal regardless of current guest_isolation.
+	 */
+	if (!add || guest_isolated) {
+		struct netif_wds *wds = NULL;
+
+		agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_wds_to_mapports %s %s\n",
+		    (guest_isolated ? "add" : "del"), wdsname);
+		runCmd("/lib/wifi/multiap ts isolate_wds_to_mapports %s %s",
+		       (guest_isolated ? "add" : "del"), wdsname);
+
+		/* Cross-WDS isolation: add/remove rules between this WDS and all others. */
+		list_for_each_entry(wds, &a->wdslist, list) {
+			if (!strncmp(wds->ifname, wdsname, sizeof(wds->ifname) - 1))
+				continue;
+			agnt_dbg(LOG_TS, "/lib/wifi/multiap ts isolate_cross_wds %s %s %s\n",
+			    (add ? "add" : "del"), wdsname, wds->ifname);
+			runCmd("/lib/wifi/multiap ts isolate_cross_wds %s %s %s",
+			       (add ? "add" : "del"), wdsname, wds->ifname);
 		}
 	}
 }

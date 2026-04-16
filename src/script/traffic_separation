@@ -483,29 +483,39 @@ EOF
 		}
 	}
 
-	ts_isolate_wds() {
+	ts_isolate_wds_to_ap() {
 		local action=$1 # add/del
 		local ifname=$2 # guest fbss name
 		local wds=$3 # 4addr interface name or prefix+
-		local br_dev="${AL_BRIDGE/-/_}"
-		local map_ports="$(map_get_ports)"
-		local all_ports=$(uci -q get network.${br_dev}.ports)
 
 		[ -z "$wds" -o -z "$ifname" ] && return
 
 		ebtables -D FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
 		ebtables -D FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
-		ebtables -D FORWARD -i $wds -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+
+		[ "$action" != "add" ] && return
+
+		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
+		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
+	}
+
+	ts_isolate_wds_to_mapports() {
+		local action=$1 # add/del
+		local wds=$2    # 4addr interface name or prefix+
+		local br_dev="${AL_BRIDGE/-/_}"
+		local map_ports="$(map_get_ports)"
+		local all_ports=$(uci -q get network.${br_dev}.ports)
+
+		[ -z "$wds" ] && return
 
 		# must not drop traffic to upstream
 		json_load_file "$MAP_BH_FILE" 2>/dev/null
 		json_get_var bk_ifname ifname
 		json_cleanup
 
-		# isolate eth map ports
 		for port in $all_ports ; do
 			ebtables -D FORWARD -i $wds -o $port -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
-			ebtables -D FORWARD -i $port -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP  > /dev/null 2>&1
+			ebtables -D FORWARD -i $port -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 		done
 
 		[ "$action" != "add" ] && return
@@ -515,11 +525,24 @@ EOF
 			ebtables -A FORWARD -i $wds -o $port -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 			ebtables -A FORWARD -i $port -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
 		done
-
-		ebtables -A FORWARD -i $ifname -o $wds -j DROP > /dev/null 2>&1
-		ebtables -A FORWARD -i $wds -o $ifname -j DROP > /dev/null 2>&1
-		ebtables -A FORWARD -i $wds -o $wds -p 802_1Q --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
         }
+
+	ts_isolate_cross_wds() {
+		local action=$1 # add/del
+		local wds1=$2
+		local wds2=$3
+
+		[ -z "$wds1" -o -z "$wds2" ] && return
+		[ "$wds1" = "$wds2" ] && [ "${wds1%+}" = "$wds1" ] && return
+
+		ebtables -D FORWARD -p 802_1Q -i $wds1 -o $wds2 --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+		[ "$wds1" != "$wds2" ] && ebtables -D FORWARD -p 802_1Q -i $wds2 -o $wds1 --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+
+		[ "$action" != "add" ] && return
+
+		ebtables -A FORWARD -p 802_1Q -i $wds1 -o $wds2 --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+		[ "$wds1" != "$wds2" ] && ebtables -A FORWARD -p 802_1Q -i $wds2 -o $wds1 --vlan-id ! $PRIMARY_VID -j DROP > /dev/null 2>&1
+	}
 
 	ts_isolate_ap() {
 		ts_isolate_radio() {
@@ -592,7 +615,9 @@ EOF
 		reload) ts_dbg "reload $@"; ts_reload $@;;
 		cleanup) ts_dbg "cleanup $@"; ts_cleanup $@;;
 		isolate_ap) ts_dbg "isolate_ap $@"; ts_isolate_ap $@;;
-		isolate_wds) ts_dbg "isolate_wds $@"; ts_isolate_wds $@;;
+		isolate_wds_to_ap) ts_dbg "isolate_wds_to_ap $@"; ts_isolate_wds_to_ap $@;;
+		isolate_wds_to_mapports) ts_dbg "isolate_wds_to_mapports $@"; ts_isolate_wds_to_mapports $@;;
+		isolate_cross_wds) ts_dbg "isolate_cross_wds $@"; ts_isolate_cross_wds $@;;
 		--help|help) ts_usage;;
 		*) ts_usage; exit 1;;
 	esac
