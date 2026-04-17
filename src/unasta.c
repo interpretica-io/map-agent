@@ -110,6 +110,7 @@ int radio_free_unassoc_sta(struct wifi_radio_element *re, uint8_t *sta)
 static int agent_del_unassoc_sta_radio(struct wifi_radio_element *re, uint8_t *macaddr)
 {
 	struct wifi_unassoc_sta_element *usta;
+	char mon_ifname[16];
 	int ret = -1;
 
 	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0)
@@ -119,10 +120,12 @@ static int agent_del_unassoc_sta_radio(struct wifi_radio_element *re, uint8_t *m
 	if (!usta)
 		return -1;
 
-	/* Remove the STA from the list */
+	/* Snapshot ifname before freeing usta */
+	snprintf(mon_ifname, sizeof(mon_ifname), "%s", usta->mon_ifname);
+
 	if (!radio_free_unassoc_sta(re, macaddr)) {
 		/* Call driver's 'del' api */
-		ret = wifi_monitor_sta_del(usta->mon_ifname, macaddr);
+		ret = wifi_monitor_sta_del(mon_ifname, macaddr);
 	}
 
 	return ret;
