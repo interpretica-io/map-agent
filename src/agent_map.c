@@ -2450,6 +2450,93 @@ static void agent_process_bss_advanced_config(struct agent *a,
 		}
 	}
 }
+
+static void agent_process_rsn_parameters_config(struct agent *a,
+						const uint8_t *data,
+						uint16_t len)
+{
+	const uint8_t *p = data;
+	const uint8_t *end = data + len;
+	uint8_t num_radio;
+	int r;
+
+	if (p >= end)
+		return;
+
+	num_radio = *p++;
+
+	for (r = 0; r < num_radio; r++) {
+		struct wifi_radio_element *re;
+		uint8_t ruid[6];
+		uint8_t num_bss;
+		int b;
+
+		if (p + 7 > end)
+			break;
+
+		memcpy(ruid, p, 6);
+		p += 6;
+		num_bss = *p++;
+
+		re = agent_get_radio(a, ruid);
+
+		for (b = 0; b < num_bss; b++) {
+			uint8_t bssid[6] = {0};
+			struct netif_ap *ap;
+			uint8_t bss_index;
+			uint16_t ielen;
+
+			if (p + 9 > end)	/* bssid(6) + bss_index(1) + ielen(2) */
+				break;
+
+			memcpy(bssid, p, 6);
+			p += 6;
+			bss_index = *p++;
+			ielen = buf_get_be16(p);
+			p += 2;
+
+			if (p + ielen + 16 > end)
+				break;
+
+			if (!re) {
+				p += ielen + 16;
+				continue;
+			}
+
+			ap = agent_get_ap_by_bss_index(re, bss_index);
+			if (ap && ap->ifname[0]) {
+				char encstr[64] = {};
+
+				if (!wifi_get_section_option("wireless", "wifi-iface",
+							     "ifname", ap->ifname,
+							     "encryption", encstr,
+							     sizeof(encstr))) {
+					if (!strncmp(encstr, "invalid", 7)) {
+						/* find+replace encryption "invalid" -> "owe" */
+						uci_set_wireless_interface_option("wireless",
+										  "wifi-iface", "ifname", ap->ifname,
+										  "encryption", "owe");
+
+						uci_set_wireless_interface_option("wireless",
+										  "wifi-iface", "ifname", ap->ifname,
+										  "ieee80211w", "2");
+
+						uci_set_wireless_interface_option("mapagent",
+										  "ap", "ifname", ap->ifname,
+										  "encryption", "owe");
+
+						agnt_dbg(LOG_APCFG,
+							 "%s: BSS index %u on radio " MACFMT
+							 " set encryption=owe (RSN IE len=%u)\n",
+							 __func__, bss_index, MAC2STR(ruid), ielen);
+					}
+				}
+			}
+
+			p += ielen + 16;	/* ie[] + rsvd1[16] */
+		}
+	}
+}
 #endif
 
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
@@ -2490,7 +2577,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	wsc_mtype = wsc_get_message_type(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]->data,
 					 tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_WSC_IDX][0]));
 	if (wsc_mtype != WPS_M2) {
-		agnt_dbg(LOG_APCFG, "%s: WSC msg not M2, drop\n", __func__);
+		agnt_dbg(LOG_APCFG, "%s: Recvd WSC msg (type %d) not M2, drop\n", __func__, wsc_mtype);
                 return -1;
         }
 
@@ -2753,6 +2840,12 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]->data,
 				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]));
 
+	if (tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]) {
+		agnt_dbg(LOG_APCFG, "%s: Recvd RSN Params config TLV\n", __func__);
+		agent_process_rsn_parameters_config(a,
+						    tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]->data,
+						    tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]));
+	}
 #endif
 
 	agnt_dbg(LOG_APCFG, "%s: radio (%s) was configured! Apply heartbeat for this radio\n",

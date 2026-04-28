@@ -214,6 +214,7 @@ int agent_gen_ap_caps(struct agent *a,
 	data->cap |= UNASSOC_STA_REPORTING_ONCHAN;
 	if (a->cfg.off_channel_monitor)
 		data->cap |= UNASSOC_STA_REPORTING_OFFCHAN;
+	data->cap |= RSN_OVERRIDING;
 
 	ret = cmdu_put_tlv(cmdu, t);
 	if (ret) {

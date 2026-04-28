@@ -48,6 +48,9 @@
 #define WPS_AUTH_WPA2PSK       (0x0020)
 #define WPS_AUTH_SAE           (0x0040)
 #define WPS_AUTH_WPA3_T        (WPS_AUTH_WPA2PSK | WPS_AUTH_SAE)
+#define WPS_AUTH_DPP           (0x0080)
+#define WPS_AUTH_SAE_AKM24     (0x0100)
+#define WPS_AUTH_INVALID       (0x0200) /* provided by RSN params config */
 
 #define ATTR_ENCR_TYPE_FLAGS   (0x1010)
 #define WPS_ENCR_NONE          (0x0001)
@@ -560,6 +563,8 @@ uint16_t get_encryption(char *sec)
 		enc |= WPS_AUTH_WPA2;
 	} else if (!strncmp(sec, "wpa", 3)) {
 		enc |= WPS_AUTH_WPA;
+	} else if (!strncmp(sec, "owe", 3)) {
+		enc |= WPS_AUTH_INVALID;
 	} else if (!strncmp(sec, "none", 4) || !strncmp(sec, "open", 4)) {
 		enc |= WPS_AUTH_OPEN;
 	}
@@ -599,6 +604,8 @@ bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
 	} else if (auth_type & WPS_AUTH_WPA2) {
 		strncat(encrypt_val, "wpa2", elen);
 		*mfp = 0;
+	} else if (auth_type & WPS_AUTH_INVALID) {
+		strncat(encrypt_val, "invalid", elen);	/* update from 'RSN Parameters Config TLV' */
 	} else if (auth_type & WPS_AUTH_OPEN) {
 		strncat(encrypt_val, "none", elen);
 	} else
@@ -909,14 +916,14 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	memcpy(ssid, out->ssid, out->ssidlen);
 	memcpy(network_key, out->key, out->keylen);
 
-	dbg("Applying WSC configuration (%s):\n", ifname);
-	dbg("  - SSID            : %s\n", ssid);
-	dbg("  - AUTH_TYPE       : 0x%04x\n", out->auth_type);
-	dbg("  - ENCRYPTION_TYPE : 0x%04x\n", out->enc_type);
-	dbg("  - NETWORK_KEY     : %s\n", network_key);
-	dbg("  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
-	dbg("  - BAND            : %s\n", band_str);
-	dbg("  - ENABLED        : %d\n", exts->enabled);
+	agnt_dbg(LOG_APCFG, "Applying WSC configuration (%s):\n", ifname);
+	agnt_dbg(LOG_APCFG, "  - SSID            : %s\n", ssid);
+	agnt_dbg(LOG_APCFG, "  - AUTH_TYPE       : 0x%04x\n", out->auth_type);
+	agnt_dbg(LOG_APCFG, "  - ENCRYPTION_TYPE : 0x%04x\n", out->enc_type);
+	agnt_dbg(LOG_APCFG, "  - NETWORK_KEY     : %s\n", network_key);
+	agnt_dbg(LOG_APCFG, "  - MAPIE_EXTENSION : 0x%02x\n", out->mapie);
+	agnt_dbg(LOG_APCFG, "  - BAND            : %s\n", band_str);
+	agnt_dbg(LOG_APCFG, "  - ENABLED        : %d\n", exts->enabled);
 
 	multi_ap |= (BIT1(5, out->mapie) << 1);
 	multi_ap |= BIT1(6, out->mapie);
@@ -930,7 +937,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 	if (!get_encryption_value(out->auth_type, out->enc_type,
 			auth_type_str, 20, &mfp)) {
-		info("Unsupported encryption or cipher received!!\n");
+		agnt_dbg(LOG_APCFG, "Unsupported encryption '%s' or cipher received!!\n", auth_type_str);
 		return NULL;
 	}
 
@@ -938,7 +945,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	if (!ap) {
 		ap = create_fronthaul_iface_config(cfg, ifname);
 		if (!ap) {
-			warn("%s: OOM!\n", __func__);
+			agnt_warn(LOG_APCFG, "%s: OOM! Failed to create 'ap' interface\n", __func__);
 			return NULL;
 		}
 	}
@@ -957,7 +964,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	if (!section) {
 		section = config_add_section(ctx, pkg, UCI_AGENT, UCI_AP_AGENT, NULL, "ifname", ifname);
 		if (!section) {
-			warn("%s: failed to add ap section for ifname:%s\n", __func__, ifname);
+			agnt_warn(LOG_APCFG, "%s: failed to add ap section for ifname:%s\n", __func__, ifname);
 			goto out;
 		}
 	}
@@ -1049,7 +1056,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 		section = config_add_section(ctx, pkg, UCI_WIRELESS, UCI_WLAN_IFACE, section_name, "ifname", ifname);
 		if (!section) {
-			warn("%s: failed to add ap section for ifname:%s\n", __func__, ifname);
+			agnt_warn(LOG_APCFG, "%s: failed to add ap section for ifname:%s\n", __func__, ifname);
 			goto out;
 		}
 
@@ -2731,6 +2738,8 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 					n->encryption |= WPS_AUTH_WPA;
 				} else if (!strcmp(xi->name, "wpa2")) {
 					n->encryption |= WPS_AUTH_WPA2;
+				} else if (!strcmp(xi->name, "owe")) {
+					n->encryption |= WPS_AUTH_INVALID;
 				}
 			}
 		} else {
@@ -2740,6 +2749,9 @@ static int agent_config_get_wifi_radio(struct agent_config *a,
 			n->encryption |= WPS_AUTH_WPA;
 			n->encryption |= WPS_AUTH_WPA2;
 			n->encryption |= WPS_AUTH_WPAPSK;
+			n->encryption |= WPS_AUTH_DPP;
+			n->encryption |= WPS_AUTH_SAE_AKM24;
+			n->encryption |= WPS_AUTH_INVALID;
 		}
 
 		if (tb[WIFI_RADIO_DEDICATED]) {

@@ -48,8 +48,8 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 		AP_MLD_CONFIG = 4,
 		BACKHAUL_STA_MLD_CONFIG = 5,
 		BSS_ADVANCED_CONFIG = 6,
-		RSN_PARAMETERS_CONFIG = 7,
-		MAX_TLV_TYPES = 8
+		RSN_PARAMS_CONFIG = 7,
+		MAX_TLV_TYPES = 8,
 #else
 		MAX_TLV_TYPES = 4
 #endif
