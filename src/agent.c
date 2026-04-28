@@ -4788,6 +4788,7 @@ int agent_subscribe_for_cmdus(struct agent *a)
 #if (EASYMESH_VERSION >= 6)
 			CMDU_AP_MLD_CONFIG_REQUEST,
 			CMDU_BSTA_MLD_CONFIG_REQUEST,
+			CMDU_BSS_CONFIG_EXTENDED_REQUEST,
 #endif
 			-1);
 

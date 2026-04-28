@@ -224,6 +224,8 @@ int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
 				     struct sta *s);
 int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 					struct sta_mld *s);
+int agent_gen_bss_advanced_config(struct agent *a, struct cmdu_buff *frm);
+int agent_gen_rsn_parameters_config(struct agent *a, struct cmdu_buff *frm);
 #endif
 
 #endif /* MAPAGENT_TLV_H */

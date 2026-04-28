@@ -2919,16 +2919,43 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		bstamld_teardown_band(a, radio->band);
 	}
 
-	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0])
-		agent_process_bss_advanced_config(a,
-				tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]->data,
-				tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]));
+	{
+		bool include_bss_adv = false;
+		bool include_rsn = false;
 
-	if (tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]) {
-		agnt_dbg(LOG_APCFG, "%s: Recvd RSN Params config TLV\n", __func__);
-		agent_process_rsn_parameters_config(a,
-						    tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]->data,
-						    tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]));
+		if (tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]) {
+			agent_process_bss_advanced_config(a,
+					tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]->data,
+					tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_BSS_ADVANCED_CONFIG_IDX][0]));
+			include_bss_adv = true;
+		}
+
+		if (tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]) {
+			agnt_dbg(LOG_APCFG, "%s: Recvd RSN Params config TLV\n", __func__);
+			agent_process_rsn_parameters_config(a,
+							    tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]->data,
+							    tlv_length(tv[AP_AUTOCONFIGURATION_WSC_M2_RSN_PARAMETERS_CONFIG_IDX][0]));
+			include_rsn = true;
+		}
+
+		if (include_rsn || include_bss_adv) {
+			struct cmdu_buff *report;
+			int hret;
+
+			report = agent_gen_bss_config_extended_report(a, rx_cmdu->origin, 0, include_rsn, include_bss_adv);
+			if (report) {
+				hret = CMDU_HOOK(a, cmdu_get_type(report), cmdu_get_mid(report), report->origin,
+						report->cdata, cmdu_size(report), CMDU_PRE_TX);
+				if (hret != CMDU_DROP)
+					agent_send_cmdu(a, report);
+				else
+					agnt_warn(LOG_APCFG,
+						  "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+						  __func__, cmdu_get_type(report));
+
+				cmdu_free(report);
+			}
+		}
 	}
 #endif
 
@@ -6586,6 +6613,11 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 		agent_process_eht_operations_tlv(a, p);
 	}
 
+	if (tv[AP_MLD_CONFIG_REQUEST_RSN_PARAMETERS_CONFIG_IDX][0])
+		agent_process_rsn_parameters_config(a,
+				tv[AP_MLD_CONFIG_REQUEST_RSN_PARAMETERS_CONFIG_IDX][0]->data,
+				tlv_length(tv[AP_MLD_CONFIG_REQUEST_RSN_PARAMETERS_CONFIG_IDX][0]));
+
 	if (tv[AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX][0])
 		agent_process_bss_advanced_config(a,
 				tv[AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX][0]->data,
@@ -6687,6 +6719,67 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 
 	return ret;
 }
+
+int handle_bss_config_extended_request(void *agent, struct cmdu_buff *cmdu, struct node *n)
+{
+	agnt_trace(LOG_APCFG, "%s:--->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[BSS_CFG_EXT_REQ_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
+	struct cmdu_buff *resp;
+	bool include_bss_adv = false;
+	bool include_rsn = false;
+	int ret;
+
+	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		agnt_dbg(LOG_APCFG, "%s: not from active controller\n",
+				__func__);
+		return -1;
+	}
+
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		agnt_dbg(LOG_APCFG,
+			 "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n",
+			 __func__, map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
+
+	if (tv[BSS_CFG_EXT_REQ_RSN_PARAMS_CONFIG_IDX][0]) {
+		agent_process_rsn_parameters_config(a,
+			tv[BSS_CFG_EXT_REQ_RSN_PARAMS_CONFIG_IDX][0]->data,
+			tlv_length(tv[BSS_CFG_EXT_REQ_RSN_PARAMS_CONFIG_IDX][0]));
+		include_rsn = true;
+	}
+
+	if (tv[BSS_CFG_EXT_REQ_BSS_ADVANCED_CONFIG_IDX][0]) {
+		agent_process_bss_advanced_config(a,
+			tv[BSS_CFG_EXT_REQ_BSS_ADVANCED_CONFIG_IDX][0]->data,
+			tlv_length(tv[BSS_CFG_EXT_REQ_BSS_ADVANCED_CONFIG_IDX][0]));
+		include_bss_adv = true;
+	}
+
+	resp = agent_gen_bss_config_extended_report(a, cmdu->origin,
+						    cmdu_get_mid(cmdu),
+						    include_rsn,
+						    include_bss_adv);
+	if (!resp)
+		return -1;
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP) {
+		ret = agent_send_cmdu(a, resp);
+	} else {
+		agnt_warn(LOG_APCFG, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
+			  __func__, cmdu_get_type(resp));
+	}
+
+	cmdu_free(resp);
+
+	return ret;
+}
 #endif
 
 /* Cmdu handlers commented out in the following two tables should be
@@ -6776,6 +6869,7 @@ static const map_cmdu_handler_t agent_mapftable[CMDU_TYPE_MAP_NUM] = {
 #if (EASYMESH_VERSION >= 6)
 	[0x44] = handle_ap_mld_config_request,
 	[0x46] = handle_bsta_mld_config_request,
+	[0x4c] = handle_bss_config_extended_request,
 #endif
 #endif
 };

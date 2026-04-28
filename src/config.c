@@ -586,7 +586,7 @@ int default_cipher_suites_from_encryption(uint16_t encryption, uint8_t *buf, int
 	return n;
 }
 
-uint16_t get_encryption(char *sec)
+uint16_t get_encryption(const char *sec)
 {
 	uint16_t enc = 0;
 

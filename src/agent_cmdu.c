@@ -2267,5 +2267,35 @@ out:
 	cmdu_free(resp);
 	return NULL;
 }
+
+struct cmdu_buff *agent_gen_bss_config_extended_report(struct agent *a,
+						uint8_t *origin, uint16_t mid,
+						bool include_rsn,
+						bool include_bss_adv)
+{
+	struct cmdu_buff *resp;
+
+	resp = cmdu_alloc_simple(CMDU_BSS_CONFIG_EXTENDED_REPORT, &mid);
+	if (!resp) {
+		agnt_dbg(LOG_APCFG, "%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(resp->origin, origin, 6);
+	cmdu_set_mid(resp, mid);
+
+	if (include_rsn && agent_gen_rsn_parameters_config(a, resp))
+		goto out;
+
+	if (include_bss_adv && agent_gen_bss_advanced_config(a, resp))
+		goto out;
+
+	cmdu_put_eom(resp);
+	return resp;
+out:
+	agnt_trace(LOG_APCFG, "%s: cmdu gen error\n", __func__);
+	cmdu_free(resp);
+	return NULL;
+}
 #endif // EASYMESH_VERSION >= 6
 

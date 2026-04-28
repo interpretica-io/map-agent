@@ -494,6 +494,7 @@ enum dpp_cce_indication_tlvs_order {
 enum cmdu_ap_mld_config_request_tlvs_order {
 	AP_MLD_CONFIG_REQUEST_AP_MLD_CONFIG_IDX = 0,
 	AP_MLD_CONFIG_REQUEST_EHT_OPERATIONS_IDX,
+	AP_MLD_CONFIG_REQUEST_RSN_PARAMETERS_CONFIG_IDX,
 	AP_MLD_CONFIG_REQUEST_BSS_ADVANCED_CONFIG_IDX,
 
 	AP_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES
@@ -507,6 +508,16 @@ enum cmdu_bsta_mld_config_request_tlvs_order {
 	BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX = 0,
 
 	BSTA_MLD_CONFIG_REQUEST_NUM_OF_TLV_TYPES
+};
+/**
+ * @enum cmdu_bss_config_extended_request_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum cmdu_bss_config_extended_request_tlvs_order {
+	BSS_CFG_EXT_REQ_RSN_PARAMS_CONFIG_IDX = 0,
+	BSS_CFG_EXT_REQ_BSS_ADVANCED_CONFIG_IDX,
+
+	BSS_CFG_EXT_REQ_NUM_OF_TLV_TYPES
 };
 #endif
 

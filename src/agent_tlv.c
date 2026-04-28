@@ -5015,4 +5015,220 @@ int agent_gen_associated_sta_mld_config(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
+int agent_gen_bss_advanced_config(struct agent *a, struct cmdu_buff *frm)
+{
+	struct wifi_radio_element *re = NULL;
+	int num_radio_offset;
+	int offset = 0;
+	struct tlv *t;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, 1024);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BSS_ADVANCED_CONFIG;
+	t->len = 0;
+
+	num_radio_offset = offset;
+	t->data[offset++] = 0; /* num_radio */
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+		int num_bss_offset;
+
+		memcpy(&t->data[offset], re->macaddr, 6);
+		offset += 6; /* ruid */
+
+		num_bss_offset = offset;
+		t->data[offset++] = 0; /* num_bss */
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct bss_adv_config_bss *entry;
+
+			if (!ap->bss.enabled || !ap->cfg)
+				continue;
+
+			entry = (struct bss_adv_config_bss *)&t->data[offset];
+			memset(entry, 0, sizeof(*entry));
+			memcpy(entry->bssid, ap->bss.bssid, 6);
+			entry->bss_index = ap->cfg->bss_index;
+			entry->flags = ap->cfg->hidden ? 0 : BSS_ADV_CONFIG_SSID_ADVERTISEMENT;
+			t->data[num_bss_offset]++;
+			offset += sizeof(*entry);
+		}
+
+		t->data[num_radio_offset]++;
+	}
+
+	t->len = offset;
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		agnt_err(LOG_APCFG, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
+static size_t agent_build_rsne(const char *enc, uint8_t *buf)
+{
+	static const uint8_t oui[3] = { 0x00, 0x0f, 0xac };	/* RSN OUI */
+	uint16_t rsn_caps = 0, auth;
+	int num_akm = 0, i;
+	bool mfp = false;
+	uint8_t akms[2];
+	size_t len = 0;
+
+	if (!enc || enc[0] == '\0')
+		return 0;
+
+	auth = get_encryption(enc);
+
+	if (auth == 0 || (auth & WPS_AUTH_OPEN)) /* open / none / unrecognized */
+		return 0;
+
+	if (auth & WPS_AUTH_INVALID) {	/* OWE */
+		akms[num_akm++] = 0x12;	/* OWE */
+		mfp = true;
+		rsn_caps = 0x00c0;	/* MFPC | MFPR */
+	} else if ((auth & WPS_AUTH_SAE) && (auth & WPS_AUTH_WPA2PSK)) {	/* sae-mixed */
+		akms[num_akm++] = 0x08;	/* SAE */
+		akms[num_akm++] = 0x02;	/* PSK */
+		mfp = true;
+		rsn_caps = 0x0080;	/* MFPC (capable, not required) */
+	} else if (auth & WPS_AUTH_SAE) {	/* sae */
+		akms[num_akm++] = 0x08;	/* SAE */
+		mfp = true;
+		rsn_caps = 0x00c0;	/* MFPC | MFPR */
+	} else if (auth & (WPS_AUTH_WPAPSK | WPS_AUTH_WPA2PSK)) {	/* psk / psk2 / psk-mixed */
+		akms[num_akm++] = 0x02;	/* PSK */
+	} else if (auth & (WPS_AUTH_WPA | WPS_AUTH_WPA2)) {	/* wpa / wpa2 enterprise */
+		akms[num_akm++] = 0x01;	/* 802.1X */
+	} else {
+		return 0;
+	}
+
+	buf[len++] = 0x30;		/* Element ID: RSNE */
+	buf[len++] = 0;			/* Length, filled in below */
+
+	buf[len++] = 0x01;		/* Version */
+	buf[len++] = 0x00;
+
+	memcpy(&buf[len], oui, 3);	/* Group data cipher: CCMP-128 */
+	len += 3;
+	buf[len++] = 0x04;
+
+	buf[len++] = 0x01;		/* Pairwise cipher count */
+	buf[len++] = 0x00;
+	memcpy(&buf[len], oui, 3);	/* Pairwise cipher: CCMP-128 */
+	len += 3;
+	buf[len++] = 0x04;
+
+	buf[len++] = (uint8_t)num_akm;	/* AKM suite count */
+	buf[len++] = 0x00;
+	for (i = 0; i < num_akm; i++) {
+		memcpy(&buf[len], oui, 3);
+		len += 3;
+		buf[len++] = akms[i];
+	}
+
+	buf[len++] = rsn_caps & 0xff;	/* RSN capabilities */
+	buf[len++] = (rsn_caps >> 8) & 0xff;
+
+	if (mfp) {
+		buf[len++] = 0x00;	/* PMKID count */
+		buf[len++] = 0x00;
+		memcpy(&buf[len], oui, 3); /* Group mgmt cipher: BIP-CMAC-128 */
+		len += 3;
+		buf[len++] = 0x06;
+	}
+
+	buf[1] = (uint8_t)(len - 2);	/* Element length (excludes EID + len) */
+
+	return len;
+}
+
+int agent_gen_rsn_parameters_config(struct agent *a, struct cmdu_buff *frm)
+{
+	struct wifi_radio_element *re = NULL;
+	int num_radio_offset;
+	int offset = 0;
+	struct tlv *t;
+	int ret;
+
+	t = cmdu_reserve_tlv(frm, 1024);
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_RSN_PARAMETERS_CONFIG;
+	t->len = 0;
+
+	num_radio_offset = offset;
+	t->data[offset++] = 0; /* num_radio */
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+		int num_bss_offset;
+
+		/* ruid */
+		memcpy(&t->data[offset], re->macaddr, 6);
+		offset += 6;
+
+		/* num_bss */
+		num_bss_offset = offset;
+		t->data[offset++] = 0;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			uint8_t rsne[64];
+			size_t ielen;
+
+			if (!ap->bss.enabled || !ap->cfg)
+				continue;
+
+			ielen = agent_build_rsne(ap->cfg->encryption, rsne);
+			if (!ielen)
+				continue;
+
+			/* bssid */
+			memcpy(&t->data[offset], ap->bss.bssid, 6);
+			offset += 6;
+
+			/* bss_index */
+			t->data[offset++] = ap->cfg->bss_index;
+
+			/* security ies length */
+			buf_put_be16(&t->data[offset], (uint16_t)ielen);
+			offset += 2;
+
+			/* security ies */
+			memcpy(&t->data[offset], rsne, ielen);
+			offset += ielen;
+
+			/* rsvd1[16] */
+			memset(&t->data[offset], 0, 16);
+			offset += 16;
+
+			t->data[num_bss_offset]++;
+		}
+
+		/* rsvd2[16] */
+		memset(&t->data[offset], 0, 16);
+		offset += 16;
+
+		t->data[num_radio_offset]++;
+	}
+
+	t->len = offset;
+
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		agnt_err(LOG_APCFG, "%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 #endif

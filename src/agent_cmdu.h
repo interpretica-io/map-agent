@@ -139,6 +139,10 @@ struct cmdu_buff *agent_gen_ap_mld_configuration_response(struct agent *a,
 						uint8_t *origin, uint16_t mid);
 struct cmdu_buff *agent_gen_bsta_mld_configuration_response(struct agent *a,
 						uint8_t *origin, uint16_t mid);
+struct cmdu_buff *agent_gen_bss_config_extended_report(struct agent *a,
+						uint8_t *origin, uint16_t mid,
+						bool include_rsn,
+						bool include_bss_adv);
 #endif
 
 #endif /* MAPAGENT_CMDU_H */

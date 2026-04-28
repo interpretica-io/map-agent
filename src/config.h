@@ -417,7 +417,7 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint8_t *channel_list, int channel_num);
 int agent_config_opclass(struct  wifi_radio_element *radio);
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc);
-uint16_t get_encryption(char *sec);
+uint16_t get_encryption(const char *sec);
 int default_akm_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max);
 int default_cipher_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max);
 bool get_encryption_value(uint16_t auth_type, uint16_t encryption_type,
