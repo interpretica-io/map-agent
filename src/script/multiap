@@ -1578,6 +1578,7 @@ reset() {
 	uci commit wireless
 	rm /etc/config/mapagent
 	rm /etc/multiap/wsc_m2.json
+	rm -f "$MAPFILE"
 
 	cp /rom/etc/config/mapagent /etc/config/mapagent
 	sh /rom/etc/uci-defaults/991-map-agent-unset-pvid
