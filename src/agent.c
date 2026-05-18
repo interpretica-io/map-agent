@@ -2096,6 +2096,14 @@ void agent_schedule_fh_disable(struct agent *a)
 		/* backhaul regained, don't send BTM */
 		return;
 
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	if (a->cfg.cscfg &&
+	    a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER)
+		return;
+#endif /* PERSIST_CONTROLLER */
+#endif /* DYNBH */
+
 	dbg("%s: will disable aps in %d seconds\n",
 	    __func__, STA_DISCONNECT_TM + 2);
 	list_for_each_entry(re, &a->radiolist, list) {
@@ -2134,6 +2142,14 @@ static void agent_fh_disable_cb(atimer_t *t)
 		/* backhaul regained, don't disable FHs */
 		return;
 
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	if (a->cfg.cscfg &&
+	    a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER)
+		return;
+#endif /* PERSIST_CONTROLLER */
+#endif /* DYNBH */
+
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
 
@@ -2152,6 +2168,14 @@ static void agent_sta_disconnnect_cb(atimer_t *t)
 	if (agent_has_active_backhaul(a))
 		/* backhaul regained, don't disconnect STAs */
 		return;
+
+#ifdef DYNBH
+#ifdef PERSIST_CONTROLLER
+	if (a->cfg.cscfg &&
+	    a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_CONTROLLER)
+		return;
+#endif /* PERSIST_CONTROLLER */
+#endif /* DYNBH */
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
