@@ -274,6 +274,7 @@ static struct dppfrag_rx *dppfrag_rx_alloc(uint16_t frametype, uint8_t *frame,
 	frag->last = frag;
 	frag->numfrags = 1;
 	frag->totlen = framelen;
+	frag->priv = priv;
 	agnt_dbg(LOG_DPP, "CREATE frag: id = %u framelen = %u fid = %u  lastfrag = %d  src = " MACFMT " ptr = %p\n",
 		frag->id,
 		frag->framelen,
@@ -297,6 +298,13 @@ static void dppfrag_queue_delete_chain(struct dppfrag_rx *frag)
 		return;
 
 	timer_del(&frag->ageing_timer);
+
+	if (frag->priv) {
+		struct agent *a = frag->priv;
+		int idx = dppfrag_hash(frag->id, frag->src);
+
+		hlist_del(&frag->hlist, &a->fragtable[idx]);
+	}
 
 	for (e = frag->next; e; e = e->next) {
 		if (ee) {
