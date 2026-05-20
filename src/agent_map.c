@@ -81,7 +81,6 @@
 
 struct timespec;
 
-#define AGENT_WIFI_IFACE_MAX_NUM 8
 #define BSTA_STEER_TIMEOUT 20
 
 #ifndef _GNU_SOURCE
@@ -1728,8 +1727,12 @@ int check_wireless_ifname(struct agent *a, const char *device,
 	struct uci_context *ctx;
 	struct uci_package *pkg;
 	struct uci_element *e;
+	struct wifi_radio_element *re = agent_get_radio_by_name(a, device);
 	bool rv = false;
 	int num_ifs = 0;
+
+	if (!re)
+		return -1;
 
 	ctx = uci_alloc_context();
 	if (!ctx)
@@ -1756,7 +1759,7 @@ int check_wireless_ifname(struct agent *a, const char *device,
 				num_ifs++;
 		}
 
-		if (num_ifs >= WIFI_IFACE_MAX_NUM) {
+		if (num_ifs >= re->max_bss) {
 			rv = true;
 			break;
 		}
@@ -1779,9 +1782,13 @@ int check_wireless_ifname(struct agent *a, const char *device,
 /* return ifname buffer */
 char *wifi_gen_first_ifname(struct agent *a, char *device, char *ifname)
 {
+	struct wifi_radio_element *re = agent_get_radio_by_name(a, device);
 	int i;
 
-	for (i = 0; i <= WIFI_IFACE_MAX_NUM; i++) {
+	if (!re)
+		return NULL;
+
+	for (i = 0; i <= re->max_bss; i++) {
 
 		if (config_calc_ifname(&a->cfg, device, i, ifname))
 			return NULL;

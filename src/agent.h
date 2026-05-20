@@ -467,7 +467,6 @@ struct netif_wds {
 };
 
 #define WIFI_DEVICE_MAX_NUM	4
-#define WIFI_IFACE_MAX_NUM	16
 
 enum wifi_iface_mode {
 	WIFI_IFACE_AP,

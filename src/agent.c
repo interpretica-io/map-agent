@@ -2984,6 +2984,7 @@ static void parse_radio(struct ubus_request *req, int type,
 		[18] = { .name = "ap_akms", .type = BLOBMSG_TYPE_ARRAY },
 		[19] = { .name = "sta_akms", .type = BLOBMSG_TYPE_ARRAY },
 		[20] = { .name = "acs_mode", .type = BLOBMSG_TYPE_STRING },
+		[21] = { .name = "max_iface_ap", .type = BLOBMSG_TYPE_INT32 },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)] = {0};
 	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
@@ -3082,6 +3083,9 @@ static void parse_radio(struct ubus_request *req, int type,
 			re->acs_enabled = false;
 	}
 
+	if (tb[21])
+		re->max_bss = (uint8_t)blobmsg_get_u32(tb[21]);
+
 	agent_config_opclass(re);
 
 	if (async_req->success_cb)
@@ -3152,6 +3156,7 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	if (!re)
 		return NULL;
 
+	re->max_bss = WIFI_IFACE_MAX_NUM;
 	a->num_radios++;
 	re->agent = a;
 	list_add(&re->list, &a->radiolist);
