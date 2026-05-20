@@ -2082,6 +2082,25 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 	num_mlds = tlv->num_mlds;
 	offset++;
 
+	if (num_mlds == 0) {
+		list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+			if (!apcfg->mld_id)
+				continue;
+			uci_set_wireless_interface_option("mapagent", "ap",
+							  "ifname", apcfg->name,
+							  "mld_id", "");
+			uci_set_wireless_interface_option("wireless",
+							  "wifi-iface",
+							  "ifname", apcfg->name,
+							  "mld", "");
+			apcfg->mld_id = 0;
+		}
+		uci_delete_mld_config(&a->cfg);
+		clean_all_mlds(&a->cfg);
+		a->cfg.num_mld = 0;
+		return 0;
+	}
+
 	/* 1: mark affiliated APs as non-MLD in both configs */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		if (apcfg->mld_id) {
@@ -2815,6 +2834,15 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		if (diff & DIFF_AP_MLD)
 			autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
+	} else if (agent_radio_support_ap_mlo(&radio->wifi7_caps) &&
+		   a->cfg.num_mld > 0) {
+		uint8_t no_mld = 0;
+
+		agnt_dbg(LOG_APCFG, "%s: Missing AP MLD config TLV, teardown\n",
+			 __func__);
+		mlo_process_ap_mld_config(a, &no_mld);
+		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 	}
 
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]) {

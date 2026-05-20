@@ -163,6 +163,13 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			diff |= DIFF_AP_MLD;
 		} else
 			agnt_dbg(LOG_APCFG, "%s: no change of AP MLD SHA256\n", __func__);
+	} else {
+		static const uint8_t zero_sha256[SHA256_LENGTH] = {0};
+
+		if (memcmp(re->agent->ap_mld_cfg_sha256, zero_sha256, SHA256_LENGTH)) {
+			agnt_dbg(LOG_APCFG, "%s: AP MLD config removed\n", __func__);
+			diff |= DIFF_AP_MLD;
+		}
 	}
 
 	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0]) {

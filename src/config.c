@@ -4302,6 +4302,58 @@ int clean_all_mlds(struct agent_config *cfg)
 
 	return 0;
 }
+
+void uci_delete_mld_config(struct agent_config *cfg)
+{
+	struct mld_credential *mld;
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg_map, *pkg_wifi;
+
+	pkg_map = uci_load_pkg(&ctx, UCI_AGENT);
+	if (!pkg_map)
+		return;
+
+	if (uci_load(ctx, UCI_WIRELESS, &pkg_wifi) != UCI_OK) {
+		uci_unload(ctx, pkg_map);
+		uci_free_context(ctx);
+		return;
+	}
+
+	list_for_each_entry(mld, &cfg->mldlist, list) {
+		struct uci_element *e;
+		struct uci_section *s;
+		struct uci_ptr ptr = {0};
+		char mldname[16] = {0};
+		char idstr[4] = {0};
+
+		snprintf(idstr, sizeof(idstr), "%d", mld->id);
+		s = config_get_section(ctx, pkg_map, "mld", "id", idstr);
+		if (s) {
+			ptr = (struct uci_ptr){ .p = pkg_map, .s = s };
+			uci_delete(ctx, &ptr);
+		}
+
+		snprintf(mldname, sizeof(mldname), "mld%d", mld->id);
+		uci_foreach_element(&pkg_wifi->sections, e) {
+			struct uci_section *ws = uci_to_section(e);
+
+			if (!strcmp(ws->type, "wifi-mld") &&
+			    !strcmp(ws->e.name, mldname)) {
+				ptr = (struct uci_ptr){ .p = pkg_wifi, .s = ws };
+				uci_delete(ctx, &ptr);
+				break;
+			}
+		}
+	}
+
+	uci_commit(ctx, &pkg_map, false);
+	uci_commit(ctx, &pkg_wifi, false);
+	uci_unload(ctx, pkg_map);
+	uci_unload(ctx, pkg_wifi);
+	uci_free_context(ctx);
+}
+
+
 #endif
 
 int agent_config_clean(struct agent_config *cfg)
