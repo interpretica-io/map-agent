@@ -124,23 +124,24 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 }
 
 /* generate a restricted client entry if it does not exist */
-static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
+static int assoc_ctrl_update_restrict_file(struct agent *a, uint8_t *bssid, uint8_t *macaddr,
 			uint16_t validity, uint8_t mode)
 {
+	const char *file = a->cfg.assoc_ctrl_file;
 	struct json_object *restr_json;
 	struct json_object *bssids, *bssid_obj = NULL;
 	struct json_object *clients;
 	json_bool ret;
 	int len, i;
 
-	agnt_dbg(LOG_STEER, "%s: file:%s\n", __func__, ASSOC_CTRL_FILE);
+	agnt_dbg(LOG_STEER, "%s: file:%s\n", __func__, file);
 
 	/* Get the json object from the file */
-	restr_json = json_object_from_file(ASSOC_CTRL_FILE);
+	restr_json = json_object_from_file(file);
 	if (!restr_json) {
 		agnt_dbg(LOG_STEER, "%s: failed to read json:%s, error:%s. "\
 		     "Try to generate new\n", __func__,
-		     ASSOC_CTRL_FILE, json_util_get_last_err());
+		     file, json_util_get_last_err());
 
 		restr_json = json_object_new_object();
 		if (!restr_json) {
@@ -163,7 +164,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 		json_object_object_add(restr_json, "bssids", bssids);
 	} else if (!json_object_is_type(bssids, json_type_array)) {
 		agnt_warn(LOG_STEER, "%s: file: %s has wrong format\n",
-		     __func__, ASSOC_CTRL_FILE);
+		     __func__, file);
 		goto out_bssid;
 	}
 
@@ -232,7 +233,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 		json_object_object_add(bssid_obj, "clients", clients);
 	} else {
 		if (!json_object_is_type(clients, json_type_array)) {
-			agnt_warn(LOG_STEER, "%s: file:%s is not expected format\n", __func__, ASSOC_CTRL_FILE);
+			agnt_warn(LOG_STEER, "%s: file:%s is not expected format\n", __func__, file);
 			json_object_put(bssid_obj);
 			goto out_bssid;
 		}
@@ -242,7 +243,7 @@ static int assoc_ctrl_update_restrict_file(uint8_t *bssid, uint8_t *macaddr,
 	assoc_ctrl_write_client(clients, macaddr, validity, mode);
 
 	/* Update restricted clients file */
-	json_object_to_file(ASSOC_CTRL_FILE, restr_json);
+	json_object_to_file(file, restr_json);
 
 out_bssid:
 	json_object_put(restr_json);
@@ -259,6 +260,7 @@ struct rsta {
 static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 			struct rsta *fr, int *num_fr)
 {
+	const char *file = a->cfg.assoc_ctrl_file;
 	struct blob_buf bssids = { 0 };
 	struct blob_attr *b;
 	static const struct blobmsg_policy attr[] = {
@@ -270,8 +272,8 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 
 	blob_buf_init(&bssids, 0);
 
-	if (!blobmsg_add_json_from_file(&bssids, ASSOC_CTRL_FILE)) {
-		agnt_warn(LOG_STEER, "Failed to parse %s\n", ASSOC_CTRL_FILE);
+	if (!blobmsg_add_json_from_file(&bssids, file)) {
+		agnt_warn(LOG_STEER, "Failed to parse %s\n", file);
 		ret = -1;
 		goto out;
 	}
@@ -360,7 +362,7 @@ static void assoc_ctrl_clean_expired(struct agent *a, uint8_t *bssid,
 			int j;
 
 			/* remove from file */
-			assoc_ctrl_update_restrict_file(bssid, fr[i].macaddr,
+			assoc_ctrl_update_restrict_file(a, bssid, fr[i].macaddr,
 					0, ASSOC_CTRL_UNBLOCK);
 			/* remove fr[i] from fr */
 			for (j = i; j < *num_fr - 1; j++)
@@ -453,7 +455,7 @@ static void wifi_sta_restrict_timeout_cb(atimer_t *t)
 
 	/* Unblock STA */
 	wifi_restrict_sta(ap, s->macaddr, false);
-	assoc_ctrl_update_restrict_file(ap->bssid, s->macaddr, 0, ASSOC_CTRL_UNBLOCK);
+	assoc_ctrl_update_restrict_file(s->agent, ap->bssid, s->macaddr, 0, ASSOC_CTRL_UNBLOCK);
 	list_del(&s->list);
 	free(s);
 }
@@ -514,7 +516,7 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 
 		/* Update restriction file */
 		if (update_config)
-			assoc_ctrl_update_restrict_file(ap->bssid,
+			assoc_ctrl_update_restrict_file(a, ap->bssid,
 					fr[i].macaddr, fr[i].validity, fr[i].mode);
 	}
 
@@ -576,7 +578,7 @@ int assoc_ctrl_del_sta(struct agent *a, struct netif_ap *ap,
 
 		/* Remove STA from restriction file */
 		if (update_config) {
-			assoc_ctrl_update_restrict_file(ap->bssid,
+			assoc_ctrl_update_restrict_file(a, ap->bssid,
 					sta_list[i], 0, ASSOC_CTRL_UNBLOCK);
 		}
 	}

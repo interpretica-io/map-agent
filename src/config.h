@@ -259,6 +259,7 @@ struct agent_config {
 	bool enabled;
 	int debug_level;
 	enum runfreq runfreq;
+	char assoc_ctrl_file[256];
 	struct list_head radiolist;
 	struct list_head aplist;  /* list of netif_apcfg */
 	struct list_head bklist;  /* list of netif_bkcfg */

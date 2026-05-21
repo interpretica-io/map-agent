@@ -462,6 +462,23 @@
                       <div class="td_row_even">Prefix for MLD STA interface names</div>
                     </td>
                   </tr>
+                  <tr>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">assoc_ctrl_file</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">string</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">no</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">/etc/multiap/assoc_ctrl.json</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">Path to the JSON file the agent uses to persist STA Association Control state for its local BSSIDs.</div>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </td>

@@ -29,6 +29,7 @@
 #include <uci.h>
 
 #include "agent.h"
+#include "assoc_ctrl.h"
 #include "steer_rules.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
@@ -2267,6 +2268,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_MLD_STA_PREFIX,
 		A_PHYSICAL_MLD,
 #endif
+		A_ASSOC_CTRL_FILE,
 		NUM_POLICIES
 	};
 	const struct uci_parse_option opts[] = {
@@ -2309,6 +2311,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		[A_MLD_STA_PREFIX] = { .name = "mld_sta_prefix", .type = UCI_TYPE_STRING },
 		[A_PHYSICAL_MLD] = { .name = "physical_mld", .type = UCI_TYPE_STRING },
 #endif
+		[A_ASSOC_CTRL_FILE] = { .name = "assoc_ctrl_file", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_POLICIES];
 	int prefix_idx = 0;
@@ -2480,6 +2483,14 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	else
 		a->physical_mld = true;
 #endif
+
+	if (tb[A_ASSOC_CTRL_FILE]) {
+		const char *val = tb[A_ASSOC_CTRL_FILE]->v.string;
+
+		if (val && *val)
+			strncpy(a->assoc_ctrl_file, val,
+					sizeof(a->assoc_ctrl_file) - 1);
+	}
 
 	return 0;
 }
@@ -4160,6 +4171,9 @@ int agent_config_init(struct agent *a, struct agent_config *cfg)
 	INIT_LIST_HEAD(&cfg->extlist);
 #endif
 	a->cfg.debug_level = LOGLEVEL_UNSET;
+
+	strncpy(a->cfg.assoc_ctrl_file, ASSOC_CTRL_FILE,
+		sizeof(a->cfg.assoc_ctrl_file) - 1);
 
 	agent_config_prepare(cfg);
 	agent_config_load(cfg);

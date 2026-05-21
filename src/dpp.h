@@ -17,11 +17,7 @@
 struct agent;
 struct blob_attr;
 
-
-#define DPP_KEY_FILE "/etc/multiap/dpp_keys.json"
 #define DPP_FRAG_SIZE 1000
-#define DPP_MAX_CH_OPCLASS 16
-
 
 struct dpp_frame {
 	uint8_t *frame;

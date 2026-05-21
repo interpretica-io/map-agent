@@ -170,6 +170,13 @@
                     "required": "no",
                     "default": "mld",
                     "description": "Prefix for MLD STA interface names"
+                },
+                {
+                    "name": "assoc_ctrl_file",
+                    "type": "string",
+                    "required": "no",
+                    "default": "/etc/multiap/assoc_ctrl.json",
+                    "description": "Path to the JSON file the agent uses to persist STA Association Control state for its local BSSIDs."
                 }
             ]
         },
