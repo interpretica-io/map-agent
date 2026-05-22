@@ -14,6 +14,7 @@ enum tlv_vendor_type_impl {
 	TLV_VENDOR_TYPE_IMPL_PROBE_REQ = 1, /* Probe Requests */
 	TLV_VENDOR_TYPE_IMPL_DISASSOCIATE_STA = 2, /* Disassociate STA */
 	TLV_VENDOR_TYPE_IMPL_RESET_AGENT = 3, /* Reset agent's MultiAP stack */
+	TLV_VENDOR_TYPE_IMPL_RELOAD_WIFI = 4, /* Reload agent's Wi-Fi subsystem */
 };
 
 /* Vendor TLV structure for our implementation */
@@ -36,6 +37,10 @@ struct tlv_vendor_probe_req {
 } __attribute__((packed));
 
 struct tlv_vendor_reset_agent {
+	struct tlv_vendor_impl vendor_impl;
+} __attribute__((packed));
+
+struct tlv_vendor_reload_wifi {
 	struct tlv_vendor_impl vendor_impl;
 } __attribute__((packed));
 

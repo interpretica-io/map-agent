@@ -125,6 +125,16 @@ int handle_vendor_specific_reset_agent(void *agent, struct tlv_vendor_reset_agen
 	return 0;
 }
 
+int handle_vendor_specific_reload_wifi(void *agent, struct tlv_vendor_reload_wifi *tlv)
+{
+	trace("%s: --->\n", __func__);
+
+	agent_exec_platform_scripts("wireless_reload");
+
+	trace("%s: Wi-Fi reload triggered\n", __func__);
+	return 0;
+}
+
 int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 {
 	struct tlv *tv[1][TLV_MAXNUM] = {0};
@@ -169,6 +179,9 @@ int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node 
 	case TLV_VENDOR_TYPE_IMPL_RESET_AGENT:
 		return handle_vendor_specific_reset_agent(agent,
 				(struct tlv_vendor_reset_agent *)tlv_impl);
+	case TLV_VENDOR_TYPE_IMPL_RELOAD_WIFI:
+		return handle_vendor_specific_reload_wifi(agent,
+				(struct tlv_vendor_reload_wifi *)tlv_impl);
 	default:
 		warn("%s: unknown type of vendor TLV\n", __func__);
 		break;
