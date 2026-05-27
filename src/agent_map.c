@@ -4011,6 +4011,10 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 
 exit:
 	*channel_resp_nr = *channel_resp_nr + 1;
+
+	/* send preference report with req_opclass disallows applied */
+	wifi_radio_update_opclass_preferences(a, re, true);
+
 	return 0;
 }
 
@@ -5556,15 +5560,15 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 					       re->current_opclass,
 					       re->current_channel, 1);
 
+	/* Update supported opclass/channels by excluding disallowed entries */
+	wifi_opclass_mark_disallowed(&opclass, &re->req_opclass);
+
 	if (wifi_opclass_changed(&re->opclass, &opclass))
 		send_pref_report = 1;
 
 	/* Setup new results */
 	agnt_trace(LOG_CHANNEL, "[%s] update opclass preferences %d\n", re->name, opclass.entry_num);
 	memcpy(&re->opclass, &opclass, sizeof(opclass));
-
-	/* Update supported opclass/channels by excluding disallowed entries */
-	wifi_opclass_mark_disallowed(&re->opclass, &re->req_opclass);
 
 	if (!send_report)
 		return 0;
