@@ -87,7 +87,8 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 #define MAP_UPLINK_PATH 	"/var/run/multiap/multiap.backhaul"
 
 #define MAX_STA 32
-#define MAX_AKM_SUITES	16
+#define MAX_AKM_SUITES		16
+#define MAX_CIPHER_SUITES	16
 
 #define AGENT_RECONFIG_REASON_AP_AUTOCONF	0x01
 #define AGENT_RECONFIG_REASON_VLAN_SETUP	0x02
@@ -712,6 +713,11 @@ struct wifi_radio_element {
 
 	uint8_t num_sta_akms;
 	struct agent_wifi_akm sta_akms[MAX_AKM_SUITES];
+
+	uint8_t num_ap_ciphers;
+	struct agent_wifi_akm ap_ciphers[MAX_CIPHER_SUITES];
+	uint8_t num_sta_ciphers;
+	struct agent_wifi_akm sta_ciphers[MAX_CIPHER_SUITES];
 
 	struct wifi_radio_diagnostic diag;
 

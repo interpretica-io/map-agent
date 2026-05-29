@@ -4081,6 +4081,48 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
+#if (EASYMESH_VERSION >= 6)
+int agent_gen_supported_cipher_suites(struct agent *a, struct cmdu_buff *frm)
+{
+	struct wifi_radio_element *re;
+	uint8_t num_ciphers = 0;
+	uint8_t *data_ptr;
+	struct tlv *tlv;
+	int offset = 0;
+
+	tlv = cmdu_reserve_tlv(frm, 1 + MAX_CIPHER_SUITES * 4);
+	if (!tlv)
+		return -1;
+
+	tlv->type = MAP_TLV_SUPPORTED_CIPHER_SUITES;
+	data_ptr = tlv->data;
+
+	data_ptr[offset++] = 0;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		int i;
+
+		for (i = 0; i < re->num_ap_ciphers; i++) { /* cppcheck-suppress uninitvar */
+			if (num_ciphers >= MAX_CIPHER_SUITES)
+				break;
+			memcpy(&data_ptr[offset], &re->ap_ciphers[i], 4);
+			offset += 4;
+			num_ciphers++;
+		}
+	}
+
+	data_ptr[0] = num_ciphers;
+	tlv->len = offset;
+
+	if (cmdu_put_tlv(frm, tlv)) {
+		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+#endif /* >= 6 */
+
 int agent_gen_device_1905_layer_security_cap(struct agent *a,
 		struct cmdu_buff *frm)
 {

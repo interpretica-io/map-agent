@@ -2193,6 +2193,11 @@ struct cmdu_buff *agent_gen_early_ap_cap_report(struct agent *a, uint8_t *origin
 		goto out;
 	}
 
+	if (agent_gen_supported_cipher_suites(a, frm)) {
+		err("%s: agent_gen_supported_cipher_suites failed.\n", __func__);
+		goto out;
+	}
+
 	if (agent_gen_wifi7_agent_caps(a, frm))
 		err("%s: agent_gen_wifi7_agent_cap failed.\n", __func__);
 

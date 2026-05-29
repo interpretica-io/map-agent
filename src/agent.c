@@ -2936,13 +2936,13 @@ static void parse_radio_cac_methods(struct ubus_request *req, int type,
 }
 
 static void parse_radio_akm_list(struct agent_wifi_akm *akm_list, uint8_t *num,
-				struct blob_attr *msg)
+				uint8_t max, struct blob_attr *msg)
 {
 	struct blob_attr *method;
 	int rem_methods;
 	uint32_t val;
 
-	memset(akm_list, 0, MAX_AKM_SUITES * sizeof(struct agent_wifi_akm));
+	memset(akm_list, 0, max * sizeof(struct agent_wifi_akm));
 	*num = 0;
 
 	blobmsg_for_each_attr(method, msg, rem_methods) {
@@ -2951,7 +2951,7 @@ static void parse_radio_akm_list(struct agent_wifi_akm *akm_list, uint8_t *num,
 		if (blobmsg_type(method) != BLOBMSG_TYPE_STRING)
 			continue;
 
-		if (*num >= MAX_AKM_SUITES)
+		if (*num >= max)
 			break;
 
 		akm_str = blobmsg_data(method);
@@ -2971,7 +2971,7 @@ static void parse_radio_ap_akms(struct ubus_request *req, int type,
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 
-	parse_radio_akm_list(re->ap_akms, &re->num_ap_akms, msg);
+	parse_radio_akm_list(re->ap_akms, &re->num_ap_akms, MAX_AKM_SUITES, msg);
 }
 
 static void parse_radio_sta_akms(struct ubus_request *req, int type,
@@ -2979,8 +2979,25 @@ static void parse_radio_sta_akms(struct ubus_request *req, int type,
 {
 	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
 
-	parse_radio_akm_list(re->sta_akms, &re->num_sta_akms, msg);
+	parse_radio_akm_list(re->sta_akms, &re->num_sta_akms, MAX_AKM_SUITES, msg);
 }
+
+static void parse_radio_ap_ciphers(struct ubus_request *req, int type,
+				   struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+
+	parse_radio_akm_list(re->ap_ciphers, &re->num_ap_ciphers, MAX_CIPHER_SUITES, msg);
+}
+
+static void parse_radio_sta_ciphers(struct ubus_request *req, int type,
+				    struct blob_attr *msg)
+{
+	struct wifi_radio_element *re = (struct wifi_radio_element *)req->priv;
+
+	parse_radio_akm_list(re->sta_ciphers, &re->num_sta_ciphers, MAX_CIPHER_SUITES, msg);
+}
+
 
 static void parse_radio(struct ubus_request *req, int type,
 		struct blob_attr *msg)
@@ -3009,6 +3026,8 @@ static void parse_radio(struct ubus_request *req, int type,
 		[19] = { .name = "sta_akms", .type = BLOBMSG_TYPE_ARRAY },
 		[20] = { .name = "acs_mode", .type = BLOBMSG_TYPE_STRING },
 		[21] = { .name = "max_iface_ap", .type = BLOBMSG_TYPE_INT32 },
+		[22] = { .name = "ap_ciphers", .type = BLOBMSG_TYPE_ARRAY },
+		[23] = { .name = "sta_ciphers", .type = BLOBMSG_TYPE_ARRAY },
 	};
 	struct blob_attr *tb[ARRAY_SIZE(radio_attr)] = {0};
 	struct agent_async_request *async_req = container_of(req, struct agent_async_request, ubus_req);
@@ -3109,6 +3128,12 @@ static void parse_radio(struct ubus_request *req, int type,
 
 	if (tb[21])
 		re->max_bss = (uint8_t)blobmsg_get_u32(tb[21]);
+
+	if (tb[22])
+		parse_radio_ap_ciphers(req, type, tb[22]);
+
+	if (tb[23])
+		parse_radio_sta_ciphers(req, type, tb[23]);
 
 	agent_config_opclass(re);
 

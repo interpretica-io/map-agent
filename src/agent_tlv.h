@@ -158,6 +158,9 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_conf_req_object_atrributes(struct agent *a, struct cmdu_buff *frm);
 #endif
+#if (EASYMESH_VERSION >= 6)
+int agent_gen_supported_cipher_suites(struct agent *a, struct cmdu_buff *frm);
+#endif
 
 
 /* Policy config related functions */
