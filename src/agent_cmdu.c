@@ -30,6 +30,7 @@
 
 #include "agent.h"
 #include "agent_map.h"
+#include "backhaul.h"
 #include "agent_tlv.h"
 #include "config.h"
 #if (EASYMESH_VERSION >= 6)
@@ -85,7 +86,7 @@ struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
-	if (a->cfg.map_profile > 2 /* && !configured (?) */) {
+	if (a->cfg.map_profile > 2 && !agent_is_bsta_onboarded(a)) {
 		uint8_t *hash;
 		uint16_t len = 0;
 
