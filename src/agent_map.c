@@ -2101,13 +2101,16 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		return 0;
 	}
 
-	/* 1: mark affiliated APs as non-MLD in both configs */
+	/* reset UCI mld sections so IDs are reassigned cleanly */
+	uci_delete_mld_config(&a->cfg);
+	clean_all_mlds(&a->cfg);
+
+	/* 1: mark affiliated APs as torndown; keep mld_id as a hint for step 2 */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		if (apcfg->mld_id) {
 			struct netif_ap *ap;
 
 			mld_set_config_id(apcfg->name, 0);
-			apcfg->mld_id = 0;
 			ap = agent_get_ap_by_ifname(a, apcfg->name);
 			if (ap)
 				ap->torndown = true;
@@ -2123,6 +2126,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		uint8_t ssid[33] = {0};
 		uint8_t caps;
 		uint8_t id;
+		uint8_t expected_id = 0;
 		int j;
 
 		UNUSED(mac_present);
@@ -2144,6 +2148,7 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 		offset += 20; /* step past reserved bytes */
 
 		num_affiliated_aps = tlv_data[offset++];
+		expected_id = agent_get_first_available_mld_id(&a->cfg);
 
 		for (j = 0; j < num_affiliated_aps; j++) {
 			struct mld_credential *mld;
@@ -2196,6 +2201,46 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 				ap = wifi_get_available_ifname_with_ssid(a, re, (char *)ssid, ifname);
 				if (!ap)
 					ap = wifi_get_first_available_ifname(a, re, ifname);
+
+				if (!ap) {
+					/* no torndown AP: try non-torndown SSID match */
+					struct netif_ap *existing;
+
+					list_for_each_entry(existing, &re->aplist, list) {
+						if (!existing->cfg)
+							continue;
+						if (!strcmp(existing->cfg->ssid,
+							    (char *)ssid)) {
+							ap = existing;
+							strncpy(ifname, ap->ifname,
+								IFNAMSIZ - 1);
+							break;
+						}
+					}
+				}
+
+				if (!ap) {
+					struct netif_ap *existing, *unaffiliated = NULL;
+
+					list_for_each_entry(existing,
+							    &re->aplist, list) {
+						if (!existing->cfg ||
+						    existing->cfg->multi_ap !=
+						    apcfg->multi_ap)
+							continue;
+						if (existing->cfg->mld_id == expected_id) {
+							ap = existing;
+							break;
+						}
+						if (!existing->cfg->mld_id && !unaffiliated)
+							unaffiliated = existing;
+					}
+					if (!ap)
+						ap = unaffiliated;
+					if (ap)
+						strncpy(ifname, ap->ifname,
+							IFNAMSIZ - 1);
+				}
 
 				if (!ap) {
 					/* try to generate new ap with first available ifname */
