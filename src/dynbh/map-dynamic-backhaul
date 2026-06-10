@@ -1,8 +1,10 @@
 #!/bin/sh
 
 
-pid=$(pidof dynbhd)
-[ -n "$pid" ] && exit 0 # dynbhd is managing the links
+#pid=$(pidof dynbhd)
+#[ -n "$pid" ] && exit 0 # dynbhd is managing the links
+
+[ -n "$(pidof mapagent)" ] && exit 0
 
 bridge="$(uci -q get mapagent.agent.al_bridge)"
 

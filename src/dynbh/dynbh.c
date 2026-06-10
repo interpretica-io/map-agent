@@ -44,6 +44,7 @@
 #define APCONF_INTERVAL 		2
 
 static struct ethport *dynbh_get_ethport_by_mid(struct dynbh_ctx *ctx, uint16_t mid);
+static void dynbh_set_loop(struct agent *a, struct ethport *port);
 
 bool dynbh_is_enabled(struct agent *a)
 {
@@ -172,6 +173,28 @@ static void dynbh_set_eth_uplink(struct agent *a, struct ethport *port)
 	agnt_info(LOG_DYNBH, "%s: port:%s is uplink\n", __func__, port->ifname);
 
 	br_addif(a->cfg.al_bridge, port->ifname);
+
+	agent_exec_platform_scripts("bstas_down");
+
+	snprintf(fmt, sizeof(fmt), "set_uplink eth %s " MACFMT, port->ifname, MAC2STR(port->macaddr)); /* Flawfinder: ignore */
+	agent_exec_platform_scripts(fmt);
+
+#ifdef AGENT_ISLAND_PREVENTION
+	if (a->cfg.island_prevention)
+		wifiagent_toggle_fh(a, true, "all", true);
+#endif
+	agnt_dbg(LOG_DYNBH, "%s: Scheduling next ACS in 1 second\n", __func__);
+	timer_set(&a->autocfg_dispatcher, 1 * 1000);
+	timestamp_update(&a->eth_connect_t);
+	port->state = PORT_STATE_UPLINK;
+}
+
+static void dynbh_set_wan_uplink(struct agent *a, struct ethport *port)
+{
+	char fmt[64] = {0};
+
+	agnt_info(LOG_DYNBH, "%s: port:%s is dedicated WAN uplink\n",
+		  __func__, port->ifname);
 
 	agent_exec_platform_scripts("bstas_down");
 
@@ -398,6 +421,19 @@ void dynbh_port_connected(struct agent *a, struct ethport *port)
 {
 	agnt_trace(LOG_DYNBH, "%s: ===>\n", __func__);
 
+	bool skip_discovery = a->dbh.dedicated_wan;
+
+#ifdef PERSIST_CONTROLLER
+	if (skip_discovery &&
+	    a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO)
+		skip_discovery = false;
+#endif
+
+	if (skip_discovery) {
+		dynbh_set_wan_uplink(a, port);
+		return;
+	}
+
 	port->discovery_attempts = 1;
 	port->num_mid = 0;
 	/* immediately send apconf search */
@@ -406,8 +442,7 @@ void dynbh_port_connected(struct agent *a, struct ethport *port)
 	dynbh_start_discovery(a, port);
 }
 
-static void dynbh_cntlr_found(struct agent *a, struct cmdu_buff *cmdu,
-			      struct ethport *port)
+static void dynbh_cntlr_found(struct agent *a, struct ethport *port)
 {
 	int timeout = HEARTBEAT_PROBE_TIMEOUT;
 	const char *ifname = port->ifname;
@@ -421,7 +456,6 @@ static void dynbh_cntlr_found(struct agent *a, struct cmdu_buff *cmdu,
 			  ifname);
 
 	if (!agent_is_backhaul_type_eth()) {
-		/* if there is no active eth backhaul use this link as backhaul */
 		dynbh_set_eth_uplink(a, port);
 		dynbh_stop_discovery(a, port);
 #ifdef PERSIST_CONTROLLER
@@ -507,7 +541,7 @@ int dynbh_handle_autoconfig_response(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-	dynbh_cntlr_found(a, cmdu, port);
+	dynbh_cntlr_found(a, port);
 	return 0;
 }
 
@@ -582,7 +616,7 @@ int dynbh_handle_autoconfig_search(struct agent *a, struct cmdu_buff *cmdu)
 		return -1;
 	}
 
-	dynbh_cntlr_found(a, cmdu, port);
+	dynbh_cntlr_found(a, port);
 	return 0;
 }
 
@@ -635,8 +669,29 @@ static struct ethport *dynbh_alloc_ethport(struct agent *a,
 	list_add_tail(&port->list, &priv->ethportlist);
 
 	if_getoperstate(ifname, &port->operstate);
+	return port;
+}
+
+struct ethport *dynbh_add_ethport(struct agent *a, struct dynbh_ctx *ctx,
+				  char *ifname)
+{
+	struct ethport *port;
+
+	port = dynbh_get_ethport(ctx, ifname);
+	if (!port) {
+		port = dynbh_alloc_ethport(a, ctx, ifname);
+		if (!port) {
+			err("%s: failed to allocate ethport:%s\n",
+			    __func__, ifname);
+			return NULL;
+		}
+	} else {
+		return port;
+	}
+
 	if (is_connected(port))
 		dynbh_port_connected(a, port);
+
 	return port;
 }
 
@@ -665,19 +720,99 @@ void dynbh_free(struct agent *a)
 	}
 }
 
+static int dynbh_get_ethwan(char *ifname, size_t buflen)
+{
+	static const struct blobmsg_policy top_attr[] = {
+		[0] = { .name = "network", .type = BLOBMSG_TYPE_TABLE },
+	};
+	static const struct blobmsg_policy net_attr[] = {
+		[0] = { .name = "wan", .type = BLOBMSG_TYPE_TABLE },
+	};
+	static const struct blobmsg_policy wan_attr[] = {
+		[0] = { .name = "device", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct blob_attr *tb_top[ARRAY_SIZE(top_attr)];
+	struct blob_attr *tb_net[ARRAY_SIZE(net_attr)];
+	struct blob_attr *tb_wan[ARRAY_SIZE(wan_attr)];
+	struct blob_buf bb = {0};
+	const char *dev;
+	int rc = -1;
+
+	if (!ifname || buflen == 0)
+		return -1;
+
+	blob_buf_init(&bb, 0);
+
+	if (!blobmsg_add_json_from_file(&bb, "/etc/board.json")) {
+		agnt_err(LOG_DYNBH, "%s: failed to parse /etc/board.json\n", __func__);
+		goto out;
+	}
+
+	blobmsg_parse(top_attr, ARRAY_SIZE(top_attr), tb_top,
+		      blob_data(bb.head), blob_len(bb.head));
+	if (!tb_top[0])
+		goto out;
+
+	blobmsg_parse(net_attr, ARRAY_SIZE(net_attr), tb_net,
+		      blobmsg_data(tb_top[0]), blobmsg_data_len(tb_top[0]));
+	if (!tb_net[0])
+		goto out;
+
+	blobmsg_parse(wan_attr, ARRAY_SIZE(wan_attr), tb_wan,
+		      blobmsg_data(tb_net[0]), blobmsg_data_len(tb_net[0]));
+	if (!tb_wan[0])
+		goto out;
+
+	dev = blobmsg_get_string(tb_wan[0]);
+	if (!dev || !*dev)
+		goto out;
+
+	strncpy(ifname, dev, buflen - 1);
+	ifname[buflen - 1] = '\0';
+	agnt_info(LOG_DYNBH, "%s: resolved WAN ifname '%s' from /etc/board.json\n",
+		  __func__, ifname);
+	rc = 0;
+
+out:
+	blob_buf_free(&bb);
+	return rc;
+}
+
 void dynbh_init(struct agent *a)
 {
 	struct dynbh_ctx *ctx = &a->dbh;
 	char bh_ifname[16] = {0};
 	char ifs[16][16] = {0};
+	char wan_ifname[16] = {0};
 	int num = 0;
 	int i;
 
 	INIT_LIST_HEAD(&ctx->ethportlist);
 
-	get_ethportslist(&num, ifs);
-	for (i = 0; i < num; i++)
-		dynbh_alloc_ethport(a, ctx, ifs[i]);
+	if (strlen(a->cfg.ethwan) &&
+	    strcmp(a->cfg.ethwan, "wan") &&
+	    strcmp(a->cfg.ethwan, "auto")) {
+		snprintf(wan_ifname, sizeof(wan_ifname), "%s", a->cfg.ethwan);
+		agnt_info(LOG_DYNBH, "%s: dedicated-WAN ifname='%s' (from UCI)\n",
+			  __func__, wan_ifname);
+	} else if (strlen(a->cfg.ethwan) &&
+		   dynbh_get_ethwan(wan_ifname, sizeof(wan_ifname)) == 0) {
+		agnt_info(LOG_DYNBH, "%s: dedicated-WAN ifname='%s' (auto-detected)\n",
+			  __func__, wan_ifname);
+	}
+	ctx->dedicated_wan = (wan_ifname[0] != '\0');
+
+	if (ctx->dedicated_wan) {
+		dynbh_add_ethport(a, ctx, wan_ifname);
+		agnt_info(LOG_DYNBH, "%s: tracking dedicated WAN port '%s'\n",
+			  __func__, wan_ifname);
+	} else {
+		get_ethportslist(&num, ifs);
+		for (i = 0; i < num; i++)
+			dynbh_add_ethport(a, ctx, ifs[i]);
+		agnt_info(LOG_DYNBH, "%s: tracking %d eth ports (port-agnostic)\n",
+			  __func__, num);
+	}
 
 	if (agent_get_backhaul_ifname(a, bh_ifname)) {
 		struct ethport *port;

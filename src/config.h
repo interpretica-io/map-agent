@@ -279,6 +279,7 @@ struct agent_config {
 	bool dyn_cntlr_sync;
 #ifdef DYNBH
 	bool dynbh;
+	char ethwan[16];
 #endif
 	int resend_num;
 	uint8_t cntlr_almac[6];

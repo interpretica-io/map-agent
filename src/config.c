@@ -2248,6 +2248,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_RESEND_NUM,
 #ifdef DYNBH
 		A_DYNBH,
+		A_ETHWAN,
 #endif
 		A_DYN_CNTLR_SYNC,
 #ifdef AGENT_ISLAND_PREVENTION
@@ -2291,6 +2292,7 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		[A_RESEND_NUM] = { .name = "resend_num", .type = UCI_TYPE_STRING },
 #ifdef DYNBH
 		[A_DYNBH] = { .name = "dynbh", .type = UCI_TYPE_STRING },
+		[A_ETHWAN] = { .name = "ethwan", .type = UCI_TYPE_STRING },
 #endif
 		[A_DYN_CNTLR_SYNC] = { .name = "dyn_cntlr_sync", .type = UCI_TYPE_STRING },
 #ifdef AGENT_ISLAND_PREVENTION
@@ -2393,6 +2395,11 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->dynbh = !!atoi(tb[A_DYNBH]->v.string);
 	else
 		a->dynbh = true;
+
+	if (tb[A_ETHWAN])
+		strncpy(a->ethwan, tb[A_ETHWAN]->v.string, sizeof(a->ethwan) - 1);
+	else
+		a->ethwan[0] = '\0';
 #endif
 
 #ifdef AGENT_ISLAND_PREVENTION

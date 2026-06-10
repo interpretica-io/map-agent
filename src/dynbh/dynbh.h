@@ -51,6 +51,7 @@ struct dynbh_ctx {
 	int queued_searches;
 	struct list_head ethportlist;
 	struct ubus_object obj;
+	bool dedicated_wan;
 };
 
 struct agent;

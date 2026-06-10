@@ -150,72 +150,43 @@ effectively disabled.
 
 ## UBUS API
 
-An additional method exposed by the `map.agent` object is `dynbh`.
+An additional method exposed by the `map.agent` object is `backhaul`.
 
-### Example Ouput 1
+### Example Output
 
-This example shows:
+This example shows 
 
-* **eth1** - Performing discovery.
-* **eth3** - One LAN client connected.
-* **eth4** - Connected to _map-controller_.
+* **eth4** - Active backhaul uplink (the dedicated WAN port).
 
 ```
-root@Pulse-EX600-44d43771b730:~# ubus call map.agent dynbh
+root@Pulse-EX600-44d4376af6f0:~# ubus call map.agent backhaul
 {
 	"enabled": true,
 	"ports": [
 		{
-			"ifname": "eth1",
-			"connected": false,
-			"state": "unknown"
-		},
-		{
-			"ifname": "eth3",
-			"connected": true,
-			"state": "lan"
-		},
-		{
+			"type": "eth",
 			"ifname": "eth4",
 			"connected": true,
 			"state": "uplink"
+		},
+		{
+			"type": "wifi",
+			"ifname": "wl1",
+			"connected": false,
+			"bssid": "00:00:00:00:00:00",
+			"band": 2
+		},
+		{
+			"type": "wifi",
+			"ifname": "wl0",
+			"connected": false,
+			"bssid": "00:00:00:00:00:00",
+			"band": 5
 		}
 	]
 }
 ```
 
-### Example Output 2
-
-Below is an example with:
-* **eth1** - Hosting a DHCP server.
-* **eth3** - Not connected.
-* **eth4** - Not connected.
-
-Here `local` is set to `'1'` in the UCI configuration and `enabled` set to
-`false`.
-```
-root@Pulse-EX600-44d43771b730:~# ubus call map.agent dynbh
-{
-	"enabled": false,
-	"ports": [
-		{
-			"ifname": "eth1",
-			"connected": true,
-			"state": "dhcp_server"
-		},
-		{
-			"ifname": "eth3",
-			"connected": false,
-			"state": "unknown"
-		},
-		{
-			"ifname": "eth4",
-			"connected": false,
-			"state": "unknown"
-		}
-	]
-}
-```
 
 
 
