@@ -152,8 +152,19 @@ struct dpp_frame *dpp_frame_init(struct agent *a, uint8_t *frm,
 
 void dpp_frame_free(struct dpp_frame *f)
 {
+	timer_del(&f->ageout);
+	list_del(&f->list);
 	free(f->frame);
 	free(f);
+}
+
+void dpp_conf_resplist_free(struct agent *a)
+{
+	struct dpp_frame *f = NULL, *tmp;
+
+	list_for_each_entry_safe(f, tmp, &a->conf_resplist, list) {
+		dpp_frame_free(f);
+	}
 }
 
 void dpp_sta_event_handler(void *agent, struct blob_attr *msg)

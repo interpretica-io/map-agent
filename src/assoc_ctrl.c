@@ -92,32 +92,41 @@ static void assoc_ctrl_write_client(struct json_object *arr, uint8_t *macaddr,
 	/* macaddr */
 	if (!hwaddr_ntoa(macaddr, macstr)) {
 		agnt_warn(LOG_STEER, "%s: couldn't convert macstr\n", __func__);
+		json_object_put(new);
 		return;
 	}
 
 	snprintf(macstr, sizeof(macstr), MACFMT, MAC2STR(macaddr)); /* Flawfinder: ignore */
 	val = json_object_new_string(macstr);
-	if (!val)
+	if (!val) {
+		json_object_put(new);
 		return;
+	}
 	json_object_object_add(new, "macaddr", val);
 
 	/* start_time */
 	time_to_timestamp(NULL, time_str);
 	val = json_object_new_string(time_str);
-	if (!val)
+	if (!val) {
+		json_object_put(new);
 		return;
+	}
 	json_object_object_add(new, "start_time", val);
 
 	/* duration */
 	val = json_object_new_int(validity);
-	if (!val)
+	if (!val) {
+		json_object_put(new);
 		return;
+	}
 	json_object_object_add(new, "duration", val);
 
 	/* mode */
 	val = json_object_new_int(mode);
-	if (!val)
+	if (!val) {
+		json_object_put(new);
 		return;
+	}
 	json_object_object_add(new, "mode", val);
 
 	json_object_array_add(arr, new);

@@ -396,5 +396,18 @@ int dppfrag_queue_enqueue(struct agent *a, uint16_t frametype, uint8_t *frame,
 	return -1;
 }
 
+void dppfrag_flush_all(struct agent *a)
+{
+	int i;
+
+	for (i = 0; i < NUM_FRAGMENTS; i++) {
+		struct dppfrag_rx *frag;
+		struct hlist_node *n;
+
+		hlist_for_each_entry_safe(frag, n, &a->fragtable[i], hlist)
+			dppfrag_queue_delete_chain(frag);
+	}
+}
+
 #endif
 #endif

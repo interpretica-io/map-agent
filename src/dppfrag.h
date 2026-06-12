@@ -70,5 +70,7 @@ int dppfrag_queue_enqueue(struct agent *a, uint16_t frametype, uint8_t *frame,
 			  uint16_t framelen, uint8_t fragbyte, uint8_t id,
 			  uint8_t *src);
 
+void dppfrag_flush_all(struct agent *a);
+
 #endif
 #endif

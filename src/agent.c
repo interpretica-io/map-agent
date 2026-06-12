@@ -56,6 +56,7 @@
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
 #include "dpp.h"
+#include "dppfrag.h"
 #include "dpphandler.h"
 #endif /* USE_LIBDPP */
 #include "qos.h"
@@ -5087,10 +5088,15 @@ void run_agent(void *opts)
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 	allmac_clean_table(&w->peer_table);
+	dpp_conf_resplist_free(w);
+	dppfrag_flush_all(w);
 	dpp_free_peer(w->dpp, w->own_peer);
 	timer_del(&w->dpp_periodic_pa);
 	free(w->pa_frame);
 	free(w->dpp);
+#ifdef ZEROTOUCH_DPP
+	libztdpp_close(&w->zt);
+#endif
 #endif
 	qos_rule_free_all(&w->qos_rules);
 #endif

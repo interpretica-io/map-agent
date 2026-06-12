@@ -48,6 +48,8 @@ int dpp_frame_handler(void *dpp, uint8_t *smac, enum dpp_event ev,
 int dpp_send_wifi_frame(struct agent *a, char *ifname, uint8_t *dst,
 			uint16_t frametype, uint8_t *frame, uint32_t freq,
 			size_t framelen);
+void dpp_frame_free(struct dpp_frame *f);
+void dpp_conf_resplist_free(struct agent *a);
 void dpp_send_event(struct agent *a);
 void dpp_legacy_timeout_cb(atimer_t *t);
 void dpp_send_chirp(atimer_t *t);

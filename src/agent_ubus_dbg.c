@@ -399,6 +399,7 @@ static int dbg_wifi_radio_scanresults(struct ubus_context *ctx, struct ubus_obje
 		ret = wifi_get_scan_results(c_re->name, bss, &bss_num, use_wifimgr_cache);
 		if (ret) {
 			agnt_dbg(LOG_SCAN, "failed to get scan results for radio %s\n", c_re->name);
+			blob_buf_free(&bb);
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 

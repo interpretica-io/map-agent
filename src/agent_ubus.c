@@ -1545,8 +1545,10 @@ static int log_cmd(struct ubus_context *ctx, struct ubus_object *obj,
 	if (tb[LOG_ATTR_LEVEL]) {
 		uint32_t loglevel = blobmsg_get_u32(tb[LOG_ATTR_LEVEL]);
 
-		if (loglevel > LOGLEVEL_MAX)
+		if (loglevel > LOGLEVEL_MAX) {
+			blob_buf_free(&bb);
 			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
 
 		if (loglevel != a->lopts.level) {
 			a->lopts.level = loglevel;

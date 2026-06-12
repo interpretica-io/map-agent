@@ -631,12 +631,14 @@ void dynbh_dhcp_renew(struct agent *a)
 	pid = strtoul((char *)buf, NULL, 10);
 	if (pid == 0) {
 		warn("%s: error reading pid\n", __func__);
+		free(buf);
 		return;
 	}
 
 	kill(pid, SIGUSR2);
 	kill(pid, SIGUSR1);
 	trace("%s: triggered SIGUSR2 and SIGUSR1 to udhcpc (pid:%u)\n", __func__, pid);
+	free(buf);
 }
 
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
