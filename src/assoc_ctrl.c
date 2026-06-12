@@ -493,6 +493,7 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 
 	for (i = 0; i < num_fr; i++) {
 		struct restrict_sta_entry *s;
+		bool newly_added = false;
 
 		s = find_restricted_sta(ap, fr[i].macaddr);
 		if (!s) {
@@ -507,16 +508,21 @@ int assoc_ctrl_add_sta(struct agent *a, struct netif_ap *ap,
 			list_add_tail(&s->list, &ap->restrict_stalist);
 
 			timer_init(&s->restrict_timer, wifi_sta_restrict_timeout_cb);
+			newly_added = true;
 		}
 
 		s->mode = fr[i].mode;
 
 		/* Update validity timer */
 		if ((s->mode == ASSOC_CTRL_TIMED_BLOCK || s->mode == ASSOC_CTRL_BLOCK)) {
-			if (fr[i].validity > 0)
+			if (fr[i].validity > 0) {
 				timer_set(&s->restrict_timer, fr[i].validity * 1000);
-			else {
-				/* error */
+			} else {
+				/* validity already expired; undo newly added entry */
+				if (newly_added) {
+					list_del(&s->list);
+					free(s);
+				}
 				continue;
 			}
 		} else if (s->mode == ASSOC_CTRL_INDEF_BLOCK) {
