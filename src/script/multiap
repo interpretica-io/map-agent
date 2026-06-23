@@ -1483,6 +1483,35 @@ update_isolate_ebtables() {
 
 }
 
+handle_uplink_switch() {
+	ethswctl_enable() {
+		ethswctl -c wan -i "$1" -o enable
+	}
+
+	ethswctl_disable() {
+		ethswctl -c wan -i "$1" -o disable
+	}
+
+	local brcm_setup="$(uci -q get mapagent.agent.brcm_setup)"
+	local ifname="$1"
+	local wan_ifaces iface
+
+	# TODO: only implemented for broadcom so far
+	[ "$brcm_setup" != "1" ] && return
+	[ -n "$ifname" ] || return
+
+	wan_ifaces="$(ethswctl -c wan | sed -n '2p' | tr ',' ' ')"
+
+	[ "$wan_ifaces" = "$ifname" ] && return
+
+	for iface in $wan_ifaces; do
+		[ "$iface" = "$ifname" ] && continue
+		ethswctl_disable "$iface"
+	done
+
+	ethswctl_enable "$ifname"
+}
+
 set_uplink() {
 	local type=$1
 	local ifname=$2
@@ -1499,6 +1528,10 @@ set_uplink() {
 		json_dump > "$MAPFILE"
 	) 200>/var/lock/map.backhaul.lock
 	json_cleanup
+
+	if [ "$type" = "eth" ]; then
+		handle_uplink_switch $ifname
+	fi
 
 	update_acs
 	update_isolate_ebtables

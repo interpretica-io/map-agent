@@ -45,10 +45,6 @@ struct ethport {
 };
 
 struct dynbh_ctx {
-	uint32_t oid;
-	uint32_t map_oid;
-	void *subscriber;
-	int queued_searches;
 	struct list_head ethportlist;
 	struct ubus_object obj;
 	bool dedicated_wan;
