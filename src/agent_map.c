@@ -2660,7 +2660,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				AP_AUTOCONFIGURATION_WSC_M2_NUM_OF_TLV_TYPES,
 				new_sha256);
 
-	if (diff == DIFF_NONE || diff == DIFF_ERR) {
+	if (diff == DIFF_ERR) {
+		agnt_warn(LOG_APCFG, "%s: failed to process WSC M2 for radio " MACFMT
+		     ", skipping\n", __func__, MAC2STR(radio->macaddr));
+		goto teardown;
+	}
+
+	if (diff == DIFF_NONE) {
 		agnt_info(LOG_APCFG, "%s: The same config received, skip radio configuration for: " MACFMT "\n",
 		     __func__, MAC2STR(radio->macaddr));
 

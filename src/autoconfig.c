@@ -103,8 +103,11 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 
 		free(m2_tmp);
 
-		if (ret)
+		if (ret) {
+			agnt_warn(LOG_APCFG, "%s: wsc_process_m2() failed (ret = %d) - "
+				  "M1/M2 mismatch or malformed M2\n", __func__, ret);
 			goto error_cleanup;
+		}
 
 		if (!EVP_DigestUpdate(ctx, &wps_out, offsetof(struct wps_credential, uuid))) {
 			free(ext_out);
