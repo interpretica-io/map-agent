@@ -534,6 +534,11 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 
 	if (best) {
 		dynbh_bsta_use_link(a, best->ifname);
+
+		/* keep backing off until we settle on the preferred band */
+		if (best->cfg->priority != dynbh_get_best_bsta_priority(a))
+			return;
+
 		if (!a->dynbh_upgrade_ongoing)
 			timer_set(&a->dynbh_scheduler, 30 * 1000);
 	}
@@ -701,6 +706,10 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 		if (a->bstamld && !a->cfg.physical_mld && a->bstamld->setup_link != bk)
 			return;
 #endif
+		/* backhaul is only lost when no bSTA is connected */
+		if (agent_is_bsta_connected(a))
+			return;
+
 		agent_handle_bh_lost(a, bk, false);
 	}
 }
