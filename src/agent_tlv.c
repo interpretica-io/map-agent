@@ -4024,6 +4024,18 @@ int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 	return 0;
 }
 
+static bool suite_selector_present(const uint8_t *list, uint8_t count,
+				   const uint8_t *sel)
+{
+	uint8_t i;
+
+	for (i = 0; i < count; i++)
+		if (!memcmp(list + i * 4, sel, 4))
+			return true;
+
+	return false;
+}
+
 int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 {
 	struct wifi_radio_element *re = NULL;
@@ -4048,6 +4060,11 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		for (i = 0; i < re->num_ap_akms; i++) {
+			if (num_akm >= MAX_AKM_SUITES)
+				break;
+			if (suite_selector_present(&data_ptr[num_akm_offset + 1],
+						   num_akm, (uint8_t *)&re->ap_akms[i]))
+				continue;
 			memcpy(&data_ptr[offset], &re->ap_akms[i], 4);
 			offset += 4;
 			num_akm++;
@@ -4063,6 +4080,11 @@ int agent_gen_akm_suite_cap(struct agent *a, struct cmdu_buff *frm)
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		for (i = 0; i < re->num_sta_akms; i++) {
+			if (num_akm >= MAX_AKM_SUITES)
+				break;
+			if (suite_selector_present(&data_ptr[num_akm_offset + 1],
+						   num_akm, (uint8_t *)&re->sta_akms[i]))
+				continue;
 			memcpy(&data_ptr[offset], &re->sta_akms[i], 4);
 			offset += 4;
 			num_akm++;
@@ -4105,6 +4127,9 @@ int agent_gen_supported_cipher_suites(struct agent *a, struct cmdu_buff *frm)
 		for (i = 0; i < re->num_ap_ciphers; i++) { /* cppcheck-suppress uninitvar */
 			if (num_ciphers >= MAX_CIPHER_SUITES)
 				break;
+			if (suite_selector_present(&data_ptr[1], num_ciphers,
+						   (uint8_t *)&re->ap_ciphers[i]))
+				continue;
 			memcpy(&data_ptr[offset], &re->ap_ciphers[i], 4);
 			offset += 4;
 			num_ciphers++;

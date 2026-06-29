@@ -2950,30 +2950,32 @@ static void parse_radio_akm_list(struct agent_wifi_akm *akm_list, uint8_t *num,
 {
 	struct blob_attr *method;
 	int rem_methods;
-	uint32_t val;
-
-	memset(akm_list, 0, max * sizeof(struct agent_wifi_akm));
-	*num = 0;
+	uint8_t count = 0;
 
 	blobmsg_for_each_attr(method, msg, rem_methods) {
 		char *akm_str;
+		uint32_t val;
 
 		if (blobmsg_type(method) != BLOBMSG_TYPE_STRING)
 			continue;
 
-		if (*num >= max)
+		if (count >= max)
 			break;
 
 		akm_str = blobmsg_data(method);
 		val = strtoul(akm_str, NULL, 16);
 
-		akm_list[*num].oui[0] = (val >> 24) & 0xFF;
-		akm_list[*num].oui[1] = (val >> 16) & 0xFF;
-		akm_list[*num].oui[2] = (val >>  8) & 0xFF;
-		akm_list[*num].type = (val >>  0) & 0xFF;
+		akm_list[count].oui[0] = (val >> 24) & 0xFF;
+		akm_list[count].oui[1] = (val >> 16) & 0xFF;
+		akm_list[count].oui[2] = (val >>  8) & 0xFF;
+		akm_list[count].type = (val >>  0) & 0xFF;
 
-		(*num)++;
+		count++;
 	}
+
+	/* none reported: keep the initialized defaults */
+	if (count > 0)
+		*num = count;
 }
 
 static void parse_radio_ap_akms(struct ubus_request *req, int type,
@@ -3202,6 +3204,28 @@ static void agent_unassoc_sta_meas_timer_cb(atimer_t *t)
 	unassoc_sta_send_link_metrics_response(re);
 }
 
+static void agent_radio_init_default_akm_suite(struct agent *a,
+					       struct wifi_radio_element *re)
+{
+	struct agent_config_radio *rcfg = get_agent_config_radio(&a->cfg, re->name);
+	uint16_t enc = rcfg ? rcfg->encryption : 0;
+
+	re->num_ap_akms = default_akm_suites_from_encryption(enc,
+			(uint8_t *)re->ap_akms, MAX_AKM_SUITES);
+	re->num_sta_akms = default_akm_suites_from_encryption(enc,
+			(uint8_t *)re->sta_akms, MAX_AKM_SUITES);
+}
+
+static void agent_radio_init_default_cipher_suite(struct agent *a,
+						  struct wifi_radio_element *re)
+{
+	struct agent_config_radio *rcfg = get_agent_config_radio(&a->cfg, re->name);
+	uint16_t enc = rcfg ? rcfg->encryption : 0;
+
+	re->num_ap_ciphers = default_cipher_suites_from_encryption(enc,
+			(uint8_t *)re->ap_ciphers, MAX_CIPHER_SUITES);
+}
+
 struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 {
 	struct wifi_radio_element *re;
@@ -3222,6 +3246,8 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	INIT_LIST_HEAD(&re->aplist);
 	INIT_LIST_HEAD(&re->unassocstalist);
 	strncpy(re->name, name, sizeof(re->name));
+	agent_radio_init_default_akm_suite(a, re);
+	agent_radio_init_default_cipher_suite(a, re);
 	timer_init(&re->available_scan_timer,
 				agent_available_scan_timer_cb);
 	timer_init(&re->preference_report_timer, preference_report_timer_cb);

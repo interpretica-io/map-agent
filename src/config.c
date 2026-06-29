@@ -540,6 +540,52 @@ int uci_set_wireless_interface_option(const char *package_name,
 	return 0;
 }
 
+/* Fallback AKM suites (4-octet OUI + type selectors) when none are reported. */
+int default_akm_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max)
+{
+	static const uint8_t rsn_oui[3] = { 0x00, 0x0f, 0xac };
+	static const uint8_t wfa_oui[3] = { 0x50, 0x6f, 0x9a };
+	int n = 0;
+
+	if ((encryption & (WPS_AUTH_WPA2PSK | WPS_AUTH_WPAPSK)) && n < max) {
+		memcpy(buf + n * 4, rsn_oui, 3);
+		buf[n * 4 + 3] = 0x02; /* PSK */
+		n++;
+	}
+	if ((encryption & (WPS_AUTH_SAE | WPS_AUTH_SAE_AKM24)) && n < max) {
+		memcpy(buf + n * 4, rsn_oui, 3);
+		buf[n * 4 + 3] = 0x08; /* SAE */
+		n++;
+	}
+	if ((encryption & WPS_AUTH_INVALID) && n < max) { /* WPS_AUTH_INVALID == OWE */
+		memcpy(buf + n * 4, rsn_oui, 3);
+		buf[n * 4 + 3] = 0x12; /* OWE */
+		n++;
+	}
+	if ((encryption & WPS_AUTH_DPP) && n < max) { /* DPP uses the WFA OUI */
+		memcpy(buf + n * 4, wfa_oui, 3);
+		buf[n * 4 + 3] = 0x02; /* DPP */
+		n++;
+	}
+
+	return n;
+}
+
+int default_cipher_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max)
+{
+	static const uint8_t rsn_oui[3] = { 0x00, 0x0f, 0xac };
+	int n = 0;
+
+	if ((encryption & (WPS_AUTH_WPA2PSK | WPS_AUTH_SAE | WPS_AUTH_SAE_AKM24 |
+			   WPS_AUTH_INVALID)) && n < max) {
+		memcpy(buf + n * 4, rsn_oui, 3);
+		buf[n * 4 + 3] = 0x04; /* CCMP-128 */
+		n++;
+	}
+
+	return n;
+}
+
 uint16_t get_encryption(char *sec)
 {
 	uint16_t enc = 0;
