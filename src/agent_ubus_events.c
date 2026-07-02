@@ -543,10 +543,11 @@ static void process_sta_con_dis_evt(struct agent *a,
 	static const struct blobmsg_policy data_attr[] = {
 		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
 		[1] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
+		[2] = { .name = "reason", .type = BLOBMSG_TYPE_INT32 },
 #if (EASYMESH_VERSION >= 6)
-		[2] = { .name = "mlo_bssid", .type = BLOBMSG_TYPE_STRING },
-		[3] = { .name = "mlo_macaddr", .type = BLOBMSG_TYPE_STRING },
-		[4] = { .name = "mlo_link_id", .type = BLOBMSG_TYPE_INT32 },
+		[3] = { .name = "mlo_bssid", .type = BLOBMSG_TYPE_STRING },
+		[4] = { .name = "mlo_macaddr", .type = BLOBMSG_TYPE_STRING },
+		[5] = { .name = "mlo_link_id", .type = BLOBMSG_TYPE_INT32 },
 #endif
 	};
 	struct blob_attr *data[ARRAY_SIZE(data_attr)];
@@ -589,17 +590,17 @@ static void process_sta_con_dis_evt(struct agent *a,
 	}
 #if (EASYMESH_VERSION >= 6)
 	/* Affiliated STA MAC in-case of MLO client*/
-	if (add && data[2] && data[3] && data[4]) {
+	if (add && data[3] && data[4] && data[5]) {
 		struct netif_mld *apmld;
 		uint8_t mlo_bssid[6] = {0};
 		uint8_t mlo_link_id = 0;
 
-		mlo_link_id = (uint8_t) blobmsg_get_u32(data[4]);
+		mlo_link_id = (uint8_t) blobmsg_get_u32(data[5]);
 
-		if (!hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr))
+		if (!hwaddr_aton(blobmsg_data(data[4]), mlo_macaddr))
 			return;
 
-		if (!hwaddr_aton(blobmsg_data(data[2]), mlo_bssid))
+		if (!hwaddr_aton(blobmsg_data(data[3]), mlo_bssid))
 			return;
 
 		stamld = stamld_update(a, ap, mlo_macaddr, mlo_bssid,
@@ -624,11 +625,15 @@ static void process_sta_con_dis_evt(struct agent *a,
 		wifi_topology_notification(a, s, ap, 0x01 /* joined */,
 					   0x00 /* success */);
 	else {
-		wifi_topology_notification(a, s, ap, 0x00 /* left */,
-					   0x01 /* unspecified reason */);
+		uint16_t reason = 0x01; /* unspecified reason */
+
+		if (data[2])
+			reason = (uint16_t)blobmsg_get_u32(data[2]);
+
+		wifi_topology_notification(a, s, ap, 0x00 /* left */, reason);
 
 #if (EASYMESH_VERSION >= 6)
-		if (data[3] && hwaddr_aton(blobmsg_data(data[3]), mlo_macaddr)) {
+		if (data[4] && hwaddr_aton(blobmsg_data(data[4]), mlo_macaddr)) {
 			stamld = agent_get_stamld(a, mlo_macaddr);
 			if (stamld) {
 				stamld_free(a, stamld);
