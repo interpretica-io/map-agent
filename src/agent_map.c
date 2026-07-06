@@ -2599,6 +2599,11 @@ static void agent_process_rsn_parameters_config(struct agent *a,
 
 			p += ielen + 16;	/* ie[] + rsvd1[16] */
 		}
+
+		if (p + 16 > end)
+			break;
+
+		p += 16;	/* rsvd2[16] */
 	}
 }
 #endif
