@@ -1619,6 +1619,7 @@ reset() {
 	uci -q commit mapagent
 	cp /rom/etc/config/ieee1905 /etc/config/ieee1905
 	sh /rom/etc/uci-defaults/30-set-ieee1905-al-macaddr
+	sh /rom/etc/uci-defaults/32-ieee1905-device-info
 	uci -q commit ieee1905
 
 	if [ -x /usr/sbin/mapcontroller ]; then
