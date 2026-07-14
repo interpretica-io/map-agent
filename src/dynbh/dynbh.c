@@ -785,6 +785,9 @@ void dynbh_init(struct agent *a)
 
 	INIT_LIST_HEAD(&ctx->ethportlist);
 
+	if (!a->cfg.dynbh)
+		return;
+
 	if (strlen(a->cfg.ethwan) &&
 	    strcmp(a->cfg.ethwan, "wan") &&
 	    strcmp(a->cfg.ethwan, "auto")) {

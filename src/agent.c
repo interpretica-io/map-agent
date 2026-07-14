@@ -5094,8 +5094,7 @@ void run_agent(void *opts)
 
 	timestamp_update(&w->start_t);
 #ifdef DYNBH
-	if (w->cfg.dynbh)
-		dynbh_init(w);
+	dynbh_init(w);
 #endif
 	uloop_run();
 
