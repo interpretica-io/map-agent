@@ -1901,6 +1901,7 @@ void agent_reload_local_cntlr(struct agent *a, bool on)
 	/* Enable is now set to '1' in config; ensure service is started */
 	if (on) {
 		runCmd("/etc/init.d/mapcontroller reload");
+		agent_exec_platform_scripts("wifi_dataelements_collector_reload");
 	}
 }
 

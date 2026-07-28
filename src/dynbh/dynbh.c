@@ -234,10 +234,6 @@ static void controller_discovery_persist(struct agent *a)
 		if (!is_local_cntlr_running() &&
 		    is_local_cntlr_available())
 			agent_reload_local_cntlr(a, true);
-
-		if (!is_process_running("decollector") &&
-		    is_package_available("decollector"))
-			runCmd("/etc/init.d/decollector reload");
 	}
 #endif
 #endif
