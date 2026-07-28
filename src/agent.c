@@ -988,8 +988,8 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 			s->tx_rate = e->tx_rate.rate * 1000;
 			s->rx_rate = e->rx_rate.rate * 1000;
 
-			s->rx_airtime = e->tx_airtime / 1000;
-			s->tx_airtime = e->rx_airtime / 1000;
+			s->tx_airtime = e->tx_airtime / 1000;
+			s->rx_airtime = e->rx_airtime / 1000;
 
 			s->tx_thput = 0;
 			s->rx_thput = 0;
