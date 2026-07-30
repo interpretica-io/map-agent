@@ -1996,16 +1996,19 @@ static int wifi_ubus_parse_sta(struct blob_attr *cur,
 		else
 			sta->rssi_avg = blobmsg_get_u32(sta_tb[15]);
 
-		sta->conn_time = blobmsg_get_u64(sta_tb[5]);
-		sta->tx_airtime = blobmsg_get_u32(sta_tb[6]);
-		sta->rx_airtime = blobmsg_get_u32(sta_tb[7]);
+		sta->conn_time = sta_tb[5] ? blobmsg_get_u64(sta_tb[5]) : 0;
+		sta->tx_airtime = sta_tb[6] ? blobmsg_get_u32(sta_tb[6]) : 0;
+		sta->rx_airtime = sta_tb[7] ? blobmsg_get_u32(sta_tb[7]) : 0;
 
-		sta->est_rx_thput = blobmsg_get_u32(sta_tb[13]);
-		sta->est_tx_thput = blobmsg_get_u32(sta_tb[14]);
+		sta->est_rx_thput = sta_tb[13] ? blobmsg_get_u32(sta_tb[13]) : 0;
+		sta->est_tx_thput = sta_tb[14] ? blobmsg_get_u32(sta_tb[14]) : 0;
 
-		wifi_ubus_get_sta_rssi(sta_tb[12], sta->rssi, sizeof(sta->rssi));
-		wifi_ubus_get_sta_caps(sta_tb[10], &sta->caps, sta->cbitmap);
-		wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
+		if (sta_tb[12])
+			wifi_ubus_get_sta_rssi(sta_tb[12], sta->rssi, sizeof(sta->rssi));
+		if (sta_tb[10])
+			wifi_ubus_get_sta_caps(sta_tb[10], &sta->caps, sta->cbitmap);
+		if (sta_tb[4])
+			wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
 		if (sta_tb[16])
 			wifi_ubus_get_sta_rate(sta_tb[16], &sta->tx_rate);
 		if (sta_tb[17])
@@ -2203,15 +2206,17 @@ static void wifi_sta_parse_mlo_links(struct ubus_request *req,
 		hwaddr_aton(blobmsg_get_string(sta_tb[1]), sta->macaddr);
 		hwaddr_aton(blobmsg_get_string(sta_tb[2]), sta->bssid);
 
-		sta->rssi_avg = blobmsg_get_u32(sta_tb[4]);
-		sta->conn_time = blobmsg_get_u64(sta_tb[6]);
-		sta->tx_airtime = blobmsg_get_u32(sta_tb[7]);
-		sta->rx_airtime = blobmsg_get_u32(sta_tb[8]);
-		sta->est_rx_thput = blobmsg_get_u32(sta_tb[14]);
-		sta->est_tx_thput = blobmsg_get_u32(sta_tb[15]);
+		sta->rssi_avg = sta_tb[4] ? blobmsg_get_u32(sta_tb[4]) : 0;
+		sta->conn_time = sta_tb[6] ? blobmsg_get_u64(sta_tb[6]) : 0;
+		sta->tx_airtime = sta_tb[7] ? blobmsg_get_u32(sta_tb[7]) : 0;
+		sta->rx_airtime = sta_tb[8] ? blobmsg_get_u32(sta_tb[8]) : 0;
+		sta->est_rx_thput = sta_tb[14] ? blobmsg_get_u32(sta_tb[14]) : 0;
+		sta->est_tx_thput = sta_tb[15] ? blobmsg_get_u32(sta_tb[15]) : 0;
 
-		wifi_ubus_get_sta_rssi(sta_tb[13], sta->rssi, sizeof(sta->rssi));
-		wifi_ubus_get_sta_caps(sta_tb[11], &sta->caps, sta->cbitmap);
+		if (sta_tb[13])
+			wifi_ubus_get_sta_rssi(sta_tb[13], sta->rssi, sizeof(sta->rssi));
+		if (sta_tb[11])
+			wifi_ubus_get_sta_caps(sta_tb[11], &sta->caps, sta->cbitmap);
 		if (sta_tb[16])
 			wifi_ubus_get_sta_rate(sta_tb[16], &sta->tx_rate);
 		if (sta_tb[17])
@@ -2289,8 +2294,8 @@ static void wifi_ubus_get_mld_sta_links_cb(struct ubus_request *req, int type,
 
 		num = ctx->num;
 
-		//wifi_ubus_get_sta_stats(sta_tb[4], sta, &sta->stats);
-		wifi_ubus_get_sta_stats(sta_tb[2], &mlsta->sta[0], &mlsta->sta[0].stats); // TODO: Today assigning per-link is not supported
+		if (sta_tb[2])
+			wifi_ubus_get_sta_stats(sta_tb[2], &mlsta->sta[0], &mlsta->sta[0].stats); // TODO: Today assigning per-link is not supported
 	}
 
 	ctx->num = num;
@@ -2489,13 +2494,14 @@ static void wifi_ubus_ap_stats_cb(struct ubus_request *req,
 
 	stats = ctx->stats;
 
-	stats->tx_bytes = blobmsg_get_u64(tb[1]);
-	stats->tx_pkts = blobmsg_get_u64(tb[2]);
-	stats->tx_ucast_pkts = blobmsg_get_u64(tb[3]);
-	stats->tx_mcast_pkts = blobmsg_get_u64(tb[4]);
-	stats->tx_bcast_pkts = blobmsg_get_u64(tb[5]);
-	stats->tx_err_pkts = blobmsg_get_u64(tb[6]);
-	stats->tx_rtx_pkts = blobmsg_get_u64(tb[7]);
+	stats->tx_bytes = blobmsg_get_u64(tb[0]);
+	stats->tx_pkts = blobmsg_get_u64(tb[1]);
+	stats->tx_ucast_pkts = blobmsg_get_u64(tb[2]);
+	stats->tx_mcast_pkts = blobmsg_get_u64(tb[3]);
+	stats->tx_bcast_pkts = blobmsg_get_u64(tb[4]);
+	stats->tx_err_pkts = blobmsg_get_u64(tb[5]);
+	stats->tx_rtx_pkts = blobmsg_get_u64(tb[6]);
+	stats->tx_rtx_fail_pkts = blobmsg_get_u64(tb[7]);
 	stats->tx_retry_pkts = blobmsg_get_u64(tb[8]);
 	stats->tx_mretry_pkts = blobmsg_get_u64(tb[9]);
 	stats->tx_dropped_pkts = blobmsg_get_u64(tb[10]);
