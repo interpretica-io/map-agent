@@ -1479,7 +1479,7 @@ The Multi-AP Agent object along with the supported APIs is given below -
         "nodes":{}
         "info":{}
         "scan":{"radio":"String","band":"Integer","opclass":"Array","channel":"Array"}
-        "scanresults":{"radio":"String","radio_mac":"String","band":"Integer","cache":"Boolean"}
+        "scanresults":{"radio":"String","band":"Integer","cache":"Boolean"}
         "assoc_notify":{"bss_status_list":"Array"}
         "WPSPBC":{}
         "reset":{}

@@ -229,20 +229,15 @@ static const struct blobmsg_policy set_bh_params[__SET_BH_MAX] = {
 
 /* scanresults */
 enum {
-	SCANRESULTS_RADIO_NAME,
-	SCANRESULTS_RADIO_MAC,
+	SCANRESULTS_RADIO,
 	SCANRESULTS_BAND,
 	SCANRESULTS_CACHE,
 	_SCANRESULTS_MAX
 };
 
 static const struct blobmsg_policy scanresults_params[_SCANRESULTS_MAX] = {
-	[SCANRESULTS_RADIO_NAME] = {
+	[SCANRESULTS_RADIO] = {
 		.name = "radio",
-		.type = BLOBMSG_TYPE_STRING
-	},
-	[SCANRESULTS_RADIO_MAC] = {
-		.name = "radio_mac",
 		.type = BLOBMSG_TYPE_STRING
 	},
 	[SCANRESULTS_BAND] = {
@@ -1634,8 +1629,6 @@ static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 	struct agent *agent = container_of(obj, struct agent, obj);
 	struct wifi_radio_element *re = NULL, *c_re = NULL;
 	struct blob_attr *tb[_SCANRESULTS_MAX];
-	char mac_str[18] = {};
-	uint8_t radio_mac[6] = {0};
 	struct blob_buf bb = {};
 	bool use_cache = false;
 	void *a, *b;
@@ -1647,28 +1640,22 @@ static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 	if (tb[SCANRESULTS_CACHE])
 		use_cache = blobmsg_get_bool(tb[SCANRESULTS_CACHE]);
 
-	if (tb[SCANRESULTS_RADIO_NAME]) {
-		char *radio;
+	if (tb[SCANRESULTS_RADIO]) {
+		char mac_str[18] = {};
+		uint8_t radio_mac[6] = {0};
 
-		radio = blobmsg_get_string(tb[SCANRESULTS_RADIO_NAME]);
-		re = agent_get_radio_by_name(agent, radio);
-		if (!re) {
-			dbg("failed to get radio by name\n");
-			return UBUS_STATUS_UNKNOWN_ERROR;
-		}
-	} else if (tb[SCANRESULTS_RADIO_MAC]) {
 		strncpy(mac_str,
-				blobmsg_data(tb[SCANRESULTS_RADIO_MAC]),
+				blobmsg_data(tb[SCANRESULTS_RADIO]),
 							 sizeof(mac_str) - 1);
 
 		if (!hwaddr_aton(mac_str, radio_mac)) {
-			dbg("wrongly formated radio MAC\n");
-			return UBUS_STATUS_UNKNOWN_ERROR;
+			dbg("%s: wrongly formated radio MAC\n", __func__);
+			return UBUS_STATUS_INVALID_ARGUMENT;
 		}
 
 		re = agent_get_radio(agent, radio_mac);
 		if (!re) {
-			dbg("failed to get radio by MAC\n");
+			dbg("%s: failed to get radio by MAC: %s\n", __func__, mac_str);
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 	} else if (tb[SCANRESULTS_BAND]) {
@@ -1687,13 +1674,15 @@ static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 			band = BAND_6;
 			break;
 		default:
-			dbg("invalid band value %d (valid: 2, 5, 6)\n", band_val);
+			dbg("%s: invalid band value %d (valid: 2, 5, 6)\n",
+			    __func__, band_val);
 			return UBUS_STATUS_INVALID_ARGUMENT;
 		}
 
 		re = agent_get_radio_by_band(agent, band);
 		if (!re) {
-			dbg("failed to get radio by band %d\n", band_val);
+			dbg("%s: failed to get radio by band %d\n",
+			    __func__, band_val);
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 	}
@@ -1724,7 +1713,8 @@ static int agent_scanresults(struct ubus_context *ctx, struct ubus_object *obj,
 
 			ret = wifi_get_scan_results(c_re->name, bss, &bss_num, true);
 			if (ret)
-				dbg("Failed to fetch scan results cache for radio %s\n", c_re->name);
+				dbg("%s: Failed to fetch scan results cache for radio %s\n",
+				    __func__, c_re->name);
 			else {
 				for (i = 0; i < bss_num; i++) {
 					uint8_t opclass;
@@ -1811,13 +1801,19 @@ static int agent_scan(struct ubus_context *ctx, struct ubus_object *obj,
 		return UBUS_STATUS_OK;
 	}
 
-	/* Get radio - either by name or by band */
+	/* Get radio - either by MAC or by band */
 	if (tb[SCAN_RADIO]) {
-		char *radio_name = blobmsg_get_string(tb[SCAN_RADIO]);
+		char *mac_str = blobmsg_get_string(tb[SCAN_RADIO]);
+		uint8_t radio_mac[6] = {0};
 
-		re = agent_get_radio_by_name(agent, radio_name);
+		if (!hwaddr_aton(mac_str, radio_mac)) {
+			dbg("%s: wrongly formated radio MAC: %s\n", __func__, mac_str);
+			return UBUS_STATUS_INVALID_ARGUMENT;
+		}
+
+		re = agent_get_radio(agent, radio_mac);
 		if (!re) {
-			dbg("%s: failed to get radio by name: %s\n", __func__, radio_name);
+			dbg("%s: failed to get radio by MAC: %s\n", __func__, mac_str);
 			return UBUS_STATUS_UNKNOWN_ERROR;
 		}
 	} else if (tb[SCAN_BAND]) {
