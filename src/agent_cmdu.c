@@ -736,6 +736,7 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 
 	struct wifi_scanres_element *sl;
 	int i, ret;
+	int num_tlv = 0;
 
 	if (!a || !cmdu || !re)
 		return -1;
@@ -780,7 +781,16 @@ static int agent_gen_ch_scan_response_all(struct agent *a, struct cmdu_buff *cmd
 
 			agnt_dbg(LOG_SCAN, "%s: Added Channel Scan Result TLV.\n",
 				__func__);
+			num_tlv++;
 		}
+	}
+
+	/* Should not happen unless opclass preferences are empty/corrupt;
+	 * drop instead of sending an invalid frame. */
+	if (!num_tlv) {
+		agnt_warn(LOG_SCAN, "%s: empty scan list, no results to report\n",
+			  __func__);
+		return -1;
 	}
 
 	return 0;
@@ -900,9 +910,11 @@ static int agent_gen_ch_scan_response_opc(struct agent *a,
 		}
 	}
 
+	/* Should not happen unless opclass preferences are empty/corrupt;
+	 * drop instead of sending an invalid frame. */
 	if (!num_tlv) {
-		agnt_dbg(LOG_SCAN, "%s: No Scan Result TLV added.\n",
-		    __func__);
+		agnt_warn(LOG_SCAN, "%s: empty scan list, no results to report\n",
+			  __func__);
 		return -1;
 	}
 
