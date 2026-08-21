@@ -867,6 +867,10 @@ void agent_clear_bsta_mld(struct agent *a)
 {
 	struct bsta_mld *mld = a->bstamld;
 
+	if (!mld)
+		return;
+
+	a->bstamld = NULL;
 	bstamld_clean(a, mld);
 	free(mld);
 }
@@ -961,6 +965,8 @@ int bstamld_teardown_band(struct agent *a, enum wifi_band band)
 			agent_clear_bsta_mld(a);
 		}
 	}
+
+	autoconfig_bsta_mld_hash_clear(a->bsta_mld_cfg_sha256);
 
 	agent_config_reload(a);
 	return 0;

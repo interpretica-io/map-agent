@@ -4709,6 +4709,9 @@ int agent_gen_bsta_mld_config(struct agent *a, struct cmdu_buff *frm)
 	uint8_t valid_flag = BSTA_MLD_CONF_AFFILIATED_BSTA_MLD_ADDR_VALID;
 	int ret;
 
+	if (!bstamld)
+		return 0;
+
 	t = cmdu_reserve_tlv(frm, 512);
 	if (!t)
 		return -1;

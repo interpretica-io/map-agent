@@ -34,6 +34,15 @@ void autoconfig_update_wsc_hash(struct wsc_data *data, uint8_t *new_sha256)
 	memcpy(&data->sha256, new_sha256, SHA256_LENGTH);
 }
 
+#if (EASYMESH_VERSION >= 6)
+static bool mld_hash_is_set(const uint8_t *sha256)
+{
+	static const uint8_t zero_sha256[SHA256_LENGTH] = {0};
+
+	return !!memcmp(sha256, zero_sha256, SHA256_LENGTH);
+}
+#endif
+
 int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			  struct tlv *tlvs[][TLV_MAXNUM],
 			  size_t tlvs_size,
@@ -166,13 +175,9 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			diff |= DIFF_AP_MLD;
 		} else
 			agnt_dbg(LOG_APCFG, "%s: no change of AP MLD SHA256\n", __func__);
-	} else {
-		static const uint8_t zero_sha256[SHA256_LENGTH] = {0};
-
-		if (memcmp(re->agent->ap_mld_cfg_sha256, zero_sha256, SHA256_LENGTH)) {
-			agnt_dbg(LOG_APCFG, "%s: AP MLD config removed\n", __func__);
-			diff |= DIFF_AP_MLD;
-		}
+	} else if (mld_hash_is_set(re->agent->ap_mld_cfg_sha256)) {
+		agnt_dbg(LOG_APCFG, "%s: AP MLD config removed\n", __func__);
+		diff |= DIFF_AP_MLD;
 	}
 
 	if (tlvs[BACKHAUL_STA_MLD_CONFIG][0]) {
@@ -186,6 +191,9 @@ int autoconfig_wsc_m2_diff(struct wifi_radio_element *re,
 			diff |= DIFF_BSTA_MLD;
 		} else
 			agnt_dbg(LOG_APCFG, "%s: no change of BSTA MLD SHA256\n", __func__);
+	} else if (mld_hash_is_set(re->agent->bsta_mld_cfg_sha256)) {
+		agnt_dbg(LOG_APCFG, "%s: BSTA MLD config removed\n", __func__);
+		diff |= DIFF_BSTA_MLD;
 	}
 
 	if (tlvs[BSS_ADVANCED_CONFIG][0]) {
@@ -268,19 +276,20 @@ enum autocfg_mld {
 	BSTA_MLD,
 };
 
+static const char *mld_hash_key(int type)
+{
+	return (type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256";
+}
+
 static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 {
+	const char *type_str = mld_hash_key(type);
 	struct json_object *wsc_json;
 	struct json_object *sha256_obj;
-	char type_str[24] = {};
 	char *sha256_str;
 	json_bool found_in_file;
 
 	agnt_dbg(LOG_APCFG, "%s: file:%s\n", __func__, AUTOCFG_FILE);
-
-	strncpy(type_str,
-		(type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256",
-		sizeof(type_str) - 1);
 
 	/* Get the json object from the file */
 	wsc_json = json_object_from_file(AUTOCFG_FILE);
@@ -394,7 +403,51 @@ free:
 	return ret;
 }
 
-/* keep the AP MLD md5sum in non-persistent storage */
+/* Forget a stored MLD config hash.
+ *
+ * A torn down MLD leaves the hash describing a configuration that is no
+ * longer running. Keeping it makes a later identical TLV compare equal, so
+ * the reconfiguration is skipped as "no change" and the MLD is never
+ * rebuilt. Drop the key rather than storing zeroes: a missing key reads
+ * back as an unset hash already. The file is only touched when there is
+ * something to clear.
+ */
+static void autoconfig_mld_hash_clear(uint8_t *sha256, int type)
+{
+	const char *type_str = mld_hash_key(type);
+	struct json_object *sha256_obj;
+	struct json_object *wsc_json;
+
+	if (!mld_hash_is_set(sha256))
+		return;
+
+	memset(sha256, 0, SHA256_LENGTH);
+
+	wsc_json = json_object_from_file(AUTOCFG_FILE);
+	if (!wsc_json)
+		return;
+
+	if (json_object_object_get_ex(wsc_json, type_str, &sha256_obj)) {
+		json_object_object_del(wsc_json, type_str);
+		json_object_to_file(AUTOCFG_FILE, wsc_json);
+		agnt_dbg(LOG_APCFG, "%s: removed %s from %s\n", __func__,
+			 type_str, AUTOCFG_FILE);
+	}
+
+	json_object_put(wsc_json);
+}
+
+void autoconfig_ap_mld_hash_clear(uint8_t *sha256)
+{
+	autoconfig_mld_hash_clear(sha256, AP_MLD);
+}
+
+void autoconfig_bsta_mld_hash_clear(uint8_t *sha256)
+{
+	autoconfig_mld_hash_clear(sha256, BSTA_MLD);
+}
+
+/* keep the AP MLD sha256 in persistent storage */
 int autoconfig_ap_mld_hash_to_file(uint8_t *sha256)
 {
 	return autoconfig_mld_hash_to_file(sha256, AP_MLD);
@@ -409,7 +462,7 @@ int autoconfig_ap_mld_hash_from_file(uint8_t *sha256_out)
 	return get_mld_hash_from_file(sha256_out, AP_MLD, attr_ap);
 }
 
-/* keep the BSTA MLD md5sum in non-persistent storage */
+/* keep the BSTA MLD sha256 in persistent storage */
 int autoconfig_bsta_mld_hash_to_file(uint8_t *sha256)
 {
 	return autoconfig_mld_hash_to_file(sha256, BSTA_MLD);
@@ -425,7 +478,7 @@ int autoconfig_bsta_mld_hash_from_file(uint8_t *sha256_out)
 }
 #endif /* EASYMESH_VERSION >= 6 */
 
-/* keep the WSC M2 md5sum in non-persistent storage */
+/* keep the WSC M2 sha256 in persistent storage */
 int autoconfig_radio_hash_to_file(uint8_t *macaddr, uint8_t *sha256)
 {
 	struct json_object *wsc_json;

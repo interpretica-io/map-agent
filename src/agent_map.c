@@ -2890,15 +2890,22 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		if (diff & DIFF_AP_MLD)
 			autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
-	} else if (agent_radio_support_ap_mlo(&radio->wifi7_caps) &&
-		   a->cfg.num_mld > 0) {
-		uint8_t no_mld = 0;
+	} else {
+		if (agent_radio_support_ap_mlo(&radio->wifi7_caps) &&
+		    a->cfg.num_mld > 0) {
+			uint8_t no_mld = 0;
 
-		agnt_dbg(LOG_APCFG, "%s: Missing AP MLD config TLV, teardown\n",
-			 __func__);
-		mlo_process_ap_mld_config(a, &no_mld);
-		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+			agnt_dbg(LOG_APCFG, "%s: Missing AP MLD config TLV, teardown\n",
+				 __func__);
+			mlo_process_ap_mld_config(a, &no_mld);
+			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
+			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		}
+
+		/* there is nothing to tear down once the local MLD config is
+		 * gone, but a hash left from an earlier one still has to go
+		 */
+		autoconfig_ap_mld_hash_clear(a->ap_mld_cfg_sha256);
 	}
 
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]) {

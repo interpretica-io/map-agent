@@ -51,5 +51,7 @@ int autoconfig_ap_mld_hash_to_file(uint8_t *sha256);
 int autoconfig_ap_mld_hash_from_file(uint8_t *sha256_out);
 int autoconfig_bsta_mld_hash_to_file(uint8_t *sha256);
 int autoconfig_bsta_mld_hash_from_file(uint8_t *sha256_out);
+void autoconfig_ap_mld_hash_clear(uint8_t *sha256);
+void autoconfig_bsta_mld_hash_clear(uint8_t *sha256);
 #endif
 #endif
