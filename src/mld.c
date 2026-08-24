@@ -949,6 +949,33 @@ bool agent_radio_support_bsta_mlo(struct wifi7_radio_capabilities *wifi7_caps)
 }
 
 
+static void bstamld_clear_state(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+	struct netif_bkcfg *bk = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (!re->has_bsta)
+			continue;
+
+		re->bk.is_affiliated_sta = false;
+		re->bk.mld_ifname[0] = '\0';
+		memset(re->bk.mld_macaddr, 0, sizeof(re->bk.mld_macaddr));
+
+		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
+						  re->bk.ifname, "mld_id", "");
+		uci_set_wireless_interface_option("wireless", "wifi-iface",
+						  "ifname", re->bk.ifname, "mld", "");
+	}
+
+	list_for_each_entry(bk, &a->cfg.bklist, list) {
+		if (!bk->is_mld_netdev)
+			continue;
+
+		config_del_iface("mapagent", "bsta", bk->name);
+	}
+}
+
 int bstamld_teardown_band(struct agent *a, enum wifi_band band)
 {
 	char fmt[128] = {0};
@@ -966,7 +993,10 @@ int bstamld_teardown_band(struct agent *a, enum wifi_band band)
 		}
 	}
 
-	autoconfig_bsta_mld_hash_clear(a->bsta_mld_cfg_sha256);
+	if (!a->bstamld) {
+		bstamld_clear_state(a);
+		autoconfig_bsta_mld_hash_clear(a->bsta_mld_cfg_sha256);
+	}
 
 	agent_config_reload(a);
 	return 0;

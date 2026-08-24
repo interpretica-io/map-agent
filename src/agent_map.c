@@ -2902,9 +2902,6 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
 		}
 
-		/* there is nothing to tear down once the local MLD config is
-		 * gone, but a hash left from an earlier one still has to go
-		 */
 		autoconfig_ap_mld_hash_clear(a->ap_mld_cfg_sha256);
 	}
 

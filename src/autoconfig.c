@@ -276,9 +276,28 @@ enum autocfg_mld {
 	BSTA_MLD,
 };
 
-static const char *mld_hash_key(int type)
+static const char *mld_hash_key(enum autocfg_mld type)
 {
-	return (type == AP_MLD) ? "ap_mld_sha256" : "bsta_mld_sha256";
+	switch (type) {
+	case AP_MLD:
+		return "ap_mld_sha256";
+	case BSTA_MLD:
+		return "bsta_mld_sha256";
+	}
+
+	return NULL;
+}
+
+static const char *mld_hash_name(enum autocfg_mld type)
+{
+	switch (type) {
+	case AP_MLD:
+		return "AP MLD";
+	case BSTA_MLD:
+		return "BSTA MLD";
+	}
+
+	return "unknown MLD";
 }
 
 static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
@@ -288,6 +307,9 @@ static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 	struct json_object *sha256_obj;
 	char *sha256_str;
 	json_bool found_in_file;
+
+	if (!type_str)
+		return -1;
 
 	agnt_dbg(LOG_APCFG, "%s: file:%s\n", __func__, AUTOCFG_FILE);
 
@@ -333,7 +355,7 @@ static int autoconfig_mld_hash_to_file(uint8_t *sha256, int type)
 
 	agnt_dbg(LOG_APCFG, "%s: Wrote %s SHA256: %02x%02x%02x%02x%02x%02x... to file %s\n",
 		 __func__,
-		 (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
+		 mld_hash_name(type),
 		 sha256[0], sha256[1],
 		 sha256[2], sha256[3],
 		 sha256[4], sha256[5],
@@ -367,7 +389,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 
 	if (!tb[0]) {
 		agnt_dbg(LOG_APCFG, "%s: %s SHA256 key not found in %s\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
+			 mld_hash_name(type),
 			 AUTOCFG_FILE);
 		ret = -1;
 		goto free;
@@ -376,7 +398,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	sha256_str = blobmsg_get_string(tb[0]);
 	if (!sha256_str) {
 		agnt_err(LOG_APCFG, "%s: No valid %s SHA256\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD");
+			 mld_hash_name(type));
 		ret = -1;
 		goto free;
 	}
@@ -384,7 +406,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	blen = strlen(sha256_str) / 2;
 	if (blen > SHA256_LENGTH) {
 		agnt_err(LOG_APCFG, "%s: %s SHA256 too long\n", __func__,
-			 (type == AP_MLD) ? "AP MLD" : "BSTA MLD");
+			 mld_hash_name(type));
 		ret = -1;
 		goto free;
 	}
@@ -392,7 +414,7 @@ static int get_mld_hash_from_file(uint8_t *sha256_out, int type, const struct bl
 	strtob(sha256_str, blen, sha256_out);
 
 	agnt_dbg(LOG_APCFG, "%s: Read %s SHA256: %02x%02x%02x%02x%02x%02x...\n", __func__,
-	    (type == AP_MLD) ? "AP MLD" : "BSTA MLD",
+	    mld_hash_name(type),
 	    sha256_out[0], sha256_out[1],
 	    sha256_out[2], sha256_out[3],
 	    sha256_out[4], sha256_out[5]);
@@ -403,22 +425,13 @@ free:
 	return ret;
 }
 
-/* Forget a stored MLD config hash.
- *
- * A torn down MLD leaves the hash describing a configuration that is no
- * longer running. Keeping it makes a later identical TLV compare equal, so
- * the reconfiguration is skipped as "no change" and the MLD is never
- * rebuilt. Drop the key rather than storing zeroes: a missing key reads
- * back as an unset hash already. The file is only touched when there is
- * something to clear.
- */
 static void autoconfig_mld_hash_clear(uint8_t *sha256, int type)
 {
 	const char *type_str = mld_hash_key(type);
 	struct json_object *sha256_obj;
 	struct json_object *wsc_json;
 
-	if (!mld_hash_is_set(sha256))
+	if (!type_str || !mld_hash_is_set(sha256))
 		return;
 
 	memset(sha256, 0, SHA256_LENGTH);
@@ -447,7 +460,6 @@ void autoconfig_bsta_mld_hash_clear(uint8_t *sha256)
 	autoconfig_mld_hash_clear(sha256, BSTA_MLD);
 }
 
-/* keep the AP MLD sha256 in persistent storage */
 int autoconfig_ap_mld_hash_to_file(uint8_t *sha256)
 {
 	return autoconfig_mld_hash_to_file(sha256, AP_MLD);
@@ -462,7 +474,6 @@ int autoconfig_ap_mld_hash_from_file(uint8_t *sha256_out)
 	return get_mld_hash_from_file(sha256_out, AP_MLD, attr_ap);
 }
 
-/* keep the BSTA MLD sha256 in persistent storage */
 int autoconfig_bsta_mld_hash_to_file(uint8_t *sha256)
 {
 	return autoconfig_mld_hash_to_file(sha256, BSTA_MLD);
