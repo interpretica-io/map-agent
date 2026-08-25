@@ -2095,15 +2095,14 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 							  "mld", "");
 			apcfg->mld_id = 0;
 		}
-		uci_delete_mld_config(&a->cfg);
-		clean_all_mlds(&a->cfg);
-		a->cfg.num_mld = 0;
+		uci_delete_bss_mld_config(&a->cfg);
+		clean_bss_mlds(&a->cfg);
 		return 0;
 	}
 
 	/* reset UCI mld sections so IDs are reassigned cleanly */
-	uci_delete_mld_config(&a->cfg);
-	clean_all_mlds(&a->cfg);
+	uci_delete_bss_mld_config(&a->cfg);
+	clean_bss_mlds(&a->cfg);
 
 	/* 1: mark affiliated APs as torndown; keep mld_id as a hint for step 2 */
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {

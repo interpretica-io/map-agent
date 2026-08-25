@@ -974,6 +974,8 @@ static void bstamld_clear_state(struct agent *a)
 
 		config_del_iface("mapagent", "bsta", bk->name);
 	}
+
+	uci_delete_bsta_mld_config(&a->cfg);
 }
 
 int bstamld_teardown_band(struct agent *a, enum wifi_band band)

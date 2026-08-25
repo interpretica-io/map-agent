@@ -4356,7 +4356,23 @@ int clean_all_mlds(struct agent_config *cfg)
 	return 0;
 }
 
-void uci_delete_mld_config(struct agent_config *cfg)
+int clean_bss_mlds(struct agent_config *cfg)
+{
+	struct mld_credential *p = NULL, *tmp;
+
+	list_for_each_entry_safe(p, tmp, &cfg->mldlist, list) {
+		if (p->type == MLD_TYPE_BACKHAUL_STA)
+			continue;
+
+		clean_mld_credential(p);
+		if (cfg->num_mld)
+			cfg->num_mld--;
+	}
+
+	return 0;
+}
+
+static void uci_delete_mld_sections(struct agent_config *cfg, bool bsta)
 {
 	struct mld_credential *mld;
 	struct uci_context *ctx = NULL;
@@ -4378,6 +4394,9 @@ void uci_delete_mld_config(struct agent_config *cfg)
 		struct uci_ptr ptr = {0};
 		char mldname[16] = {0};
 		char idstr[4] = {0};
+
+		if ((mld->type == MLD_TYPE_BACKHAUL_STA) != bsta)
+			continue;
 
 		snprintf(idstr, sizeof(idstr), "%d", mld->id);
 		s = config_get_section(ctx, pkg_map, "mld", "id", idstr);
@@ -4404,6 +4423,16 @@ void uci_delete_mld_config(struct agent_config *cfg)
 	uci_unload(ctx, pkg_map);
 	uci_unload(ctx, pkg_wifi);
 	uci_free_context(ctx);
+}
+
+void uci_delete_bss_mld_config(struct agent_config *cfg)
+{
+	uci_delete_mld_sections(cfg, false);
+}
+
+void uci_delete_bsta_mld_config(struct agent_config *cfg)
+{
+	uci_delete_mld_sections(cfg, true);
 }
 
 
