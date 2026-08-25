@@ -4064,8 +4064,12 @@ static int agent_init_interfaces(struct agent *a)
 	/* if an MLD is gone from config free it */
 	mld = NULL;
 	list_for_each_entry_safe(mld, tmp, &a->apmldlist, list) {
-		if (!agent_get_mld_credential_by_ifname(&a->cfg, mld->ifname))
-			apmld_clean(a, mld);
+		if (agent_get_mld_credential_by_ifname(&a->cfg, mld->ifname))
+			continue;
+
+		apmld_free(a, mld);
+		if (a->num_ap_mld)
+			a->num_ap_mld--;
 	}
 
 	if (a->bstamld) {
