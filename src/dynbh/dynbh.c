@@ -270,6 +270,9 @@ static uint16_t ethport_send_autoconf_search(struct agent *a, struct ethport *po
 	ieee1905_ubus_send_al_cmdu(a->ubus_ctx, cmdu, &mid, port->ifname, a->pvid);
 	cmdu_free(cmdu);
 
+	agnt_dbg(LOG_DYNBH, "%s: port:%s search mid:%u\n",
+		 __func__, port->ifname, mid);
+
 	port->mid[port->num_mid] = mid;
 	if (port->num_mid < 31)
 		port->num_mid++;
@@ -573,21 +576,13 @@ int dynbh_handle_autoconfig_search(struct agent *a, struct cmdu_buff *cmdu)
 	char *ifname = cmdu->dev_ifname;
 	struct dynbh_ctx *priv = &a->dbh;
 	struct ethport *port;
-	uint16_t mid;
 	int ret;
 
-	mid = cmdu_get_mid(cmdu);
-	port = dynbh_get_ethport_by_mid(priv, mid);
+	port = dynbh_get_ethport(priv, ifname);
 	if (!port) {
-		agnt_trace(LOG_DYNBH, "%s: no port with mid:%u found\n",
-			   __func__, mid);
-
-		port = dynbh_get_ethport(priv, ifname);
-		if (!port) {
-			agnt_trace(LOG_DYNBH, "%s: no port with ifname:%s found\n",
-				   __func__, ifname);
-			return -1;
-		}
+		agnt_trace(LOG_DYNBH, "%s: no port with ifname:%s found\n",
+			   __func__, ifname);
+		return -1;
 	}
 
 	if (!is_connected(port)) {
