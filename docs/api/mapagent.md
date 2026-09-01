@@ -1650,7 +1650,7 @@
                       <div class="td_row_even"></div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">Whether the agent should report association fails to the mapcontroller. NOT YET IMPLEMENTED</div>
+                      <div class="td_row_even">Whether the agent should report association fails to the mapcontroller.</div>
                     </td>
                   </tr>
                   <tr>
@@ -1667,7 +1667,7 @@
                       <div class="td_row_odd"></div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">Maximum reported failed association attempts per minute. NOT YET IMPLEMENTED</div>
+                      <div class="td_row_odd">Maximum reported failed association attempts per minute.</div>
                     </td>
                   </tr>
                   <tr>

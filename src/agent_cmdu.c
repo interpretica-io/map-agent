@@ -1834,7 +1834,7 @@ out:
 }
 
 struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
-		uint8_t *sta, int status_code, int reason_code)
+		uint8_t *sta, uint8_t *bssid, int status_code, int reason_code)
 {
 	uint16_t mid = 0;
 	int ret;
@@ -1856,11 +1856,17 @@ struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
 	if (ret)
 		goto out;
 
-	if (status_code == 0) {
+	if (reason_code) {
 		ret = agent_gen_reason_code(a, frm, reason_code);
 		if (ret)
 			goto out;
 	}
+
+#if (EASYMESH_VERSION > 2)
+	ret = agent_gen_bssid_tlv(a, frm, bssid);
+	if (ret)
+		goto out;
+#endif
 
 	cmdu_put_eom(frm);
 

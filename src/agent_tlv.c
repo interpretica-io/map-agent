@@ -3913,6 +3913,34 @@ int agent_gen_status_code(struct agent *a, struct cmdu_buff *frm,
 }
 
 #if (EASYMESH_VERSION > 2)
+int agent_gen_bssid_tlv(struct agent *agent,
+		struct cmdu_buff *frm, uint8_t *bssid)
+{
+	int ret;
+	struct tlv *t;
+	struct tlv_bssid *data;
+
+	if (!bssid)
+		return -1;
+
+	t = cmdu_reserve_tlv(frm, sizeof(struct tlv_bssid));
+	if (!t)
+		return -1;
+
+	t->type = MAP_TLV_BSSID;
+	t->len = sizeof(*data);
+	data = (struct tlv_bssid *) t->data;
+
+	memcpy(data->bssid, bssid, 6);
+	ret = cmdu_put_tlv(frm, t);
+	if (ret) {
+		warn("%s: error: cmdu_put_tlv()\n", __func__);
+		return -1;
+	}
+
+	return 0;
+}
+
 int agent_gen_bss_config_report_tlv(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv_bss_configuration_report *data;

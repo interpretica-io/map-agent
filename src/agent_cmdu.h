@@ -102,7 +102,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 struct cmdu_buff *agent_gen_topology_discovery(struct agent *a, uint8_t *almac,
 					       uint8_t *macaddr);
 struct cmdu_buff *agent_gen_failed_connection(struct agent *a,
-		uint8_t *sta, int status_code, int reason_code);
+		uint8_t *sta, uint8_t *bssid, int status_code, int reason_code);
 
 #if (EASYMESH_VERSION > 2)
 struct cmdu_buff *agent_gen_bss_configuration_request(struct agent *a);

@@ -17,6 +17,8 @@ struct wifi_radio_opclass;
 #define WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION 30
 #define WIFI_REASON_AP_INITIATED 47
 
+#define WIFI_STATUS_UNSPECIFIED_FAILURE 1
+
 #define WIFI_BEACON_PERIOD_MS 100
 
 typedef char timestamp_t[32];

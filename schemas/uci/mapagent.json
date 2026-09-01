@@ -610,14 +610,14 @@
                     "type": "string",
                     "required": "no",
                     "default": "",
-                    "description": "Whether the agent should report association fails to the mapcontroller. NOT YET IMPLEMENTED"
+                    "description": "Whether the agent should report association fails to the mapcontroller."
                 },
                 {
                     "name": "report_sta_assocfails_rate",
                     "type": "string",
                     "required": "no",
                     "default": "",
-                    "description": "Maximum reported failed association attempts per minute. NOT YET IMPLEMENTED"
+                    "description": "Maximum reported failed association attempts per minute."
                 },
                 {
                     "name": "steer_exclude",

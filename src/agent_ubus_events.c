@@ -659,6 +659,35 @@ static void process_sta_disconnected_evt(struct agent *a,
 }
 
 #define ASSOC_TIMEOUT	60
+
+/* True only for deauth/disassoc reasons that indicate a connection failure
+ * (auth/RSN/handshake/cipher); teardowns and unknown reasons return false. */
+static bool deauth_reason_is_conn_failure(uint16_t reason)
+{
+	switch (reason) {
+	case 2:   /* previous authentication no longer valid */
+	case 6:   /* class-2 frame from nonauthenticated STA */
+	case 7:   /* class-3 frame from nonassociated STA */
+	case 9:   /* STA not authenticated */
+	case 13:  /* invalid element */
+	case 14:  /* MIC failure */
+	case 15:  /* 4-way handshake timeout */
+	case 16:  /* group key handshake timeout */
+	case 17:  /* handshake element mismatch */
+	case 18:  /* invalid group cipher */
+	case 19:  /* invalid pairwise cipher */
+	case 20:  /* invalid AKMP */
+	case 21:  /* unsupported RSNE version */
+	case 22:  /* invalid RSNE capabilities */
+	case 23:  /* 802.1X authentication failed */
+	case 24:  /* cipher suite rejected by security policy */
+	case 45:  /* peer does not support the requested cipher */
+		return true;
+	default:
+		return false;
+	}
+}
+
 static void process_sta_deauth_evt(struct agent *a,
 		char *ifname, struct blob_attr *frm_data)
 {
@@ -675,12 +704,11 @@ static void process_sta_deauth_evt(struct agent *a,
 	uint8_t bssid[6] = {0};
 	struct netif_ap *ap;
 	uint16_t reason;
-	struct sta *s;
 
 	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data,
 			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
 
-	if (!data[0] || !data[1] || !data[2] || !cfg)
+	if (!data[0] || !data[1] || !data[2])
 		return;
 
 	pcfg = cfg->pcfg;
@@ -697,35 +725,32 @@ static void process_sta_deauth_evt(struct agent *a,
 	if (!ap)
 		return;
 
-	s = agent_get_sta(a, macaddr);
-	if (!s)
-		return;
-
 	reason = blobmsg_get_u32(data[1]);
 
-	/* Send failed connection message if the map-agent
-	 * has sent fewer than the maximum number of Send Failed
-	 * Connection messages (as specified in the
-	 * Maximum Reporting Rate element of the Unsuccessful
-	 * Association Policy TLV) in the preceding minute
-	 */
-	if (pcfg->report_sta_assocfails) {
+	if (pcfg->report_sta_assocfails &&
+	    deauth_reason_is_conn_failure(reason)) {
 		if (timestamp_expired(&a->last_unassoc,
 					ASSOC_TIMEOUT * 1000)) {
 
 			timestamp_update(&a->last_unassoc);
 			a->unassoc_cnt = 1;
-			send_failed_connection_msg(a, macaddr, 0, reason);
+			send_failed_connection_msg(a, macaddr, bssid,
+					WIFI_STATUS_UNSPECIFIED_FAILURE, reason);
 		} else {
 			if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
 				a->unassoc_cnt++;
-				send_failed_connection_msg(a, macaddr, 0, reason);
+				send_failed_connection_msg(a, macaddr, bssid,
+						WIFI_STATUS_UNSPECIFIED_FAILURE, reason);
 			}
 		}
 	}
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
-	wifi_topology_notification(a, s, ap, 0, reason);
-	wifi_del_sta(a, ifname, macaddr);
+	struct sta *s = agent_get_sta(a, macaddr);
+
+	if (s) {
+		wifi_topology_notification(a, s, ap, 0, reason);
+		wifi_del_sta(a, ifname, macaddr);
+	}
 #endif
 }
 
@@ -1135,44 +1160,44 @@ static void process_sta_assoc_failure_evt(struct agent *a,
 	struct policy_cfg *pcfg;
 	struct netif_ap *ap;
 	struct sta *s;
-	int status, status_code = 0;
+	int status;
 
 	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), bdata,
 			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
 
-	if (!bdata[0] || !bdata[1] || !cfg)
+	if (!bdata[0] || !bdata[1])
 		return;
 
 	pcfg = cfg->pcfg;
 	if (!pcfg)
 		return;
 
+	ap = agent_get_ap_by_ifname(a, ifname);
+	if (!ap)
+		return;
+
 	status = blobmsg_get_u32(bdata[1]);
-	if (status == 12) /* mac list deny */
-		status_code = 33; /* QoS AP lacks sufficient bandwidth */
+	if (status == 0)
+		status = WIFI_STATUS_UNSPECIFIED_FAILURE;
 
 	hwaddr_aton(blobmsg_get_string(bdata[0]), macaddr);
-
-	s = agent_get_sta(a, macaddr);
-	if (!s)
-		return;
 
 	if (pcfg->report_sta_assocfails) {
 		if (timestamp_expired(&a->last_unassoc,
 					  ASSOC_TIMEOUT * 1000)) {
 			timestamp_update(&a->last_unassoc);
 			a->unassoc_cnt = 1;
-			send_failed_connection_msg(a, macaddr, status_code, 0);
+			send_failed_connection_msg(a, macaddr, ap->bssid, status, 0);
 		} else {
 			if (a->unassoc_cnt < pcfg->report_sta_assocfails_rate) {
 				a->unassoc_cnt++;
-				send_failed_connection_msg(a, macaddr, status_code, 0);
+				send_failed_connection_msg(a, macaddr, ap->bssid, status, 0);
 			}
 		}
 	}
 
-	ap = agent_get_ap_by_ifname(a, ifname);
-	if (!ap)
+	s = agent_get_sta(a, macaddr);
+	if (!s)
 		return;
 
 	wifi_topology_notification(a, s, ap, 0, 0x01);
