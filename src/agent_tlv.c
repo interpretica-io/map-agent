@@ -335,6 +335,7 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 
 	data = (struct tlv_profile2_ap_cap *) t->data;
 #if (EASYMESH_VERSION > 2)
+	data->max_prio_rules = 255;
 	data->caps = STATS_UNIT_BYTE;
 	data->caps |= PRIORITIZATION_SUPPORTED;
 	data->caps |= TRAFFIC_SEPARATION_SUPPORTED;
@@ -344,7 +345,7 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 #else
 	data->unit = STATS_UNIT_BYTE;
 #endif
-	data->max_vids = (uint8_t) 255;
+	data->max_vids = 255;
 
 	if (cmdu_put_tlv(frm, t)) {
 		warn("%s: error: cmdu_put_tlv()\n", __func__);
