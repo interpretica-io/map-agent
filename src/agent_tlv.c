@@ -2790,30 +2790,22 @@ int agent_clear_traffic_sep(struct agent *a)
 int agent_fill_traffic_sep_policy(struct agent *a,
 		struct tlv_traffic_sep_policy *p)
 {
-	int ret, i;
+	struct netif_apcfg *ap = NULL;
+	uint8_t *data = (uint8_t *)p;
+	uint16_t pvid = a->pvid;
 	int offset = 0;
 	int num_ssid;
-	uint8_t *data = (uint8_t *)p;
-	struct uci_element *e;
-	struct uci_ptr ptr;
-	char buf[64];
-	struct uci_context *ctx;
-	struct uci_package *pkg;
+	int i;
+	char pvid_str[8] = {0};
 
-	ctx = uci_alloc_context();
-	if (!ctx)
-		return -1;
-
-	if (uci_load(ctx, "mapagent", &pkg)) {
-		uci_free_context(ctx);
-		return -1;
-	}
+	snprintf(pvid_str, sizeof(pvid_str), "%u", pvid);
 
 	num_ssid = data[offset++];
 	for (i = 0; i < num_ssid; i++) {
-		int ssid_len;
+		char ssid[33] = {0};
+		char vid_str[8] = {0};
+		uint8_t ssid_len;
 		uint16_t vid;
-		char ssid[32] = {0};
 
 		ssid_len = data[offset++];
 		memcpy(ssid, data + offset, ssid_len);
@@ -2821,108 +2813,39 @@ int agent_fill_traffic_sep_policy(struct agent *a,
 		vid = BUF_GET_BE16(data[offset]);
 		offset += 2;
 
-		uci_foreach_element(&pkg->sections, e) {
-			char ifname[16] = {0};
-			char ap_type[16] = {0};
-			struct uci_element *e1;
-			struct uci_section *s = uci_to_section(e);
-			char section_ssid[32] = {0};
-			uint8_t maxlen = 0;
+		snprintf(vid_str, sizeof(vid_str), "%u", vid);
 
-			if (strcmp(s->type, "ap"))
+		list_for_each_entry(ap, &a->cfg.aplist, list) {
+			if (strcmp(ap->ssid, ssid))
 				continue;
 
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1, "%s.%s.ssid",
-					pkg->e.name, s->e.name);
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				return -1;
+			ap->vid = vid;
+			uci_set_wireless_interface_option(UCI_AGENT,
+					UCI_AP_AGENT, "ifname", ap->name,
+					"vid", vid_str);
 
-
-			e1 = ptr.last;
-			if (e1->type == UCI_TYPE_OPTION)
-				strncpy(section_ssid, ptr.o->v.string, 31);
-
-
-			maxlen = (strlen(section_ssid) > ssid_len ?
-					strlen(section_ssid) : ssid_len);
-
-			if (strncmp(section_ssid, ssid, maxlen))
-				continue;
-
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1, "%s.%s.vid=%d",
-					pkg->e.name, s->e.name,
-					vid);
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				return -1;
-
-			uci_set(ctx, &ptr);
-			uci_save(ctx, ptr.p);
-
-
-			memset(buf, 0, sizeof(buf));
-			snprintf(buf, sizeof(buf) - 1, "%s.%s.ifname",
-					pkg->e.name, s->e.name);
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				continue;
-
-			if (ptr.last->type != UCI_TYPE_OPTION)
-				continue;
-
-			strncpy(ifname, ptr.o->v.string, sizeof(ifname) - 1);
-
-
-			snprintf(buf, sizeof(buf) - 1, "%s.%s.type",
-					pkg->e.name, s->e.name);
-			ret = uci_lookup_ptr(ctx, &ptr, buf, true);
-			if (ret != UCI_OK)
-				continue;
-
-			if (ptr.last->type != UCI_TYPE_OPTION)
-				continue;
-
-			strncpy(ap_type, ptr.o->v.string, sizeof(ap_type) - 1);
-
-			/* if BSS is not FH, set primary vlan id in UCI */
-			if (strcmp(ap_type, "fronthaul")) {
-				snprintf(buf, sizeof(buf), "%d", a->pvid);
-				uci_set_wireless_interface_option("wireless",
-								  "wifi-iface",
-								  "ifname",
-								  ifname,
-								  "multi_ap_primary_vlan_id",
-								  buf);
-			}
+			/* if BSS is bBSS (or combined), set primary vlan id in UCI */
+			if (ap->multi_ap & 0x01)
+				uci_set_wireless_interface_option(UCI_WIRELESS,
+						UCI_WLAN_IFACE, "ifname", ap->name,
+						"multi_ap_primary_vlan_id",
+						pvid_str);
 
 			/* if guest isolation is set, set isolate for guest VIDs */
-
-			if (vid == a->cfg.pcfg->pvid)
+			if (vid == pvid)
 				continue;
 
-			uci_set_wireless_interface_option("wireless",
-							  "wifi-iface",
-							  "ifname",
-							  ifname,
-							  "wps_pushbutton",
-							  "0");
+			uci_set_wireless_interface_option(UCI_WIRELESS,
+					UCI_WLAN_IFACE, "ifname", ap->name,
+					"wps_pushbutton", "0");
 
-			if (a->cfg.guest_isolation) {
-				uci_set_wireless_interface_option("wireless",
-								  "wifi-iface",
-								  "ifname",
-								  ifname,
-								  "isolate",
-								  "1");
-			}
+			if (a->cfg.guest_isolation)
+				uci_set_wireless_interface_option(UCI_WIRELESS,
+						UCI_WLAN_IFACE, "ifname", ap->name,
+						"isolate", "1");
 		}
 	}
 
-	uci_unload(ctx, pkg);
-	uci_free_context(ctx);
 	return 0;
 }
 

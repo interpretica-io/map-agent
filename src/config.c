@@ -59,18 +59,6 @@
 #define WPS_ENCR_AES           (0x0008)
 
 
-// UCI sections
-#define UCI_BK_AGENT "bsta"
-#define UCI_AP_AGENT "ap"
-#define UCI_WLAN_IFACE "wifi-iface"
-#define UCI_WL_DEVICE "wifi-device"
-#define UCI_WIRELESS "wireless"
-#define UCI_IEEE1905 "ieee1905"
-#define UCI_AGENT "mapagent"
-#define UCI_POLICY "policy"
-
-
-
 static void config_update_entry(struct uci_context *ctx, struct uci_package *p,
 				struct uci_section *s, const char *optname,
 				int add, const void *val, int len);

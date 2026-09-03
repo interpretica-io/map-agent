@@ -50,6 +50,16 @@ enum steer_action {
 #define CONTROLLER_SELECT_AUTOSTART		0	/* don't start cntlr */
 #define UCI_DEVICE     "wifi-device"
 
+// UCI sections
+#define UCI_BK_AGENT "bsta"
+#define UCI_AP_AGENT "ap"
+#define UCI_WLAN_IFACE "wifi-iface"
+#define UCI_WL_DEVICE "wifi-device"
+#define UCI_WIRELESS "wireless"
+#define UCI_IEEE1905 "ieee1905"
+#define UCI_AGENT "mapagent"
+#define UCI_POLICY "policy"
+
 #ifndef IFNAMSIZ
 #define IFNAMSIZ 16
 #endif
