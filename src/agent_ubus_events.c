@@ -44,12 +44,25 @@ static void agent_update_radio_channels(struct agent *a)
 
 	list_for_each_entry(r, &a->radiolist, list) {
 		struct wifi_radio_status radio_status = {};
+		uint8_t opclass;
 
 		if (wifi_radio_status(r->name, &radio_status))
 			continue;
 
 		r->current_channel = radio_status.channel;
 		r->current_bandwidth = radio_status.bandwidth;
+
+		/* keep the previous opclass on a failed lookup - it is also
+		 * reported to the controller further down
+		 */
+		opclass = wifi_opclass_find_id_from_channel(&r->opclass,
+				r->current_channel, r->current_bandwidth);
+		if (opclass)
+			r->current_opclass = opclass;
+
+		update_neighbor_params(a, NBR_MATCH_RADIO, r->macaddr,
+				       r->current_opclass,
+				       r->current_channel, NULL);
 	}
 
 	send_oper_channel_report(a, NULL);
@@ -70,6 +83,7 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	char *ifname, *event;
 	uint32_t chan = 0;
 	uint32_t bw = 0;
+	uint8_t opclass;
 
 	blobmsg_parse(ev_attr, ARRAY_SIZE(ev_attr), tb, blob_data(msg), blob_len(msg));
 	if (!tb[0] || !tb[1] || !tb[2])
@@ -177,8 +191,14 @@ static void wifi_chan_change_event_handler(void *c, struct blob_attr *msg)
 	radio->current_channel = chan;
 	radio->current_bandwidth = bw;
 
-	radio->current_opclass = wifi_opclass_find_id_from_channel(&radio->opclass,
+	opclass = wifi_opclass_find_id_from_channel(&radio->opclass,
 			radio->current_channel, radio->current_bandwidth);
+	if (opclass)
+		radio->current_opclass = opclass;
+
+	update_neighbor_params(a, NBR_MATCH_RADIO, radio->macaddr,
+			       radio->current_opclass,
+			       radio->current_channel, NULL);
 
 	/* Finally send this to controller */
 	agnt_dbg(LOG_CHANNEL, "[%s] oper_channel_response chan %d bw %d opclass %d\n",

@@ -880,8 +880,8 @@ int handle_topology_query(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	return 0;
 }
 
-/* 9.4.2.37 - Neighbor Report El.: BSID Information field */
-static uint32_t get_basic_bssid_info(struct netif_ap *ap)
+/* 9.4.2.37 - Neighbor Report El.: BSSID Information field */
+static uint32_t get_basic_bssid_info(bool colocated)
 {
 	trace("%s: --->\n", __func__);
 
@@ -922,6 +922,10 @@ static uint32_t get_basic_bssid_info(struct netif_ap *ap)
 
 	/* Fine Timing Measurement Responder field: 0 */
 	// agent_bssid_info_set(bssid_info, BSSID_INFO_FMT);
+
+	/* Co-Located AP: 1 - the BSS sits on a radio of this very device */
+	if (colocated)
+		agent_bssid_info_set(bssid_info, BSSID_INFO_COLOCATED_AP);
 
 	return bssid_info;
 }
@@ -995,11 +999,40 @@ static int maybe_update_neighbor(struct agent *a,
 	return -1;
 }
 
+static void get_local_bssid_caps(struct wifi_radio_element *re,
+		uint32_t *bssid_info, uint8_t *phy)
+{
+	uint32_t valid = re->ap_caps.wifi_caps.valid;
+
+	if (valid & WIFI_CAP_HT_VALID) {
+		agent_bssid_info_set(*bssid_info, BSSID_INFO_HT);
+		*phy = PHY_HT;
+	}
+
+	if (valid & WIFI_CAP_VHT_VALID) {
+		agent_bssid_info_set(*bssid_info, BSSID_INFO_VHT);
+		*phy = PHY_VHT;
+	}
+
+	if (valid & WIFI_CAP_HE_VALID) {
+		agent_bssid_info_set(*bssid_info, BSSID_INFO_HE);
+		*phy = PHY_HE;
+	}
+
+	if (valid & WIFI_CAP_EHT_VALID) {
+		agent_bssid_info_set(*bssid_info, BSSID_INFO_EHT);
+		*phy = PHY_EHT;
+	}
+}
+
 static int add_neighbor(struct agent *a,
 		struct netif_ap *ap, uint8_t *bssid, uint8_t *radio_id)
 {
 	struct nbr nbr = { 0 };
 	struct wifi_radio_element *r;
+	/* Assume OFDM, will update to HT/VHT/HE/EHT based on AP caps */
+	uint8_t phy = PHY_OFDM;
+	uint32_t bssid_info;
 
 	dbg("%s: adding neighbor " MACFMT " for %s\n",
 	    __func__, MAC2STR(bssid), ap->ifname);
@@ -1007,15 +1040,18 @@ static int add_neighbor(struct agent *a,
 	/* add new neighbor to the nbrlist & fill in basic info */
 	memcpy(nbr.bssid, bssid, 6);
 
+	r = agent_get_radio(a, radio_id);
+
 	/* basic bssid info - will get updated later from AP caps, etc */
-	nbr.bssid_info = get_basic_bssid_info(ap);
+	bssid_info = get_basic_bssid_info(!!r);
 
 	/* Opclass & channel */
-	r = agent_get_radio(a, radio_id);
 	if (r) {
 		/* own radio */
 		nbr.reg = r->current_opclass;
 		nbr.channel = r->current_channel;
+
+		get_local_bssid_caps(r, &bssid_info, &phy);
 	} else {
 		/* radio of another node */
 		struct wifi_scanresults_entry *e = NULL;
@@ -1030,8 +1066,8 @@ static int add_neighbor(struct agent *a,
 		}
 	}
 
-	/* Assume OFDM, will update to HT/VHT/HE based on AP caps */
-	nbr.phy = PHY_OFDM;
+	nbr.bssid_info = bssid_info;
+	nbr.phy = phy;
 
 	/* Add to the nbrlist */
 	if (neighbor_list_add(ap, &nbr, radio_id))
@@ -3218,6 +3254,87 @@ int handle_ap_caps_query(void *agent, struct cmdu_buff *rx_cmdu, struct node *n)
 	return ret;
 }
 
+static void update_neighbor_caps(struct agent *a, enum nbr_match match,
+				 const uint8_t *mac,
+				 enum bssid_information info_bit,
+				 enum wifi_phytype phy)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct netif_ap *ap = NULL;
+
+		list_for_each_entry(ap, &re->aplist, list) {
+			struct neighbor *nbr = NULL;
+			bool found = false;
+
+			list_for_each_entry(nbr, &ap->nbrlist, list) {
+				const uint8_t *cmp = match == NBR_MATCH_RADIO ?
+						nbr->radio_mac : nbr->nbr.bssid;
+
+				if (memcmp(cmp, mac, 6))
+					continue;
+
+				found = true;
+
+				agent_bssid_info_set(nbr->nbr.bssid_info, info_bit);
+
+				if (phy > nbr->nbr.phy)
+					nbr->nbr.phy = phy;
+
+				nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
+			}
+
+			if (found) {
+				/* Sync nbrlist in ap & driver */
+				reschedule_nbrlist_update(ap);
+			}
+		}
+	}
+}
+
+#if (EASYMESH_VERSION >= 6)
+static void update_neighbor_caps_eht(struct agent *a,
+				     struct tlv_eht_operations *p, uint16_t len)
+{
+	/* bssid + flag1 + mcs_nss + control + ccfs0 + ccfs1 +
+	 * disabled_subchannel + reserved
+	 */
+	const uint32_t bss_len = 6 + 1 + 4 + 1 + 1 + 1 + 2 + 16;
+	uint8_t *ptr = (uint8_t *)p;
+	uint32_t off = 32;	/* reserved */
+	uint8_t num_radio;
+	int i;
+
+	if (len < off + 1)
+		return;
+
+	num_radio = ptr[off++];
+
+	for (i = 0; i < num_radio; i++) {
+		uint8_t num_bss;
+		int j;
+
+		if (len < off + 7)
+			return;
+
+		off += 6;		/* ruid */
+		num_bss = ptr[off++];
+
+		for (j = 0; j < num_bss; j++) {
+			if (len < off + bss_len)
+				return;
+
+			update_neighbor_caps(a, NBR_MATCH_BSSID, &ptr[off],
+					     BSSID_INFO_EHT, PHY_EHT);
+			off += bss_len;
+		}
+
+		off += 25;	/* reserved */
+	}
+}
+#endif
+
 int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 			  struct node *n)
 {
@@ -3237,121 +3354,52 @@ int handle_ap_caps_report(void *agent, struct cmdu_buff *rx_cmdu,
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_HT_CAPS_IDX][idx]) {
 		struct tlv_ap_ht_cap *tlv;
-		struct wifi_radio_element *re = NULL;
 
 		tlv = (struct tlv_ap_ht_cap *)tv[AP_CAPABILITY_REPORT_AP_HT_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
-		list_for_each_entry(re, &a->radiolist, list) {
-			struct netif_ap *ap = NULL;
-
-			list_for_each_entry(ap, &re->aplist, list) {
-				struct neighbor *nbr = NULL;
-				bool found = false;
-
-				list_for_each_entry(nbr, &ap->nbrlist, list) {
-					if (memcmp(nbr->radio_mac, tlv->radio, 6))
-						continue;
-
-					found = true;
-					/* Set HT bit in bssid_info */
-					agent_bssid_info_set(nbr->nbr.bssid_info,
-							BSSID_INFO_HT);
-
-					/* Update phy type */
-					nbr->nbr.phy = PHY_HT;
-
-					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
-				}
-
-				if (found)
-					/* Sync nbrlist in ap & driver */
-					reschedule_nbrlist_update(ap);
-			}
-		}
+		update_neighbor_caps(a, NBR_MATCH_RADIO, tlv->radio,
+				     BSSID_INFO_HT, PHY_HT);
 		idx++;
 	}
 
-	/* Zero or more AP VTH capabilities (per radio) */
+	/* Zero or more AP VHT capabilities (per radio) */
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_VHT_CAPS_IDX][idx]) {
-		struct wifi_radio_element *re = NULL;
 		struct tlv_ap_vht_cap *tlv;
 
 		tlv = (struct tlv_ap_vht_cap *)tv[AP_CAPABILITY_REPORT_AP_VHT_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
-		list_for_each_entry(re, &a->radiolist, list) {
-			struct netif_ap *ap = NULL;
-
-			list_for_each_entry(ap, &re->aplist, list) {
-				struct neighbor *nbr = NULL;
-				bool found = false;
-
-				list_for_each_entry(nbr, &ap->nbrlist, list) {
-					if (memcmp(nbr->radio_mac, tlv->radio, 6))
-						continue;
-
-					found = true;
-
-					/* Set VHT bit in bssid_info */
-					agent_bssid_info_set(nbr->nbr.bssid_info,
-							BSSID_INFO_VHT);
-
-					/* Update phy type */
-					nbr->nbr.phy = PHY_VHT;
-
-					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
-				}
-
-				if (found)
-					/* Sync nbrlist in ap & driver */
-					reschedule_nbrlist_update(ap);
-			}
-		}
-
+		update_neighbor_caps(a, NBR_MATCH_RADIO, tlv->radio,
+				     BSSID_INFO_VHT, PHY_VHT);
 		idx++;
 	}
 
 	/* Zero or more AP HE capabilities (per radio) */
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[AP_CAPABILITY_REPORT_AP_HE_CAPS_IDX][idx]) {
-		struct wifi_radio_element *re = NULL;
 		struct tlv_ap_he_cap *tlv;
 
 		tlv = (struct tlv_ap_he_cap *)tv[AP_CAPABILITY_REPORT_AP_HE_CAPS_IDX][idx]->data;
 		if (tlv == NULL)
 			return -1;
 
-		list_for_each_entry(re, &a->radiolist, list) {
-			struct netif_ap *ap = NULL;
-
-			list_for_each_entry(ap, &re->aplist, list) {
-				struct neighbor *nbr = NULL;
-				bool found = false;
-
-				list_for_each_entry(nbr, &ap->nbrlist, list) {
-					if (memcmp(nbr->radio_mac, tlv->radio, 6))
-						continue;
-
-					found = true;
-
-					/* Update phy type */
-					nbr->nbr.phy = PHY_HE;
-
-					nbr->flags &= ~NBR_FLAG_DRV_UPDATED;
-				}
-
-				if (found)
-					/* Sync nbrlist in ap & driver */
-					reschedule_nbrlist_update(ap);
-			}
-		}
-
+		update_neighbor_caps(a, NBR_MATCH_RADIO, tlv->radio,
+				     BSSID_INFO_HE, PHY_HE);
 		idx++;
 	}
+
+#if (EASYMESH_VERSION >= 6)
+	if (tv[AP_CAPABILITY_REPORT_EHT_OPERATIONS_IDX][0]) {
+		struct tlv *t = tv[AP_CAPABILITY_REPORT_EHT_OPERATIONS_IDX][0];
+
+		update_neighbor_caps_eht(a, (struct tlv_eht_operations *)t->data,
+					 tlv_length(t));
+	}
+#endif
 
 	return 0;
 }
@@ -5710,12 +5758,14 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	return 0;
 }
 
-void update_neighbor_params(struct agent *a, uint8_t *bssid,
-		uint8_t classid, uint8_t channel, const struct timespec *tsp)
+void update_neighbor_params(struct agent *a, enum nbr_match match,
+		const uint8_t *mac, uint8_t classid, uint8_t channel,
+		const struct timespec *tsp)
 {
-	dbg("%s: updating reg for neighbor " MACFMT "\n",
-	    __func__, MAC2STR(bssid));
 	struct wifi_radio_element *re = NULL;
+
+	agnt_dbg(LOG_CHANNEL, "%s: updating reg/ch for neighbors on " MACFMT "\n",
+	    __func__, MAC2STR(mac));
 
 	if (!channel || !classid)
 		return;
@@ -5725,61 +5775,35 @@ void update_neighbor_params(struct agent *a, uint8_t *bssid,
 
 		list_for_each_entry(ap, &re->aplist, list) {
 			struct neighbor *n = NULL;
+			bool found = false;
 
 			list_for_each_entry(n, &ap->nbrlist, list) {
-				if (!memcmp(n->nbr.bssid, bssid, 6)) {
-					n->nbr.reg = classid;
-					n->nbr.channel = channel;
-					/* refresh last seen */
-					if (!tsp)
-						timestamp_update(&n->tsp);
-					else
-						n->tsp = *tsp;
+				const uint8_t *cmp = match == NBR_MATCH_RADIO ?
+						n->radio_mac : n->nbr.bssid;
 
-					n->flags &= ~NBR_FLAG_DRV_UPDATED;
-					/* Synchronize nbr list in driver */
-					reschedule_nbrlist_update(ap);
-				}
+				if (memcmp(cmp, mac, 6))
+					continue;
+
+				found = true;
+
+				n->nbr.reg = classid;
+				n->nbr.channel = channel;
+				/* refresh last seen */
+				if (!tsp)
+					timestamp_update(&n->tsp);
+				else
+					n->tsp = *tsp;
+
+				n->flags &= ~NBR_FLAG_DRV_UPDATED;
+			}
+
+			if (found) {
+				/* Synchronize nbr list in driver */
+				reschedule_nbrlist_update(ap);
 			}
 		}
 	}
 }
-
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-static void update_neighbor_params_for_radio(struct agent *a, uint8_t *radio_mac,
-		uint8_t classid, uint8_t channel, const struct timespec *tsp)
-{
-	agnt_dbg(LOG_CHANNEL, "%s: updating reg/ch for neighbors on radio " MACFMT "\n",
-	    __func__, MAC2STR(radio_mac));
-	struct wifi_radio_element *re;
-	struct netif_ap *ap = NULL;
-
-	if (!channel || !classid)
-		return;
-
-	re = agent_get_radio(a, radio_mac);
-	if (!re)
-		return;
-
-	list_for_each_entry(ap, &re->aplist, list) {
-		struct neighbor *n = NULL;
-
-		list_for_each_entry(n, &ap->nbrlist, list) {
-			n->nbr.reg = classid;
-			n->nbr.channel = channel;
-			/* refresh last seen */
-			if (!tsp)
-				timestamp_update(&n->tsp);
-			else
-				n->tsp = *tsp;
-
-			n->flags &= ~NBR_FLAG_DRV_UPDATED;
-			/* Synchronize nbr list in driver */
-			reschedule_nbrlist_update(ap);
-		}
-	}
-}
-#endif
 
 #ifdef OPER_CHAN_CHANGE_RELAY_MCAST
 int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node *n)
@@ -5818,7 +5842,8 @@ int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node 
 
 		/* TODO handle 80+80 in the future */
 
-		update_neighbor_params_for_radio(a, radio_mac, opclass, channel, NULL);
+		update_neighbor_params(a, NBR_MATCH_RADIO, radio_mac, opclass,
+				       channel, NULL);
 
 		offset++; /* txpower */
 	}

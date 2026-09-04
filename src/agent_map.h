@@ -42,11 +42,26 @@ enum bssid_information {
 	BSSID_INFO_VHT,
 	BSSID_INFO_FMT,
 
+	BSSID_INFO_HE,
+	BSSID_INFO_ER_BSS,
+	BSSID_INFO_COLOCATED_AP,
+	BSSID_INFO_UNSOLICITED_PROBE_RESP,
+	BSSID_INFO_ESS_24_5_COLOCATED_AP,
+	BSSID_INFO_OCT_SUPPORTED,
+	BSSID_INFO_COLOCATED_6G_AP,
+
+	BSSID_INFO_EHT,
+
 	BSSID_INFO_AFTER_LAST,
 	BSSID_INFO_MAX = BSSID_INFO_AFTER_LAST - 1
 };
 
 #define agent_bssid_info_set(b, f) ((b) |= (1 << (f)))
+
+enum nbr_match {
+	NBR_MATCH_RADIO,
+	NBR_MATCH_BSSID,
+};
 
 /**
  * @enum topology_discovery_tlvs_order
@@ -579,8 +594,9 @@ int agent_disable_traffic_separation(struct agent *a);
 bool agent_is_ts_enabled(struct agent *a);
 
 int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report);
-void update_neighbor_params(struct agent *a, uint8_t *bssid,
-		uint8_t classid, uint8_t channel, const struct timespec *tsp);
+void update_neighbor_params(struct agent *a, enum nbr_match match,
+		const uint8_t *mac, uint8_t classid, uint8_t channel,
+		const struct timespec *tsp);
 #if (EASYMESH_VERSION > 2)
 int handle_agent_list(void *agent, struct cmdu_buff *cmdu, struct node *n);
 #endif

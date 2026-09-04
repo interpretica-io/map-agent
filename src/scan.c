@@ -679,7 +679,7 @@ static void update_neighbors_from_scanresults(struct agent *a,
 
 	for (i = 0; i < results->entry_num; i++) {
 		e = &results->entry[i];
-		update_neighbor_params(a,
+		update_neighbor_params(a, NBR_MATCH_BSSID,
 				e->bss.bssid,
 				e->opclass,
 				e->bss.channel,
