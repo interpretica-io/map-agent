@@ -1252,22 +1252,31 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
 #if (EASYMESH_VERSION >= 6)
 	if (s->is_affiliated_sta) {
 		struct sta_mld *smld;
+		int i;
 
 		macaddr = s->mld_macaddr;
-		ret = agent_gen_affiliated_sta_metrics(a, cmdu, s);
-		if (ret)
-			goto error;
 
-		/* TODO: overwrite s as STA traffic are currently only available on first link */
 		smld = agent_get_stamld(a, s->mld_macaddr);
 		if (!smld)
 			goto error;
 
+		for (i = 0; i < smld->num_affiliated_sta; i++) {
+			struct sta *affsta;
+
+			affsta = agent_get_sta(a, smld->affiliated_sta[i]);
+			if (!affsta)
+				continue;
+
+			ret = agent_gen_affiliated_sta_metrics(a, cmdu, affsta);
+			if (ret)
+				goto error;
+		}
+
+		/* TODO: overwrite s as STA traffic are currently only available on first link */
 		s = agent_get_sta(a, smld->affiliated_sta[0]);
 		if (!s)
 			goto error;
 	}
-
 #endif
 
 	/* STA MAC Address TLV */
@@ -1280,18 +1289,16 @@ struct cmdu_buff *agent_gen_client_disassoc(struct agent *a, struct sta *s,
 	if (ret)
 		goto error;
 
-	/* Authorized STA Traffic Stats TLV */
-
+	/* Associated STA Traffic Stats TLV */
 	ret = agent_gen_assoc_sta_traffic_stats(a, cmdu, macaddr, s);
 	if (ret)
 		goto error;
 
 	cmdu_put_eom(cmdu);
-
 	return cmdu;
+
 error:
 	cmdu_free(cmdu);
-
 	return NULL;
 }
 
