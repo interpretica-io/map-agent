@@ -242,6 +242,8 @@ struct agent_config_radio {
 	bool mlo_capable;
 	uint8_t punct_bitmap[2];
 #endif
+	int channels_num;
+	bool channel_allowed[256];
 	char ifprefix[IFNAMSIZ];
 	struct list_head list;
 };
@@ -426,6 +428,8 @@ void uci_apply_traffic_sep(struct tlv_traffic_sep_policy *tlv);
 int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 	uint32_t preference, uint8_t *channel_list, int channel_num);
 int agent_config_opclass(struct  wifi_radio_element *radio);
+bool agent_config_channel_allowed(struct agent_config *cfg,
+				  const char *radio, uint8_t channel);
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc);
 uint16_t get_encryption(const char *sec);
 int default_akm_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max);

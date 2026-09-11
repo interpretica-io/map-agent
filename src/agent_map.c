@@ -4165,6 +4165,15 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		return 0;
 	}
 
+	if (!agent_config_channel_allowed(&a->cfg, re->name, target_channel)) {
+		agnt_info(LOG_CHANNEL, "[%s] target channel %u outside configured 'channels'; rejecting switch\n",
+			  re->name, target_channel);
+		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);
+		channel_resp[*channel_resp_nr].response = 0x02;
+		*channel_resp_nr = *channel_resp_nr + 1;
+		return 0;
+	}
+
 	ret = agent_channel_switch(a, radio_id, target_channel, target_opclass);
 	if (ret) {
 		memcpy(channel_resp[*channel_resp_nr].radio_id, radio_id, 6);

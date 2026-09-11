@@ -3622,17 +3622,62 @@ static int agent_config_get_mld(struct agent_config *a,
 	return 0;
 }
 
+/* Parse a "channels" list like "1 6 11" or "36-64" into a white list */
+static int parse_channels_option(const char *chans, bool allowed[256])
+{
+	int count = 0;
+
+	memset(allowed, 0, 256 * sizeof(bool));
+	if (!chans)
+		return 0;
+
+	while (*chans) {
+		int lo, hi, n = 0, i;
+
+		if (*chans == ' ' || *chans == '\t') {
+			chans++;
+			continue;
+		}
+
+		if (sscanf(chans, "%d-%d%n", &lo, &hi, &n) == 2 && n > 0) {
+			/* inclusive range "lo-hi" */
+		} else if (sscanf(chans, "%d%n", &lo, &n) == 1 && n > 0) {
+			hi = lo;
+		} else {
+			/* skip an unparsable character to guarantee progress */
+			chans++;
+			continue;
+		}
+		chans += n;
+
+		if (lo < 0)
+			lo = 0;
+		if (hi > 255)
+			hi = 255;
+		for (i = lo; i <= hi; i++) {
+			if (!allowed[i]) {
+				allowed[i] = true;
+				count++;
+			}
+		}
+	}
+
+	return count;
+}
+
 static int agent_config_get_wifi_device(struct agent_config *a,
 		struct uci_section *s)
 {
 	enum {
 		MLO,
 		MLO_CAPABLE,
+		CHANNELS,
 		NUM_DEVICE_ATTRS
 	};
 	const struct uci_parse_option opts[] = {
 		[MLO] = { .name = "mlo", .type = UCI_TYPE_STRING },
 		[MLO_CAPABLE] = { .name = "mlo_capable", .type = UCI_TYPE_STRING },
+		[CHANNELS] = { .name = "channels", .type = UCI_TYPE_STRING },
 	};
 	struct uci_option *tb[NUM_DEVICE_ATTRS];
 	const char *device;
@@ -3657,6 +3702,13 @@ static int agent_config_get_wifi_device(struct agent_config *a,
 
 		rcfg->mlo_capable &= atoi(val);
 	}
+
+	rcfg->channels_num = 0;
+	if (tb[CHANNELS])
+		rcfg->channels_num =
+			parse_channels_option(tb[CHANNELS]->v.string,
+					      rcfg->channel_allowed);
+
 	return 0;
 
 }
@@ -4747,6 +4799,17 @@ int agent_config_opclass(struct  wifi_radio_element *radio)
 
 	uci_free_context(ctx);
 	return 0;
+}
+
+bool agent_config_channel_allowed(struct agent_config *cfg,
+				  const char *radio, uint8_t channel)
+{
+	struct agent_config_radio *rcfg = get_agent_config_radio(cfg, radio);
+
+	if (!rcfg || !rcfg->channels_num)
+		return true;
+
+	return rcfg->channel_allowed[channel];
 }
 
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc)
