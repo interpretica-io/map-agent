@@ -4417,12 +4417,27 @@ int agent_gen_dpp_message_tlv(struct agent *a, struct cmdu_buff *frm,
 
 #endif
 #if (EASYMESH_VERSION >= 6)
+static bool agent_is_eht_capable(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (re->ap_caps.wifi_caps.valid & WIFI_CAP_EHT_VALID)
+			return true;
+	}
+
+	return false;
+}
+
 int agent_gen_wifi7_agent_caps(struct agent *a, struct cmdu_buff *frm)
 {
 	struct wifi_radio_element *re = NULL;
 	struct tlv_wifi7_agent_caps *data;
 	int offset = 0;
 	struct tlv *t;
+
+	if (!agent_is_eht_capable(a))
+		return 0;
 
 	/* max linknum are reported per-radio */
 	list_for_each_entry(re, &a->radiolist, list) {
@@ -4769,6 +4784,9 @@ int agent_gen_eht_operations(struct agent *a, struct cmdu_buff *frm)
 	int offset = 0;
 	struct tlv *t;
 	int ret;
+
+	if (!agent_is_eht_capable(a))
+		return 0;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;
