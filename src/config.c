@@ -4812,6 +4812,13 @@ bool agent_config_channel_allowed(struct agent_config *cfg,
 	return rcfg->channel_allowed[channel];
 }
 
+int agent_config_channels_num(struct agent_config *cfg, const char *radio)
+{
+	struct agent_config_radio *rcfg = get_agent_config_radio(cfg, radio);
+
+	return rcfg ? rcfg->channels_num : 0;
+}
+
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc)
 {
 	bool ret = uci_check_wifi_iface(UCI_AGENT, interface_name, UCI_AP_AGENT);

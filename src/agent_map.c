@@ -5710,6 +5710,37 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	return scan_process_request(a, &ch_scan_req);
 }
 
+/* Lower to preference 1 each operable channel not in the configured set */
+static void agent_floor_unlisted_channels(struct agent *a,
+					  struct wifi_radio_element *re,
+					  struct wifi_radio_opclass *opclass)
+{
+	struct wifi_radio_opclass_entry *entry;
+	struct wifi_radio_opclass_channel *chan;
+	uint8_t pref;
+	int i, j;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		entry = &opclass->entry[i];
+
+		for (j = 0; j < entry->channel_num; j++) {
+			chan = &entry->channel[j];
+
+			if (agent_config_channel_allowed(&a->cfg, re->name,
+							 chan->channel))
+				continue;
+
+			/* leave non-operable channels (pref 0) untouched */
+			pref = (chan->preference & CHANNEL_PREF_MASK) >> 4;
+			if (pref <= 1)
+				continue;
+
+			chan->preference &= CHANNEL_PREF_REASON;
+			chan->preference |= 1 << 4;
+		}
+	}
+}
+
 int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_element *re, bool send_report)
 {
 	struct wifi_radio_opclass opclass = {};
@@ -5726,10 +5757,15 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 		return 0;
 	}
 
-	if (!re->acs_enabled)
-		wifi_opclass_lower_preferences(&opclass,
-					       re->current_opclass,
-					       re->current_channel, 1);
+	if (!re->acs_enabled) {
+		/* Pinned: floor all but the current or configured channels. */
+		if (agent_config_channels_num(&a->cfg, re->name) > 1)
+			agent_floor_unlisted_channels(a, re, &opclass);
+		else
+			wifi_opclass_lower_preferences(&opclass,
+						       re->current_opclass,
+						       re->current_channel, 1);
+	}
 
 	/* Update supported opclass/channels by excluding disallowed entries */
 	wifi_opclass_mark_disallowed(&opclass, &re->req_opclass);

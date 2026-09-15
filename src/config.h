@@ -430,6 +430,7 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 int agent_config_opclass(struct  wifi_radio_element *radio);
 bool agent_config_channel_allowed(struct agent_config *cfg,
 				  const char *radio, uint8_t channel);
+int agent_config_channels_num(struct agent_config *cfg, const char *radio);
 void uci_apply_bss_association_mode(const char *interface_name, bool disallow_assoc);
 uint16_t get_encryption(const char *sec);
 int default_akm_suites_from_encryption(uint16_t encryption, uint8_t *buf, int max);
