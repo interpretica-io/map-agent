@@ -1109,7 +1109,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 			hwaddr_aton(buf, basemac);
 
 			memset(buf, 0, sizeof(buf));
-			chrCmd(buf, sizeof(buf), "uuidgen -s -r | cut -c 1-24");
+			chrCmd(buf, sizeof(buf), "uuidgen -r | cut -c 1-24");
 
 			if (buf[0] == '\0' || strlen(buf) != 24) {
 				dbg("uuidgen error!\n");
