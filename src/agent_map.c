@@ -3976,6 +3976,17 @@ static bool agent_radio_has_active_bsta(struct agent *a, struct wifi_radio_eleme
 	return false;
 }
 
+static bool agent_radio_allow_channel_selection(struct agent *a,
+					       struct wifi_radio_element *re)
+{
+	int listed = agent_config_channels_num(&a->cfg, re->name);
+
+	if (listed)
+		return listed > 1;
+
+	return re->acs_enabled;
+}
+
 int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 		struct channel_response *channel_resp,
 		uint32_t *channel_resp_nr)
@@ -4001,7 +4012,7 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	agnt_trace(LOG_CHANNEL, "\tradio_id: " MACFMT "\n", MAC2STR(radio_id));
 	re = agent_get_radio(a, radio_id);
 	if (re) {
-		if (!re->acs_enabled) {
+		if (!agent_radio_allow_channel_selection(a, re)) {
 			agnt_warn(LOG_CHANNEL, "%s radio %s has disabled local ACS\n", __func__, re->name);
 			memcpy(channel_resp[*channel_resp_nr].radio_id,
 				re->macaddr, 6);
@@ -5757,15 +5768,12 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 		return 0;
 	}
 
-	if (!re->acs_enabled) {
-		/* Pinned: floor all but the current or configured channels. */
-		if (agent_config_channels_num(&a->cfg, re->name) > 1)
-			agent_floor_unlisted_channels(a, re, &opclass);
-		else
-			wifi_opclass_lower_preferences(&opclass,
-						       re->current_opclass,
-						       re->current_channel, 1);
-	}
+	/* floor what the radio may not use */
+	if (agent_config_channels_num(&a->cfg, re->name) > 1)
+		agent_floor_unlisted_channels(a, re, &opclass);
+	else if (!agent_radio_allow_channel_selection(a, re))
+		wifi_opclass_lower_preferences(&opclass, re->current_opclass,
+					       re->current_channel, 1);
 
 	/* Update supported opclass/channels by excluding disallowed entries */
 	wifi_opclass_mark_disallowed(&opclass, &re->req_opclass);
