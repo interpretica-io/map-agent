@@ -1623,6 +1623,7 @@ reset() {
 	uci -q commit ieee1905
 
 	if [ -x /usr/sbin/mapcontroller ]; then
+		[ -x /usr/sbin/decollector ] && /etc/init.d/decollector stop
 		/etc/init.d/mapcontroller stop
 		rm /etc/multiap/dpp_uris.json
 		rm /etc/config/mapcontroller
@@ -1644,6 +1645,7 @@ reset() {
 	/etc/init.d/mapagent start > /dev/null 2>&1
 	if [ "$(uci -q get mapcontroller.controller.enabled)" = "1" -a -x /usr/sbin/mapcontroller ]; then
 		/etc/init.d/mapcontroller start
+		[ -x /usr/sbin/decollector ] && /etc/init.d/decollector start
 	fi
 }
 
