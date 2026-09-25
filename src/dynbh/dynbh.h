@@ -40,6 +40,8 @@ struct ethport {
 	uint16_t mid[32];
 	atimer_t port_discovery;
 	int discovery_attempts;
+	int loop_backoff;
+	uint8_t loop_misses;	/* consecutive re-validation searches with no controller reply */
 	struct list_head list;
 	struct dynbh_ctx *ctx;
 };

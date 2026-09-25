@@ -42,6 +42,8 @@
 #define HEARTBEAT_PROBE_TIMEOUT 	60
 #define APCONF_MAX_RETRIES 		5
 #define APCONF_INTERVAL 		2
+#define LOOP_REVALIDATE_INTERVAL 	5
+#define LOOP_CLEAR_MISSES 		2
 
 static struct ethport *dynbh_get_ethport_by_mid(struct dynbh_ctx *ctx, uint16_t mid);
 static void dynbh_set_loop(struct agent *a, struct ethport *port);
@@ -218,6 +220,8 @@ static void dynbh_set_loop(struct agent *a, struct ethport *port)
 
 	i1905_delif(a, port);
 	port->state = PORT_STATE_LOOP;
+	port->loop_backoff = LOOP_REVALIDATE_INTERVAL;
+	port->loop_misses = 0;
 }
 
 
@@ -354,6 +358,20 @@ static void ethport_discovery_cb(atimer_t *t)
 		timeout = HEARTBEAT_PROBE_TIMEOUT;
 	}
 
+	if (is_loop(port)) {
+		if (port->loop_misses >= LOOP_CLEAR_MISSES) {
+			agnt_info(LOG_DYNBH, "%s: loop cleared on port:%s - controller no longer reachable, rejoining bridge\n",
+				  __func__, port->ifname);
+			ethport_set_lan(a, port);
+			timer_set(&port->port_discovery, timeout * 1000);
+			return;
+		}
+		if (ethport_send_autoconf_search(a, port) != 0xffff)
+			port->loop_misses++;
+		timer_set(&port->port_discovery, LOOP_REVALIDATE_INTERVAL * 1000);
+		return;
+	}
+
 	if (port->num_mid < APCONF_MAX_RETRIES) {
 		/* trigger autoconf search to detect controller */
 		ethport_send_autoconf_search(a, port);
@@ -473,6 +491,13 @@ static void dynbh_cntlr_found(struct agent *a, struct ethport *port)
 out:
 	port->discovery_attempts = port->num_mid = 0;
 	port->discovery_attempts++;
+	if (is_loop(port)) {
+		port->loop_misses = 0;
+		timeout = port->loop_backoff;
+		port->loop_backoff += LOOP_REVALIDATE_INTERVAL;
+		if (port->loop_backoff > HEARTBEAT_PROBE_TIMEOUT)
+			port->loop_backoff = HEARTBEAT_PROBE_TIMEOUT;
+	}
 	timer_set(&port->port_discovery, timeout * 1000);
 }
 
