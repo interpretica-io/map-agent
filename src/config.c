@@ -911,6 +911,32 @@ static char *get_separator(char *netdev)
 	return pos;
 }
 
+/* Map a bridge device to the network interface that owns it: a wifi-iface's
+ * `network` option names an interface section, not a device.
+ */
+static char *bridge_to_network(const char *bridge)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_section *s;
+	char *name = NULL;
+
+	if (!bridge)
+		return NULL;
+
+	pkg = uci_load_pkg(&ctx, "network");
+	if (pkg) {
+		s = config_get_section(ctx, pkg, "interface", "device", bridge);
+		if (s)
+			name = strdup(s->e.name);
+	}
+
+	if (ctx)
+		uci_free_context(ctx);
+
+	return name;
+}
+
 /* TODO: batch the changes arther than commit oneby one */
 struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *ifname,
 				 char *device, struct wps_credential *out,
@@ -921,22 +947,27 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	char multiap_str[4] = {0};
 	char multiap_profile_str[4] = {0};
 	struct uci_section *section;
-	struct uci_context *ctx;
+	struct uci_context *ctx = NULL;
 	struct uci_package *pkg;
 	struct netif_apcfg *ap;
 	uint8_t multi_ap = 0;
 	char band_str[2] = {0};
-	char ssid[33] = {0}, network_key[65] = {0}, *bridge;
+	char ssid[33] = {0}, network_key[65] = {0};
+	const char *bridge = cfg->al_bridge;
+	char *network = NULL;
+	bool new_ap = false;
 	int mfp = 0;
 
-	bridge = cfg->al_bridge;
 #ifdef VENDOR_EXTENSION
 	if (strlen(exts->bridge))
 		bridge = exts->bridge;
 #endif
-	/* step past br- prefix if present*/
-	if (!strncmp("br-", bridge, 3))
-		bridge += 3;
+
+	network = bridge_to_network(bridge);
+	if (!network) {
+		agnt_warn(LOG_APCFG, "%s: missing UCI interface for bridge:%s\n", __func__, bridge);
+		return NULL;
+	}
 
 	if (out->band == BAND_5)
 		strcpy(band_str, "5");
@@ -945,7 +976,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	else if (out->band == BAND_6)
 		strcpy(band_str, "6");
 	else /* TODO: 60 */
-		return NULL;
+		goto out;
 
 	memcpy(ssid, out->ssid, out->ssidlen);
 	memcpy(network_key, out->key, out->keylen);
@@ -972,7 +1003,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	if (!get_encryption_value(out->auth_type, out->enc_type,
 			auth_type_str, 20, &mfp)) {
 		agnt_dbg(LOG_APCFG, "Unsupported encryption '%s' or cipher received!!\n", auth_type_str);
-		return NULL;
+		goto out;
 	}
 
 	ap = get_netif_apcfg_by_name(cfg, ifname);
@@ -980,19 +1011,18 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 		ap = create_fronthaul_iface_config(cfg, ifname);
 		if (!ap) {
 			agnt_warn(LOG_APCFG, "%s: OOM! Failed to create 'ap' interface\n", __func__);
-			return NULL;
+			goto out;
 		}
+		new_ap = true;
 	}
 
 	ctx = uci_alloc_context();
 	if (!ctx)
-		return false;
+		goto out;
 
 	/* set mapagent config */
-	if (uci_load(ctx, UCI_AGENT, &pkg)) {
-		uci_free_context(ctx);
-		return false;
-	}
+	if (uci_load(ctx, UCI_AGENT, &pkg))
+		goto out;
 
 	section = config_get_section(ctx, pkg, UCI_AP_AGENT, "ifname", ifname);
 	if (!section) {
@@ -1012,10 +1042,10 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	set_value(ctx, pkg, section, "enabled", (exts->enabled ? "1" : "0"), UCI_TYPE_STRING);
 
 	ap->band = out->band;
-	strncpy(ap->device, device, sizeof(ap->device));
-	strncpy(ap->ssid, ssid, sizeof(ap->ssid));
-	strncpy(ap->key, network_key, sizeof(ap->key));
-	strncpy(ap->encryption, auth_type_str, sizeof(ap->encryption));
+	strncpy(ap->device, device, sizeof(ap->device) - 1);
+	strncpy(ap->ssid, ssid, sizeof(ap->ssid) - 1);
+	strncpy(ap->key, network_key, sizeof(ap->key) - 1);
+	strncpy(ap->encryption, auth_type_str, sizeof(ap->encryption) - 1);
 	ap->multi_ap = multi_ap;
 	ap->enabled = exts->enabled;
 
@@ -1070,10 +1100,8 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	uci_unload(ctx, pkg);
 
 	/* set wireless config */
-	if (uci_load(ctx, UCI_WIRELESS, &pkg)) {
-		uci_free_context(ctx);
-		return false;
-	}
+	if (uci_load(ctx, UCI_WIRELESS, &pkg))
+		goto out;
 
 	section = config_get_section(ctx, pkg, UCI_WLAN_IFACE, "ifname", ifname);
 	if (!section) {
@@ -1157,7 +1185,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	snprintf(multiap_str, sizeof(multiap_str), "%d", multi_ap);
 	snprintf(multiap_profile_str, sizeof(multiap_profile_str), "%d", cfg->map_profile);
 
-	set_value(ctx, pkg, section, "network", bridge, UCI_TYPE_STRING);
+	set_value(ctx, pkg, section, "network", network, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "ssid", (char *)ssid, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "key", (char *)network_key, UCI_TYPE_STRING);
 	set_value(ctx, pkg, section, "encryption", auth_type_str, UCI_TYPE_STRING);
@@ -1244,11 +1272,15 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	uci_commit(ctx, &pkg, false);
 	uci_unload(ctx, pkg);
 	uci_free_context(ctx);
+	free(network);
 
 	return ap;
 out:
-	clean_ap(ap);
-	uci_free_context(ctx);
+	if (new_ap)
+		clean_ap(ap);
+	if (ctx)
+		uci_free_context(ctx);
+	free(network);
 
 	return NULL;
 }
@@ -1534,7 +1566,7 @@ int uci_apply_agent_bsta_config(struct agent_config *cfg, uint8_t id, char *ssid
 		bk = create_backhaul_iface_config(cfg, ifname);
 		if (!bk) {
 			warn("%s: OOM!\n", __func__);
-			return -1;
+			goto out;
 		}
 	}
 
@@ -4610,12 +4642,12 @@ int wifi_set_opclass_preference(char *radio_name, uint32_t opclass_id,
 
 	ctx = uci_alloc_context();
 	if (!ctx)
-		goto out;
+		return -1;
 
 	if (uci_load(ctx, UCI_AGENT, &pkg) != UCI_OK) {
 		err("config file 'mapagent' not found!\n");
-		ret = -1;
-		goto out;
+		uci_free_context(ctx);
+		return -1;
 	}
 
 	snprintf(opclassid_str, 20, "%u", opclass_id);
