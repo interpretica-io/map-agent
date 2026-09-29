@@ -1274,12 +1274,10 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 			set_value(ctx, pkg, section, "multicast_to_unicast_all", (multi_ap == 1 ? "0" : "1"), UCI_TYPE_STRING);
 		}
 
-		if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
-					    "ifname", ifname,
-					    "isolate", buf,
-					    sizeof(buf))) {
-			set_value(ctx, pkg, section, "isolate", "0", UCI_TYPE_STRING);
-		}
+		/* isolate clients on a non-AL-bridge (e.g. guest) network */
+		set_value(ctx, pkg, section, "isolate",
+			  (custom_network && cfg->guest_isolation) ? "1" : "0",
+			  UCI_TYPE_STRING);
 	} while(0);
 
 
