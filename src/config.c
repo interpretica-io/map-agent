@@ -956,12 +956,14 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 	const char *bridge = cfg->al_bridge;
 	char *network = NULL;
 	bool new_ap = false;
+	bool custom_network;
 	int mfp = 0;
 
 #ifdef VENDOR_EXTENSION
 	if (strlen(exts->bridge))
 		bridge = exts->bridge;
 #endif
+	custom_network = strcmp(bridge, cfg->al_bridge) != 0;
 
 	network = bridge_to_network(bridge);
 	if (!network) {
@@ -1162,10 +1164,22 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 						  "hidden", cfg->hide_bbss ? "1" : "");
 		ap->hidden = cfg->hide_bbss;
 #endif
-	} else {
+	} else if (out->band == BAND_2 || out->band == BAND_5) {
 		char buf[2] = {0};
 
-		if (out->band == BAND_2 || out->band == BAND_5) {
+		/* keep WPS off on a non-AL-bridge (e.g. guest) network */
+		if (custom_network) {
+			set_value(ctx, pkg, section, "wps_pushbutton", "0", UCI_TYPE_STRING);
+		} else {
+			const char *prev_network;
+
+			/* moved back from a custom network: undo forced WPS off */
+			prev_network = uci_lookup_option_string(ctx, section, "network");
+			if (prev_network && strcmp(prev_network, network)) {
+				set_value(ctx, pkg, section, "wps_pushbutton", "1", UCI_TYPE_STRING);
+				set_value(ctx, pkg, section, "wps_cred_add_sae", "1", UCI_TYPE_STRING);
+			}
+
 			if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 							"ifname", ifname,
 							"wps_pushbutton", buf,
