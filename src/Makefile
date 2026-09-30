@@ -45,6 +45,7 @@ AGENT_OBJS = \
 	autoconfig.o \
 	backhaul.o \
 	backhaul_blacklist.o \
+	backhaul_monitor.o \
 	config.o \
 	main.o \
 	nl.o \

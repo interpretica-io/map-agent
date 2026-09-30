@@ -46,6 +46,9 @@ enum {
 #ifdef DYNBH
 	LOG_DYNBH,	/* Dynamic Ethernet backhaul management */
 #endif
+#ifdef BACKHAUL_MONITOR
+	LOG_BACKHAUL_MONITOR,	/* L3 connectivity monitor */
+#endif
 	LOG_DEFAULT,	/* uncategorized messages */
 };
 

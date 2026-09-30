@@ -716,6 +716,13 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 	}
 }
 
+bool agent_is_bsta_ifname_connected(struct agent *a, const char *ifname)
+{
+	struct netif_bk *bk = agent_get_bsta_by_ifname(a, ifname);
+
+	return bk && bk->connected;
+}
+
 bool agent_is_bsta_connected(struct agent *a)
 {
 	struct wifi_radio_element *re = NULL;

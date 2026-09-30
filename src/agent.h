@@ -28,6 +28,7 @@
 #include "utils/allmac.h"
 #include "utils/debug.h"
 #include "utils/libcrypto.h"
+#include "backhaul_monitor.h"
 #include "autoconfig.h"
 #include "config.h"
 #include "dynbh/dynbh.h"
@@ -878,6 +879,11 @@ struct agent {
 	struct dynbh_ctx dbh;
 #endif
 	atimer_t dynbh_scheduler;
+#ifdef BACKHAUL_MONITOR
+	atimer_t backhaul_monitor; /* check L3 connectivity after bsta connect */
+	int backhaul_monitor_retries; /* retry counter for L3 check */
+	struct bh_mon_ping_ctx bh_mon_ping;
+#endif
 	bool dynbh_upgrade_ongoing; /* when true upgrade attempt ongoing */
 	int dynbh_attempts; /* number of upgrade attempts since connection */
 	bool connected;

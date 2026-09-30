@@ -72,6 +72,10 @@ uint32_t logfeature_to_enum(const char *s)
 	if (!strncmp(s, "dynbh", 7))
 		return BIT(LOG_DYNBH);
 #endif
+#ifdef BACKHAUL_MONITOR
+	if (!strncmp(s, "backhaul_monitor", 16))
+		return BIT(LOG_BACKHAUL_MONITOR);
+#endif
 	if (!strncmp(s, "misc", 4))
 		return BIT(LOG_MISC);
 
@@ -103,6 +107,9 @@ const char *logfeature_to_string(uint32_t e)
 #endif
 #ifdef DYNBH
 	case LOG_DYNBH:   return "dynbh";
+#endif
+#ifdef BACKHAUL_MONITOR
+	case LOG_BACKHAUL_MONITOR:   return "backhaul_monitor";
 #endif
 	case LOG_MISC:    return "misc";
 	case LOG_DEFAULT: return "default";

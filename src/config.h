@@ -313,6 +313,10 @@ struct agent_config {
 	bool partial_wifi_reload;
 #endif
 
+#ifdef BACKHAUL_MONITOR
+	bool backhaul_monitor; /* enable L3 connectivity check after bsta connect */
+#endif
+
 #ifdef VENDOR_EXTENSION
 	/* list of extension plugins */
 	struct list_head extlist;
@@ -353,7 +357,7 @@ int set_value_by_string(const char *package, const char *section,
 char *agent_get_controller_enabled(struct agent *a, char *buf);
 struct uci_section *config_get_iface_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *type, const char *ifname);
-bool uci_reload_services(char *services);
+bool uci_reload_services(const char *services);
 struct uci_package *uci_load_pkg(struct uci_context **ctx, const char *config);
 int wifi_get_iface_bssid(char *ifname, uint8_t *bssid);
 int wifi_set_iface_bssid(struct netif_bk *bk, uint8_t *bssid);

@@ -479,6 +479,23 @@
                       <div class="td_row_odd">Path to the JSON file the agent uses to persist STA Association Control state for its local BSSIDs.</div>
                     </td>
                   </tr>
+                  <tr>
+                    <td class="td_row_even">
+                      <div class="td_row_even">backhaul_monitor</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">boolean</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">no</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">false</div>
+                    </td>
+                    <td class="td_row_even">
+                      <div class="td_row_even">Enable L3 connectivity check after backhaul STA connects. Must be compile-time enabled with BACKHAUL_MONITOR flag.</div>
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </td>

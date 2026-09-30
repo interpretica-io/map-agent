@@ -1269,6 +1269,58 @@ config agent 'agent'
 	option eth_onboards_wifi_bhs '1'
 ```
 
+## Backhaul L3 Connectivity Monitor
+
+The backhaul L3 connectivity check feature monitors Layer 3 (IP) connectivity
+after a backhaul STA connects to ensure the link is fully operational. This is
+useful in scenarios where a wireless association succeeds but IP connectivity
+is not established (e.g., due to DHCP issues or gateway unreachability).
+
+This feature is compile-time selected with the `BACKHAUL_MONITOR` flag and enabled
+via UCI configuration:
+
+```
+config agent 'agent'
+	option backhaul_monitor '1'
+```
+
+### Algorithm
+
+The monitor is an always-on poll armed once when the agent starts. It self-gates:
+it only acts on a wifi bsta backhaul (dynbh owns any Ethernet uplink) and idles
+cheaply (30 second poll) until a bsta is connected.
+
+While a bsta backhaul is up, each check:
+1. Verifies the bridge has an IPv4 address.
+2. Retrieves the default gateway from the routing table.
+3. Confirms the gateway is learned behind the backhaul bridge port. A gateway on a
+   LAN or wired port means a foreign or stale lease, not the controller's network.
+4. Actively pings the gateway to confirm L3, rather than trusting a possibly stale
+   ARP entry. The ping is asynchronous, so the event loop never blocks. A recently
+   confirmed neighbour that does not answer ICMP (a filtered gateway) is still
+   treated as healthy.
+
+Missing information (no address, no gateway, gateway not resolvable) is treated
+leniently so a working link is never torn down.
+
+The ping is not a gateway-death detector on its own: on no reply within ~1 second
+it falls back to the neighbour's recently-confirmed state, so an ICMP-filtering
+gateway is tolerated. Its two roles are to resolve healthy early when a reply
+arrives before the neighbour is confirmed, and to generate the traffic demand that
+drives ARP so a wedged datapath cannot leave a stale-but-trusted entry. The 1
+second budget favours multi-hop backhauls; a gateway that is alive but slow with
+an unconfirmed neighbour can read unhealthy and trigger a DHCP renew.
+
+When a check fails, recovery escalates cheapest-first: a targeted DHCP renew for
+the first 4 attempts (10 seconds apart), then a single wireless reload as a last
+resort, then a long 5 minute back-off. The reload bounces every AP on the
+repeater, so it is gated behind the renews and not repeated quickly: the back-off
+keeps the ladder from re-running on a persistently broken L3. When L3 is healthy
+the poll runs at a 1 minute cadence.
+
+Note: the monitor is armed once at agent start, so enabling `backhaul_monitor` at
+run-time (a UCI change plus reload) only takes effect after a mapagent restart.
+
 ## Fallback Backhaul Timer
 
 When a connection is made, the BSSID of the upstream interface is written to

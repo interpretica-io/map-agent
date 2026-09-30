@@ -52,6 +52,7 @@
 #include "autoconfig.h"
 #include "backhaul.h"
 #include "backhaul_blacklist.h"
+#include "backhaul_monitor.h"
 #include "config.h"
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
@@ -5053,6 +5054,10 @@ void run_agent(void *opts)
 	timer_init(&w->reload_scheduler, agent_reload_cb);
 	timer_init(&w->cntlr_scheduler, agent_enable_local_cntlr);
 	timer_init(&w->onboarding_scheduler, agent_trigger_bsta_sync);
+#ifdef BACKHAUL_MONITOR
+	timer_init(&w->backhaul_monitor, agent_backhaul_monitor_cb);
+	agent_backhaul_monitor_init(w);
+#endif
 	timer_init(&w->bh_lost_timer, dynbh_bh_lost_cb);
 	timer_init(&w->bh_reconf_timer, dynbh_bh_reconf_cb);
 #ifdef AGENT_ISLAND_PREVENTION
@@ -5112,6 +5117,9 @@ void run_agent(void *opts)
 	agent_free_pending_async(w);
 	cmdu_ackq_free(&w->cmdu_ack_q);
 	agent_free_radios(w);
+#ifdef BACKHAUL_MONITOR
+	agent_backhaul_monitor_stop(w);
+#endif
 	clear_aplist(w);
 	clear_unassocstalist(w);
 	clear_bklist(w);

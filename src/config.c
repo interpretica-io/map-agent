@@ -741,7 +741,7 @@ static int ubus_call(const char *object, const char *method,
 	return UBUS_STATUS_OK;
 }
 
-bool uci_reload_services(char *services)
+bool uci_reload_services(const char *services)
 {
 	struct blob_buf bb;
 	int rv = 0;
@@ -2343,6 +2343,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 		A_PARTIAL_WIFI_RELOAD,
 #endif
+#ifdef BACKHAUL_MONITOR
+		A_BACKHAUL_MONITOR,
+#endif
 #ifdef VENDOR_EXTENSION
 		A_EXTENSION_PLUGIN,
 #endif
@@ -2386,6 +2389,9 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 #endif
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 		[A_PARTIAL_WIFI_RELOAD] = { .name = "partial_wifi_reload", .type = UCI_TYPE_STRING },
+#endif
+#ifdef BACKHAUL_MONITOR
+		{ .name = "backhaul_monitor", .type = UCI_TYPE_STRING },
 #endif
 #ifdef VENDOR_EXTENSION
 		[A_EXTENSION_PLUGIN] = { .name = "extplugin", .type = UCI_TYPE_LIST },
@@ -2527,6 +2533,13 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		a->partial_wifi_reload = !!atoi(tb[A_PARTIAL_WIFI_RELOAD]->v.string);
 	else
 		a->partial_wifi_reload = false;
+#endif
+
+#ifdef BACKHAUL_MONITOR
+	if (tb[A_BACKHAUL_MONITOR])
+		a->backhaul_monitor = !!atoi(tb[A_BACKHAUL_MONITOR]->v.string);
+	else
+		a->backhaul_monitor = false;
 #endif
 
 #ifdef VENDOR_EXTENSION
