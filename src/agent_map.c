@@ -5721,6 +5721,31 @@ int handle_channel_scan_request(void *agent, struct cmdu_buff *rx_cmdu,
 	return scan_process_request(a, &ch_scan_req);
 }
 
+/* A centre-numbered entry is allowed when any of its control channels is */
+static bool agent_has_allowed_ctrl_channel(struct agent *a,
+					   struct wifi_radio_element *re,
+					   struct wifi_radio_opclass_channel *chan)
+{
+	int k;
+
+	if (!chan->ctrl_channels[0])
+		return agent_config_channel_allowed(&a->cfg, re->name, chan->channel);
+
+	/* An entry numbered by its control channel is checked as is */
+	for (k = 0; k < ARRAY_SIZE(chan->ctrl_channels) && chan->ctrl_channels[k]; k++) {
+		if (chan->ctrl_channels[k] == chan->channel)
+			return agent_config_channel_allowed(&a->cfg, re->name, chan->channel);
+	}
+
+	/* A centre-numbered entry is allowed when any control channel is */
+	for (k = 0; k < ARRAY_SIZE(chan->ctrl_channels) && chan->ctrl_channels[k]; k++) {
+		if (agent_config_channel_allowed(&a->cfg, re->name, chan->ctrl_channels[k]))
+			return true;
+	}
+
+	return false;
+}
+
 /* Lower to preference 1 each operable channel not in the configured set */
 static void agent_floor_unlisted_channels(struct agent *a,
 					  struct wifi_radio_element *re,
@@ -5737,8 +5762,7 @@ static void agent_floor_unlisted_channels(struct agent *a,
 		for (j = 0; j < entry->channel_num; j++) {
 			chan = &entry->channel[j];
 
-			if (agent_config_channel_allowed(&a->cfg, re->name,
-							 chan->channel))
+			if (agent_has_allowed_ctrl_channel(a, re, chan))
 				continue;
 
 			/* leave non-operable channels (pref 0) untouched */
