@@ -3149,6 +3149,10 @@ static void parse_radio(struct ubus_request *req, int type,
 	if (tb[23])
 		parse_radio_sta_ciphers(req, type, tb[23]);
 
+	/* Keep own BSS entries in the neighbor lists in sync with the radio */
+	update_neighbor_params(re->agent, NBR_MATCH_RADIO, re->macaddr,
+			       re->current_opclass, re->current_channel, NULL);
+
 	agent_config_opclass(re);
 
 	if (async_req->success_cb)
