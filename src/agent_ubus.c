@@ -1064,7 +1064,6 @@ static int agent_timers(struct ubus_context *ctx, struct ubus_object *obj,
 	}
 
 	blobmsg_close_array(&bb, b);
-	blobmsg_close_table(&bb, t);
 	ubus_send_reply(ctx, req, bb.head);
 	blob_buf_free(&bb);
 
