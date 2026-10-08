@@ -1585,13 +1585,13 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		if (re->band != BAND_5)
 			return;
 
-		/* Switch BH immediatelly */
-		re->bk.connected = false;
-
-		wifi_mod_bridge(a, &re->bk, false);
-
-		agent_handle_bh_lost(a, &re->bk, true);
-		a->connected = agent_is_bsta_connected(a);
+		/* Switch BH immediatelly, if radio has bsta  */
+		if (re->has_bsta && re->bk.cfg) {
+			re->bk.connected = false;
+			wifi_mod_bridge(a, &re->bk, false);
+			agent_handle_bh_lost(a, &re->bk, true);
+			a->connected = agent_is_bsta_connected(a);
+		}
 
 		/* Send channel preference report (after BH switch) */
 		timer_set(&re->preference_report_timer, 1000);
