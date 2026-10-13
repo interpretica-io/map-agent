@@ -846,6 +846,13 @@ static void process_sta_btm_resp_evt(struct agent *a,
 			return;
 		}
 
+		/* station accepted but chose to stay on its current BSS */
+		if (!memcmp(bssid, ap->bssid, 6)) {
+			dbg("%s: " MACFMT " stays on " MACFMT "\n",
+			    __func__, MAC2STR(mac), MAC2STR(bssid));
+			return;
+		}
+
 		list_for_each_entry(s, &ap->stalist, list) {
 			if (!memcmp(s->macaddr, mac, 6)) {
 				timer_set(&s->sta_steer_deauth_timer, STA_STEERED_DEAUTH_INTERVAL * 1000);
