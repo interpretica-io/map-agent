@@ -129,6 +129,12 @@ static void dynbh_send_topo_discovery(struct agent *a, struct ethport *port)
 	}
 }
 
+static void dynbh_join_bridge(struct agent *a, struct ethport *port)
+{
+	if_setaddr(port->ifname, "0.0.0.0");
+	br_addif(a->cfg.al_bridge, port->ifname);
+}
+
 static void dynbh_start_discovery(struct agent *a, struct ethport *port)
 {
 	agnt_dbg(LOG_DYNBH, "%s: ===> port:%s\n", __func__, port->ifname);
@@ -150,10 +156,7 @@ static void dynbh_stop_discovery(struct agent *a, struct ethport *port)
 		return;
 
 	i1905_delif(a, port);
-#ifdef PERSIST_CONTROLLER
-	if_setaddr(port->ifname, "0.0.0.0");
-#endif
-	br_addif(a->cfg.al_bridge, port->ifname);
+	dynbh_join_bridge(a, port);
 	dynbh_send_topo_discovery(a, port);
 }
 
@@ -174,7 +177,7 @@ static void dynbh_set_eth_uplink(struct agent *a, struct ethport *port)
 
 	agnt_info(LOG_DYNBH, "%s: port:%s is uplink\n", __func__, port->ifname);
 
-	br_addif(a->cfg.al_bridge, port->ifname);
+	dynbh_join_bridge(a, port);
 
 	agent_exec_platform_scripts("bstas_down");
 
@@ -326,8 +329,7 @@ static void ethport_set_dhcp_server(struct agent *a, struct ethport *port)
 		 __func__, port->ifname);
 
 	i1905_delif(a, port);
-	if_setaddr(port->ifname, "0.0.0.0");
-	br_addif(a->cfg.al_bridge, port->ifname);
+	dynbh_join_bridge(a, port);
 	controller_discovery_persist(a);
 }
 #endif
@@ -378,7 +380,8 @@ static void ethport_discovery_cb(atimer_t *t)
 
 		timeout = APCONF_INTERVAL;
 #ifdef PERSIST_CONTROLLER
-		if (port->state == PORT_STATE_DISCOVERY &&
+		if (a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO &&
+		    port->state == PORT_STATE_DISCOVERY &&
 		    !has_dhcp_ip4(a, port->ifname))
 			ethport_send_dhcp_discovery(a, port);
 #endif
@@ -477,7 +480,6 @@ static void dynbh_cntlr_found(struct agent *a, struct ethport *port)
 		dynbh_stop_discovery(a, port);
 #ifdef PERSIST_CONTROLLER
 		if (a->cfg.cscfg->discovery_mode == DYNAMIC_CNTLR_MODE_AUTO) {
-			if_setaddr(port->ifname, "0.0.0.0");
 			controller_discovery_disable(a);
 			controller_discovery_send_dhcp(a->cfg.al_bridge);
 		}
