@@ -1040,7 +1040,7 @@ int wifi_ubus_req_btm(struct ubus_context *ubus_ctx, const char *ifname, uint8_t
 		blobmsg_add_u32(&bb, "validity_int", req->validity_int);
 
 	if (req->bssterm_dur)
-		blobmsg_add_u32(&bb, "validity_int", req->bssterm_dur);
+		blobmsg_add_u32(&bb, "bssterm_dur", req->bssterm_dur);
 
 	if (req->mbo.valid)
 		blobmsg_add_u32(&bb, "mbo_reason", req->mbo.reason);
