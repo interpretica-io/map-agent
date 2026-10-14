@@ -4786,7 +4786,8 @@ static int agent_request_beacon_metrics(struct agent *a,
 
 #define BTM_VALIDITY_TM_MSEC 10 * 1000
 static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *ap,
-			struct nbr *pref, uint8_t steer_req_mode, uint32_t disassoc_tmo)
+			struct nbr *pref, uint8_t mbo_reason, uint8_t steer_req_mode,
+			uint32_t disassoc_tmo)
 {
 	struct wifi_btmreq req = {};
 	struct agent *a = (struct agent *) agent;
@@ -4807,6 +4808,11 @@ static int agent_request_btm(void *agent, uint8_t *client_sta, struct netif_ap *
 	/* Inform client of Abridged field */
 	if (steer_req_mode & STEER_REQUEST_BTM_ABRIDGED)
 		req.mode |= WIFI_BTMREQ_ABRIDGED;
+
+	if (mbo_reason) {
+		req.mbo.valid = true;
+		req.mbo.reason = mbo_reason;
+	}
 
 	req.validity_int = BTM_VALIDITY_TM_MSEC / WIFI_BEACON_PERIOD_MS;
 	req.dialog_token = agent_steer_next_dialog_token(a);
@@ -4975,7 +4981,8 @@ static int agent_try_steer_sta(struct agent *a, struct netif_ap *ap,
 
 		agent_pref_neighbor_to_nbr(&target, &pref);
 
-		ret = agent_request_btm(a, sta_mac, ap, &pref, steer_req_mode, disassoc_tmo);
+		ret = agent_request_btm(a, sta_mac, ap, &pref, target.reason,
+					steer_req_mode, disassoc_tmo);
 		if (!ret) {
 			char ev_data[512] = {0};
 
@@ -6185,7 +6192,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 			steer_req_mode |= STEER_REQUEST_BTM_ABRIDGED;
 
 			memcpy(pref.bssid, bss_mac, 6);
-			agent_request_btm(a, sta_mac, ap, &pref,
+			agent_request_btm(a, sta_mac, ap, &pref, 0,
 					  steer_req_mode, 0);
 		}
 	}
