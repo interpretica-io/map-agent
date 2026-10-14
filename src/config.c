@@ -1261,6 +1261,7 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 	do {
 		char buf[2] = {0};
+		bool isolate;
 
 		if (wifi_get_section_option(UCI_WIRELESS, UCI_WLAN_IFACE,
 					    "ifname", ifname,
@@ -1274,10 +1275,14 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 			set_value(ctx, pkg, section, "multicast_to_unicast_all", (multi_ap == 1 ? "0" : "1"), UCI_TYPE_STRING);
 		}
 
-		/* isolate clients on a non-AL-bridge (e.g. guest) network */
-		set_value(ctx, pkg, section, "isolate",
-			  (custom_network && cfg->guest_isolation) ? "1" : "0",
+		/* isolate clients on a non-AL-bridge (e.g. guest) network,
+		 * also from clients on the other APs in the same bridge
+		 */
+		isolate = custom_network && cfg->guest_isolation;
+		set_value(ctx, pkg, section, "isolate", isolate ? "1" : "0",
 			  UCI_TYPE_STRING);
+		set_value(ctx, pkg, section, "bridge_isolate",
+			  isolate ? "1" : "0", UCI_TYPE_STRING);
 	} while(0);
 
 
