@@ -1595,20 +1595,9 @@ reset() {
 
 	/etc/init.d/mapagent stop
 	/etc/init.d/ieee1905 stop
-	wifi down
 
-	# wait up to 5s for all wifi interfaces to go down
-	for i in 1 2 3 4 5; do
-		for f in /sys/class/ieee80211/*/device/net/*/flags; do
-			flags=$(cat "$f")
-			[ -n "$flags" ] && [ $(( $flags & 1 )) -ne 0 ] && sleep 1 && continue 2
-		done
-		break
-	done
+	ubus call wifi reset
 
-	rm /etc/config/wireless
-	wifi config > /dev/null 2>&1
-	uci commit wireless
 	rm /etc/config/mapagent
 	rm /etc/multiap/wsc_m2.json
 	rm -f "$MAPFILE"
@@ -1622,31 +1611,11 @@ reset() {
 	sh /rom/etc/uci-defaults/32-ieee1905-device-info
 	uci -q commit ieee1905
 
-	if [ -x /usr/sbin/mapcontroller ]; then
-		[ -x /usr/sbin/decollector ] && /etc/init.d/decollector stop
-		/etc/init.d/mapcontroller stop
-		rm /etc/multiap/dpp_uris.json
-		rm /etc/config/mapcontroller
-		cp /rom/etc/config/mapcontroller /etc/config/mapcontroller
-		sh /rom/etc/uci-defaults/99-mapcntlr > /dev/null 2>&1
-		sh /rom/etc/uci-defaults/99-mapcntlr-add-qos-rule-id
-		sh /rom/etc/uci-defaults/99-mapcntlr-uci-rename-singletons
-		sh /rom/etc/uci-defaults/99-mapcontroller-sta-steering
-		if [ -f /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap ]; then
-			sh /rom/etc/uci-defaults/999-remove-6ghz-mapcontroller-ap
-		fi
-		uci -q commit mapcontroller
-	fi
-
 	setup_conf > /dev/null 2>&1
 	/etc/init.d/ieee1905 start
 	kill -SIGHUP $(pidof wifimngr)
 	wireless_reload
 	/etc/init.d/mapagent start > /dev/null 2>&1
-	if [ "$(uci -q get mapcontroller.controller.enabled)" = "1" -a -x /usr/sbin/mapcontroller ]; then
-		/etc/init.d/mapcontroller start
-		[ -x /usr/sbin/decollector ] && /etc/init.d/decollector start
-	fi
 }
 
 

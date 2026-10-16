@@ -4,6 +4,7 @@
 #include <string.h>
 #include <cmdu.h>
 #include "agent.h"
+#include "agent_map.h"
 #include "utils/debug.h"
 #include "wifi_ubus.h"
 #include "vendor.h"
@@ -108,20 +109,77 @@ int handle_vendor_specific_disassociate_sta(void *agent,
 	return 0;
 }
 
-int handle_vendor_specific_reset_agent(void *agent, struct tlv_vendor_reset_agent *tlv)
+void agent_reset_countdown_cb(atimer_t *t)
 {
-	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *) agent;
-	int ret;
+	struct agent *a = container_of(t, struct agent, reset_countdown);
 
-	ret = agent_reset_stack(a);
+	info("%s: reset countdown expired, resetting the MultiAP stack\n", __func__);
 
-	if (ret != UBUS_STATUS_OK) {
-		warn("%s: agent_reset failed with code %d\n", __func__, ret);
-		return -1;
+	if (agent_reset_stack(a) != UBUS_STATUS_OK)
+		warn("%s: agent_reset_stack() failed\n", __func__);
+}
+
+static bool reset_targets_us(struct agent *a, uint8_t num_agent, uint8_t (*agent_alid)[6])
+{
+	int i;
+
+	/* an empty agent list targets every agent */
+	if (!num_agent)
+		return true;
+
+	for (i = 0; i < num_agent; i++) {
+		if (hwaddr_equal(agent_alid[i], a->almac))
+			return true;
 	}
 
-	trace("%s: Agent reset completed successfully\n", __func__);
+	return false;
+}
+
+int handle_vendor_specific_reset_prepare(void *agent, struct cmdu_buff *rx_cmdu,
+					 struct tlv_vendor_reset_prepare *tlv)
+{
+	struct agent *a = (struct agent *) agent;
+	uint16_t delay;
+
+	if (!reset_targets_us(a, tlv->num_agent, tlv->agent_alid)) {
+		dbg("%s: reset prepare not addressed to us, ignoring\n", __func__);
+		return 0;
+	}
+
+	delay = BUF_GET_BE16(tlv->max_time_before_reset);
+	if (!delay) {
+		warn("%s: reset prepare with zero delay, ignoring\n", __func__);
+		return 0;
+	}
+
+	send_1905_acknowledge(a, rx_cmdu->origin, cmdu_get_mid(rx_cmdu), NULL, 0);
+
+	info("%s: reset announced by " MACFMT ", resetting in %us\n",
+	     __func__, MAC2STR(rx_cmdu->origin), delay);
+
+	timer_set(&a->reset_countdown, (uint32_t)delay * 1000);
+
+	return 0;
+}
+
+int handle_vendor_specific_reset_abort(void *agent,
+				       struct tlv_vendor_reset_abort *tlv)
+{
+	struct agent *a = (struct agent *) agent;
+
+	if (!reset_targets_us(a, tlv->num_agent, tlv->agent_alid)) {
+		dbg("%s: reset abort not addressed to us, ignoring\n", __func__);
+		return 0;
+	}
+
+	if (!timer_pending(&a->reset_countdown)) {
+		dbg("%s: no reset pending, ignoring abort\n", __func__);
+		return 0;
+	}
+
+	info("%s: pending reset aborted\n", __func__);
+	timer_del(&a->reset_countdown);
+
 	return 0;
 }
 
@@ -176,12 +234,35 @@ int handle_vendor_extension(void *agent, struct cmdu_buff *rx_cmdu, struct node 
 		}
 		return handle_vendor_specific_disassociate_sta(agent,
 			(struct tlv_vendor_disassociate_sta *)tlv_impl);
-	case TLV_VENDOR_TYPE_IMPL_RESET_AGENT:
-		return handle_vendor_specific_reset_agent(agent,
-				(struct tlv_vendor_reset_agent *)tlv_impl);
 	case TLV_VENDOR_TYPE_IMPL_RELOAD_WIFI:
 		return handle_vendor_specific_reload_wifi(agent,
 				(struct tlv_vendor_reload_wifi *)tlv_impl);
+	case TLV_VENDOR_TYPE_IMPL_RESET_PREPARE: {
+		struct tlv_vendor_reset_prepare *prepare =
+			(struct tlv_vendor_reset_prepare *)tlv_impl;
+
+		/* num_agent may only be read once the base size is known good */
+		if (tv[0][0]->len < sizeof(*prepare) ||
+		    tv[0][0]->len < sizeof(*prepare) + (prepare->num_agent * 6)) {
+			warn("%s: invalid length of vendor Reset Prepare TLV\n", __func__);
+			return -1;
+		}
+
+		return handle_vendor_specific_reset_prepare(agent, rx_cmdu, prepare);
+	}
+	case TLV_VENDOR_TYPE_IMPL_RESET_ABORT: {
+		struct tlv_vendor_reset_abort *abort =
+			(struct tlv_vendor_reset_abort *)tlv_impl;
+
+		/* num_agent may only be read once the base size is known good */
+		if (tv[0][0]->len < sizeof(*abort) ||
+		    tv[0][0]->len < sizeof(*abort) + (abort->num_agent * 6)) {
+			warn("%s: invalid length of vendor Reset Abort TLV\n", __func__);
+			return -1;
+		}
+
+		return handle_vendor_specific_reset_abort(agent, abort);
+	}
 	default:
 		warn("%s: unknown type of vendor TLV\n", __func__);
 		break;

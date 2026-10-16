@@ -5055,6 +5055,9 @@ void run_agent(void *opts)
 	ubus_register_event_handler(ctx, &w->evh, "ubus.object.*");
 
 	timer_init(&w->autocfg_dispatcher, agent_dispatch_autoconfig);
+#ifdef EASYMESH_VENDOR_EXT
+	timer_init(&w->reset_countdown, agent_reset_countdown_cb);
+#endif
 	timer_init(&w->reload_scheduler, agent_reload_cb);
 	timer_init(&w->cntlr_scheduler, agent_enable_local_cntlr);
 	timer_init(&w->onboarding_scheduler, agent_trigger_bsta_sync);

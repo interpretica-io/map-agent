@@ -760,6 +760,9 @@ struct agent {
 	atimer_t agent_periodic_run;
 	/* refresh radio stats data */
 	atimer_t radio_stats_scheduler;
+#ifdef EASYMESH_VENDOR_EXT
+	atimer_t reset_countdown;
+#endif
 
 	struct list_head pending_asynclist;
 	uint32_t band_pending_mask; /* pending radio status API invokes */
