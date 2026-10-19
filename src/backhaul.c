@@ -253,8 +253,12 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	struct agent *a = container_of(t, struct agent, dynbh_scheduler);
 	int timeout = 30; /* 30s default */
 	uint8_t best_prio = dynbh_get_best_bsta_priority(a);
+	bool radar_try = a->dynbh_radar_attempt;
 	struct netif_bk *best;
 
+	/* the try after radar is this run's, whether it starts or is skipped */
+	if (!a->dynbh_upgrade_ongoing)
+		a->dynbh_radar_attempt = false;
 
 	/* Check CAC */
 	wifi_bsta_check_cac_done(a);
@@ -269,6 +273,8 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	best = dynbh_get_best_connected_bsta(a);
 	if (!best && a->dynbh_upgrade_ongoing) {
 		/* no connected bSTA, consider upgrade a failure */
+		if (radar_try)
+			timeout = DYNBH_RADAR_UPGRADE_DELAY / 1000;
 		dynbh_send_end_event(a, NULL, best_prio, timeout, false);
 		a->dynbh_upgrade_ongoing = false;
 		timer_set(&a->dynbh_scheduler, timeout * 1000);
@@ -296,7 +302,9 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 	if (!a->dynbh_upgrade_ongoing) {
 		dynbh_bsta_scan_on_enabled(a);
 		a->dynbh_upgrade_ongoing = true;
-		a->dynbh_attempts++;
+		/* an early try after radar may meet a parent still moving: no backoff for it */
+		if (!radar_try)
+			a->dynbh_attempts++;
 
 		/* clean BSSIDs of better backhauls to get new connection */
 		if (a->dynbh_attempts > 3 && !a->cfg.backhaul_override &&
@@ -337,11 +345,15 @@ void dynbh_upgrade_backhaul_cb(atimer_t *t)
 		if (timer_remaining_ms(&a->disable_unconnected_bstas_scheduler) > 0)
 			timer_del(&a->disable_unconnected_bstas_scheduler);
 
-		success = (timestamp_elapsed_sec(&best->connect_t) < (DYNBH_WINDOW / 1000));
+		success = (timestamp_elapsed_sec(&best->connect_t) <= (DYNBH_WINDOW / 1000));
 		if (success) {
 			timeout = 30;
 			a->dynbh_attempts = 0;
 		}
+
+		/* a radar hit during the window: the next try comes early too */
+		if (radar_try)
+			timeout = DYNBH_RADAR_UPGRADE_DELAY / 1000;
 
 		dynbh_send_end_event(a, best, best_prio, timeout, success);
 
@@ -509,6 +521,10 @@ void dynbh_disable_unconnected_bsta_cb(atimer_t *t)
 	struct agent *a = container_of(t, struct agent, disable_unconnected_bstas_scheduler);
 	struct netif_bk *best = NULL;
 	struct wifi_radio_element *re = NULL;
+
+	/* an upgrade attempt settles the links itself when its window ends */
+	if (a->dynbh_upgrade_ongoing)
+		return;
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_bk *bk = &re->bk;

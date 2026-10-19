@@ -30,6 +30,8 @@ void dynbh_bh_lost_cb(atimer_t *t);
 void dynbh_disable_unconnected_bsta_cb(atimer_t *t);
 int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate);
 
+#define DYNBH_RADAR_UPGRADE_DELAY (15 * 1000)
+
 void agent_check_bsta_connections(struct agent *a);
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk);
 bool agent_is_bsta_connected(struct agent *a);

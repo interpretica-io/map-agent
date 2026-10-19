@@ -4124,7 +4124,11 @@ static int agent_init_interfaces(struct agent *a)
 			}
 		}
 	} else if (!list_empty(&cfg->bklist) && !a->dynbh_upgrade_ongoing) {
-		timer_set(&a->dynbh_scheduler, 30 * 1000);
+		int next = timer_remaining_ms(&a->dynbh_scheduler);
+
+		/* do not postpone an attempt that is already due */
+		if (next == -1 || next > 30 * 1000)
+			timer_set(&a->dynbh_scheduler, 30 * 1000);
 	}
 
 	agent_config_reload(a);

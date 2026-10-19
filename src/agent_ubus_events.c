@@ -1588,9 +1588,16 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 		/* Switch BH immediatelly, if radio has bsta  */
 		if (re->has_bsta && re->bk.cfg) {
 			re->bk.connected = false;
+			/* the radio left the channel, drop the dead link now */
+			wifi_bsta_disconnect(&re->bk, 0);
+			timer_del(&a->disable_unconnected_bstas_scheduler);
 			wifi_mod_bridge(a, &re->bk, false);
 			agent_handle_bh_lost(a, &re->bk, true);
 			a->connected = agent_is_bsta_connected(a);
+			/* the parent leaves the radar channel within seconds */
+			a->dynbh_radar_attempt = true;
+			if (!a->dynbh_upgrade_ongoing)
+				timer_set(&a->dynbh_scheduler, DYNBH_RADAR_UPGRADE_DELAY);
 		}
 
 		/* Send channel preference report (after BH switch) */

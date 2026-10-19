@@ -889,6 +889,7 @@ struct agent {
 #endif
 	bool dynbh_upgrade_ongoing; /* when true upgrade attempt ongoing */
 	int dynbh_attempts; /* number of upgrade attempts since connection */
+	bool dynbh_radar_attempt;
 	bool connected;
 	struct timespec dynbh_last_start;
 	struct timespec dynbh_last_end;
