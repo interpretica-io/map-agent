@@ -99,6 +99,12 @@ get_type_by_section() {
 	echo "$(type_to_multi_ap $type)"
 }
 
+setup_conf_agent() {
+	. /lib/multiap/map_genconfig
+
+	map_genconf_agent
+}
+
 setup_conf() {
 	. /lib/multiap/map_genconfig
 
@@ -1611,7 +1617,7 @@ reset() {
 	sh /rom/etc/uci-defaults/32-ieee1905-device-info
 	uci -q commit ieee1905
 
-	setup_conf > /dev/null 2>&1
+	setup_conf_agent > /dev/null 2>&1
 	/etc/init.d/ieee1905 start
 	kill -SIGHUP $(pidof wifimngr)
 	wireless_reload
