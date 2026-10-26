@@ -41,13 +41,15 @@
 #define BH_MON_L3_BACKOFF_INTERVAL	(30 * BH_MON_L3_CHECK_INTERVAL)	/* 5 min */
 #define BH_MON_L3_IDLE_INTERVAL	(3 * BH_MON_L3_CHECK_INTERVAL)	/* 30s */
 
-#define BH_MON_L3_RENEW_ATTEMPTS	4	/* renews before a reload */
-#define BH_MON_L3_RECOVER_MAX	(BH_MON_L3_RENEW_ATTEMPTS + 1)
+#define BH_MON_L3_RENEW_ATTEMPTS	2	/* renews before a reconnect */
+#define BH_MON_L3_RECONNECT_ATTEMPT	BH_MON_L3_RENEW_ATTEMPTS
+#define BH_MON_L3_RELOAD_ATTEMPT	4	/* failures before a reload */
+#define BH_MON_L3_RECOVER_MAX	(BH_MON_L3_RELOAD_ATTEMPT + 1)
 
-/* Reload plus rescan/reassoc takes ~15s; re-checking at the 10s
- * cadence would judge the reload mid-flight, so wait longer.
+/* A reassoc or reload plus rescan takes ~15s; re-checking at the 10s
+ * cadence would judge it mid-flight, so wait longer.
  */
-#define BH_MON_L3_RELOAD_SETTLE	20000	/* 20s */
+#define BH_MON_L3_RECOVER_SETTLE	20000	/* 20s */
 
 static bool bridge_has_ipv4(const char *bridge)
 {
@@ -301,25 +303,64 @@ static enum bh_mon_l3_verdict bridge_l3_evaluate(struct agent *a)
 	return bh_mon_gw_eval_via_backhaul(a, bridge, &gw);
 }
 
-static void backhaul_monitor_recover(struct agent *a, int attempt)
+/* Reassociate the connected bsta alone so the parent sets up one link */
+static bool bh_mon_bsta_reconnect(struct agent *a)
 {
-	if (attempt < BH_MON_L3_RENEW_ATTEMPTS) {
+	struct netif_bk *bk;
+	char cmd[64] = {0};
+
+	if (agent_bsta_steer_is_active_all(a))
+		return false;
+
+#if (EASYMESH_VERSION >= 6)
+	if (a->bstamld)
+		return false;
+#endif
+
+	bk = dynbh_get_best_connected_bsta(a);
+	if (!bk)
+		return false;
+
+	agnt_warn(LOG_BACKHAUL_MONITOR, "%s: reconnecting bsta %s\n",
+		  __func__, bk->ifname);
+
+	dynbh_bsta_use_link(a, bk->ifname);
+	snprintf(cmd, sizeof(cmd), "bsta_reconnect %s", bk->ifname);
+
+	return agent_exec_platform_scripts(cmd) == 0;
+}
+
+/* Returns how long to wait before the next check */
+static int backhaul_monitor_recover(struct agent *a, int attempt)
+{
+	if (attempt >= BH_MON_L3_RELOAD_ATTEMPT) {
 		agnt_warn(LOG_BACKHAUL_MONITOR,
-			  "%s: no L3 on %s, renewing dhcp (attempt %d/%d)\n",
-			  __func__, a->cfg.al_bridge, attempt + 1,
-			  BH_MON_L3_RENEW_ATTEMPTS);
-		dynbh_dhcp_renew(a);
-		return;
+			  "%s: no L3 on %s after %d attempts, reloading wireless\n",
+			  __func__, a->cfg.al_bridge, attempt);
+		uci_reload_services("wireless");
+		return BH_MON_L3_RECOVER_SETTLE;
+	}
+
+	if (attempt == BH_MON_L3_RECONNECT_ATTEMPT) {
+		agnt_warn(LOG_BACKHAUL_MONITOR,
+			  "%s: no L3 on %s after %d renews\n",
+			  __func__, a->cfg.al_bridge, BH_MON_L3_RENEW_ATTEMPTS);
+		if (bh_mon_bsta_reconnect(a))
+			return BH_MON_L3_RECOVER_SETTLE;
 	}
 
 	agnt_warn(LOG_BACKHAUL_MONITOR,
-		  "%s: no L3 on %s after %d renews, reloading wireless\n",
-		  __func__, a->cfg.al_bridge, BH_MON_L3_RENEW_ATTEMPTS);
-	uci_reload_services("wireless");
+		  "%s: no L3 on %s, renewing dhcp (attempt %d/%d)\n",
+		  __func__, a->cfg.al_bridge, attempt + 1,
+		  BH_MON_L3_RECOVER_MAX);
+	dynbh_dhcp_renew(a);
+	return BH_MON_L3_CHECK_INTERVAL;
 }
 
 static void bh_mon_apply_health(struct agent *a, bool healthy)
 {
+	int settle;
+
 	if (healthy) {
 		if (a->backhaul_monitor_retries)
 			agnt_info(LOG_BACKHAUL_MONITOR, "%s: L3 restored on %s\n",
@@ -338,12 +379,8 @@ static void bh_mon_apply_health(struct agent *a, bool healthy)
 		return;
 	}
 
-	backhaul_monitor_recover(a, a->backhaul_monitor_retries);
-
-	/* renew settles fast; a reload needs the longer settle */
-	timer_set(&a->backhaul_monitor,
-		  a->backhaul_monitor_retries < BH_MON_L3_RENEW_ATTEMPTS ?
-		  BH_MON_L3_CHECK_INTERVAL : BH_MON_L3_RELOAD_SETTLE);
+	settle = backhaul_monitor_recover(a, a->backhaul_monitor_retries);
+	timer_set(&a->backhaul_monitor, settle);
 	a->backhaul_monitor_retries++;
 }
 

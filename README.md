@@ -1312,11 +1312,14 @@ second budget favours multi-hop backhauls; a gateway that is alive but slow with
 an unconfirmed neighbour can read unhealthy and trigger a DHCP renew.
 
 When a check fails, recovery escalates cheapest-first: a targeted DHCP renew for
-the first 4 attempts (10 seconds apart), then a single wireless reload as a last
-resort, then a long 5 minute back-off. The reload bounces every AP on the
-repeater, so it is gated behind the renews and not repeated quickly: the back-off
-keeps the ladder from re-running on a persistently broken L3. When L3 is healthy
-the poll runs at a 1 minute cadence.
+the first 2 attempts (10 seconds apart), then a reassociation of the connected
+backhaul STA with the other backhaul STAs held down, one more renew, then a
+single wireless reload after the 4th failure, then a long 5 minute back-off.
+The reassociation gives the parent one backhaul link to set up on its own,
+where a reload brings every backhaul STA up at once. The reload bounces every
+AP on the repeater, so it is gated behind the cheaper steps and not repeated
+quickly: the back-off keeps the ladder from re-running on a persistently broken
+L3. When L3 is healthy the poll runs at a 1 minute cadence.
 
 Note: the monitor is armed once at agent start, so enabling `backhaul_monitor` at
 run-time (a UCI change plus reload) only takes effect after a mapagent restart.

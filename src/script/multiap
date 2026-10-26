@@ -1313,6 +1313,25 @@ bsta_use_link() {
 	config_foreach mapagent_disable_bk bsta $bsta
 }
 
+bsta_reconnect() {
+	local ifname=$1
+	local rc
+
+	[ -n "$ifname" ] || return
+
+	rc=$(wpa_cli -i "$ifname" disconnect)
+	[ "$rc" == "FAIL" ] && {
+		echo "1"
+		return
+	}
+
+	rc=$(wpa_cli -i "$ifname" reconnect)
+	[ "$rc" == "FAIL" ] && {
+		echo "1"
+		return
+	}
+}
+
 bsta_get_radio() {
 	local iface=$1
 	local radio=""
@@ -1745,6 +1764,7 @@ case "$func" in
 	bsta_disable_lower_priority) bsta_disable_lower_priority $@;;
 	bsta_scan_on_enabled) bsta_scan_on_enabled $@;;
 	bsta_use_link) bsta_use_link $@;;
+	bsta_reconnect) bsta_reconnect $@;;
 	update_acs) update_acs $@;;
 	bsta_set_channel) bsta_set_channel $@;;
 	set_uplink) set_uplink $@;;
