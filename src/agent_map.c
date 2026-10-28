@@ -1955,7 +1955,7 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 			/* May be one or more subelements (Section 12 of WSC spec) */
 			end_of_ext = p + attr_len;
 
-			while (p < end_of_ext) {
+			while (end_of_ext - p >= (int)sizeof(id)) {
 				memcpy(id, p, sizeof(id));
 				p += 3;
 				attr_len -= 3;
@@ -1966,6 +1966,10 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 					uint8_t subelem;
 					uint8_t len;
 
+					/* <attr:8><len:8><data> must fit in the attribute */
+					if (end_of_ext - p < 2)
+						return -1;
+
 					memcpy(&subelem, p, 1);
 					p += 1;
 					attr_len -= 1;
@@ -1974,12 +1978,26 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 					p += 1;
 					attr_len -= 1;
 
+					if (len > end_of_ext - p)
+						return -1;
+
 					switch (subelem) {
 					case ATTR_ENABLED:
-						memcpy(&exts->enabled, p, len);
+						if (len != 1) {
+							warn("%s: ignore enabled subelem of len %u\n",
+							     __func__, len);
+							break;
+						}
+						exts->enabled = !!*p;
 						break;
 					case ATTR_BRIDGE:
+						if (len >= sizeof(exts->bridge)) {
+							warn("%s: ignore bridge subelem of len %u\n",
+							     __func__, len);
+							break;
+						}
 						memcpy(exts->bridge, p, len);
+						exts->bridge[len] = '\0';
 						break;
 					default:
 						trace("%s: unknown subelem:%u\n", __func__, subelem);
