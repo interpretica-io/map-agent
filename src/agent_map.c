@@ -1966,7 +1966,6 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 					uint8_t subelem;
 					uint8_t len;
 
-					/* <attr:8><len:8><data> must fit in the attribute */
 					if (end_of_ext - p < 2)
 						return -1;
 
@@ -2796,6 +2795,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			 */
 			agent_autoconfig_event(a, radio->name, "teardown",
 					"IOPSYS extension process error");
+			agent_free_wsc_vendor_ies(&exts);
 			if (ext)
 				free(ext);
 			autoconfig_clean_wsc_hash(&radio->autconfig);
