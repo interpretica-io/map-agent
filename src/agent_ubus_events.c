@@ -2004,7 +2004,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 #if (EASYMESH_VERSION >= 6)
 static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
 {
-	char ifname[16] = {0}, event[16] = {0};
+	char ifname[16] = {0}, event[32] = {0};
 	struct agent *a = (struct agent *) agent;
 	struct blob_attr *tb[3];
 	static const struct blobmsg_policy ev_attr[3] = {
@@ -2023,7 +2023,7 @@ static void wifi_mld_event_handler(void *agent, struct blob_attr *msg)
 	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
 
 	add = !strcmp(event, "mlo-link-added");
-	del = !strcmp(event, "mlo-link-remove");
+	del = !strcmp(event, "mlo-link-removed");
 
 	if (add) {
 		/* more actions */
