@@ -1487,16 +1487,13 @@ update_isolate_ebtables() {
 		config_get band $section band
 		config_get ifname $section ifname
 
-		[ "$pvid" = "" -o "$vid" = "" ] && return
+		[ "$pvid" = "" -o "$pvid" = "0" -o "$vid" = "" ] && return
 
 		[ $vid -gt 4094 -o $vid -lt 1 ] && vid=$pvid
+		# same as ts_configure_isolation(): vid 1 is the primary network
+		[ "$vid" = "1" ] && vid=$pvid
 		[ "$guest_isolate" = "1" -a "$vid" != "$pvid" ] && action="add"
-		if [ "$brcm_setup" = "1" ]; then
-			prefix="wds"
-		else
-			#todo
-			break;
-		fi
+		[ "$brcm_setup" = "1" ] && prefix="wds"
 
 		ts_sub "isolate_ap" "$action" "$pvid" "$vid" "$band" "$ifname" "$prefix"
 
