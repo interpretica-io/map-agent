@@ -386,6 +386,15 @@ EOF
 				uci -q commit network
 				diff="1"
 			}
+
+			# Keep the guest networks on the bridge MAC
+			[ "$PRIMARY_VID" != "$vid" ] &&
+			[ "$(uci -q get network.guest${vid}.device)" = "${AL_BRIDGE}.$vid" ] &&
+			[ -z "$(uci -q get network.guest${vid}.macoffset)" ] && {
+				uci -q set network.guest${vid}.macoffset="0"
+				uci -q commit network
+				diff="1"
+			}
 		}
 
 		vid=$1
