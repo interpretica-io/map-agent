@@ -103,7 +103,6 @@ int mld_del_ap(struct agent *a, struct netif_ap *ap);
 int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
                        uint8_t *assocframe, int framelen);
 
-void mld_event_handler(void *agent, struct blob_attr *msg);
 int mld_parse_affiliated_ap(struct ubus_request *req, int type,
 		struct blob_attr *msg);
 void parse_apmld_stats(struct ubus_request *req, int type,

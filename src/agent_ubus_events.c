@@ -1453,19 +1453,8 @@ static void wifi_iface_event_handler(void *c, struct blob_attr *msg)
 	if (!event)
 		goto out_json;
 
-	if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
-		wifi_parse_assoc_frame(a, data);
-
-		/* parse (re-)assoc message
-		 */
-		wifi_parse_all_frame(a, ifname, data);
-	} else if (!strcmp(event, "frame-rx")) {
+	if (!strcmp(event, "frame-rx")) {
 		wifi_process_rx_frame(a, data);
-	} else if (!strcmp(event, "action")) {
-		/* parse action frame
-		 * BTM, WNM, ANQP
-		 */
-		wifi_parse_all_frame(a, ifname, data);
 	} else if (!strcmp(event, "bss-up")) {
 		apply_iface_assocation_mode(a, ifname);
 	}
@@ -1647,95 +1636,6 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 	} else
 		dbg("%s: Unhandled wifi event %s!\n", __func__, event);
 
-}
-
-static void wifi_channel_event_handler(void *c, struct blob_attr *msg)
-{
-	/* struct agent *a = (struct agent *)c; */
-	const char *ifdev, *res;
-	int ch = 0;
-	struct json_object *jmsg;
-	char *str;
-
-	agnt_trace(LOG_CHANNEL, "%s: ------------>\n", __func__);
-	str = blobmsg_format_json(msg, true);
-	if (!str)
-		return;
-
-	jmsg = json_tokener_parse(str);
-	if (!jmsg)
-		goto out_str;
-
-	if (!json_object_is_type(jmsg, json_type_object))
-		goto out_json;
-
-	ifdev = json_get_string(jmsg, "radio");
-	if (!ifdev)
-		goto out_json;
-
-	ch = json_get_int(jmsg, "channel");
-	UNUSED(ch);
-
-	res = json_get_string(jmsg, "reason");
-	if (!res)
-		goto out_json;
-
-	if (!strcmp(res, "radar")) {
-		fprintf(stderr, "TODO handle ch change due to radar!\n");
-		/* wifi_handle_channel_event(a, ifdev, ch, res); */
-	}
-
-out_json:
-	json_object_put(jmsg);
-out_str:
-	free(str);
-}
-
-static void netdev_event_handler(void *agent, struct blob_attr *msg)
-{
-	char ifname[16] = {0}, link[8] = {0};
-	struct agent *a = (struct agent *) agent;
-	struct blob_attr *tb[2];
-	static const struct blobmsg_policy ev_attr[2] = {
-		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "link", .type = BLOBMSG_TYPE_STRING },
-	};
-	bool is_ethport = false;
-	bool up, down;
-	int i;
-
-	if (a->num_ethports <= 0)
-		return;
-
-	blobmsg_parse(ev_attr, 2, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1]) /* only need ifname and link status */
-		return;
-
-	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
-	strncpy(link, blobmsg_data(tb[1]), sizeof(link) - 1);
-
-	for (i = 0; i < a->num_ethports; i++) {
-		if (!strncmp(ifname, a->ethports[i], sizeof(ifname))) {
-			is_ethport = true;
-			break;
-		}
-	}
-
-	if (!is_ethport)
-		return;
-
-
-	up = !strcmp(link, "up");
-	down = !strcmp(link, "down");
-
-	UNUSED(down);
-
-	if (up) {
-		dbg("%s: Scheduling next ACS in 1 second\n", __func__);
-		timer_set(&a->autocfg_dispatcher, 1 * 1000);
-		timestamp_update(&a->eth_connect_t);
-	}
 }
 
 #define map_plugin			IEEE1905_OBJECT_MULTIAP
@@ -2319,12 +2219,10 @@ void agent_event_handler(struct ubus_context *ctx,
 		void (*handler)(void *ctx, struct blob_attr *ev_data);
 	} evs[] = {
 		{ "wifi.sta", wifi_sta_event_handler },
-		{ "wifi.channel", wifi_channel_event_handler },
 		{ "wifi.radio", wifi_radio_event_handler },
 		{ "wifi.iface", wifi_iface_event_handler },
 		{ "wps_credentials", wifi_wps_creds_event_handler },
 		{ "wifi.bsta", wifi_bsta_event_handler },
-		{ "network.device", netdev_event_handler },
 		{ "ubus.object.add", uobj_add_event_handler },
 		{ "wifi.radio", wifi_chan_change_event_handler },
 		{ "wifi.radio", wifi_cac_event_handler},

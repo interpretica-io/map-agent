@@ -200,35 +200,6 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 	return 0;
 }
 
-void mld_event_handler(void *agent, struct blob_attr *msg)
-{
-	char ifname[16] = {0}, event[16] = {0};
-	struct agent *a = (struct agent *) agent;
-	struct blob_attr *tb[3];
-	static const struct blobmsg_policy ev_attr[3] = {
-		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
-		[1] = { .name = "event", .type = BLOBMSG_TYPE_STRING },
-		[2] = { .name = "data", .type = BLOBMSG_TYPE_TABLE },
-	};
-	bool add, del;
-
-	blobmsg_parse(ev_attr, 3, tb, blob_data(msg), blob_len(msg));
-
-	if (!tb[0] || !tb[1])
-		return;
-
-	strncpy(ifname,	blobmsg_data(tb[0]), sizeof(ifname) - 1);
-	strncpy(event, blobmsg_data(tb[1]), sizeof(event) - 1);
-
-	add = !strcmp(event, "mlo-link-added");
-	del = !strcmp(event, "mlo-link-remove");
-
-	if (add)
-		timer_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
-	else if (del)
-		timer_set(&a->init_ifaces_scheduler, IFACE_TIMEOUT * 1000);
-}
-
 void apmld_refresh_stations(struct agent *a, struct netif_mld *mld)
 {
 	int i;
