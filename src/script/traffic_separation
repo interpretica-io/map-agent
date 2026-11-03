@@ -435,6 +435,7 @@ EOF
 	# maintain VIDs passed as args in network config, remove rest
 	ts_keep() {
 		local al_bridge=$(uci -q get mapagent.agent.al_bridge)
+		local teardown=""
 		restart=""
 
 		[ "$al_bridge" = "" ] && al_bridge="br-lan"
@@ -458,12 +459,16 @@ EOF
 				fi
 			done
 
-			restart="1"
-			_guest_cleanup $vlan
+			teardown="$teardown $vlan"
 		}
 
 		config_load network
 		config_foreach bridge_vlan_teardown bridge-vlan $al_bridge $@
+
+		for vlan in $teardown; do
+			restart="1"
+			_guest_cleanup $vlan
+		done
 
 		if [ "$restart" = "1" ]; then
 			ubus call uci commit '{"config":"network"}'
