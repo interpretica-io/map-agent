@@ -2120,7 +2120,6 @@ bool agent_is_ts_enabled(struct agent *a)
 	return true;
 }
 
-#define RELOAD_TIMEOUT 5
 #if (EASYMESH_VERSION >= 6)
 static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 {
@@ -2939,7 +2938,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		mlo_process_ap_mld_config(a,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_AP_MLD_CONFIG_IDX][0]->data);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		agent_schedule_reload(a);
 
 		if (diff & DIFF_AP_MLD)
 			autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
@@ -2952,7 +2951,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 				 __func__);
 			mlo_process_ap_mld_config(a, &no_mld);
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+			agent_schedule_reload(a);
 		}
 
 		autoconfig_ap_mld_hash_clear(a->ap_mld_cfg_sha256);
@@ -2966,7 +2965,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		if (ret)
 			bstamld_teardown_band(a, radio->band);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		agent_schedule_reload(a);
 
 		if (diff & DIFF_BSTA_MLD)
 			autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
@@ -3032,14 +3031,14 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	if (!full_reconf_required) {
 		agnt_dbg(LOG_APCFG, "apconf %s skip full reconf\n", radio->name);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_CRED;
-		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		agent_schedule_reload(a);
 		goto teardown;
 	}
 #endif /* CHECK_PARTIAL_WIFI_RELOAD */
 
 exit:
 	a->reconfig_reason |= AGENT_RECONFIG_REASON_AP_AUTOCONF; /* ap autoconfig bit */
-	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+	agent_schedule_reload(a);
 teardown:
 	agent_free_wsc_data(&radio->autconfig);
 	radio->autconfig.key = NULL;
@@ -3586,7 +3585,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
 	/* set reload timer */
-	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+	agent_schedule_reload(a);
 
 	if (tv[MAP_POLICY_CONFIG_REQ_CHANNEL_SCAN_REPORTING_POLICY_IDX][0]) {
 		struct tlv_channel_scan_report_policy *p = (struct tlv_channel_scan_report_policy *)
@@ -4308,7 +4307,7 @@ int agent_process_eht_operations_tlv(struct agent *a,
 					    "bitmap changed, reload wifi\n",
 					    __func__, MAC2STR(re->macaddr));
 					a->reconfig_reason |= AGENT_RECONFIG_REASON_PUNCT_BITMAP;
-					timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+					agent_schedule_reload(a);
 
 					uci_set_wireless_interface_option("mapagent",
 						"radio", "device", re->name,
@@ -6537,7 +6536,7 @@ int handle_bss_configuration_response(void *agent, struct cmdu_buff *cmdu,
 	} else if (agent_is_ts_enabled(a))
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_TEARDOWN;
 
-	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+	agent_schedule_reload(a);
 
 	return send_bss_configuration_result(a);
 }
@@ -6736,7 +6735,7 @@ int handle_ap_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct nod
 		agnt_dbg(LOG_MLO, "%s: MLD configuration changed, schedule reconfig\n",
 		    __func__);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-		timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+		agent_schedule_reload(a);
 		autoconfig_ap_mld_hash_to_file(a->ap_mld_cfg_sha256);
 	} else {
 		agnt_dbg(LOG_MLO, "%s: Skip AP MLD configuration TLV, no change\n",
@@ -6828,7 +6827,7 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 			agnt_dbg(LOG_MLO, "%s: MLD configuration changed, schedule reconfig\n",
 			    __func__);
 			a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
-			timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+			agent_schedule_reload(a);
 		}
 		autoconfig_bsta_mld_hash_to_file(a->bsta_mld_cfg_sha256);
 	} else {

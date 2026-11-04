@@ -4136,7 +4136,7 @@ static int agent_init_interfaces(struct agent *a)
 	agent_init_interfaces_post_actions(a);
 	if (cfg && cfg->pcfg && is_vid_valid(cfg->pcfg->pvid)) {
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_VLAN_SETUP;
-		timer_set(&a->reload_scheduler, 5 * 1000);
+		agent_schedule_reload(a);
 	}
 
 	return 0;
@@ -4312,7 +4312,16 @@ static void agent_init_ifaces_cb(atimer_t *t)
 }
 
 
-#define RELOAD_TIMEOUT 10
+#define RELOAD_TIMEOUT 5
+
+/* never restart a pending reload, frequent callers would postpone it */
+void agent_schedule_reload(struct agent *a)
+{
+	if (timer_pending(&a->reload_scheduler))
+		return;
+
+	timer_set(&a->reload_scheduler, RELOAD_TIMEOUT * 1000);
+}
 
 static void agent_reload_cb(atimer_t *t)
 {
