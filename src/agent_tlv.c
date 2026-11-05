@@ -2776,6 +2776,7 @@ int agent_clear_traffic_sep(struct agent *a)
 		ts_configure_isolation(a, false);
 
 	uci_clear_traffic_sep(&a->cfg);
+	a->pvid = 0;
 	ieee1905_ubus_set_vid(a->ubus_ctx, a->i1905obj_id, 0);
 
 	if (reload) {

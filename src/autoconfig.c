@@ -757,8 +757,8 @@ int autoconfig_gen_radio_hash_from_uci(struct wifi_radio_element *re)
 		uint8_t *p = ts_buf + 1;
 		uint8_t num_ssid = 0;
 
-		BUF_PUT_BE16(ts_8021q.pvid, a->cfg.pcfg->pvid);
-		ts_8021q.pcp = (a->cfg.pcfg->pcp_default << 5) & PCP_MASK;
+		BUF_PUT_BE16(ts_8021q.pvid, a->pvid);
+		ts_8021q.pcp = a->cfg.pcfg ? (a->cfg.pcfg->pcp_default << 5) & PCP_MASK : 0;
 		if (!EVP_DigestUpdate(ctx, &ts_8021q, sizeof(ts_8021q)))
 			goto error;
 

@@ -613,11 +613,11 @@ static void ts_read_configs(struct agent *a)
 	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
 
-	ts->primary_vid = a->cfg.pcfg->pvid;
+	ts->primary_vid = a->pvid;
 	memset(ts->all_vids, 0, sizeof(ts->all_vids));
 	ts->num_vids = 0;
 
-	if (is_vid_valid(a->cfg.pcfg->pvid)) {
+	if (is_vid_valid(ts->primary_vid)) {
 		char buf[16] = {0};
 		snprintf(buf, sizeof(buf), "%u", ts->primary_vid);
 		setenv("PRIMARY_VID", buf, ts->primary_vid);

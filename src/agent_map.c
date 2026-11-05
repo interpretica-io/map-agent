@@ -2052,31 +2052,16 @@ void agent_autoconfig_event(struct agent *a, char *radio, char *status,
 /* Set up Traffic Separation rules */
 int agent_apply_traffic_separation(struct agent *a)
 {
-	struct agent_config *cfg;
-	struct policy_cfg *c;
-
 	trace("%s: --->\n", __func__);
 
 	if (!a)
 		return -1;
 
-	cfg = &a->cfg;
-	if (!cfg) {
-		err("%s: missing configuration!\n", __func__);
-		return -1;
-	}
-
-	c = cfg->pcfg;
-	if (!c) {
-		err("%s: missing policy configuration!\n", __func__);
-		return -1;
-	}
-
-	if (c->pvid == 0)
+	if (a->pvid == 0)
 		return 0;
 
-	if (!is_vid_valid(c->pvid)) {
-		warn("Invalid primary vlan id %u\n", c->pvid);
+	if (!is_vid_valid(a->pvid)) {
+		warn("Invalid primary vlan id %u\n", a->pvid);
 		return -1;
 	}
 
@@ -2089,31 +2074,16 @@ int agent_apply_traffic_separation(struct agent *a)
 /* Check if Traffic Separation is enabled in Policy */
 bool agent_is_ts_enabled(struct agent *a)
 {
-	struct agent_config *cfg;
-	struct policy_cfg *c;
-
 	trace("%s: --->\n", __func__);
 
 	if (!a)
 		return false;
 
-	cfg = &a->cfg;
-	if (!cfg) {
-		err("%s: missing configuration!\n", __func__);
-		return false;
-	}
-
-	c = cfg->pcfg;
-	if (!c) {
-		err("%s: missing policy configuration!\n", __func__);
-		return false;
-	}
-
-	if (c->pvid == 0)
+	if (a->pvid == 0)
 		return false;
 
-	if (!is_vid_valid(c->pvid)) {
-		warn("Invalid primary vlan id %u\n", c->pvid);
+	if (!is_vid_valid(a->pvid)) {
+		warn("Invalid primary vlan id %u\n", a->pvid);
 		return false;
 	}
 
