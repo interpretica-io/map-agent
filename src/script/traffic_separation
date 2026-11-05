@@ -56,6 +56,11 @@ EOF
 				uci commit firewall
 			}
 
+			[ -n "$(uci -q get firewall.guest${vid}_dns6)" ] && {
+				uci -q delete firewall.guest${vid}_dns6
+				uci commit firewall
+			}
+
 			[ -n "$(uci -q get firewall.guest${vid}_dhcp)" ] && {
 				uci -q delete firewall.guest${vid}_dhcp
 				uci commit firewall
@@ -204,6 +209,33 @@ EOF
 				uci set firewall.${name}_dns.dest_port="53"
 				uci set firewall.${name}_dns.proto="tcp udp"
 				uci set firewall.${name}_dns.target="ACCEPT"
+				diff=1
+			}
+
+			# IPv4 DNS only to the guest interface address, not the LAN gateway
+			local gw_ip
+
+			# the first address, without a prefix length
+			gw_ip="$(uci -q get network.${name}.ipaddr)"
+			gw_ip="${gw_ip%% *}"
+			gw_ip="${gw_ip%%/*}"
+
+			[ -n "$gw_ip" ] && \
+			[ "$(uci -q get firewall.${name}_dns.dest_ip)" != "$gw_ip" ] && {
+				uci set firewall.${name}_dns.dest_ip="${gw_ip}"
+				uci set firewall.${name}_dns.family="ipv4"
+				diff=1
+			}
+
+			# IPv6 DNS stays open: the guest address is not known here
+			[ -n "$gw_ip" ] && [ -z "$(uci -q get firewall.${name}_dns6)" ] && {
+				uci set firewall.${name}_dns6=rule
+				uci set firewall.${name}_dns6.name="Allow-DNSv6-${name}"
+				uci set firewall.${name}_dns6.src="${name}"
+				uci set firewall.${name}_dns6.dest_port="53"
+				uci set firewall.${name}_dns6.proto="tcp udp"
+				uci set firewall.${name}_dns6.family="ipv6"
+				uci set firewall.${name}_dns6.target="ACCEPT"
 				diff=1
 			}
 
