@@ -133,6 +133,14 @@ static void dynbh_join_bridge(struct agent *a, struct ethport *port)
 {
 	if_setaddr(port->ifname, "0.0.0.0");
 	br_addif(a->cfg.al_bridge, port->ifname);
+
+	/* a re-added port only has the default VID 1, apply its bridge-vlan config */
+	if (a->pvid) {
+		char fmt[64] = {0};
+
+		snprintf(fmt, sizeof(fmt), "ts port_vlans %s", port->ifname); /* Flawfinder: ignore */
+		agent_exec_platform_scripts(fmt);
+	}
 }
 
 static void dynbh_start_discovery(struct agent *a, struct ethport *port)

@@ -620,11 +620,61 @@ EOF
 		done
 	}
 
+	# Re-apply the VLANs of an interface in the AL bridge from its bridge-vlan
+	# config, e.g. after it was re-added to the bridge with only VID 1.
+	ts_port_vlans() {
+		local ifname="$1"
+		local al_bridge master
+		local in_vid1=""
+		local listed=""
+
+		[ -n "$ifname" ] || return
+		al_bridge="$(uci -q get mapagent.agent.al_bridge)"
+		[ "$al_bridge" = "" ] && al_bridge="br-lan"
+		[ "$(cat "/sys/class/net/$al_bridge/bridge/vlan_filtering" 2>/dev/null)" = "1" ] || return
+		master="$(readlink "/sys/class/net/$ifname/master" 2>/dev/null)"
+		[ "${master##*/}" = "$al_bridge" ] || return
+
+		port_vlan_apply() {
+			local section=$1
+			local device vlan ports port flags args
+
+			config_get device "$section" device
+			[ "$device" = "$al_bridge" ] || return
+
+			config_get vlan "$section" vlan
+			config_get ports "$section" ports
+
+			for port in $ports; do
+				[ "${port%%:*}" = "$ifname" ] || continue
+
+				flags=""
+				[ "$port" != "${port#*:}" ] && flags="${port#*:}"
+
+				args=""
+				case "$flags" in *\**) args="$args pvid";; esac
+				case "$flags" in *t*) ;; *) args="$args untagged";; esac
+
+				listed="1"
+				[ "$vlan" = "1" ] && in_vid1="1"
+				bridge vlan add dev "$ifname" vid "$vlan" $args
+				ts_dbg "port_vlans $ifname vid $vlan$args"
+			done
+		}
+
+		config_load network
+		config_foreach port_vlan_apply bridge-vlan
+
+		# the kernel adds VID 1 to every new port
+		[ -n "$listed" ] && [ -z "$in_vid1" ] && bridge vlan del dev "$ifname" vid 1 2>/dev/null
+	}
+
 	local func=$1
 	shift
 
 	case "$func" in
 		create) ts_dbg "create $@"; ts_create $@;;
+		port_vlans) ts_port_vlans "$@";;
 		keep) ts_dbg "keep $@"; ts_keep $@;;
 		reload) ts_dbg "reload $@"; ts_reload $@;;
 		cleanup) ts_dbg "cleanup $@"; ts_cleanup $@;;
