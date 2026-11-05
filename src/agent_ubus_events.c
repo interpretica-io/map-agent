@@ -1082,7 +1082,7 @@ static void process_sta_assoc_evt(struct agent *a,
 	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data,
 			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
 
-	if (!data[0] || !data[1] || !data[2])
+	if (!data[0] || !data[1])
 		return;
 
 	if (agent_get_bsta_by_ifname(a, ifname)) {
@@ -1118,6 +1118,9 @@ static void process_sta_assoc_evt(struct agent *a,
 	}
 
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
+	if (!data[2])
+		return;
+
 	if (!hwaddr_aton(blobmsg_get_string(data[0]), macaddr))
 		return;
 
