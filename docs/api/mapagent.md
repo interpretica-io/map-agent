@@ -328,58 +328,24 @@
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">chan_ch_relay_mcast</div>
+                      <div class="td_row_odd">extplugin</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">boolean</div>
-                    </td>
-                    <td class="td_row_odd">
-                      <div class="td_row_odd">no</div>
-                    </td>
-                    <td class="td_row_odd">
-                      <div class="td_row_odd">false</div>
-                    </td>
-                    <td class="td_row_odd">
-                      <div class="td_row_odd">Send Operating Channel Report messages as relayed multicast.</div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="td_row_even">
-                      <div class="td_row_even">extplugin</div>
-                    </td>
-                    <td class="td_row_even">
-                      <div class="td_row_even">list</div>
-                    </td>
-                    <td class="td_row_even">
-                      <div class="td_row_even">no</div>
-                    </td>
-                    <td class="td_row_even">
-                      <div class="td_row_even"></div>
-                    </td>
-                    <td class="td_row_even">
-                      <div class="td_row_even">Name of extension to be loaded to map-agent, which may i.e. overload CMDU handling.</div>
-                    </td>
-                  </tr>
-                  <tr>
-                    <td class="td_row_odd">
-                      <div class="td_row_odd">hide_backhaul_bss</div>
-                    </td>
-                    <td class="td_row_odd">
-                      <div class="td_row_odd">boolean</div>
+                      <div class="td_row_odd">list</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">no</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">false</div>
+                      <div class="td_row_odd"></div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">If set, will not set 'hidden' option for backhaul BSS' when writing to the wireless config.</div>
+                      <div class="td_row_odd">Name of extension to be loaded to map-agent, which may i.e. overload CMDU handling.</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_even">
-                      <div class="td_row_even">backhaul_override</div>
+                      <div class="td_row_even">hide_backhaul_bss</div>
                     </td>
                     <td class="td_row_even">
                       <div class="td_row_even">boolean</div>
@@ -391,12 +357,12 @@
                       <div class="td_row_even">false</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">Override backhaul configuration for controller initiated backhaul steering</div>
+                      <div class="td_row_even">If set, will not set 'hidden' option for backhaul BSS' when writing to the wireless config.</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">off_channel_monitor</div>
+                      <div class="td_row_odd">backhaul_override</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">boolean</div>
@@ -408,12 +374,12 @@
                       <div class="td_row_odd">false</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">Enable off-channel monitoring</div>
+                      <div class="td_row_odd">Override backhaul configuration for controller initiated backhaul steering</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_even">
-                      <div class="td_row_even">partial_wifi_reload</div>
+                      <div class="td_row_even">off_channel_monitor</div>
                     </td>
                     <td class="td_row_even">
                       <div class="td_row_even">boolean</div>
@@ -425,29 +391,29 @@
                       <div class="td_row_even">false</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">Enable partial WiFi reload. When enabled (requires CHECK_PARTIAL_WIFI_RELOAD compile flag), only reload specific WiFi parameters (SSID, PSK) instead of full reload for AP autoconfiguration changes</div>
+                      <div class="td_row_even">Enable off-channel monitoring</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">mld_ap_prefix</div>
+                      <div class="td_row_odd">partial_wifi_reload</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">string</div>
+                      <div class="td_row_odd">boolean</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">no</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">mld</div>
+                      <div class="td_row_odd">false</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">Prefix for MLD AP interface names</div>
+                      <div class="td_row_odd">Enable partial WiFi reload. When enabled (requires CHECK_PARTIAL_WIFI_RELOAD compile flag), only reload specific WiFi parameters (SSID, PSK) instead of full reload for AP autoconfiguration changes</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_even">
-                      <div class="td_row_even">mld_sta_prefix</div>
+                      <div class="td_row_even">mld_ap_prefix</div>
                     </td>
                     <td class="td_row_even">
                       <div class="td_row_even">string</div>
@@ -459,12 +425,12 @@
                       <div class="td_row_even">mld</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">Prefix for MLD STA interface names</div>
+                      <div class="td_row_even">Prefix for MLD AP interface names</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">assoc_ctrl_file</div>
+                      <div class="td_row_odd">mld_sta_prefix</div>
                     </td>
                     <td class="td_row_odd">
                       <div class="td_row_odd">string</div>
@@ -473,27 +439,44 @@
                       <div class="td_row_odd">no</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">/etc/multiap/assoc_ctrl.json</div>
+                      <div class="td_row_odd">mld</div>
                     </td>
                     <td class="td_row_odd">
-                      <div class="td_row_odd">Path to the JSON file the agent uses to persist STA Association Control state for its local BSSIDs.</div>
+                      <div class="td_row_odd">Prefix for MLD STA interface names</div>
                     </td>
                   </tr>
                   <tr>
                     <td class="td_row_even">
-                      <div class="td_row_even">backhaul_monitor</div>
+                      <div class="td_row_even">assoc_ctrl_file</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">boolean</div>
+                      <div class="td_row_even">string</div>
                     </td>
                     <td class="td_row_even">
                       <div class="td_row_even">no</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">false</div>
+                      <div class="td_row_even">/etc/multiap/assoc_ctrl.json</div>
                     </td>
                     <td class="td_row_even">
-                      <div class="td_row_even">Enable L3 connectivity check after backhaul STA connects. Must be compile-time enabled with BACKHAUL_MONITOR flag.</div>
+                      <div class="td_row_even">Path to the JSON file the agent uses to persist STA Association Control state for its local BSSIDs.</div>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">backhaul_monitor</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">boolean</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">no</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">false</div>
+                    </td>
+                    <td class="td_row_odd">
+                      <div class="td_row_odd">Enable L3 connectivity check after backhaul STA connects. Must be compile-time enabled with BACKHAUL_MONITOR flag.</div>
                     </td>
                   </tr>
                 </tbody>

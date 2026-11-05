@@ -142,6 +142,8 @@ struct cmdu_buff *agent_gen_bss_config_extended_report(struct agent *a,
 						uint8_t *origin, uint16_t mid,
 						bool include_rsn,
 						bool include_bss_adv);
+struct cmdu_buff *agent_gen_operating_channel_query(struct agent *a, uint8_t *peer_almac);
+int agent_send_operating_channel_query(struct agent *a, uint8_t *peer_almac);
 #endif
 
 #endif /* MAPAGENT_CMDU_H */

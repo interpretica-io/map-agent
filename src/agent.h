@@ -109,6 +109,18 @@ static inline int CMDU_HOOK(void *app, uint16_t type, uint16_t mid, uint8_t *src
 extern const char *ubus_socket;
 extern const char *pidfile;
 
+#define OPER_CHANNEL_MAX_OPCLASS	8
+
+struct radio_oper_channel {
+	uint8_t macaddr[6];		/* radio unique identifier */
+	uint8_t num_opclass;
+	struct {
+		uint8_t opclass;
+		uint8_t channel;
+	} op[OPER_CHANNEL_MAX_OPCLASS];
+	int8_t txpower;			/* EIRP in dBm, signed */
+};
+
 /* struct node - maps to a 1905 device */
 struct node {
 	uint8_t alid[6];

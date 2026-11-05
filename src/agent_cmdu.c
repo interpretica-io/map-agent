@@ -1636,11 +1636,6 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 		return NULL;
 	}
 
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-	if (a->cfg.chan_ch_relay_mcast)
-		CMDU_SET_RELAY_MCAST(cmdu->cdata);
-#endif
-
 	if (all == 1) {
 		/* Operating Channel Report TLV 17.2.17 */
 		list_for_each_entry(re, &a->radiolist, list) {
@@ -1661,16 +1656,7 @@ struct cmdu_buff *agent_gen_oper_channel_response(struct agent *a,
 			goto error;
 	}
 
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-	if (a->cfg.chan_ch_relay_mcast) {
-		uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
-
-		/* destination: relayed multicast */
-		memcpy(cmdu->origin, origin, 6);
-	} else
-#endif
-		/* destination: controller */
-		memcpy(cmdu->origin, a->cntlr_almac, 6);
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
 	cmdu_put_eom(cmdu);
 	return cmdu;
@@ -2317,6 +2303,43 @@ out:
 	agnt_trace(LOG_APCFG, "%s: cmdu gen error\n", __func__);
 	cmdu_free(resp);
 	return NULL;
+}
+
+struct cmdu_buff *agent_gen_operating_channel_query(struct agent *a, uint8_t *peer_almac)
+{
+	struct cmdu_buff *frm;
+	uint16_t mid = 0;
+
+	frm = cmdu_alloc_simple(CMDU_OPERATING_CHANNEL_QUERY, &mid);
+	if (!frm) {
+		agnt_dbg(LOG_CHANNEL, "%s: -ENOMEM\n", __func__);
+		return NULL;
+	}
+
+	memcpy(frm->origin, a->cntlr_almac, 6);
+
+	if (agent_gen_al_mac(a, frm, peer_almac))
+		goto error;
+
+	cmdu_put_eom(frm);
+	return frm;
+error:
+	cmdu_free(frm);
+	return NULL;
+}
+
+int agent_send_operating_channel_query(struct agent *a, uint8_t *peer_almac)
+{
+	struct cmdu_buff *cmdu;
+	int ret;
+
+	cmdu = agent_gen_operating_channel_query(a, peer_almac);
+	if (!cmdu)
+		return -1;
+
+	ret = agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+	return (ret == 0xffff) ? -1 : 0;
 }
 #endif // EASYMESH_VERSION >= 6
 

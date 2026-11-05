@@ -14,6 +14,7 @@
 #include <timer.h>
 #include <cmdu_ackq.h>
 #include <wifidefs.h>
+#include <wifiutils.h>
 #if (EASYMESH_VERSION >= 3)
 #ifdef USE_LIBDPP
 #include <dpp_api.h>
@@ -1208,7 +1209,11 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 			/* Query sender for AP capability to update bssid_info */
 			agent_send_ap_caps_query(a, cmdu->origin);
 
-			/* TODO: query for phy, channel and reg domain here */
+#if (EASYMESH_VERSION >= 6)
+			/* scan results may not know the new neighbors' channel */
+			if (!hwaddr_is_zero(a->cntlr_almac))
+				agent_send_operating_channel_query(a, cmdu->origin);
+#endif
 		}
 	}
 
@@ -1299,6 +1304,20 @@ static bool should_disable_local_controller(struct agent *a, uint8_t *origin)
 	       should_accept_controller(a, origin);
 }
 
+#if (EASYMESH_VERSION >= 6)
+static void agent_query_oper_channel_of_nodes(struct agent *a)
+{
+	struct node *n = NULL;
+
+	list_for_each_entry(n, &a->nodelist, list) {
+		if (!memcmp(n->alid, a->almac, 6))
+			continue;
+
+		agent_send_operating_channel_query(a, n->alid);
+	}
+}
+#endif
+
 static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 {
 	int ret = CTRL_MAC_OLD;
@@ -1341,6 +1360,10 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 			timestamp_update(&a->observed_time);
 			wifiagent_log_cntlrinfo(a, NULL);
 			ret = CTRL_MAC_NEW;
+
+#if (EASYMESH_VERSION >= 6)
+			agent_query_oper_channel_of_nodes(a);
+#endif
 		}
 	} else {
 		/* Primary is active */
@@ -5943,50 +5966,87 @@ void update_neighbor_params(struct agent *a, enum nbr_match match,
 	}
 }
 
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-int handle_oper_channel_report(void *agent, struct cmdu_buff *cmdu, struct node *n)
+#if (EASYMESH_VERSION >= 6)
+static int parse_oper_channel_report_tlv(const struct tlv *t,
+					 struct radio_oper_channel *out)
 {
-	agnt_trace(LOG_CHANNEL, "%s: --->\n", __func__);
+	int num_opclass;
+	int offset;
+	int i;
 
-	struct agent *a = (struct agent *)agent;
-	struct tlv *tv[OPER_CHANNEL_REPORT_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
-	int idx = 0;
-
-	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
-		agnt_dbg(LOG_CHANNEL, "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n", __func__,
-		    map_error, map_strerror(map_error));
+	/* min wire size: 6 (radio id) + 1 (num opclass) + 1 (txpower) */
+	if (!t || t->len < 8)
 		return -1;
+
+	num_opclass = t->data[6];
+	if (t->len < 8 + 2 * num_opclass)
+		return -1;
+
+	memset(out, 0, sizeof(*out));
+	memcpy(out->macaddr, t->data, 6);
+	offset = 7;
+
+	out->num_opclass = (num_opclass > OPER_CHANNEL_MAX_OPCLASS)
+			   ? OPER_CHANNEL_MAX_OPCLASS : num_opclass;
+
+	for (i = 0; i < out->num_opclass; i++) {
+		out->op[i].opclass = t->data[offset + 2 * i];
+		out->op[i].channel = t->data[offset + 2 * i + 1];
 	}
 
-	while (idx < TLV_MAXNUM &&
-			tv[OPER_CHANNEL_REPORT_OPERATING_CHANNEL_IDX][idx]) {
-		int offset = 0;
-		uint8_t radio_mac[6] = {0};
-		uint8_t *p =
-			(uint8_t *)tv[OPER_CHANNEL_REPORT_OPERATING_CHANNEL_IDX][idx++]->data;
-		uint8_t channel = 0, opclass = 0;
-		int num_opclass;
-		int i;
-
-		memcpy(radio_mac, &p[offset], 6);
-		offset += 6;
-
-		num_opclass = p[offset++];
-
-		for (i = 0; i < num_opclass; i++) {
-			opclass = p[offset++];
-			channel = p[offset++];
-		}
-
-		/* TODO handle 80+80 in the future */
-
-		update_neighbor_params(a, NBR_MATCH_RADIO, radio_mac, opclass,
-				       channel, NULL);
-
-		offset++; /* txpower */
-	}
+	out->txpower = (int8_t)t->data[offset + 2 * num_opclass];
 
 	return 0;
+}
+
+static int oper_channel_to_nbr(const struct radio_oper_channel *r,
+			       uint8_t *opclass, uint8_t *channel)
+{
+	enum wifi_bw widest = BW20;
+	int i;
+
+	*opclass = 0;
+	*channel = 0;
+
+	for (i = 0; i < r->num_opclass; i++) {
+		enum wifi_bw bw;
+
+		if (wifi_opclass_bandwidth(r->op[i].opclass, &bw))
+			continue;
+
+		if ((bw == BW20 || bw == BW40) && !*channel)
+			*channel = r->op[i].channel;
+
+		if (!*opclass || bw > widest) {
+			widest = bw;
+			*opclass = r->op[i].opclass;
+		}
+	}
+
+	return (*opclass && *channel) ? 0 : -1;
+}
+
+static void update_neighbors_from_oper_channel(struct agent *a,
+					       struct tlv **report_tlvs)
+{
+	int i;
+
+	for (i = 0; i < TLV_MAXNUM && report_tlvs[i]; i++) {
+		struct radio_oper_channel r;
+		uint8_t opclass, channel;
+
+		if (parse_oper_channel_report_tlv(report_tlvs[i], &r)) {
+			agnt_dbg(LOG_CHANNEL, "%s: malformed oper channel report\n",
+				 __func__);
+			continue;
+		}
+
+		if (oper_channel_to_nbr(&r, &opclass, &channel))
+			continue;
+
+		update_neighbor_params(a, NBR_MATCH_RADIO, r.macaddr,
+				       opclass, channel, NULL);
+	}
 }
 #endif
 
@@ -6946,6 +7006,103 @@ int handle_bss_config_extended_request(void *agent, struct cmdu_buff *cmdu, stru
 
 	return ret;
 }
+
+int handle_oper_channel_change_notification(void *agent, struct cmdu_buff *cmdu,
+					    struct node *n)
+{
+	agnt_trace(LOG_CHANNEL, "%s:--->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[OPER_CHAN_CHANGE_NOTIF_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
+
+	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		agnt_dbg(LOG_CHANNEL, "%s: not from active controller\n", __func__);
+		return -1;
+	}
+
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		agnt_dbg(LOG_CHANNEL,
+			 "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n",
+			 __func__, map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	send_1905_acknowledge(a, cmdu->origin, cmdu_get_mid(cmdu), NULL, 0);
+
+	update_neighbors_from_oper_channel(a,
+			tv[OPER_CHAN_CHANGE_NOTIF_OPER_CHANNEL_REPORT_IDX]);
+
+	return 0;
+}
+
+static bool agent_has_radio_in_operation(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		if (strlen(re->name) && re->current_opclass &&
+		    re->current_channel)
+			return true;
+	}
+
+	return false;
+}
+
+int handle_operating_channel_query(void *agent, struct cmdu_buff *cmdu,
+				   struct node *n)
+{
+	agnt_trace(LOG_CHANNEL, "%s:--->\n", __func__);
+	struct agent *a = (struct agent *) agent;
+	struct tlv *tv[OPER_CHANNEL_QUERY_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
+	struct tlv_aladdr *al;
+	struct cmdu_buff *resp;
+	int ret;
+
+	if (memcmp(cmdu->origin, a->cntlr_almac, 6)) {
+		agnt_dbg(LOG_CHANNEL, "%s: not from active controller\n", __func__);
+		return -1;
+	}
+
+	if (!map_cmdu_validate_parse(cmdu, tv, ARRAY_SIZE(tv), n->map_profile)) {
+		agnt_dbg(LOG_CHANNEL,
+			 "%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n",
+			 __func__, map_error, map_strerror(map_error));
+		return -1;
+	}
+
+	al = (struct tlv_aladdr *) tv[OPER_CHANNEL_QUERY_AL_MAC_IDX][0]->data;
+
+	if (memcmp(al->macaddr, a->almac, 6) != 0 ||
+	    !agent_has_radio_in_operation(a)) {
+		uint8_t bssid_unused[6] = {0};
+
+		resp = agent_gen_profile2_error_code_cmdu(a, cmdu->origin,
+				TLV_PROFILE2_ERR_CODE_REASON_NO_OPER_CHANNEL_REPORT,
+				bssid_unused, 0, 0);
+		if (!resp)
+			return -1;
+
+		cmdu_set_mid(resp, cmdu_get_mid(cmdu));
+		ret = agent_send_cmdu(a, resp);
+		cmdu_free(resp);
+		return ret;
+	}
+
+	resp = agent_gen_oper_channel_response(a, NULL, 0, 0, true);
+	if (!resp)
+		return -1;
+
+	memcpy(resp->origin, cmdu->origin, 6);
+	cmdu_set_mid(resp, cmdu_get_mid(cmdu));
+
+	ret = CMDU_HOOK(a, cmdu_get_type(resp), cmdu_get_mid(resp),
+			resp->origin, resp->cdata, cmdu_size(resp),
+			CMDU_PRE_TX);
+	if (ret != CMDU_DROP)
+		ret = agent_send_cmdu(a, resp);
+
+	cmdu_free(resp);
+	return ret;
+}
 #endif
 
 /* Cmdu handlers commented out in the following two tables should be
@@ -6984,9 +7141,6 @@ static const map_cmdu_handler_t agent_mapftable[CMDU_TYPE_MAP_NUM] = {
 	/* [0x05] = handle_channel_pref_report, */
 	[0x06] = handle_channel_sel_request,
 	/* [0x07] = handle_channel_sel_response, */
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-	[0x08] = handle_oper_channel_report,
-#endif
 	[0x09] = handle_sta_caps_query,
 	/* [0x0a] = handle_sta_caps_report, */
 	[0x0b] = handle_ap_metrics_query,
@@ -7036,6 +7190,8 @@ static const map_cmdu_handler_t agent_mapftable[CMDU_TYPE_MAP_NUM] = {
 #if (EASYMESH_VERSION >= 6)
 	[0x44] = handle_ap_mld_config_request,
 	[0x46] = handle_bsta_mld_config_request,
+	[0x4a] = handle_oper_channel_change_notification,
+	[0x4b] = handle_operating_channel_query,
 	[0x4c] = handle_bss_config_extended_request,
 #endif
 #endif
@@ -7192,6 +7348,10 @@ static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
 		case CMDU_BSS_CONFIG_REQUEST:
 			return CMDU_BSS_CONFIG_RESPONSE;
 #endif
+#if (EASYMESH_VERSION >= 6)
+		case CMDU_OPERATING_CHANNEL_QUERY:
+			return CMDU_OPER_CHANNEL_CHANGE_NOTIFICATION;
+#endif
 		default:
 			break;
 	}
@@ -7244,6 +7404,15 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	ret = cmdu_ackq_dequeue(&a->cmdu_ack_q, cmdutype, mid, origin, &cookie);
 	if (ret == 0)
 		cmdu_free((struct cmdu_buff *) cookie);
+
+#if (EASYMESH_VERSION >= 6)
+	/* an Error Response also answers our Operating Channel Query */
+	if (cmdutype == CMDU_ERROR_RESPONSE &&
+	    !cmdu_ackq_dequeue(&a->cmdu_ack_q,
+			       CMDU_OPER_CHANNEL_CHANGE_NOTIFICATION,
+			       mid, origin, &cookie))
+		cmdu_free((struct cmdu_buff *) cookie);
+#endif
 
 	cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
 	if (!cmdu) {

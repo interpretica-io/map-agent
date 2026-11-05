@@ -116,13 +116,6 @@
                     "description": "Perform scan at map-agent start-up. Disallow fresh scan on request."
                 },
                 {
-                    "name": "chan_ch_relay_mcast",
-                    "type": "boolean",
-                    "required": "no",
-                    "default": false,
-                    "description": "Send Operating Channel Report messages as relayed multicast."
-                },
-                {
                     "name": "extplugin",
                     "type": "list",
                     "required": "no",

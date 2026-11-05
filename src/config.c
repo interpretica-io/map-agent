@@ -2355,9 +2355,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		A_GUEST_ISOLATION,
 		A_ON_BOOT_ONLY_SCAN,
 		A_LIMIT_SCAN_RESULTS,
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-		A_CH_CHAN_RELAY_MCAST,
-#endif
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 		A_PARTIAL_WIFI_RELOAD,
 #endif
@@ -2402,9 +2399,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 		[A_GUEST_ISOLATION] = { .name = "guest_isolation", .type = UCI_TYPE_STRING },
 		[A_ON_BOOT_ONLY_SCAN] = { .name = "scan_on_boot_only", .type = UCI_TYPE_STRING },
 		[A_LIMIT_SCAN_RESULTS] = { .name = "limit_scanresults", .type = UCI_TYPE_STRING },
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-		[A_CH_CHAN_RELAY_MCAST] = { .name = "chan_ch_relay_mcast", .type = UCI_TYPE_STRING },
-#endif
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 		[A_PARTIAL_WIFI_RELOAD] = { .name = "partial_wifi_reload", .type = UCI_TYPE_STRING },
 #endif
@@ -2538,13 +2532,6 @@ static int agent_config_get_wifi_agent(struct agent_config *a,
 	} else {
 		a->limit_scanresults = SCANRESULTS_MAX_NUM;
 	}
-
-#ifdef OPER_CHAN_CHANGE_RELAY_MCAST
-	if (tb[A_CH_CHAN_RELAY_MCAST])
-		a->chan_ch_relay_mcast = !!atoi(tb[A_CH_CHAN_RELAY_MCAST]->v.string);
-	else
-		a->chan_ch_relay_mcast = false;
-#endif
 
 #ifdef CHECK_PARTIAL_WIFI_RELOAD
 	if (tb[A_PARTIAL_WIFI_RELOAD])

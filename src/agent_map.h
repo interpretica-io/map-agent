@@ -549,6 +549,27 @@ enum cmdu_bss_config_extended_request_tlvs_order {
 
 	BSS_CFG_EXT_REQ_NUM_OF_TLV_TYPES
 };
+
+/**
+ * @enum cmdu_oper_channel_change_notification_tlvs_order
+ * @brief specifies order of input TLVs and max number of different TLVs
+ */
+enum cmdu_oper_channel_change_notification_tlvs_order {
+	OPER_CHAN_CHANGE_NOTIF_AL_MAC_IDX = 0,
+	OPER_CHAN_CHANGE_NOTIF_OPER_CHANNEL_REPORT_IDX,
+
+	OPER_CHAN_CHANGE_NOTIF_NUM_OF_TLV_TYPES
+};
+
+/**
+ * @enum cmdu_operating_channel_query_tlvs_order
+ * @brief specifies order of input TLVs and max number of different TLVs
+ */
+enum cmdu_operating_channel_query_tlvs_order {
+	OPER_CHANNEL_QUERY_AL_MAC_IDX = 0,
+
+	OPER_CHANNEL_QUERY_NUM_OF_TLV_TYPES
+};
 #endif
 
 extern bool is_cmdu_for_us(struct agent *a, uint16_t type);
