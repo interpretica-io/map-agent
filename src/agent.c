@@ -3444,6 +3444,12 @@ void bk_toggle(struct agent *a, struct netif_bk *bk,
 {
 	/* connect */
 	if (!hwaddr_is_zero(bssid) && memcmp(bk->macaddr, bssid, 6)) {
+		if (!wifi_is_band_onboarded(a, bk->cfg->band)) {
+			dbg("%s: %s associated to " MACFMT " but band %d is not onboarded, ignore\n",
+			    __func__, bk->ifname, MAC2STR(bssid), bk->cfg->band);
+			return;
+		}
+
 #if (EASYMESH_VERSION >= 6)
 		if (!a->bstamld || a->cfg.physical_mld)
 			dynbh_bsta_disable_lower_priority(a, bk->ifname);
