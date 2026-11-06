@@ -1557,9 +1557,6 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 		memcpy(frm->origin, a->cntlr_almac, 6);
 
 	list_for_each_entry(re, &a->radiolist, list) {
-		if (radioid && memcmp(re->macaddr, radioid, 6))
-			continue;
-
 		/* Channel Preference TLV */
 		ret = agent_gen_channel_pref(a, frm, re);
 		if (ret)
@@ -1586,7 +1583,7 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 		goto error;
 
 	/* CAC Status Report TLV */
-	ret = agent_gen_cac_status_report(a, frm, radioid);
+	ret = agent_gen_cac_status_report(a, frm);
 	if (ret)
 		goto error;
 //#endif

@@ -1128,7 +1128,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 	return 0;
 }
 
-int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm, uint8_t *radioid)
+int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 {
 	struct wifi_radio_opclass_channel *chan;
 	struct wifi_radio_opclass_entry *entry;
@@ -1159,9 +1159,6 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm, uint8_t 
 		/* Report all available channels also non-DFS */
 		//if (!wifi_opclass_dfs_supported(opclass))
 		//	continue;
-
-		if (radioid && memcmp(re->macaddr, radioid, 6))
-			continue;
 
 		for (i = 0; i < opclass->entry_num; i++) {
 			entry = &opclass->entry[i];
@@ -1197,9 +1194,6 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm, uint8_t 
 	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		opclass = &re->opclass;
-
-		if (radioid && memcmp(re->macaddr, radioid, 6))
-			continue;
 
 		if (!wifi_opclass_dfs_supported(opclass))
 			continue;
@@ -1237,9 +1231,6 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm, uint8_t 
 	re = NULL;
 	list_for_each_entry(re, &a->radiolist, list) {
 		opclass = &re->opclass;
-
-		if (radioid && memcmp(re->macaddr, radioid, 6))
-			continue;
 
 		if (!wifi_opclass_dfs_supported(opclass))
 			continue;
