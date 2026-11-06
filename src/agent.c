@@ -2263,12 +2263,14 @@ static void preference_report_timer_cb(atimer_t *t)
 		return;
 	}
 
-	cmdu = agent_gen_channel_preference_report(re->agent, mid, re->agent->cntlr_almac, re->macaddr);
+	cmdu = agent_gen_channel_preference_report(re->agent, mid, re->agent->cntlr_almac);
 	if (cmdu) {
 		int mid;
 
 		mid = agent_send_cmdu(re->agent, cmdu);
-		if (!mid || mid == 0xffff) {
+		if (mid != 0 && mid != 0xffff) {
+			agent_cac_complete_report_clear(re->agent);
+		} else {
 			/* nbr undiscovered yet, resend in 5 seconds */
 			timer_set(&re->preference_report_timer, 5 * 1000);
 		}

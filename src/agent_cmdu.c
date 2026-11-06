@@ -1528,8 +1528,7 @@ out:
 
 struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 						      uint16_t mid,
-						      uint8_t *origin,
-						      uint8_t *radioid)
+						      uint8_t *origin)
 {
 	struct wifi_radio_element *re = NULL;
 	struct cmdu_buff *frm, *ext;
@@ -1578,7 +1577,7 @@ struct cmdu_buff *agent_gen_channel_preference_report(struct agent *a,
 
 //#ifdef PROFILE2
 	/* CAC Completion Report TLV */
-	ret = agent_gen_cac_complete_report(a, frm, radioid);
+	ret = agent_gen_cac_complete_report(a, frm);
 	if (ret)
 		goto error;
 

@@ -48,6 +48,7 @@
 
 
 #define AP_COLLECTION_INTERVAL (10 * 1000)
+#define CAC_START_TIMEOUT 15
 
 int agent_gen_ap_ht_caps(struct agent *a, struct cmdu_buff *cmdu,
 			 struct wifi_radio_element *re)
@@ -982,7 +983,7 @@ int agent_gen_radio_oper_restrict(struct agent *a, struct cmdu_buff *frm,
 	return 0;
 }
 
-int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_t *radioid)
+int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm)
 {
 	struct wifi_radio_element *re = NULL;
 	uint8_t *num_radios_ptr;
@@ -1002,8 +1003,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct wifi_radio_opclass_channel *channel;
 
-		if (radioid && memcmp(re->macaddr, radioid, 6))
-			continue;
+		re->cac_request.report_pending = false;
 
 		/* Check if cac requested */
 		if (!re->cac_request.channel &&
@@ -1023,21 +1023,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 			t->data[offset++] = re->cac_request.report_failed_status;
 			t->data[offset++] = 0;
 
-			/* We are done with this request */
-			re->cac_request.report_failed_channel = 0;
-			re->cac_request.report_failed_opclass = 0;
-			re->cac_request.report_failed_status = 0;
-			re->cac_request.report_failed = false;
+			re->cac_request.report_pending = true;
 			num_radios++;
-
-			if (re->cac_request.report_failed_status == CAC_COMP_REPORT_STATUS_TOO_BUSY &&
-			    timestamp_elapsed_sec(&re->cac_request.time) > 20 &&
-			    channel &&
-			    channel->dfs != WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC) {
-				/* CAC not started/aborted */
-				memset(&re->cac_request, 0, sizeof(re->cac_request));
-			}
-
 			continue;
 		}
 
@@ -1050,8 +1037,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 			t->data[offset++] = CAC_COMP_REPORT_STATUS_NON_CONFORMANT;
 			t->data[offset++] = 0;
 
-			/* We are done with this request */
-			memset(&re->cac_request, 0, sizeof(re->cac_request));
+			re->cac_request.report_pending = true;
 			num_radios++;
 			continue;
 		}
@@ -1063,8 +1049,8 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 			break;
 		/* Seems someone abort this request */
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_USABLE:
-			/* Give some time driver could start this request */
-			if (timestamp_elapsed_sec(&re->cac_request.time) > 3) {
+			/* the agent may take up to CAC_START_TIMEOUT s to start it */
+			if (timestamp_elapsed_sec(&re->cac_request.time) > CAC_START_TIMEOUT) {
 				memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 				offset += 6;
 				t->data[offset++] = re->cac_request.opclass;
@@ -1073,15 +1059,19 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 				t->data[offset++] = CAC_COMP_REPORT_STATUS_OTHER;
 				t->data[offset++] = 0;
 
-				/* We are done with this request */
-				memset(&re->cac_request, 0, sizeof(re->cac_request));
+				re->cac_request.report_pending = true;
 				num_radios++;
 			}
 			break;
-		/* Nothing to report */
-		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC:
-			timer_set(&re->preference_report_timer, (channel->cac_time + 10) * 1000);
+		/* Nothing to report; never delay a report already due sooner */
+		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC: {
+			int ms = (channel->cac_time + 10) * 1000;
+			int remaining = timer_remaining_ms(&re->preference_report_timer);
+
+			if (remaining < 0 || remaining > ms)
+				timer_set(&re->preference_report_timer, ms);
 			break;
+		}
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_AVAILABLE:
 			memcpy(&t->data[offset], re->macaddr, 6);	/* radio id */
 			offset += 6;
@@ -1091,8 +1081,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 			t->data[offset++] = CAC_COMP_REPORT_STATUS_SUCCESSFUL;
 			t->data[offset++] = 0;
 
-			/* We are done with this request */
-			memset(&re->cac_request, 0, sizeof(re->cac_request));
+			re->cac_request.report_pending = true;
 			num_radios++;
 			break;
 		case WIFI_RADIO_OPCLASS_CHANNEL_DFS_NOP:
@@ -1108,8 +1097,7 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 			t->data[offset++] = re->cac_request.opclass;
 			t->data[offset++] = re->cac_request.channel;
 
-			/* We are done with this request */
-			memset(&re->cac_request, 0, sizeof(re->cac_request));
+			re->cac_request.report_pending = true;
 			num_radios++;
 			break;
 		default:
@@ -1126,6 +1114,42 @@ int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_
 	}
 
 	return 0;
+}
+
+/* Clear the CAC results carried by the last built report, after it was sent */
+void agent_cac_complete_report_clear(struct agent *a)
+{
+	struct wifi_radio_element *re = NULL;
+
+	list_for_each_entry(re, &a->radiolist, list) {
+		struct wifi_cac_request *req = &re->cac_request;
+		struct wifi_radio_opclass_channel *channel;
+
+		if (!req->report_pending)
+			continue;
+
+		req->report_pending = false;
+
+		if (!req->report_failed) {
+			memset(req, 0, sizeof(*req));
+			continue;
+		}
+
+		channel = wifi_opclass_get_channel(&re->opclass, req->opclass, req->channel);
+		if (req->report_failed_status == CAC_COMP_REPORT_STATUS_TOO_BUSY &&
+		    timestamp_elapsed_sec(&req->time) > 20 &&
+		    channel &&
+		    channel->dfs != WIFI_RADIO_OPCLASS_CHANNEL_DFS_CAC) {
+			/* CAC not started/aborted */
+			memset(req, 0, sizeof(*req));
+			continue;
+		}
+
+		req->report_failed = false;
+		req->report_failed_channel = 0;
+		req->report_failed_opclass = 0;
+		req->report_failed_status = 0;
+	}
 }
 
 int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)

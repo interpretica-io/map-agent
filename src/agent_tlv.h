@@ -71,7 +71,8 @@ int agent_gen_channel_pref(struct agent *a, struct cmdu_buff *frm,
 		struct wifi_radio_element *re);
 int agent_gen_radio_oper_restrict(struct agent *a, struct cmdu_buff *frm,
 		struct wifi_radio_element *re);
-int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm, uint8_t *radioid);
+int agent_gen_cac_complete_report(struct agent *a, struct cmdu_buff *frm);
+void agent_cac_complete_report_clear(struct agent *a);
 int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm);
 int agent_gen_tlv_error_code(struct agent *a,
 	struct cmdu_buff *cmdu, uint8_t *macaddr, uint8_t reason_code);

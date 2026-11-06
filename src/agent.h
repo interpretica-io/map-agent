@@ -542,6 +542,8 @@ struct wifi_cac_request {
 	uint8_t report_failed_opclass;
 	uint8_t report_failed_status;
 
+	bool report_pending;
+
 	struct timespec time;
 };
 

@@ -3605,7 +3605,7 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 	int ret;
 
 	mid = cmdu_get_mid(rx_cmdu);
-	cmdu = agent_gen_channel_preference_report(a, mid, rx_cmdu->origin, NULL);
+	cmdu = agent_gen_channel_preference_report(a, mid, rx_cmdu->origin);
 	if (!cmdu)
 		return -1;
 
@@ -3613,7 +3613,10 @@ int handle_channel_pref_query(void *agent, struct cmdu_buff *rx_cmdu,
 			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
 			CMDU_PRE_TX);
 	if (ret != CMDU_DROP) {
-		agent_send_cmdu(a, cmdu);
+		uint16_t txmid = agent_send_cmdu(a, cmdu);
+
+		if (txmid != 0 && txmid != 0xffff)
+			agent_cac_complete_report_clear(a);
 	} else {
 		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
@@ -5817,7 +5820,7 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	if (!send_pref_report)
 		return 0;
 
-	cmdu = agent_gen_channel_preference_report(a, mid, a->cntlr_almac, re->macaddr);
+	cmdu = agent_gen_channel_preference_report(a, mid, a->cntlr_almac);
 	if (WARN_ON(!cmdu))
 		return 0;
 
@@ -5825,7 +5828,10 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
 			CMDU_PRE_TX);
 	if (ret != CMDU_DROP) {
-		agent_send_cmdu(a, cmdu);
+		uint16_t txmid = agent_send_cmdu(a, cmdu);
+
+		if (txmid != 0 && txmid != 0xffff)
+			agent_cac_complete_report_clear(a);
 	} else {
 		agnt_warn(LOG_CHANNEL, "[%s]: cmdu 0x%04X dropped by extension before Tx\n",
 		     __func__, cmdu_get_type(cmdu));
