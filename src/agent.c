@@ -3385,7 +3385,7 @@ struct netif_wds *netif_alloc_wds(struct agent *a, const char *ifname)
 	if (!n)
 		return NULL;
 
-	snprintf(n->ifname, 15, "%s", ifname);
+	snprintf(n->ifname, sizeof(n->ifname), "%s", ifname);
 
 	list_add(&n->list, &a->wdslist);
 

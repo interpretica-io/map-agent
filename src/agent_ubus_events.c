@@ -928,10 +928,12 @@ static void process_sta_wds_station_evt(struct agent *a,
 
 	strncpy(wdsname, blobmsg_data(data[0]), sizeof(wdsname) - 1);
 
-	if (add)
-		netif_alloc_wds(a, wdsname);
-	else
+	if (add) {
+		if (!agent_get_wds_by_ifname(a, wdsname))
+			netif_alloc_wds(a, wdsname);
+	} else {
 		netif_free_wds_by_ifname(a, wdsname);
+	}
 
 	list_for_each_entry(re, &a->radiolist, list) {
 		struct netif_ap *ap = NULL;

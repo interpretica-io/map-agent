@@ -21,6 +21,7 @@
 #include <unistd.h>
 
 #include "agent.h"
+#include "agent_ubus.h"
 #include "config.h"
 #include "utils/utils.h"
 #include "dynbh/dynbh_nl.h"
@@ -516,12 +517,64 @@ int nl_main_cb(struct nl_msg *msg, void *arg)
 	return 0;
 }
 
+/* ieee1905 reports the parent AP of each 4addr station interface */
+static void ts_parse_i1905_wds(struct ubus_request *req, int type,
+			       struct blob_attr *msg)
+{
+	static const struct blobmsg_policy info_attr[] = {
+		[0] = { .name = "interface", .type = BLOBMSG_TYPE_ARRAY },
+	};
+	static const struct blobmsg_policy iface_attr[] = {
+		[0] = { .name = "ifname", .type = BLOBMSG_TYPE_STRING },
+		[1] = { .name = "parent_ifname", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct agent *a = (struct agent *)req->priv;
+	struct blob_attr *tb[ARRAY_SIZE(info_attr)];
+	struct blob_attr *cur;
+	int rem;
+
+	blobmsg_parse(info_attr, ARRAY_SIZE(info_attr), tb, blob_data(msg),
+		      blob_len(msg));
+	if (!tb[0])
+		return;
+
+	blobmsg_for_each_attr(cur, tb[0], rem) {
+		struct blob_attr *t[ARRAY_SIZE(iface_attr)];
+		const char *ifname;
+		const char *parent;
+
+		blobmsg_parse(iface_attr, ARRAY_SIZE(iface_attr), t,
+			      blobmsg_data(cur), blobmsg_data_len(cur));
+		if (!t[0] || !t[1])
+			continue;
+
+		ifname = blobmsg_get_string(t[0]);
+		parent = blobmsg_get_string(t[1]);
+		if (!get_netif_apcfg_by_name(&a->cfg, parent) ||
+		    agent_get_wds_by_ifname(a, ifname))
+			continue;
+
+		agnt_dbg(LOG_TS, "%s: %s on %s\n", __func__, ifname, parent);
+		netif_alloc_wds(a, ifname);
+	}
+}
+
+/* WDS interfaces created before we listened for WDS-STA-INTERFACE-ADDED */
+static void ts_add_existing_wds(struct agent *a)
+{
+	ubus_call_object(a->ubus_ctx, a->i1905obj_id, "info",
+			 ts_parse_i1905_wds, a);
+}
+
 void ts_configure_isolation(struct agent *a, bool add)
 {
 	agnt_trace(LOG_TS, "%s--->Enter\n", __func__);
 	struct netif_apcfg *apcfg = NULL;
 	struct ts_context *ts = &a->ts;
 	bool guest_isolated = false;
+
+	if (add && !a->cfg.brcm_setup)
+		ts_add_existing_wds(a);
 
 	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
 		uint16_t vid;
