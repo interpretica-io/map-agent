@@ -3424,6 +3424,9 @@ static void agent_util_threshold_timer_cb(atimer_t *t)
 	if (!n)
 		goto refresh_interval;
 
+	if (!p->cfg)
+		return;
+
 	rcfg = get_agent_config_radio(&a->cfg, p->cfg->device);
 	if (!rcfg)
 		return;
@@ -3468,7 +3471,7 @@ static int agent_process_policy_config(struct agent *a)
 		struct netif_ap *ap;
 
 		ap = wifi_radio_to_ap(a, re);
-		if (!ap)
+		if (!ap || !ap->cfg)
 			continue;
 
 		rcfg = get_agent_config_radio(&a->cfg, ap->cfg->device);
@@ -3876,7 +3879,7 @@ int agent_channel_switch(struct agent *a, uint8_t *radio_id, int channel, int op
 		return -1;
 
 	list_for_each_entry(ap, &re->aplist, list) {
-		if (ap->cfg->multi_ap != 2)
+		if (!ap->cfg || ap->cfg->multi_ap != 2)
 			continue;
 		else {
 			found = 1;
@@ -6454,7 +6457,7 @@ int handle_dpp_cce_indication(void *agent, struct cmdu_buff *cmdu,
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
-			if (ap->cfg && !(ap->cfg->multi_ap & 0x02))
+			if (!ap->cfg || !(ap->cfg->multi_ap & 0x02))
 				continue;
 			ap->cfg->advertise_cce = !!(data->enable);
 			dpp_advertise_cce(a, ap->ifname, data->enable);

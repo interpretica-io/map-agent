@@ -1325,7 +1325,7 @@ static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
 {
 	struct netif_ap *ap = agent_get_ap_by_ifname(a, ifname);
 
-	if (ap) {
+	if (ap && ap->cfg) {
 		wifi_set_ap_mbo_association_mode(ifname,
 						       ap->cfg->disallow_assoc);
 	}

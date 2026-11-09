@@ -1835,6 +1835,9 @@ static void agent_init_ifaces_assoc_mode(struct agent *a)
 		struct netif_ap *ap = NULL;
 
 		list_for_each_entry(ap, &re->aplist, list) {
+			if (!ap->cfg)
+				continue;
+
 			if (ap->cfg->disallow_assoc) {
 				agent_iface_disconnect_all_sta(ap,
 					WIFI_REASON_SERVICE_NOT_AUTHORIZED_IN_THIS_LOCATION);
