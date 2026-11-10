@@ -1604,16 +1604,21 @@ advertise_cce() {
 }
 
 reset() {
-	teardown_ts() {
-		local section="$1"
+	local vids=""
+
+	collect_ts_vid() {
 		local vid
 
-		config_get vid "$section" vid
-		[ -n "$vid" ] && ts_sub cleanup "$vid"
+		config_get vid "$1" "$2"
+		[ -n "$vid" ] && ! list_contains vids "$vid" && append vids "$vid"
 	}
 
 	config_load mapagent
-	config_foreach teardown_ts ap
+	config_foreach collect_ts_vid ap vid
+	config_foreach collect_ts_vid policy pvid
+	for vid in $vids; do
+		ts_sub cleanup "$vid"
+	done
 
 	/etc/init.d/mapagent stop
 	/etc/init.d/ieee1905 stop
