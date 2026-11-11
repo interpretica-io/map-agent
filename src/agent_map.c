@@ -5967,7 +5967,7 @@ void update_neighbor_params(struct agent *a, enum nbr_match match,
 }
 
 #if (EASYMESH_VERSION >= 6)
-static int parse_oper_channel_report_tlv(const struct tlv *t,
+static int parse_oper_channel_report_tlv(struct tlv *t,
 					 struct radio_oper_channel *out)
 {
 	int num_opclass;
@@ -5975,11 +5975,11 @@ static int parse_oper_channel_report_tlv(const struct tlv *t,
 	int i;
 
 	/* min wire size: 6 (radio id) + 1 (num opclass) + 1 (txpower) */
-	if (!t || t->len < 8)
+	if (!t || tlv_length(t) < 8)
 		return -1;
 
 	num_opclass = t->data[6];
-	if (t->len < 8 + 2 * num_opclass)
+	if (tlv_length(t) < 8 + 2 * num_opclass)
 		return -1;
 
 	memset(out, 0, sizeof(*out));
@@ -6218,6 +6218,18 @@ int handle_cac_stop(void *agent, struct cmdu_buff *cmdu, struct node *n)
 int handle_error_response(void *agent, struct cmdu_buff *cmdu, struct node *n)
 {
 	trace("%s: --->\n", __func__);
+
+#if (EASYMESH_VERSION >= 6)
+	struct agent *a = (struct agent *)agent;
+	void *cookie;
+
+	/* an Error Response also answers our Operating Channel Query */
+	if (!cmdu_ackq_dequeue(&a->cmdu_ack_q,
+			       CMDU_OPER_CHANNEL_CHANGE_NOTIFICATION,
+			       cmdu_get_mid(cmdu), cmdu->origin, &cookie))
+		cmdu_free((struct cmdu_buff *)cookie);
+#endif
+
 	return 0;
 }
 
@@ -7404,15 +7416,6 @@ int agent_handle_map_event(struct agent *a, uint16_t cmdutype, uint16_t mid,
 	ret = cmdu_ackq_dequeue(&a->cmdu_ack_q, cmdutype, mid, origin, &cookie);
 	if (ret == 0)
 		cmdu_free((struct cmdu_buff *) cookie);
-
-#if (EASYMESH_VERSION >= 6)
-	/* an Error Response also answers our Operating Channel Query */
-	if (cmdutype == CMDU_ERROR_RESPONSE &&
-	    !cmdu_ackq_dequeue(&a->cmdu_ack_q,
-			       CMDU_OPER_CHANNEL_CHANGE_NOTIFICATION,
-			       mid, origin, &cookie))
-		cmdu_free((struct cmdu_buff *) cookie);
-#endif
 
 	cmdu = cmdu_alloc_custom(cmdutype, &mid, rxif, src, tlvs, len);
 	if (!cmdu) {
