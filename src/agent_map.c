@@ -1922,6 +1922,8 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 #ifdef EASYMESH_VENDOR_EXT
 #define ATTR_ENABLED (0x4C) /* provisioning of disabled APs */
 #define ATTR_BRIDGE (0x4D) /* provisioning of custom bridge */
+#define ATTR_WPS (0x4E) /* provisioning of WPS push button */
+#define ATTR_WPS_INDEPENDENT (0x4F) /* provisioning of WPS independent */
 	const uint8_t vendor_oui[4] = {0};
 
 #ifdef EASYMESH_VENDOR_EXT_OUI
@@ -1998,6 +2000,24 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 						memcpy(exts->bridge, p, len);
 						exts->bridge[len] = '\0';
 						break;
+					case ATTR_WPS:
+						if (len != 1) {
+							agnt_warn(LOG_APCFG, "%s: ignore wps subelem of len %u\n",
+								  __func__, len);
+							break;
+						}
+						exts->wps_provisioned = true;
+						exts->wps = !!*p;
+						break;
+					case ATTR_WPS_INDEPENDENT:
+						if (len != 1) {
+							agnt_warn(LOG_APCFG, "%s: ignore wps_independent subelem of len %u\n",
+								  __func__, len);
+							break;
+						}
+						exts->wps_independent_provisioned = true;
+						exts->wps_independent = !!*p;
+						break;
 					default:
 						trace("%s: unknown subelem:%u\n", __func__, subelem);
 						break;
@@ -2017,6 +2037,8 @@ int wsc_get_exts(uint8_t *msg, uint16_t msglen, struct wsc_ext *exts)
 #ifdef EASYMESH_VENDOR_EXT
 #undef ATTR_ENABLED
 #undef ATTR_BRIDGE
+#undef ATTR_WPS
+#undef ATTR_WPS_INDEPENDENT
 #endif
 	return 0;
 }

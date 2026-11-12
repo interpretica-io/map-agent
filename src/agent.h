@@ -523,6 +523,10 @@ struct wsc_ext {
 #if VENDOR_EXTENSION
 	bool enabled;
 	char bridge[16];
+	bool wps_provisioned;
+	bool wps;
+	bool wps_independent_provisioned;
+	bool wps_independent;
 #endif
 #define VEN_IES_MAX 16
 	uint8_t num_ven_ies;

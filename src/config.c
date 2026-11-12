@@ -1193,6 +1193,19 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 							sizeof(buf))) {
 				set_value(ctx, pkg, section, "wps_cred_add_sae", "1", UCI_TYPE_STRING);
 			}
+
+#ifdef VENDOR_EXTENSION
+			/* the controller's setting overrides the local one */
+			if (exts->wps_provisioned) {
+				set_value(ctx, pkg, section, "wps_pushbutton",
+					  exts->wps ? "1" : "0", UCI_TYPE_STRING);
+			}
+			if (exts->wps_independent_provisioned) {
+				set_value(ctx, pkg, section, "wps_independent",
+					  exts->wps_independent ? "1" : "0",
+					  UCI_TYPE_STRING);
+			}
+#endif
 		}
 	}
 
