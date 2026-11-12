@@ -3092,6 +3092,35 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	return 0;
 }
 
+int handle_higher_layer_response(void *agent, struct cmdu_buff *rx_cmdu,
+				 struct node *n)
+{
+	trace("%s: --->\n", __func__);
+	struct agent *a = (struct agent *)agent;
+	struct tlv *tv[HIGHER_LAYER_RESPONSE_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
+#ifdef BACKHAUL_MONITOR
+	struct tlv *ipv4;
+#endif
+
+	if (!hwaddr_equal(rx_cmdu->origin, a->cntlr_almac))
+		return 0;
+
+	if (!map_cmdu_validate_parse(rx_cmdu, tv, ARRAY_SIZE(tv),
+				     n->map_profile)) {
+		dbg("%s: map_cmdu_validate_parse failed, err = (%d) '%s'\n",
+		    __func__, map_error, map_strerror(map_error));
+		return -1;
+	}
+
+#ifdef BACKHAUL_MONITOR
+	ipv4 = tv[HIGHER_LAYER_RESPONSE_IPV4_IDX][0];
+	if (ipv4)
+		agent_check_upstream_subnet(a, ipv4);
+#endif
+
+	return 0;
+}
+
 int handle_higher_layer_query(void *agent, struct cmdu_buff *rx_cmdu,
 			       struct node *n)
 {
@@ -6916,6 +6945,7 @@ static const map_cmdu_handler_t i1905ftable[] = {
 	[0x09] = handle_ap_autoconfig_wsc,
 	[0x0a] = handle_ap_autoconfig_renew,
 	[0x0d] = handle_higher_layer_query,
+	[0x0e] = handle_higher_layer_response,
 };
 
 
@@ -7085,6 +7115,8 @@ bool is_cmdu_for_us(struct agent *a, uint16_t type)
 static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
 {
 	switch (req_type) {
+		case CMDU_TYPE_HIGHER_LAYER_QUERY:
+			return CMDU_TYPE_HIGHER_LAYER_RESPONSE;
 		case CMDU_AP_CAPABILITY_QUERY:
 			return CMDU_AP_CAPABILITY_REPORT;
 		case CMDU_POLICY_CONFIG_REQ:

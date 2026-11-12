@@ -4,6 +4,9 @@
 
 #include "backhaul.h"
 
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <easy/utils.h>
 #include <easy/if_utils.h>
 #include <easy/timestamp.h>
@@ -14,11 +17,14 @@
 #include <libubox/list.h>
 #include <net/if.h>
 #include <stdio.h>
+#include <1905_tlvs.h>
+#include <cmdu.h>
 #include <string.h>
 #include <timer_impl.h>
 #include <uci.h>
 
 #include "agent.h"
+#include "agent_map.h"
 #include "agent_ubus.h"
 #include "config.h"
 #if (EASYMESH_VERSION >= 6)
@@ -621,41 +627,128 @@ void agent_check_bsta_connections(struct agent *a)
 
 void dynbh_dhcp_renew(struct agent *a)
 {
-	char file[256] = {0};
-	size_t buflen;
-	char *newline;
-	uint8_t *buf;
-	uint32_t pid;
-	int ret;
+	char cmd[64] = {0};
 
-	snprintf(file, sizeof(file), "/var/run/udhcpc-%s.pid", a->cfg.al_bridge);
-	ret = readfrom_configfile(file, &buf, &buflen);
-	if (ret) {
-		dbg("%s: udhcpc pidfile missing: %s\n", __func__, file);
-		return;
-	}
-
-	if (buflen == 0) {
-		dbg("%s: pidfile %s is empty empty\n", __func__, file);
-		return;
-	}
-
-	newline = strchr((char *)buf, '\n');
-	if (newline)
-		*newline = '\0';
-
-	pid = strtoul((char *)buf, NULL, 10);
-	if (pid == 0) {
-		warn("%s: error reading pid\n", __func__);
-		free(buf);
-		return;
-	}
-
-	kill(pid, SIGUSR2);
-	kill(pid, SIGUSR1);
-	trace("%s: triggered SIGUSR2 and SIGUSR1 to udhcpc (pid:%u)\n", __func__, pid);
-	free(buf);
+	snprintf(cmd, sizeof(cmd), "dhcp_renew %s", a->cfg.al_bridge);
+	agent_exec_platform_scripts(cmd);
+#ifdef BACKHAUL_MONITOR
+	a->dhcp_renew_uptime = a->uptime;
+#endif
 }
+
+#ifdef BACKHAUL_MONITOR
+#define DHCP_RENEW_INTERVAL	60	/* seconds */
+
+/* Ask for the controller's IPv4 addresses unless a reply came by itself */
+void agent_query_upstream_ipv4(struct agent *a)
+{
+	struct cmdu_buff *cmdu;
+	uint16_t mid = 0;
+
+	if (!a->cfg.backhaul_monitor)
+		return;
+
+	if (!agent_is_backhaul_type_eth() && !agent_is_bsta_connected(a))
+		return;
+
+	if (hwaddr_is_zero(a->cntlr_almac) ||
+	    hwaddr_equal(a->cntlr_almac, a->almac))
+		return;
+
+	cmdu = cmdu_alloc_simple(CMDU_TYPE_HIGHER_LAYER_QUERY, &mid);
+	if (!cmdu)
+		return;
+
+	memcpy(cmdu->origin, a->cntlr_almac, 6);
+	cmdu_put_eom(cmdu);
+	agent_send_cmdu(a, cmdu);
+	cmdu_free(cmdu);
+	a->cntlr_ipv4_uptime = a->uptime;
+}
+
+static bool bridge_subnet(const char *bridge, struct in_addr *addr,
+			  struct in_addr *mask)
+{
+	struct ifaddrs *ifa, *p;
+	bool found = false;
+
+	if (getifaddrs(&ifa))
+		return false;
+
+	for (p = ifa; p; p = p->ifa_next) {
+		if (!p->ifa_addr || !p->ifa_netmask ||
+		    p->ifa_addr->sa_family != AF_INET ||
+		    strcmp(p->ifa_name, bridge))
+			continue;
+
+		*addr = ((struct sockaddr_in *)p->ifa_addr)->sin_addr;
+		*mask = ((struct sockaddr_in *)p->ifa_netmask)->sin_addr;
+		found = true;
+		break;
+	}
+
+	freeifaddrs(ifa);
+	return found;
+}
+
+/* Renew the lease when none of the controller's addresses share our subnet */
+void agent_check_upstream_subnet(struct agent *a, struct tlv *t)
+{
+	struct tlv_ipv4 *ip4 = (struct tlv_ipv4 *)t->data;
+	uint8_t *ptr = (uint8_t *)ip4->interface;
+	uint8_t *end = t->data + tlv_length(t);
+	struct in_addr addr, mask;
+	char buf[INET_ADDRSTRLEN];
+	int num = 0;
+	int i, j;
+
+	if (!a->cfg.backhaul_monitor)
+		return;
+
+	a->cntlr_ipv4_uptime = a->uptime;
+	if (a->dhcp_renew_uptime &&
+	    a->uptime - a->dhcp_renew_uptime < DHCP_RENEW_INTERVAL)
+		return;
+
+	if (!bridge_subnet(a->cfg.al_bridge, &addr, &mask))
+		return;
+
+	for (i = 0; i < ip4->num_interfaces; i++) {
+		struct ipv4_interface *tif = (struct ipv4_interface *)ptr;
+
+		if (ptr + sizeof(*tif) > end)
+			return;
+
+		ptr += sizeof(*tif);
+		for (j = 0; j < tif->num_ipv4; j++) {
+			struct ipv4_entry *e = (struct ipv4_entry *)ptr;
+			struct in_addr up;
+
+			if (ptr + sizeof(*e) > end)
+				return;
+
+			ptr += sizeof(*e);
+			memcpy(&up, e->address, sizeof(up));
+			if (up.s_addr == 0)
+				continue;
+
+			num++;
+			if (((up.s_addr ^ addr.s_addr) & mask.s_addr) == 0)
+				return;
+		}
+	}
+
+	if (!num)
+		return;
+
+	agnt_warn(LOG_BACKHAUL_MONITOR,
+		  "%s: controller not in %s subnet of %s, renewing dhcp\n",
+		  __func__, inet_ntop(AF_INET, &addr, buf, sizeof(buf)),
+		  a->cfg.al_bridge);
+
+	dynbh_dhcp_renew(a);
+}
+#endif /* BACKHAUL_MONITOR */
 
 void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 {

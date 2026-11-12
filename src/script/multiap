@@ -1737,6 +1737,19 @@ dhcp_discovery() {
 	udhcpc -qn -t 1 -T1 -i $ifname & > /dev/null 2>&1
 }
 
+dhcp_renew() {
+	local ifname="$1"
+	local pid
+
+	[ -n "$ifname" ] || ifname=$(uci -q get mapagent.agent.al_bridge)
+	pid=$(cat "/var/run/udhcpc-$ifname.pid" 2>/dev/null)
+	[ -n "$pid" ] || return
+
+	# release first; both signals at once may be handled in either order
+	kill -USR2 "$pid"
+	(sleep 1; kill -USR1 "$pid") >/dev/null 2>&1 &
+}
+
 func=$1
 shift
 
@@ -1783,6 +1796,7 @@ case "$func" in
 	persist_cntlr) persist_cntlr $@;;
 	wifi_dataelements_collector_reload) wifi_dataelements_collector_reload $@;;
 	dhcp_discovery) dhcp_discovery $@;;
+	dhcp_renew) dhcp_renew $@;;
 	--help|help) usage;;
 	*) usage; exit 1;;
 esac

@@ -4247,6 +4247,9 @@ static void agent_fetch_ap_stats(struct agent *a)
 }
 
 #define OPER_CHAN_REP_INTERVAL 60
+#ifdef BACKHAUL_MONITOR
+#define UPSTREAM_QUERY_INTERVAL 60
+#endif
 static void agent_periodic_run(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, agent_periodic_run);
@@ -4277,6 +4280,12 @@ static void agent_periodic_run(atimer_t *t)
 
 	if ((a->uptime % OPER_CHAN_REP_INTERVAL) == 0)
 		send_oper_channel_report(a, NULL);
+
+#ifdef BACKHAUL_MONITOR
+	if ((a->uptime % UPSTREAM_QUERY_INTERVAL) == 0 &&
+	    a->uptime - a->cntlr_ipv4_uptime >= UPSTREAM_QUERY_INTERVAL)
+		agent_query_upstream_ipv4(a);
+#endif
 
 	if (!a->subscribed) {
 		dbg("%s: not subscribed for 1905 CMDUs, attempting to resubscribe\n", __func__);
@@ -4786,6 +4795,7 @@ int agent_subscribe_for_cmdus(struct agent *a)
 			CMDU_TYPE_AP_AUTOCONFIGURATION_WSC,
 			CMDU_TYPE_AP_AUTOCONFIGURATION_RENEW,
 			CMDU_TYPE_HIGHER_LAYER_QUERY,
+			CMDU_TYPE_HIGHER_LAYER_RESPONSE,
 			CMDU_1905_ACK,
 			CMDU_BEACON_METRICS_QUERY,
 			CMDU_BACKHAUL_STEER_REQUEST,

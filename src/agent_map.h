@@ -117,6 +117,21 @@ enum topology_response_tlvs_order {
 };
 
 /**
+ * @enum higher_layer_response_tlvs_order
+ * @brief specifies order of output TLVs and max number of different TLVs
+ */
+enum higher_layer_response_tlvs_order {
+	HIGHER_LAYER_RESPONSE_AL_MAC_ADDRESS_IDX = 0,
+	HIGHER_LAYER_RESPONSE_1905_PROFILE_VERSION_IDX,
+	HIGHER_LAYER_RESPONSE_DEVICE_IDENTIFICATION_IDX,
+	HIGHER_LAYER_RESPONSE_CONTROL_URL_IDX,
+	HIGHER_LAYER_RESPONSE_IPV4_IDX,
+	HIGHER_LAYER_RESPONSE_IPV6_IDX,
+
+	HIGHER_LAYER_RESPONSE_NUM_OF_TLV_TYPES
+};
+
+/**
  * @enum ap_autoconfiguration_search_tlvs_order
  * @brief specifies order of output TLVs and max number of different TLVs
  */

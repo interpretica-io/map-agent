@@ -6,6 +6,7 @@
 #include <timer_impl.h>
 
 struct agent;
+struct tlv;
 struct netif_bk;
 
 void dynbh_update_agent_connect_t(struct agent *a);
@@ -14,6 +15,10 @@ void dynbh_update_bk_connect_t(struct agent *a, struct netif_bk *bk);
 void dynbh_update_bk_disconnect_t(struct agent *a, struct netif_bk *bk);
 
 void dynbh_dhcp_renew(struct agent *a);
+#ifdef BACKHAUL_MONITOR
+void agent_query_upstream_ipv4(struct agent *a);
+void agent_check_upstream_subnet(struct agent *a, struct tlv *t);
+#endif
 
 void dynbh_bsta_enable_all(struct agent *a);
 void dynbh_bsta_use_link(struct agent *a, char *ifname);

@@ -891,6 +891,10 @@ struct agent {
 #endif
 	bool dynbh_upgrade_ongoing; /* when true upgrade attempt ongoing */
 	int dynbh_attempts; /* number of upgrade attempts since connection */
+#ifdef BACKHAUL_MONITOR
+	uint64_t dhcp_renew_uptime;
+	uint64_t cntlr_ipv4_uptime;
+#endif
 	bool dynbh_radar_attempt;
 	bool connected;
 	struct timespec dynbh_last_start;

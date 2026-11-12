@@ -41,9 +41,8 @@
 #define BH_MON_L3_BACKOFF_INTERVAL	(30 * BH_MON_L3_CHECK_INTERVAL)	/* 5 min */
 #define BH_MON_L3_IDLE_INTERVAL	(3 * BH_MON_L3_CHECK_INTERVAL)	/* 30s */
 
-#define BH_MON_L3_RENEW_ATTEMPTS	2	/* renews before a reconnect */
-#define BH_MON_L3_RECONNECT_ATTEMPT	BH_MON_L3_RENEW_ATTEMPTS
-#define BH_MON_L3_RELOAD_ATTEMPT	4	/* failures before a reload */
+#define BH_MON_L3_RELOAD_ATTEMPT	2	/* reconnects before reload */
+#define BH_MON_L3_RENEW_GRACE	10	/* seconds after a dhcp renew */
 #define BH_MON_L3_RECOVER_MAX	(BH_MON_L3_RELOAD_ATTEMPT + 1)
 
 /* A reassoc or reload plus rescan takes ~15s; re-checking at the 10s
@@ -341,19 +340,13 @@ static int backhaul_monitor_recover(struct agent *a, int attempt)
 		return BH_MON_L3_RECOVER_SETTLE;
 	}
 
-	if (attempt == BH_MON_L3_RECONNECT_ATTEMPT) {
-		agnt_warn(LOG_BACKHAUL_MONITOR,
-			  "%s: no L3 on %s after %d renews\n",
-			  __func__, a->cfg.al_bridge, BH_MON_L3_RENEW_ATTEMPTS);
-		if (bh_mon_bsta_reconnect(a))
-			return BH_MON_L3_RECOVER_SETTLE;
-	}
-
 	agnt_warn(LOG_BACKHAUL_MONITOR,
-		  "%s: no L3 on %s, renewing dhcp (attempt %d/%d)\n",
+		  "%s: no L3 on %s, reconnecting (attempt %d/%d)\n",
 		  __func__, a->cfg.al_bridge, attempt + 1,
 		  BH_MON_L3_RECOVER_MAX);
-	dynbh_dhcp_renew(a);
+	if (bh_mon_bsta_reconnect(a))
+		return BH_MON_L3_RECOVER_SETTLE;
+
 	return BH_MON_L3_CHECK_INTERVAL;
 }
 
@@ -512,6 +505,12 @@ void agent_backhaul_monitor_cb(atimer_t *t)
 	if (agent_is_backhaul_type_eth() || !agent_is_bsta_connected(a)) {
 		a->backhaul_monitor_retries = 0;
 		timer_set(&a->backhaul_monitor, BH_MON_L3_IDLE_INTERVAL);
+		return;
+	}
+
+	/* a renew leaves the bridge without an address for a few seconds */
+	if (a->uptime - a->dhcp_renew_uptime < BH_MON_L3_RENEW_GRACE) {
+		timer_set(&a->backhaul_monitor, BH_MON_L3_CHECK_INTERVAL);
 		return;
 	}
 
