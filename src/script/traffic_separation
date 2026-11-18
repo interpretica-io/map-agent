@@ -13,6 +13,17 @@ ts_dbg() {
 	logger -t traffic_separation $@
 }
 
+# guest L3 objects belong on the device running the active controller only
+ts_is_controller() {
+	[ -x "/usr/sbin/mapcontroller" ] || return 1
+
+	case "$(uci -q get mapcontroller.controller.enabled)" in
+		0|false|off|no|disabled) return 1;;
+	esac
+
+	return 0
+}
+
 ts_sub() {
 	ts_usage() {
 		cat <<EOF
@@ -393,7 +404,7 @@ EOF
 
 			# add interface sections for subinterface if doesnt exist
 			exists=$(config_foreach net_check_for_network interface $vid)
-			[ -z "$exists" -a "$PRIMARY_VID" != "$vid" -a -x "/usr/sbin/mapcontroller" ] && {
+			[ -z "$exists" -a "$PRIMARY_VID" != "$vid" ] && ts_is_controller && {
 				local name="guest${vid}"
 				local br_dev="${AL_BRIDGE/-/_}"
 				local tag=":t"
@@ -442,7 +453,7 @@ EOF
 		local tunnel_if=0
 		_net_setup ${vid}
 
-		[ -x "/usr/sbin/mapcontroller" -a "$PRIMARY_VID" != "$vid" -a $tunnel_if -eq 0 ] && {
+		[ "$PRIMARY_VID" != "$vid" -a $tunnel_if -eq 0 ] && ts_is_controller && {
 			_dhcp_setup guest${vid}
 			_firewall_setup guest${vid} $vid
 		}
