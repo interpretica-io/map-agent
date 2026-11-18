@@ -625,11 +625,13 @@ void agent_check_bsta_connections(struct agent *a)
 	a->connected = connected;
 }
 
-void dynbh_dhcp_renew(struct agent *a)
+/* release drops the address first: only when the old lease is of no use */
+void dynbh_dhcp_renew(struct agent *a, bool release)
 {
 	char cmd[64] = {0};
 
-	snprintf(cmd, sizeof(cmd), "dhcp_renew %s", a->cfg.al_bridge);
+	snprintf(cmd, sizeof(cmd), "dhcp_renew %s%s", a->cfg.al_bridge,
+		 release ? " release" : "");
 	agent_exec_platform_scripts(cmd);
 #ifdef BACKHAUL_MONITOR
 	a->dhcp_renew_uptime = a->uptime;
@@ -746,7 +748,7 @@ void agent_check_upstream_subnet(struct agent *a, struct tlv *t)
 		  __func__, inet_ntop(AF_INET, &addr, buf, sizeof(buf)),
 		  a->cfg.al_bridge);
 
-	dynbh_dhcp_renew(a);
+	dynbh_dhcp_renew(a, true);
 }
 #endif /* BACKHAUL_MONITOR */
 
@@ -807,7 +809,7 @@ void agent_manage_bsta(struct agent *a, struct netif_bk *bk)
 					wifi_mod_bridge(a, &re->bk, false);
 			}
 			wifi_mod_bridge(a, bk, true);
-			dynbh_dhcp_renew(a);
+			dynbh_dhcp_renew(a, false);
 		}
 	} else {
 		if (if_isbridge_interface(ifname) > 0)

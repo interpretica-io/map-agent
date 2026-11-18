@@ -1737,13 +1737,21 @@ dhcp_discovery() {
 	udhcpc -qn -t 1 -T1 -i $ifname & > /dev/null 2>&1
 }
 
+# dhcp_renew <bridge> [release]
 dhcp_renew() {
 	local ifname="$1"
+	local release="$2"
 	local pid
 
 	[ -n "$ifname" ] || ifname=$(uci -q get mapagent.agent.al_bridge)
 	pid=$(cat "/var/run/udhcpc-$ifname.pid" 2>/dev/null)
 	[ -n "$pid" ] || return
+
+	# a renew alone keeps the address while the server confirms the lease
+	if [ "$release" != "release" ]; then
+		kill -USR1 "$pid"
+		return
+	fi
 
 	# release first; both signals at once may be handled in either order
 	kill -USR2 "$pid"

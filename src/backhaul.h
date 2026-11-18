@@ -14,7 +14,7 @@ void dynbh_update_agent_disconnect_t(struct agent *a);
 void dynbh_update_bk_connect_t(struct agent *a, struct netif_bk *bk);
 void dynbh_update_bk_disconnect_t(struct agent *a, struct netif_bk *bk);
 
-void dynbh_dhcp_renew(struct agent *a);
+void dynbh_dhcp_renew(struct agent *a, bool release);
 #ifdef BACKHAUL_MONITOR
 void agent_query_upstream_ipv4(struct agent *a);
 void agent_check_upstream_subnet(struct agent *a, struct tlv *t);
