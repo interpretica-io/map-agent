@@ -1150,6 +1150,24 @@ stopped by map-agent, and any re-connection will be terminated.
 If the ethernet backhaul is disconnected, the backhaul STAs are immediately
 enabled and start scanning to find a connection.
 
+#### Address Renewal on a Backhaul Change
+
+The repeater's own address on *al_bridge* comes from udhcpc. map-agent asks
+udhcpc to renew it in two cases. Both go through the platform script:
+
+```
+/lib/wifi/multiap dhcp_renew <al_bridge> [release]
+```
+
+| Case | Call | What udhcpc does |
+|------|------|------------------|
+| A backhaul STA joins *al_bridge* (onboarding, band upgrade, link loss) | `dhcp_renew <al_bridge>` | Renew only (SIGUSR1). The address stays while the server confirms it. |
+| The backhaul monitor (see [Backhaul L3 Connectivity Monitor](#backhaul-l3-connectivity-monitor)) sees that the controller is no longer in the bridge subnet | `dhcp_renew <al_bridge> release` | Release (SIGUSR2), then renew (SIGUSR1) one second later. |
+
+The two signals are never sent together. When udhcpc gets both at once while
+it is still looking for a server, it can handle the release last and then
+wait without sending any DHCP request. The one-second gap avoids that.
+
 ## Island Prevention
 
 In the case of a repeater device losing its connectivity to the master/controller

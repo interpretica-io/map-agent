@@ -112,6 +112,40 @@ running on them. The sub-interface can then correctly re-tag the egress packet.
 The sub-interfaces require their own DHCP server, firewall rules and network
 configuration, which are setup accordingly by map-agent.
 
+### Where the guest network is created
+
+The guest layer 3 configuration is created only on the device that runs the
+controller. That is the device where both of these hold:
+* `/usr/sbin/mapcontroller` is installed, and
+* `mapcontroller.controller.enabled` is not `0` (also not `false`, `off`,
+  `no` or `disabled`). An unset option counts as enabled.
+
+On that device map-agent creates, for each guest VID:
+* the `guest<vid>` interface in */etc/config/network*, on `<al_bridge>.<vid>`;
+* the `guest<vid>` DHCP server in */etc/config/dhcp*;
+* the `guest<vid>` zone and rules in */etc/config/firewall*.
+
+Every other device is an agent. map-controller is installed on most images,
+extenders included, but it is disabled there. An agent creates only the
+layer 2 part: the `bridge-vlan` sections, the guest AP PVIDs and the
+isolation rules. Its guest clients get their address from the controller's
+guest DHCP server over the guest VLAN.
+
+Check on an agent after onboarding (guest VID 11 in this example):
+
+```
+uci -q get network.guest11    # no output
+uci -q get dhcp.guest11       # no output
+bridge vlan                   # VID 11 is carried on the backhaul port
+```
+
+Notes:
+* A `guest<vid>` configuration that an older map-agent already created on an
+  agent is not removed. Remove it by hand or do a factory reset.
+* The setting is read each time traffic separation is applied. An agent whose
+  local controller is enabled at that moment, for example during controller
+  auto-selection, still gets the guest configuration.
+
 ### Default Firewall Rules
 
 The default firewall rules added will:
