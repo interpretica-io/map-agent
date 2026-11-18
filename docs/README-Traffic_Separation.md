@@ -125,10 +125,8 @@ On that device map-agent creates, for each guest VID:
 * the `guest<vid>` DHCP server in */etc/config/dhcp*;
 * the `guest<vid>` zone and rules in */etc/config/firewall*.
 
-Every other device is an agent. map-controller is installed on most images,
-extenders included, but it is disabled there. An agent creates only the
-layer 2 part: the `bridge-vlan` sections, the guest AP PVIDs and the
-isolation rules. Its guest clients get their address from the controller's
+Every other device is an agent. An agent creates only the layer 2 part:
+the `bridge-vlan` sections, the guest AP PVIDs and the isolation rules. Its guest clients get their address from the controller's
 guest DHCP server over the guest VLAN.
 
 Check on an agent after onboarding (guest VID 11 in this example):
@@ -138,13 +136,6 @@ uci -q get network.guest11    # no output
 uci -q get dhcp.guest11       # no output
 bridge vlan                   # VID 11 is carried on the backhaul port
 ```
-
-Notes:
-* A `guest<vid>` configuration that an older map-agent already created on an
-  agent is not removed. Remove it by hand or do a factory reset.
-* The setting is read each time traffic separation is applied. An agent whose
-  local controller is enabled at that moment, for example during controller
-  auto-selection, still gets the guest configuration.
 
 ### Default Firewall Rules
 
