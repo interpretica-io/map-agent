@@ -322,6 +322,14 @@ int agent_gen_ap_vht_caps(struct agent *a, struct cmdu_buff *cmdu,
 	return 0;
 }
 
+static uint32_t agent_byte_counter(struct agent *a, uint64_t bytes)
+{
+	if (a->byte_counter_unit == STATS_UNIT_KB)
+		return bytes >> 10;
+
+	return bytes;
+}
+
 int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 {
 	struct tlv *t;
@@ -335,16 +343,19 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 	t->len = 4;
 
 	data = (struct tlv_profile2_ap_cap *) t->data;
+	/* report in bytes to a controller without KiB/MiB counter support */
+	a->byte_counter_unit = a->cntlr_kibmib_counter ?
+			       STATS_UNIT_KB : STATS_UNIT_BYTE;
 #if (EASYMESH_VERSION > 2)
 	data->max_prio_rules = 255;
-	data->caps = STATS_UNIT_BYTE;
+	data->caps = a->byte_counter_unit;
 	data->caps |= PRIORITIZATION_SUPPORTED;
 	data->caps |= TRAFFIC_SEPARATION_SUPPORTED;
 #ifdef USE_LIBDPP
 	data->caps |= DPP_ONBOARDING_SUPPORTED;
 #endif /* USE_LIBDPP */
 #else
-	data->unit = STATS_UNIT_BYTE;
+	data->unit = a->byte_counter_unit;
 #endif
 	data->max_vids = 255;
 
@@ -1903,12 +1914,12 @@ int agent_gen_ap_ext_metrics(struct agent *a, struct cmdu_buff *frm,
 	data = (struct tlv_ap_ext_metrics *) t->data;
 
 	memcpy(data->bssid, bss->bssid, 6);
-	BUF_PUT_BE32(data->tx_bytes_ucast, bss->tx_ucast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_ucast, bss->rx_ucast_bytes);
-	BUF_PUT_BE32(data->tx_bytes_mcast, bss->tx_mcast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_mcast, bss->rx_mcast_bytes);
-	BUF_PUT_BE32(data->tx_bytes_bcast, bss->tx_bcast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_bcast, bss->rx_bcast_bytes);
+	BUF_PUT_BE32(data->tx_bytes_ucast, agent_byte_counter(a, bss->tx_ucast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_ucast, agent_byte_counter(a, bss->rx_ucast_bytes));
+	BUF_PUT_BE32(data->tx_bytes_mcast, agent_byte_counter(a, bss->tx_mcast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_mcast, agent_byte_counter(a, bss->rx_mcast_bytes));
+	BUF_PUT_BE32(data->tx_bytes_bcast, agent_byte_counter(a, bss->tx_bcast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_bcast, agent_byte_counter(a, bss->rx_bcast_bytes));
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
@@ -1937,8 +1948,8 @@ int agent_gen_assoc_sta_traffic_stats(struct agent *a,
 	memcpy(data->macaddr, mac, 6);
 
 	if (s) {
-		BUF_PUT_BE32(data->tx_bytes, s->tx_bytes);
-		BUF_PUT_BE32(data->rx_bytes, s->rx_bytes);
+		BUF_PUT_BE32(data->tx_bytes, agent_byte_counter(a, s->tx_bytes));
+		BUF_PUT_BE32(data->rx_bytes, agent_byte_counter(a, s->rx_bytes));
 		BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
 		BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
 		BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);
@@ -4895,12 +4906,12 @@ int agent_gen_affiliated_ap_metrics(struct agent *a, struct cmdu_buff *frm,
 
 	BUF_PUT_BE32(data->tx_packets, bss->tx_packets);
 	BUF_PUT_BE32(data->rx_packets, bss->rx_packets);
-	BUF_PUT_BE32(data->tx_bytes_ucast, bss->tx_ucast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_ucast, bss->rx_ucast_bytes);
-	BUF_PUT_BE32(data->tx_bytes_mcast, bss->tx_mcast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_mcast, bss->rx_mcast_bytes);
-	BUF_PUT_BE32(data->tx_bytes_bcast, bss->tx_bcast_bytes);
-	BUF_PUT_BE32(data->rx_bytes_bcast, bss->rx_bcast_bytes);
+	BUF_PUT_BE32(data->tx_bytes_ucast, agent_byte_counter(a, bss->tx_ucast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_ucast, agent_byte_counter(a, bss->rx_ucast_bytes));
+	BUF_PUT_BE32(data->tx_bytes_mcast, agent_byte_counter(a, bss->tx_mcast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_mcast, agent_byte_counter(a, bss->rx_mcast_bytes));
+	BUF_PUT_BE32(data->tx_bytes_bcast, agent_byte_counter(a, bss->tx_bcast_bytes));
+	BUF_PUT_BE32(data->rx_bytes_bcast, agent_byte_counter(a, bss->rx_bcast_bytes));
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
@@ -4929,8 +4940,8 @@ int agent_gen_affiliated_sta_metrics(struct agent *a, struct cmdu_buff *frm,
 
 	memcpy(data->macaddr, s->macaddr, 6);
 
-	BUF_PUT_BE32(data->tx_bytes, s->tx_bytes);
-	BUF_PUT_BE32(data->rx_bytes, s->rx_bytes);
+	BUF_PUT_BE32(data->tx_bytes, agent_byte_counter(a, s->tx_bytes));
+	BUF_PUT_BE32(data->rx_bytes, agent_byte_counter(a, s->rx_bytes));
 	BUF_PUT_BE32(data->tx_packets, s->tx_pkts);
 	BUF_PUT_BE32(data->rx_packets, s->rx_pkts);
 	BUF_PUT_BE32(data->tx_err_packets, s->tx_fail_pkts);

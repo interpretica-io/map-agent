@@ -764,6 +764,8 @@ struct agent {
 	uint64_t uptime; /* uptime in seconds */
 	uint8_t almac[6];
 	uint8_t cntlr_almac[6];
+	bool cntlr_kibmib_counter;
+	uint8_t byte_counter_unit;
 	uint32_t i1905obj_id;
 
 	atimer_t autocfg_dispatcher;

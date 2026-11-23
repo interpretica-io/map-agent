@@ -1351,6 +1351,8 @@ static int agent_update_controller_data(struct agent *a, struct cmdu_buff *cmdu)
 
 			if (memcmp(a->cntlr_almac, cmdu->origin, 6)) {
 				memcpy(a->cntlr_almac, cmdu->origin, 6);
+				a->cntlr_kibmib_counter = false;
+				a->byte_counter_unit = STATS_UNIT_BYTE;
 				set_value_by_string("mapagent",
 						    "agent",
 						    "controller_macaddr",
@@ -1600,11 +1602,17 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 	agnt_dbg(LOG_APCFG, "cntlr_almac " MACFMT " origin " MACFMT "\n",
 			MAC2STR(a->cntlr_almac), MAC2STR(rx_cmdu->origin));
 
-#if (EASYMESH_VERSION >= 6) /* supported already in 3 */
+	ret = agent_update_controller_data(a, rx_cmdu);
+
+#if (EASYMESH_VERSION >= 4)
 	if (tv[AP_AUTOCONFIGURATION_RESP_CONTROLLER_CAPS_IDX][0]) {
 		struct tlv_controller_cap *cntlr_cap = (struct tlv_controller_cap *)
 			tv[AP_AUTOCONFIGURATION_RESP_CONTROLLER_CAPS_IDX][0]->data;
 
+		a->cntlr_kibmib_counter =
+			!!(cntlr_cap->flag & CONTROLLER_KIBMIB_COUNTER_SUPPORTED);
+
+#if (EASYMESH_VERSION >= 6)
 		if (cntlr_cap->flag & CONTROLLER_EARLY_AP_CAP_SUPPORTED) {
 			struct cmdu_buff *cmdu;
 
@@ -1615,10 +1623,12 @@ int handle_ap_autoconfig_response(void *agent, struct cmdu_buff *rx_cmdu,
 				cmdu_free(cmdu);
 			}
 		}
-
+#endif
+	} else {
+		a->cntlr_kibmib_counter = false;
 	}
 #endif
-	if (agent_update_controller_data(a, rx_cmdu) == CTRL_MAC_NEW) {
+	if (ret == CTRL_MAC_NEW) {
 		struct wifi_radio_element *r = NULL;
 
 		agnt_dbg(LOG_APCFG, "%s: new controller found! Activate autoconfiguration"\
