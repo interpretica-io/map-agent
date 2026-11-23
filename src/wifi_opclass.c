@@ -1329,6 +1329,11 @@ uint32_t wifi_opclass_channel_dfs_nop_time(struct wifi_radio_opclass_channel *ch
 	return chan->nop_time;
 }
 
+uint32_t wifi_opclass_channel_dfs_time(struct wifi_radio_opclass_channel *chan)
+{
+	return chan->dfs_time;
+}
+
 bool wifi_opclass_dfs_supported(struct wifi_radio_opclass *opclass)
 {
 	struct wifi_radio_opclass_entry *entry;

@@ -1198,10 +1198,14 @@ int agent_gen_cac_status_report(struct agent *a, struct cmdu_buff *frm)
 				t->data[offset++] = entry->id;
 				t->data[offset++] = chan->channel;
 
-				if (wifi_opclass_is_dfs_channel(chan))
-					time = 60;
-				else
+				/* Minutes since CAC was completed */
+				if (wifi_opclass_is_dfs_channel(chan)) {
+					time = wifi_opclass_channel_dfs_time(chan) / 60;
+					if (time > 0xffff)
+						time = 0xffff;
+				} else {
 					time = 0;
+				}
 				BUF_PUT_BE16(t->data[offset], time);
 				offset += 2;
 				num++;

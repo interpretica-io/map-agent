@@ -124,6 +124,7 @@ static int opclass_dump(struct ubus_context *ctx, struct ubus_object *obj,
 					blobmsg_add_string(&bb, "dfs", opclass_dfs(chan->dfs));
 					blobmsg_add_u32(&bb, "cac_time", chan->cac_time);
 					blobmsg_add_u32(&bb, "nop_time", chan->nop_time);
+					blobmsg_add_u32(&bb, "dfs_time", chan->dfs_time);
 				}
 
 				blobmsg_close_table(&bb, ttt);

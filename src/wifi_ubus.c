@@ -661,6 +661,7 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 				[4] = { .name = "cac_time", .type = BLOBMSG_TYPE_INT32 },
 				[5] = { .name = "nop_time", .type = BLOBMSG_TYPE_INT32 },
 				[6] = { .name = "ctrl_channels", .type = BLOBMSG_TYPE_ARRAY },
+				[7] = { .name = "dfs_time", .type = BLOBMSG_TYPE_INT32 },
 			};
 			struct blob_attr *chan_data[ARRAY_SIZE(chan_policy)];
 			struct wifi_radio_opclass_channel channel = {};
@@ -697,6 +698,8 @@ static void wifi_ubus_opclass_preferences_cb(struct ubus_request *req,
 				channel.cac_time = blobmsg_get_u32(chan_data[4]);
 			if (chan_data[5])
 				channel.nop_time = blobmsg_get_u32(chan_data[5]);
+			if (chan_data[7])
+				channel.dfs_time = blobmsg_get_u32(chan_data[7]);
 
 			if (chan_data[6]) {
 				k = 0;

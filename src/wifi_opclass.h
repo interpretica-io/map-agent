@@ -30,6 +30,7 @@ struct wifi_radio_opclass_channel {
 	enum wifi_radio_opclass_dfs dfs;
 	uint32_t cac_time;
 	uint32_t nop_time;
+	uint32_t dfs_time;	/* seconds spent in the current dfs state */
 
 	uint8_t ctrl_channels[32];
 };
@@ -120,6 +121,7 @@ bool wifi_opclass_is_channel_dfs_nop(struct wifi_radio_opclass_channel *chan);
 bool wifi_opclass_is_channel_dfs_cac(struct wifi_radio_opclass_channel *chan);
 uint32_t wifi_opclass_channel_dfs_cac_time(struct wifi_radio_opclass_channel *chan);
 uint32_t wifi_opclass_channel_dfs_nop_time(struct wifi_radio_opclass_channel *chan);
+uint32_t wifi_opclass_channel_dfs_time(struct wifi_radio_opclass_channel *chan);
 void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 void wifi_opclass_mark_unavailable(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 void wifi_opclass_mark_disallowed(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
