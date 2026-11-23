@@ -586,10 +586,38 @@ bool wifi_opclass_expired(struct wifi_radio_opclass *opclass, uint32_t seconds)
 	return false;
 }
 
+/*
+ * dfs_time keeps growing while a channel stays in the same dfs state,
+ * so it is left out here; otherwise every refresh looks like a change.
+ */
+static bool wifi_opclass_channel_changed(struct wifi_radio_opclass_channel *a,
+					 struct wifi_radio_opclass_channel *b)
+{
+	return a->channel != b->channel ||
+	       a->preference != b->preference ||
+	       a->dfs != b->dfs ||
+	       a->cac_time != b->cac_time ||
+	       a->nop_time != b->nop_time ||
+	       memcmp(a->ctrl_channels, b->ctrl_channels, sizeof(a->ctrl_channels));
+}
+
 static bool wifi_opclass_entry_changed(struct wifi_radio_opclass_entry *a,
 				       struct wifi_radio_opclass_entry *b)
 {
-	return memcmp((void *) a, (void *) b, sizeof(*a));
+	int i;
+
+	if (a->id != b->id ||
+	    a->bandwidth != b->bandwidth ||
+	    a->max_txpower != b->max_txpower ||
+	    a->channel_num != b->channel_num)
+		return true;
+
+	for (i = 0; i < a->channel_num; i++) {
+		if (wifi_opclass_channel_changed(&a->channel[i], &b->channel[i]))
+			return true;
+	}
+
+	return false;
 }
 
 bool wifi_opclass_changed(struct wifi_radio_opclass *a, struct wifi_radio_opclass *b)
