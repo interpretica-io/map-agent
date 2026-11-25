@@ -1027,6 +1027,8 @@ struct wifi_radio_element *agent_get_radio_by_name(struct agent *a, const char *
 struct netif_ap *agent_get_ap(struct agent *a, uint8_t *bssid);
 struct netif_bk *agent_get_bsta_by_ifname(struct agent *a, const char *name);
 struct sta *agent_get_sta(struct agent *a, uint8_t *sta);
+bool agent_sta_supports_bcn_report(struct agent *a, struct netif_ap *ap,
+				   struct sta *s);
 struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta);
 struct wifi_radio_element *agent_get_radio_with_ifname(struct agent *a, char *ifname);
 int prepare_tunneled_message(void *agent, const char *ifname,

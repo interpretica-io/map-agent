@@ -4756,7 +4756,12 @@ static int agent_request_beacon_metrics(struct agent *a,
 	if (WARN_ON(!ap))
 		return ERR_STA_NOT_ASSOCIATED;
 
-	/* TODO: return if client isn't RRM capable */
+	if (!agent_sta_supports_bcn_report(a, ap, s)) {
+		/* the STA would reject (or the AP refuse to send) the request */
+		dbg("%s: STA " MACFMT " does not support beacon reports, skip\n",
+		    __func__, MAC2STR(sta_addr));
+		return -1;
+	}
 
 	switch (channel) {
 	case 0:

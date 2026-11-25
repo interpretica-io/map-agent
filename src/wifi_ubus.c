@@ -1739,15 +1739,21 @@ int wifi_ubus_req_neighbor(struct ubus_context *ubus_ctx, const char *ifname,
 		blobmsg_add_string(&bb, "bssid", bssid_macstr);
 	}
 
-	/* Start with passive mode by default */
-	blobmsg_add_string(&bb, "mode", "passive");
-	blobmsg_add_u32(&bb, "duration", 100);
-	if (!(param->rrm_mode & NBR_PARAM_BCN_PASSIVE)) {
-		/* passive not supported, check for active but keep passive otherwise */
-		if (param->rrm_mode & NBR_PARAM_BCN_ACTIVE) {
-			blobmsg_add_string(&bb, "mode", "active");
-			blobmsg_add_u32(&bb, "duration", 20);
-		}
+	/* Passive if the STA supports it, else active, else table */
+	if (param->rrm_mode & NBR_PARAM_BCN_PASSIVE) {
+		blobmsg_add_string(&bb, "mode", "passive");
+		blobmsg_add_u32(&bb, "duration", 100);
+	} else if (param->rrm_mode & NBR_PARAM_BCN_ACTIVE) {
+		blobmsg_add_string(&bb, "mode", "active");
+		blobmsg_add_u32(&bb, "duration", 20);
+	} else if (param->rrm_mode & NBR_PARAM_BCN_TABLE) {
+		blobmsg_add_string(&bb, "mode", "table");
+	} else {
+		/* STA supports no beacon report mode: don't send a request */
+		dbg("%s: STA %s supports no beacon report mode, skip\n",
+		    __func__, client_macstr);
+		ret = -1;
+		goto out;
 	}
 
 	if (param->reporting_detail)

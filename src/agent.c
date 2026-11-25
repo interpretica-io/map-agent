@@ -1058,6 +1058,37 @@ static int update_sta_entry(struct agent *a, struct netif_ap *ap, struct wifi_st
 	return -1;
 }
 
+/* True if the RRM IE of the STA's (re)association request advertises a
+ * beacon report mode. If no mode is known yet (e.g. right after it
+ * associated), refresh the STA's capabilities from the driver once.
+ */
+bool agent_sta_supports_bcn_report(struct agent *a, struct netif_ap *ap,
+				   struct sta *s)
+{
+	const uint8_t bcn_modes = NBR_PARAM_BCN_ACTIVE | NBR_PARAM_BCN_PASSIVE |
+				  NBR_PARAM_BCN_TABLE;
+	struct wifi_sta sta = {0};
+
+	if (s->rrm_mode & bcn_modes)
+		return true;
+
+#if (EASYMESH_VERSION >= 6)
+	if (ap->is_affiliated_ap) {
+		struct wifi_mlsta mlsta = {0};
+
+		if (!wifi_get_mld_station(ap, s->mld_macaddr, s->macaddr, &mlsta) &&
+		    !hwaddr_is_zero(mlsta.sta[0].macaddr))
+			update_sta_entry(a, ap, &mlsta.sta[0]);
+
+		return !!(s->rrm_mode & bcn_modes);
+	}
+#endif
+	if (!wifi_get_station(ap, s->macaddr, &sta))
+		update_sta_entry(a, ap, &sta);
+
+	return !!(s->rrm_mode & bcn_modes);
+}
+
 static int agent_req_beacon_metrics(struct agent *a,
 	struct netif_ap *ap, uint8_t *sta_addr, uint8_t opclass,
 	uint8_t channel, uint8_t *bssid,
