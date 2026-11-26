@@ -937,6 +937,62 @@ static char *bridge_to_network(const char *bridge)
 	return name;
 }
 
+/* Max bandwidth (MHz) for a wireless htmode, 0 if unknown (no limit). */
+static int htmode_to_max_bw(const char *htmode)
+{
+	const char *digits;
+	long n;
+
+	if (!htmode)
+		return 0;
+
+	digits = htmode + strcspn(htmode, "0123456789");
+	if (*digits == '\0')
+		return 0;
+
+	n = strtol(digits, NULL, 10);
+	switch (n) {
+	case 20:
+	case 40:
+	case 80:
+	case 160:
+	case 320:
+		return n;
+	default:
+		return 0;
+	}
+}
+
+int agent_radio_configured_max_bw(const char *radio)
+{
+	struct uci_context *ctx = NULL;
+	struct uci_package *pkg;
+	struct uci_element *e;
+	int bw = 0;
+
+	if (!radio)
+		return 0;
+
+	pkg = uci_load_pkg(&ctx, UCI_WIRELESS);
+	if (!pkg)
+		return 0;
+
+	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *s = uci_to_section(e);
+
+		if (strcmp(s->type, "wifi-device") || strcmp(s->e.name, radio))
+			continue;
+
+		bw = htmode_to_max_bw(uci_lookup_option_string(ctx, s, "htmode"));
+		break;
+	}
+
+	uci_unload(ctx, pkg);
+	uci_free_context(ctx);
+
+	return bw;
+}
+
 /* TODO: batch the changes arther than commit oneby one */
 struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *ifname,
 				 char *device, struct wps_credential *out,

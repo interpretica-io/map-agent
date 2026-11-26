@@ -1596,3 +1596,21 @@ struct wifi_radio_opclass_channel *wifi_opclass_get_channel(struct wifi_radio_op
 
 	return wifi_opclass_find_channel(entry, channel);
 }
+
+void wifi_opclass_mark_wider_nonoperable(struct wifi_radio_opclass *opclass, int max_bw)
+{
+	int i, j;
+
+	if (!opclass || max_bw <= 0)
+		return;
+
+	for (i = 0; i < opclass->entry_num; i++) {
+		struct wifi_radio_opclass_entry *entry = &opclass->entry[i];
+
+		if (entry->bandwidth <= max_bw)
+			continue;
+
+		for (j = 0; j < entry->channel_num; j++)
+			entry->channel[j].preference = 0x00;
+	}
+}

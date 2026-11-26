@@ -5898,6 +5898,11 @@ int wifi_radio_update_opclass_preferences(struct agent *a, struct wifi_radio_ele
 	/* Update supported opclass/channels by excluding disallowed entries */
 	wifi_opclass_mark_disallowed(&opclass, &re->req_opclass);
 
+	/* opclasses wider than the configured htmode are non-operable;
+	 * apply last so the flooring step above cannot re-raise them
+	 */
+	wifi_opclass_mark_wider_nonoperable(&opclass, re->cfg_max_bw);
+
 	if (wifi_opclass_changed(&re->opclass, &opclass))
 		send_pref_report = 1;
 

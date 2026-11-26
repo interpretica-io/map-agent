@@ -656,11 +656,15 @@ uint32_t agent_config_reload(struct agent *a)
 {
 	int old_debug_level = a->cfg.debug_level;
 	uint32_t diff = CONFIG_DIFF_NONE;
+	struct wifi_radio_element *re;
 
 	if (agent_config_load(&a->cfg))
 		return CONFIG_DIFF_NONE;
 
 	agent_config_load_post_action(a);
+
+	list_for_each_entry(re, &a->radiolist, list)
+		re->cfg_max_bw = agent_radio_configured_max_bw(re->name);
 
 	/* Check for debug level changes */
 	if (old_debug_level != a->cfg.debug_level)
@@ -3288,6 +3292,7 @@ struct wifi_radio_element *agent_add_radio(struct agent *a, char *name)
 	INIT_LIST_HEAD(&re->aplist);
 	INIT_LIST_HEAD(&re->unassocstalist);
 	strncpy(re->name, name, sizeof(re->name));
+	re->cfg_max_bw = agent_radio_configured_max_bw(re->name);
 	agent_radio_init_default_akm_suite(a, re);
 	agent_radio_init_default_cipher_suite(a, re);
 	timer_init(&re->available_scan_timer,

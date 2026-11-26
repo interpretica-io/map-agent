@@ -125,6 +125,7 @@ uint32_t wifi_opclass_channel_dfs_time(struct wifi_radio_opclass_channel *chan);
 void wifi_opclass_mark_unsupported(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 void wifi_opclass_mark_unavailable(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
 void wifi_opclass_mark_disallowed(struct wifi_radio_opclass *out, struct wifi_radio_opclass *in);
+void wifi_opclass_mark_wider_nonoperable(struct wifi_radio_opclass *opclass, int max_bw);
 int wifi_opclass_channels_operable(struct wifi_radio_opclass *opclass, int bandwidth);
 struct wifi_radio_opclass_channel *wifi_opclass_get_channel(struct wifi_radio_opclass *opclass, uint8_t id, uint8_t channel);
 #endif /* _WIFI_RADIO_OPCLASS_H_ */
