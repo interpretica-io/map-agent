@@ -1744,8 +1744,10 @@ dhcp_renew() {
 	pid=$(cat "/var/run/udhcpc-$ifname.pid" 2>/dev/null)
 	[ -n "$pid" ] || return
 
-	# a renew alone keeps the address while the server confirms the lease
-	if [ "$release" != "release" ]; then
+	# a renew alone keeps the address while the server confirms the lease;
+	# udhcpc ignores it while it has no lease, so restart discovery then
+	if [ "$release" != "release" ] &&
+	   ip -4 addr show dev "$ifname" | grep -q "inet "; then
 		kill -USR1 "$pid"
 		return
 	fi
