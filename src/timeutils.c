@@ -79,7 +79,7 @@ char *time_to_timestamp(const time_t *t, char *tsp)
 /* get time adjustment seconds (time(tzone) - time(UTC) secs) */
 static long timestamp_get_off_sec(const char *tsp)
 {
-	char *tzone;
+	const char *tzone;
 	int toff = 0, sign;
 	int toff_hour, toff_min;
 
