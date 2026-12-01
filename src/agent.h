@@ -776,6 +776,7 @@ struct agent {
 	atimer_t onboarding_scheduler;
 	atimer_t disable_unconnected_bstas_scheduler;
 	atimer_t init_ifaces_scheduler;
+	atimer_t radios_ready_scheduler;
 	atimer_t enable_fhs_scheduler;
 	atimer_t boot_scan_scheduler;
 	atimer_t agent_periodic_run;

@@ -492,10 +492,8 @@ static void async_radio_status_success(struct agent_async_request *req)
 
 	a->band_pending_mask &= ~re->band;
 
-	if (a->band_pending_mask == 0) {
-		/* all pending radio status calls have returned */
-		agent_init_interfaces(a);
-	}
+	if (a->band_pending_mask == 0)
+		timer_set(&a->radios_ready_scheduler, 0);
 }
 
 static void async_radio_timeout(atimer_t *t)
@@ -507,10 +505,8 @@ static void async_radio_timeout(atimer_t *t)
 	ubus_abort_request(async_req->ubus_req.ctx, &async_req->ubus_req);
 
 	a->band_pending_mask &= ~re->band;
-	if (a->band_pending_mask == 0) {
-		/* all pending radio status calls have returned */
-		agent_init_interfaces(a);
-	}
+	if (a->band_pending_mask == 0)
+		timer_set(&a->radios_ready_scheduler, 0);
 
 	dbg("%s: async cb timed out: %s\n", __func__, async_req->name);
 	list_del(&async_req->list);
@@ -4357,6 +4353,17 @@ static void agent_radio_stats_cb(atimer_t *t)
 	timer_set(&a->radio_stats_scheduler, RADIO_STATS_TIMER);
 }
 
+static void agent_radios_ready_cb(atimer_t *t)
+{
+	struct agent *a = container_of(t, struct agent, radios_ready_scheduler);
+
+	/* a new radio status round started: its last reply re-arms the timer */
+	if (a->band_pending_mask)
+		return;
+
+	agent_init_interfaces(a);
+}
+
 static void agent_init_ifaces_cb(atimer_t *t)
 {
 	struct agent *a = container_of(t, struct agent, init_ifaces_scheduler);
@@ -5144,6 +5151,7 @@ void run_agent(void *opts)
 	timer_init(&w->disable_unconnected_bstas_scheduler, dynbh_disable_unconnected_bsta_cb);
 	timer_init(&w->dynbh_scheduler, dynbh_upgrade_backhaul_cb);
 	timer_init(&w->init_ifaces_scheduler, agent_init_ifaces_cb);
+	timer_init(&w->radios_ready_scheduler, agent_radios_ready_cb);
 	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
 	timer_init(&w->radio_stats_scheduler, agent_radio_stats_cb);
 	timer_init(&w->boot_scan_scheduler, agent_boot_scan_cb);
