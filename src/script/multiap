@@ -1602,6 +1602,7 @@ advertise_cce() {
 
 reset() {
 	local vids=""
+	local assoc_ctrl_file="$(uci -q get mapagent.agent.assoc_ctrl_file)"
 
 	collect_ts_vid() {
 		local vid
@@ -1624,6 +1625,7 @@ reset() {
 
 	rm /etc/config/mapagent
 	rm /etc/multiap/wsc_m2.json
+	rm -f "${assoc_ctrl_file:-/etc/multiap/assoc_ctrl.json}"
 	rm -f "$MAPFILE"
 
 	cp /rom/etc/config/mapagent /etc/config/mapagent
