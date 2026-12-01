@@ -87,9 +87,6 @@ struct json_object;
 #define BOOT_UP_SCAN_ITV	(2 * 1000)
 #define BOOT_UP_SCAN_MAX_TRY 5
 
-/* not a band: all radio status replies are in, interface init owed */
-#define RADIOS_READY_PENDING	(1U << 31)
-
 static struct agent *this_agent;
 
 static int agent_init_interfaces(struct agent *a);
@@ -495,9 +492,10 @@ static void async_radio_status_success(struct agent_async_request *req)
 
 	a->band_pending_mask &= ~re->band;
 
-	/* the reply can arrive inside another handler's ubus call */
-	if (a->band_pending_mask == 0)
-		a->band_pending_mask = RADIOS_READY_PENDING;
+	if (a->band_pending_mask == 0) {
+		/* all pending radio status calls have returned */
+		agent_init_interfaces(a);
+	}
 }
 
 static void async_radio_timeout(atimer_t *t)
@@ -509,8 +507,10 @@ static void async_radio_timeout(atimer_t *t)
 	ubus_abort_request(async_req->ubus_req.ctx, &async_req->ubus_req);
 
 	a->band_pending_mask &= ~re->band;
-	if (a->band_pending_mask == 0)
-		a->band_pending_mask = RADIOS_READY_PENDING;
+	if (a->band_pending_mask == 0) {
+		/* all pending radio status calls have returned */
+		agent_init_interfaces(a);
+	}
 
 	dbg("%s: async cb timed out: %s\n", __func__, async_req->name);
 	list_del(&async_req->list);
@@ -4322,11 +4322,6 @@ static void agent_periodic_run(atimer_t *t)
 	    a->uptime - a->cntlr_ipv4_uptime >= UPSTREAM_QUERY_INTERVAL)
 		agent_query_upstream_ipv4(a);
 #endif
-
-	if (a->band_pending_mask == RADIOS_READY_PENDING) {
-		a->band_pending_mask = 0;
-		agent_init_interfaces(a);
-	}
 
 	if (!a->subscribed) {
 		dbg("%s: not subscribed for 1905 CMDUs, attempting to resubscribe\n", __func__);
