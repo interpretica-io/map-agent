@@ -1975,7 +1975,7 @@ static void agent_schedule_cntlr_start(struct agent *a, int secs)
 static bool agent_ap_get_state(struct agent *a, struct netif_ap *ap)
 {
 	if (!ap)
-		return -1;
+		return false;
 
 	return ap->enabled ? true : false;
 }
