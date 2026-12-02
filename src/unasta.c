@@ -247,7 +247,7 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 	struct wifi_unassoc_sta_element metrics[MAX_UNASSOC_STA_METRICS] = {};
 	uint8_t num_metrics = 0;
 	uint8_t remaining = 0;
-	uint8_t opclass = re->current_opclass;
+	uint8_t opclass;
 
 	agnt_dbg(LOG_STA, "agent: %s: --->\n", __func__);
 
@@ -255,6 +255,8 @@ int unassoc_sta_send_link_metrics_response(struct wifi_radio_element *re)
 		agnt_dbg(LOG_STA, "%s: radio element not found\n", __func__);
 		return -1;
 	}
+
+	opclass = re->current_opclass;
 
 	if (list_empty(&re->unassocstalist) || re->num_unassoc_sta == 0) {
 		agnt_dbg(LOG_STA, "%s: no unassociated STAs under measurement\n", __func__);
