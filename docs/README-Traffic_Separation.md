@@ -144,6 +144,19 @@ The default firewall rules added will:
 * Reject INPUT and FORWARD traffic
 * Whitelist DHCP, DNS and ping betweens guest client and guest bridge sub-interface
 
+The IPv4 DNS and ping rules accept traffic only to the address of the guest
+interface (`dest_ip`). map-agent creates the network section only once, so its
+address can be changed later, e.g. over TR-181 `Device.IP.Interface.{i}.IPv4Address.{i}.IPAddress`,
+and stays changed. The rules follow the new address:
+* every `traffic_separation create` sets `dest_ip` to the current address;
+* `/lib/wifi/multiap ts guest_fw_sync <iface>` does the same for one guest
+  interface and reloads the firewall if a rule changed. It acts only on a
+  guest network made by `traffic_separation create`: `guest<vid>` on
+  `<al_bridge>.<vid>`, and only on its rules `Allow-DNS-guest<vid>` and
+  `Allow-Ping-guest<vid>` with `src guest<vid>`. Run it from an iface
+  hotplug script on `ifup` and `ifupdate`, so the rules move with the address
+  without waiting for the next traffic separation setup.
+
 ### Bridge Vlan Usage
 
 Individual VLAN IDs for ports are configured using *bridge-vlan* network config

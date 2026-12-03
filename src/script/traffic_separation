@@ -29,8 +29,9 @@ ts_sub() {
 		cat <<EOF
 Usage: $0 [create|reload]
 Traffic Separation related functions.
-create vid - create vlan configuration with vlan_id
-reload     - reload network with new configuration
+create vid           - create vlan configuration with vlan_id
+reload               - reload network with new configuration
+guest_fw_sync iface  - point the guest DNS/ping rules at the address of iface
 EOF
 	exit 1
 	}
@@ -107,6 +108,62 @@ EOF
 		_dhcp_cleanup $vid
 		_firewall_cleanup $vid
 		_network_cleanup $vid
+	}
+
+	# point own guest DNS/ping rules at the guest address, true if one changed
+	_guest_fw_dest_sync() {
+		local name=$1
+		local gw_ip rule label changed=0
+
+		# the first address, without a prefix length
+		gw_ip="$(uci -q get network.${name}.ipaddr)"
+		gw_ip="${gw_ip%% *}"
+		gw_ip="${gw_ip%%/*}"
+		[ -n "$gw_ip" ] || return 1
+
+		for label in DNS Ping; do
+			case "$label" in
+				DNS) rule="${name}_dns";;
+				Ping) rule="${name}_ping";;
+			esac
+
+			[ "$(uci -q get firewall.${rule}.name)" = "Allow-${label}-${name}" ] || continue
+			[ "$(uci -q get firewall.${rule}.src)" = "$name" ] || continue
+			[ "$(uci -q get firewall.${rule}.dest_ip)" = "$gw_ip" ] && continue
+
+			uci set firewall.${rule}.dest_ip="${gw_ip}"
+			uci set firewall.${rule}.family="ipv4"
+			changed=1
+		done
+
+		[ "$changed" -eq 1 ]
+	}
+
+	# sync the rules of a guest<vid> network on <al_bridge>.<vid>
+	ts_guest_fw_sync() {
+		local name=$1
+		local vid al_bridge
+
+		case "$name" in
+			guest[0-9]*) ;;
+			*) return 0;;
+		esac
+
+		vid="${name#guest}"
+		case "$vid" in
+			*[!0-9]*) return 0;;
+		esac
+
+		al_bridge="$(uci -q get mapagent.agent.al_bridge)"
+		[ -n "$al_bridge" ] || al_bridge="br-lan"
+
+		[ "$(uci -q get network.${name}.device)" = "${al_bridge}.${vid}" ] || return 0
+
+		_guest_fw_dest_sync "$name" || return 0
+
+		logger -t vlan "guest $name address changed, firewall rules updated"
+		uci -q commit firewall
+		/etc/init.d/firewall reload
 	}
 
 	net_get_albridge_ip() {
@@ -223,23 +280,8 @@ EOF
 				diff=1
 			}
 
-			# IPv4 DNS only to the guest interface address, not the LAN gateway
-			local gw_ip
-
-			# the first address, without a prefix length
-			gw_ip="$(uci -q get network.${name}.ipaddr)"
-			gw_ip="${gw_ip%% *}"
-			gw_ip="${gw_ip%%/*}"
-
-			[ -n "$gw_ip" ] && \
-			[ "$(uci -q get firewall.${name}_dns.dest_ip)" != "$gw_ip" ] && {
-				uci set firewall.${name}_dns.dest_ip="${gw_ip}"
-				uci set firewall.${name}_dns.family="ipv4"
-				diff=1
-			}
-
 			# IPv6 DNS stays open: the guest address is not known here
-			[ -n "$gw_ip" ] && [ -z "$(uci -q get firewall.${name}_dns6)" ] && {
+			[ -n "$(uci -q get network.${name}.ipaddr)" ] && [ -z "$(uci -q get firewall.${name}_dns6)" ] && {
 				uci set firewall.${name}_dns6=rule
 				uci set firewall.${name}_dns6.name="Allow-DNSv6-${name}"
 				uci set firewall.${name}_dns6.src="${name}"
@@ -273,6 +315,10 @@ EOF
 				uci set firewall.${name}_ping.target="ACCEPT"
 				diff=1
 			}
+
+			# IPv4 DNS and ping only to the guest interface address,
+			# not the LAN gateway
+			_guest_fw_dest_sync "$name" && diff=1
 
 			[ $diff -eq 1 ] && uci -q commit firewall
 		}
@@ -721,6 +767,7 @@ EOF
 		keep) ts_dbg "keep $@"; ts_keep $@;;
 		reload) ts_dbg "reload $@"; ts_reload $@;;
 		cleanup) ts_dbg "cleanup $@"; ts_cleanup $@;;
+		guest_fw_sync) ts_guest_fw_sync "$@";;
 		isolate_ap) ts_dbg "isolate_ap $@"; ts_isolate_ap $@;;
 		isolate_wds_to_ap) ts_dbg "isolate_wds_to_ap $@"; ts_isolate_wds_to_ap $@;;
 		isolate_wds_to_mapports) ts_dbg "isolate_wds_to_mapports $@"; ts_isolate_wds_to_mapports $@;;
