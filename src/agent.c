@@ -1903,6 +1903,12 @@ int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add)
 
 		if (!if_isbridge_interface(ifname))
 			ret = br_addif(a->cfg.al_bridge, ifname);
+
+		/* tag a newly added port (ret stays -1 if already bridged) */
+		if (!ret && a->ts.primary_vid) {
+			a->ts.check_tags = true;
+			nl_check_vlan(a, false);
+		}
 	}
 	else if(!add /* && if_isbridge_interface(ifname) */) {
 		dynbh_update_bk_disconnect_t(a, bk);
