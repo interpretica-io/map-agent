@@ -1211,7 +1211,8 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 #if (EASYMESH_VERSION >= 6)
 			/* scan results may not know the new neighbors' channel */
-			if (!hwaddr_is_zero(a->cntlr_almac))
+			if (!hwaddr_is_zero(a->cntlr_almac) &&
+			    memcmp(cmdu->origin, a->almac, 6))
 				agent_send_operating_channel_query(a, cmdu->origin);
 #endif
 		}
@@ -6058,6 +6059,13 @@ static void update_neighbors_from_oper_channel(struct agent *a,
 		if (parse_oper_channel_report_tlv(report_tlvs[i], &r)) {
 			agnt_dbg(LOG_CHANNEL, "%s: malformed oper channel report\n",
 				 __func__);
+			continue;
+		}
+
+		/* own radios are kept in sync from the local radio status */
+		if (agent_get_radio(a, r.macaddr)) {
+			agnt_dbg(LOG_CHANNEL, "%s: skip own radio " MACFMT "\n",
+				 __func__, MAC2STR(r.macaddr));
 			continue;
 		}
 
