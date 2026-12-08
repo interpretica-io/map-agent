@@ -275,7 +275,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin,
 
 	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
-	int ret = 0, all_complete = 1;
+	int ret = 0;
 	struct cmdu_buff *cmdu;
 	uint16_t mid = 0;
 
@@ -318,6 +318,7 @@ int send_steer_btm_report(void *agent, uint8_t *origin,
 	 * if the steering completed message can be sent
 	 */
 	if (a->is_sta_steer_start) {
+		int all_complete = 1;
 		int i;
 
 		/* iterate list of clients attempted to be steered */
@@ -1414,7 +1415,6 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	agnt_trace(LOG_APCFG, "agent: %s: --->\n", __func__);
 	struct agent *a = (struct agent *) agent;
 	bool cntlr = false;
-	int i;
 	uint8_t almac[6] = {0};
 	struct tlv *tv[AP_AUTOCONFIGURATION_SEARCH_NUM_OF_TLV_TYPES][TLV_MAXNUM] = {0};
 	struct tlv_aladdr *aladdr;
@@ -1463,6 +1463,8 @@ int handle_ap_autoconfig_search(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	if (tv[AP_AUTOCONFIGURATION_SEARCH_SUPPORTED_SERVICE_IDX][0]) {
+		int i;
+
 		for (i = 1; i <= tv[AP_AUTOCONFIGURATION_SEARCH_SUPPORTED_SERVICE_IDX][0]->data[0];
 				i++) {
 			if (tv[AP_AUTOCONFIGURATION_SEARCH_SUPPORTED_SERVICE_IDX][0]->data[i] ==
@@ -1911,11 +1913,11 @@ struct netif_ap *wifi_get_first_available_ifname(struct agent *a, struct wifi_ra
 
 int agent_free_wsc_vendor_ies(struct wsc_ext *exts)
 {
-	struct wsc_vendor_ie *ext;
 	int i;
 
 	for (i = 0; i < exts->num_ven_ies; i++) {
-		ext = &exts->ven_ies[i];
+		struct wsc_vendor_ie *ext = &exts->ven_ies[i];
+
 		if (ext->len)
 			free(ext->payload);
 	}
@@ -2231,7 +2233,6 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 			struct mld_credential *mld;
 			struct wifi_radio_element *re;
 			uint8_t ruid[6] = {0};
-			enum mld_type type;
 			char *key = NULL;
 			struct netif_ap *ap;
 
@@ -2369,6 +2370,8 @@ static int mlo_process_ap_mld_config(struct agent *a, uint8_t *tlv_data)
 
 			/* Add or update mld/wifi-mld sections in both config files */
 			if (mld_complete == false) {
+				enum mld_type type;
+
 				key = apcfg->key;
 				if (apcfg->multi_ap == 1)
 					type = MLD_TYPE_BACKHAUL_BSS;
@@ -2452,7 +2455,7 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		bool affiliated_mac_present = false;
 		struct mld_credential *mld = NULL;
 		char *ssid = NULL, *key = NULL;
-		struct wifi_radio_element *re;
+		struct wifi_radio_element *bre;
 		struct netif_bkcfg *bkcfg;
 		uint8_t ruid[6] = {0};
 		char mldname[16] = {0};
@@ -2469,18 +2472,18 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 		offset += 6; /* skip Affilated_bSTA_MAC_Addr */
 		offset += 19; /* step past reserved bytes */
 
-		re = agent_get_radio(a, ruid);
-		if (!re) {
+		bre = agent_get_radio(a, ruid);
+		if (!bre) {
 			warn("%s: no radio with ruid:"MACFMT"\n",
 				__func__, MAC2STR(ruid));
 			continue;
 		}
 
 		/* Base bsta section available only if band supported by default */
-		bkcfg = agent_config_bsta_by_band(&a->cfg, re->band);
+		bkcfg = agent_config_bsta_by_band(&a->cfg, bre->band);
 		if (!bkcfg) {
 			warn("%s: no bsta with band:%d\n",
-				__func__, re->band);
+				__func__, bre->band);
 			continue;
 		}
 
@@ -2505,8 +2508,8 @@ static int mlo_process_bsta_mld_config(struct agent *a, uint8_t *tlv_data)
 
 		/* Update mapagent config: mld & bsta sections */
 		uci_apply_agent_mld_config(&a->cfg, id, ssid, key, MLD_TYPE_BACKHAUL_STA,
-					   0, re->band);
-		uci_apply_agent_bsta_config(&a->cfg, id, ssid, key, re->band);
+					   0, bre->band);
+		uci_apply_agent_bsta_config(&a->cfg, id, ssid, key, bre->band);
 		snprintf(idstr, sizeof(idstr), "%d", id);
 		uci_set_wireless_interface_option("mapagent", "bsta", "ifname",
 						  bkcfg->name, "mld_id", idstr);
@@ -2926,7 +2929,7 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			char idx_str[4];
 
 			ap->cfg->bss_index = num;
-			snprintf(idx_str, sizeof(idx_str), "%u", num);
+			snprintf(idx_str, sizeof(idx_str), "%d", num);
 			uci_set_wireless_interface_option("mapagent",
 					"ap", "ifname", ap->ifname,
 					"bss_index", idx_str);
@@ -2984,11 +2987,11 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 	}
 
 	if (tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]) {
-		int ret = 0;
+		int rc = 0;
 
-		ret = mlo_process_bsta_mld_config(a,
+		rc = mlo_process_bsta_mld_config(a,
 				tv[AP_AUTOCONFIGURATION_WSC_M2_BACKHAUL_STA_MLD_CONFIG_IDX][0]->data);
-		if (ret)
+		if (rc)
 			bstamld_teardown_band(a, radio->band);
 		a->reconfig_reason |= AGENT_RECONFIG_REASON_MLD_ID;
 		agent_schedule_reload(a);
@@ -3022,12 +3025,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 
 		if (include_rsn || include_bss_adv) {
 			struct cmdu_buff *report;
-			int hret;
 
 			report = agent_gen_bss_config_extended_report(a, rx_cmdu->origin, 0, include_rsn, include_bss_adv);
 			if (report) {
-				hret = CMDU_HOOK(a, cmdu_get_type(report), cmdu_get_mid(report), report->origin,
-						report->cdata, cmdu_size(report), CMDU_PRE_TX);
+				int hret = CMDU_HOOK(a, cmdu_get_type(report), cmdu_get_mid(report),
+						     report->origin, report->cdata,
+						     cmdu_size(report), CMDU_PRE_TX);
+
 				if (hret != CMDU_DROP)
 					agent_send_cmdu(a, report);
 				else
@@ -3113,7 +3117,6 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 	struct wifi_radio_element *radio = NULL;
 	list_for_each_entry(radio, &a->radiolist, list) {
 		struct cmdu_buff *resp;
-		uint16_t mid = 0;
 
 		/* a new M1 would invalidate the one awaiting its M2 */
 		if (radio->state == AUTOCFG_ACTIVE && radio->autconfig.m1_frame) {
@@ -3132,7 +3135,8 @@ int handle_ap_autoconfig_renew(void *agent, struct cmdu_buff *rx_cmdu,
 				resp->origin, resp->cdata, cmdu_size(resp),
 				CMDU_PRE_TX);
 		if (ret != CMDU_DROP) {
-			mid = agent_send_cmdu(a, resp);
+			uint16_t mid = agent_send_cmdu(a, resp);
+
 			if (mid) {
 				radio->wsc_mid = mid;
 				trace("assigned radio mid %d %d\n", radio->wsc_mid, mid);
@@ -3661,7 +3665,7 @@ int handle_map_policy_config(void *agent, struct cmdu_buff *cmdu,
 
 	idx = 0;
 	while (idx < TLV_MAXNUM && tv[MAP_POLICY_CONFIG_REQ_BACKHAUL_BSS_CONFIG_IDX][idx]) {
-		uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
+		const uint8_t generic_id[6] = {0xff, 0x0ff, 0xff, 0xff, 0xff, 0xff};
 		struct tlv_bbss_config *p = (struct tlv_bbss_config *)
 			tv[MAP_POLICY_CONFIG_REQ_BACKHAUL_BSS_CONFIG_IDX][idx++]->data;
 
@@ -4160,7 +4164,6 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 	for (i = 0; i < opclass_nr; i++) {
 		struct wifi_radio_opclass_entry *entry;
 		struct wifi_radio_opclass_channel channel = {};
-		struct wifi_radio_opclass_channel *chan;
 		uint8_t id;
 		uint8_t channel_num;
 		uint8_t preference;
@@ -4179,7 +4182,9 @@ int agent_process_channel_pref_tlv(void *agent, struct tlv_channel_pref *p,
 			wifi_opclass_id_set_preferences(&opclass, id, preference);
 		} else {
 			for (j = 0; j < channel_num; j++) {
-				chan = wifi_opclass_find_channel(entry, data[offset]);
+				struct wifi_radio_opclass_channel *chan =
+					wifi_opclass_find_channel(entry, data[offset]);
+
 				if (chan)
 					channel = *chan;
 				channel.channel = data[offset++];
@@ -4647,7 +4652,7 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 		bool steering_mandate, uint8_t num_sta, uint8_t *sta_list,
 		struct sta_error_response  *sta_resp, uint32_t *cnt)
 {
-	uint32_t res = 0;
+	uint32_t res;
 	bool found = false;
 	uint32_t count = 0;
 	int i = 0;
@@ -4814,10 +4819,12 @@ static int agent_request_beacon_metrics(struct agent *a,
 		pos = report;
 		for (i = 0; i < num_report; i++) {
 			struct ap_channel_report *rep = (struct ap_channel_report *)pos;
-			int j, ret = 0;
+			int j;
 
 			/* rep->len equals number_of_channels + 1 (for opclass) */
 			for (j = 0; j < (rep->len - 1); j++) { /* for each channel */
+				int ret;
+
 				dbg("%s: adding bcn req for opclass = %u, channel = %u\n",
 				    __func__, rep->opclass, rep->channel[j]);
 				ret = agent_add_sta_bcn_req(s, ap,
@@ -4910,7 +4917,7 @@ int agent_find_best_bssid_for_sta(struct agent *a, uint8_t *sta, uint8_t *src_bs
 		struct pref_neighbor *best_target)
 {
 	struct wifi_radio_element *re = NULL;
-	int ret = 0;
+	int ret;
 
 	agnt_trace(LOG_STEER, "agent: %s: --->\n", __func__);
 	list_for_each_entry(re, &a->radiolist, list) {
@@ -4962,7 +4969,7 @@ int send_1905_acknowledge(void *agent, uint8_t *origin, uint16_t mid,
 
 static bool is_wildcard_bssid(uint8_t *bssid)
 {
-	uint8_t wildcard[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	const uint8_t wildcard[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 	return !memcmp(bssid, wildcard, 6);
 }
@@ -6943,12 +6950,12 @@ int handle_bsta_mld_config_request(void *agent, struct cmdu_buff *cmdu, struct n
 	if (update_sha256_hash(tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]->data,
 				tlv_length(tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]),
 				a->bsta_mld_cfg_sha256)) {
-		int ret = 0;
+		int rc = 0;
 
-		ret = mlo_process_bsta_mld_config(a,
+		rc = mlo_process_bsta_mld_config(a,
 				tv[BSTA_MLD_CONFIG_REQUEST_BSTA_MLD_CONFIG_IDX][0]->data);
 
-		if (ret) {
+		if (rc) {
 			uint32_t band_all = BAND_2 | BAND_5 | BAND_6;
 
 			bstamld_teardown_band(a, band_all);

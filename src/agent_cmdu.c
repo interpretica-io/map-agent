@@ -47,7 +47,7 @@
 struct cmdu_buff *agent_gen_ap_autoconfig_search(struct agent *a,
 		uint8_t ieee1905band, uint8_t profile)
 {
-	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+	const uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 	struct cmdu_buff *frm = NULL;
 	uint16_t mid = 0;
 	int ret = 0;
@@ -1198,7 +1198,7 @@ struct cmdu_buff *agent_gen_topology_notification(struct agent *agent,
 	uint8_t *bssid = ap->bssid;
 	int ret = 0;
 	uint16_t mid = 0;
-	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+	const uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 
 #if (EASYMESH_VERSION >= 6)
 	if (s->is_affiliated_sta) {
@@ -1796,7 +1796,7 @@ struct cmdu_buff *agent_gen_topology_discovery(struct agent *a, uint8_t *almac,
 {
 	struct cmdu_buff *frm = NULL;
 	uint16_t mid = 0;
-	uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
+	const uint8_t origin[6] = {0x01, 0x80, 0xc2, 0x00, 0x00, 0x13};
 	int ret = 0;
 
 	frm = cmdu_alloc_simple(CMDU_TYPE_TOPOLOGY_DISCOVERY, &mid);

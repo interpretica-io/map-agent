@@ -135,10 +135,10 @@ struct uci_section *config_get_section(struct uci_context *ctx,
 		const char *value)
 {
 	struct uci_element *e;
-	struct uci_section *section;
 
 	/* get the wet iface section */
 	uci_foreach_element(&pkg->sections, e) {
+		struct uci_section *section;
 		const char *c_value;
 
 		section = uci_to_section(e);
@@ -898,7 +898,7 @@ bool config_find_uuid(struct agent_config *cfg, char *buf)
 
 static char *get_separator(char *netdev)
 {
-	char separators[] = { '_', '.', '-', '\0' };
+	const char separators[] = { '_', '.', '-', '\0' };
 	size_t i = 0;
 	char *pos = NULL;
 
@@ -1186,9 +1186,10 @@ struct netif_apcfg *uci_apply_wps_credentials(struct agent_config *cfg, char *if
 
 	do {
 		char buf[512] = {0};
-		uint8_t basemac[6] = {0};
 
 		if (!config_find_uuid(cfg, buf)) {
+			uint8_t basemac[6] = {0};
+
 			chrCmd(buf, sizeof(buf), "/lib/wifi/multiap db_get device.deviceinfo.BaseMACAddress");
 
 			dbg("basemac: %s\n", buf);
@@ -1963,14 +1964,14 @@ struct agent_config_radio *get_agent_config_radio_from_iface(struct agent_config
 							const char *ifname)
 {
 	struct netif_apcfg *apcfg;
-	struct netif_bkcfg *bkcfg;
 	char *device;
 
 	apcfg = get_netif_apcfg_by_name(c, ifname);
 	if (apcfg) {
 		device = (char *)apcfg->device;
 	} else {
-		bkcfg = get_netif_bkcfg_by_name(c, ifname);
+		struct netif_bkcfg *bkcfg = get_netif_bkcfg_by_name(c, ifname);
+
 		if (!bkcfg)
 			return NULL;
 
@@ -3818,7 +3819,7 @@ static int agent_config_get_wifi_device(struct agent_config *a,
 	if (tb[MLO_CAPABLE]) {
 		const char *val = tb[MLO_CAPABLE]->v.string;
 
-		rcfg->mlo_capable &= atoi(val);
+		rcfg->mlo_capable = rcfg->mlo_capable && atoi(val);
 	}
 
 	rcfg->channels_num = 0;
@@ -4197,7 +4198,7 @@ int agent_init_wsc_attributes(struct agent *a)
 		struct uci_section *s = uci_to_section(e);
 
 		if (!strcmp(s->type, "ieee1905")) {
-			uint8_t default_dev_type[8] = { 0x00, 0x06, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01 }; /* default WPS oui */
+			const uint8_t default_dev_type[8] = { 0x00, 0x06, 0x00, 0x50, 0xf2, 0x04, 0x00, 0x01 }; /* default WPS oui */
 			const char *manufacturer, *model_name, *device_name;
 			const char *model_number, *serial_number, *device_type;
 
@@ -4327,13 +4328,14 @@ int agent_config_prepare(struct agent_config *cfg)
 	uci_foreach_element(&pkg->sections, e) {
 		struct uci_section *s = uci_to_section(e);
 		enum wifi_band band = BAND_UNKNOWN;
-		int i = 0;
 
 		const char *wifname = NULL, *wmode = NULL;
 		const char *wdevice = NULL, *wmulti_ap = NULL;
-		int multi_ap;
 
 		if (!(strncmp(s->type, UCI_WLAN_IFACE, strlen(UCI_WLAN_IFACE)))) {
+			int multi_ap;
+			int i;
+
 			wmode = uci_lookup_option_string(ctx, s, "mode");
 			if (!wmode || strcmp(wmode, "ap"))
 				continue;
@@ -4770,14 +4772,14 @@ struct uci_section *config_get_name_section(struct uci_context *ctx,
 	struct uci_package *pkg, const char *type, const char *value)
 {
 	struct uci_element *e;
-	struct uci_section *section;
 	int ret = 0;
 
 	trace("Inside %s\n", __func__);
 
 	/* get the wet iface section */
 	uci_foreach_element(&pkg->sections, e) {
-		section = uci_to_section(e);
+		struct uci_section *section = uci_to_section(e);
+
 		if (strcmp(section->type, type))
 			continue;
 
@@ -4845,13 +4847,13 @@ static int agent_config_get_opclass(struct  wifi_radio_element *radio,
 	struct wifi_radio_opclass_channel chan = {};
 	int opclassid = 0;
 	int pref = 0;
-	int ret = 0;
 
 	trace("Inside %s\n", __func__);
 
 	uci_parse_section(s, opts, NUM_POLICIES, tb);
 
 	if (tb[OP_RADIO]) {
+		int ret;
 		const char *ifname;
 
 		ifname = tb[OP_RADIO]->v.string;

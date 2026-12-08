@@ -2338,7 +2338,7 @@ int agent_fill_steering_policy(struct agent *a,
 	uint8_t mac[6] = {0};
 	uint8_t radio_id[6] = {0};
 	uint8_t *data = (uint8_t *)p;
-	uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	const uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 	struct uci_section *s;
 	bool is_section_found = false;
 
@@ -2663,7 +2663,7 @@ int agent_fill_metric_report_policy(struct agent *a,
 	bool is_section_found = false;
 	uint8_t *data = (uint8_t *)p;
 	struct uci_section *s;
-	uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+	const uint8_t generic_id[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
 
 	uci_foreach_element(&pkg->sections, e) {
 		s = uci_to_section(e);
@@ -3522,19 +3522,19 @@ int agent_gen_assoc_client_tlv(struct agent *a, struct cmdu_buff *frm)
 
 #if 1 /* TODO: replace with stalist when ready for use */
 			{
-				struct netif_ap *ap;
+				struct netif_ap *mld_ap;
 				struct sta *s = NULL;
 				uint8_t *num_sta_ptr;
 				uint16_t num_sta = 0;
 
-				ap = agent_get_ap(a, bss->bssid);
-				if (!ap)
+				mld_ap = agent_get_ap(a, bss->bssid);
+				if (!mld_ap)
 					continue;
 
 				num_sta_ptr = &t->data[offset];
 				offset += 2;
 
-				list_for_each_entry(s, &ap->stalist, list) {
+				list_for_each_entry(s, &mld_ap->stalist, list) {
 					uint16_t conntime = 0;
 
 #if (EASYMESH_VERSION >= 6)

@@ -387,7 +387,7 @@ int wifi_apply_iface_cfg(const char *ifname, const char *encryption,
 int config_del_iface(const char *config, const char *type, const char *ifname);
 struct uci_section *config_add_section(struct uci_context *ctx,
 		struct uci_package *pkg, const char *config, const char *type,
-		const char *key, const char *value, const char *section_name);
+		const char *name, const char *key, const char *value);
 
 bool uci_check_wifi_iface(const char *package_name, const char *ifname,
 		const char *section);

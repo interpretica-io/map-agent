@@ -2152,7 +2152,6 @@ int wifi_ubus_get_station(struct ubus_context *ubus_ctx, struct netif_ap *ap,
 struct get_links_ctx {
 	struct netif_ap *ap;
 	const char *ifname;
-	uint8_t *sta_addr;
 	uint8_t *mld_macaddr;
 	uint8_t *link_macaddr;
 	struct wifi_mlsta *mlsta;
@@ -2310,7 +2309,6 @@ static void wifi_ubus_get_mld_sta_links_cb(struct ubus_request *req, int type,
 			wifi_ubus_get_sta_stats(sta_tb[2], &mlsta->sta[0], &mlsta->sta[0].stats); // TODO: Today assigning per-link is not supported
 	}
 
-	ctx->num = num;
 	ctx->status = 0;
 }
 

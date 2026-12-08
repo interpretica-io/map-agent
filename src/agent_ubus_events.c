@@ -285,7 +285,7 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 	for (i = 0; i < len; i++) {
 		uint8_t *p = frame + i;
 		uint8_t elem_len = 0;
-		uint8_t wfa_oui[4] = {0x50, 0x6f, 0x9a, 0x1b};
+		const uint8_t wfa_oui[4] = {0x50, 0x6f, 0x9a, 0x1b};
 
 		if (*p++ != 0xdd) /* IEEE 802.1 vendor specific element */
 			continue;

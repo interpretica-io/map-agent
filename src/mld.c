@@ -187,6 +187,7 @@ int wifi_process_ml_ie(struct agent *a, struct sta_mld *stamld,
 		uint8_t *mld_caps = &common_info[pos];
 		uint8_t max_simlinks = (mld_caps[0] & 0x0f);
 
+		/* cppcheck-suppress unreadVariable ; keep the parse cursor at the next field */
 		pos += 2;
 		if (max_simlinks >= 1) {
 			stamld->nstr_enabled = false;
@@ -363,7 +364,6 @@ void apmld_parse(struct ubus_request *req, int type,
 
 		blobmsg_for_each_attr(link, tb[4], rem_links) {
 			struct wifi_radio_element *re = NULL;
-			struct wifi7_radio_capabilities *caps;
 			int num_ap = 0;
 			int ret;
 
@@ -397,19 +397,18 @@ void apmld_parse(struct ubus_request *req, int type,
 
 			re = agent_get_radio_with_ifname(a, ap->ifname);
 			if (re) {
-				caps = &re->wifi7_caps;
-				if (caps) {
-					/* TODO: revisit: */
-					/* Enable based on capabilities */
-					if (caps->ap_str_support)
-						mld->ap_str_enabled = true;
-					if (caps->ap_nstr_support)
-						mld->ap_nstr_enabled = true;
-					if (caps->ap_emlsr_support)
-						mld->ap_emlsr_enabled = true;
-					if (caps->ap_emlmr_support)
-						mld->ap_emlmr_enabled = true;
-				}
+				const struct wifi7_radio_capabilities *caps = &re->wifi7_caps;
+
+				/* TODO: revisit: */
+				/* Enable based on capabilities */
+				if (caps->ap_str_support)
+					mld->ap_str_enabled = true;
+				if (caps->ap_nstr_support)
+					mld->ap_nstr_enabled = true;
+				if (caps->ap_emlsr_support)
+					mld->ap_emlsr_enabled = true;
+				if (caps->ap_emlmr_support)
+					mld->ap_emlmr_enabled = true;
 			}
 			break;
 		}
