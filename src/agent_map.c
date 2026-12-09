@@ -83,6 +83,7 @@
 struct timespec;
 
 #define BSTA_STEER_TIMEOUT 20
+#define BSTA_STEER_RESP_RESEND_NUM 3
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
@@ -7238,6 +7239,8 @@ static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
 			return CMDU_1905_ACK;
 		case CMDU_BACKHAUL_STEER_REQUEST:
 			return CMDU_BACKHAUL_STEER_RESPONSE;
+		case CMDU_BACKHAUL_STEER_RESPONSE:
+			return CMDU_1905_ACK;
 		case CMDU_CHANNEL_SCAN_REQUEST:
 			return CMDU_CHANNEL_SCAN_REPORT;
 		case CMDU_CAC_REQUEST:
@@ -7267,6 +7270,16 @@ static inline uint16_t a_cmdu_expect_response(uint16_t req_type)
 	}
 
 	return CMDU_TYPE_NONE;
+}
+
+static int agent_cmdu_resend_num(struct agent *a, uint16_t type)
+{
+	switch (type) {
+	case CMDU_BACKHAUL_STEER_RESPONSE:
+		return max(a->cfg.resend_num, BSTA_STEER_RESP_RESEND_NUM);
+	default:
+		return a->cfg.resend_num;
+	}
 }
 
 static uint16_t agent_cmdu_expect_response(struct agent *a, uint16_t req_type)
@@ -7364,7 +7377,7 @@ uint16_t agent_send_cmdu(struct agent *a, struct cmdu_buff *cmdu)
 	uint16_t resp_type;
 	int ret;
 	void *cookie = NULL;
-	const int resend_num = a->cfg.resend_num;
+	const int resend_num = agent_cmdu_resend_num(a, cmdu_get_type(cmdu));
 	uint16_t msgid, old_mid;
 
 	trace("%s: ---> cmdu = %04x to "MACFMT" \n", __func__,
