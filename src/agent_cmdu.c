@@ -656,20 +656,21 @@ out:
 }
 
 struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
-		uint8_t *sta, int frame_len, uint8_t *frame_body)
+		uint8_t *sta, uint8_t *frame_body, int frame_body_len)
 {
-	int ret;
 	struct cmdu_buff *cmdu;
-	uint16_t mid = 0;
+	int ret;
 
-	if (!sta && !frame_body)
+	if (!sta || !frame_body || frame_body_len <= 0)
 		return NULL;
 
-	cmdu = cmdu_alloc_simple(CMDU_TUNNELED, &mid);
+	/* Source Info (6) + Tunneled msg type (1) + Tunneled + EOM TLVs */
+	cmdu = cmdu_alloc_frame(6 + 1 + frame_body_len + 4 * TLV_HLEN);
 	if (!cmdu) {
 		err("%s: -ENOMEM\n", __func__);
 		return NULL;
 	}
+	cmdu_set_type(cmdu, CMDU_TUNNELED);
 
 	memcpy(cmdu->origin, a->cntlr_almac, 6);
 
@@ -684,17 +685,15 @@ struct cmdu_buff *agent_gen_tunneled_msg(struct agent *a, uint8_t protocol,
 		goto error;
 
 	/* Tunneled TLV */
-	ret = agent_gen_tunneled(a, cmdu, frame_len, frame_body);
+	ret = agent_gen_tunneled(a, cmdu, frame_body, frame_body_len);
 	if (ret)
 		goto error;
 
 	cmdu_put_eom(cmdu);
-
 	return cmdu;
 
 error:
 	cmdu_free(cmdu);
-
 	return NULL;
 }
 

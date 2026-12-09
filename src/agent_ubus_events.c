@@ -342,109 +342,6 @@ static uint16_t wifi_process_pvid_assoc_frame(struct agent *a, uint8_t *frame,
 	return pvid;
 }
 
-static void check_protocol(const char *framestr, uint8_t *protocol)
-{
-	uint8_t *frame;
-	uint8_t category;
-	uint8_t action;
-	int offset = 0;
-	int len;
-
-	len = strlen(framestr);
-	len = len / 2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return;
-
-	if (!strtob((char *)framestr, len, frame)) /* cppcheck-suppress cert-EXP05-C */
-		goto out;
-
-	if (len < 26)
-		goto out;
-
-	/* 2: frame control,
-	 * 2: duration,
-	 * 6: destination addr,
-	 * 6: source addr,
-	 * 6: bssid,
-	 * 2: seq control
-	 */
-	offset = 2 + 2 + 6 + 6 + 6 + 2;
-	memcpy(&category, frame + offset, 1);
-	memcpy(&action, frame + offset + 1, 1);
-
-	if (category == 0x0a) {
-		if (action == 0x06)
-			*protocol = 0x02;
-		else if (action == 0x1a)
-			*protocol = 0x03;
-	}
-
-	/* TODO:check the action frame category &
-	 * type for ANQP.
-	 */
-
-out:
-	free(frame);
-}
-
-static int get_frame_type(struct agent *a, struct json_object *frameobj)
-{
-	const char *framestr;
-	int frame_type = -1;
-
-	framestr = json_object_to_json_string(frameobj);
-	if (!framestr)
-		return -1;
-
-	if (strstr(framestr, "reassoc"))
-		frame_type = WIFI_FRAME_REASSOC_REQ;
-	else if (strstr(framestr, "assoc"))
-		frame_type = WIFI_FRAME_ASSOC_REQ;
-	else if (strstr(framestr, "action"))
-		frame_type = WIFI_FRAME_ACTION;
-
-	return frame_type;
-}
-
-static int wifi_parse_all_frame(struct agent *a, const char *ifname,
-		struct json_object *frameobj)
-{
-	trace("%s\n", __func__);
-	const char *framestr;
-	int stype;
-	uint8_t protocol = 0xff;
-
-	stype = get_frame_type(a, frameobj);
-	if (stype == -1)
-		return -1;
-
-	switch (stype) {
-	case WIFI_FRAME_REASSOC_REQ:
-		protocol = 0x01;
-		framestr = json_get_string(frameobj, "reassoc");
-		break;
-	case WIFI_FRAME_ASSOC_REQ:
-		protocol = 0x00;
-		framestr = json_get_string(frameobj, "assoc");
-		break;
-	case WIFI_FRAME_ACTION:
-		framestr = json_get_string(frameobj, "action");
-		check_protocol(framestr, &protocol);
-		break;
-	default:
-		framestr = NULL;
-		break;
-	}
-
-	if (!framestr)
-		return -1;
-
-	prepare_tunneled_message((void *)a, ifname, protocol, framestr);
-
-	return 0;
-}
-
 static int wifi_send_sta_report(struct agent *a, const char *ifname,
 		uint8_t *macaddr, uint32_t status, uint8_t *bssid)
 {
@@ -462,66 +359,42 @@ static int wifi_send_sta_report(struct agent *a, const char *ifname,
 	return ret;
 }
 
-static int wifi_parse_assoc_frame(struct agent *a, struct json_object *frameobj)
+static void wifi_store_assoc_frame(struct agent *a, uint8_t *macaddr,
+				   uint8_t *frame, int len)
 {
 	struct wifi_assoc_frame *new, *old;
 	struct sta *s;
-	const char *framestr, *macaddr;
-	int len;
-	uint8_t *frame;
-
-	trace("%s: parsing wifi frame\n", __func__);
-
-	macaddr = json_get_string(frameobj, "macaddr");
-	if (!macaddr)
-		return -1;
-
-	framestr = json_get_string(frameobj, "raw");
-	if (!framestr)
-		return -1;
-
-	len = strlen(framestr);
-	len = len / 2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
-
-	if (!strtob((char *)framestr, len, frame)) /* cppcheck-suppress cert-EXP05-C */
-		goto out_frame;
 
 	new = calloc(1, sizeof(*new));
-	if (!new)
-		goto out_frame;
+	if (!new) {
+		free(frame);
+		return;
+	}
 
+	memcpy(new->macaddr, macaddr, 6);
 	new->frame = frame;
-	hwaddr_aton(macaddr, new->macaddr);
 	new->len = len;
 
 	/* if frame for client exists in list, replace it */
-	old = wifi_get_frame(a, new->macaddr);
+	old = wifi_get_frame(a, macaddr);
 	if (old) {
 		list_del(&old->list);
 		free(old->frame);
 		free(old);
 	}
 
-	/* if sta exists attach to sta directly and exit*/
-	s = agent_get_sta(a, new->macaddr);
+	/* if sta exists attach to sta directly */
+	s = agent_get_sta(a, macaddr);
 	if (s) {
 		if (s->assoc_frame) {
 			free(s->assoc_frame->frame);
 			free(s->assoc_frame);
 		}
 		s->assoc_frame = new;
-		return 0;
+		return;
 	}
 
 	list_add(&new->list, &a->framelist);
-
-	return 0;
-out_frame:
-	free(frame);
-	return -1;
 }
 
 struct netif_bk *agent_get_netif_bk_with_channel(struct agent *a,
@@ -1008,8 +881,8 @@ static void process_sta_action_evt(struct agent *a,
 	char mac_str[18] = {0};
 	uint8_t macaddr[6] = {0};
 	char *framestr;
-	uint8_t *frame;
-	int framelen = 0;
+	uint8_t *frame_body;
+	int frame_body_len = 0;
 
 	blobmsg_parse(data_attr, ARRAY_SIZE(data_attr), data,
 			blobmsg_data(frm_data), blobmsg_data_len(frm_data));
@@ -1024,45 +897,27 @@ static void process_sta_action_evt(struct agent *a,
 
 	framestr = (char *)blobmsg_data(data[1]);
 
-	framelen = strlen(framestr);
-	framelen = framelen / 2;
-	frame = calloc(framelen, sizeof(uint8_t));
-	if (!frame)
+	frame_body_len = strlen(framestr);
+	frame_body_len = frame_body_len / 2;
+	frame_body = calloc(frame_body_len, sizeof(uint8_t));
+	if (!frame_body)
 		return;
 
-	if (!strtob(framestr, framelen, frame)) {
-		free(frame);
+	if (!strtob(framestr, frame_body_len, frame_body)) {
+		free(frame_body);
 		return;
 	}
 
-	if (frame && frame[0] == 0x4 && frame[1] == 0x9 &&
-	    !memcmp(&frame[2], "\xb4\x56\xfa", 3)) {
+	if (frame_body_len > 5 &&
+	    frame_body[0] == WIFI_ACTION_PUBLIC &&
+	    frame_body[1] == 0x9 && /* Vendor Specific */
+	    !memcmp(&frame_body[2], "\xb4\x56\xfa", 3)) {
 		/* Public action frame with IOPSYS OUI */
-		struct cmdu_buff *cmdu;
-		uint8_t protocol = frame[5];
-		int ret;
-
-		cmdu = agent_gen_tunneled_msg(a, protocol, macaddr,
-				framelen, frame);
-		if (!cmdu) {
-			free(frame);
-			return;
-		}
-
-		ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
-				cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
-				CMDU_PRE_TX);
-		if (ret != CMDU_DROP) {
-			agent_send_cmdu(a, cmdu);
-		} else {
-			warn("[%s]: cmdu 0x%04X dropped by extension before Tx\n",
-			__func__, cmdu_get_type(cmdu));
-		}
-
-		cmdu_free(cmdu);
+		agent_send_tunneled_msg(a, frame_body[5], macaddr,
+					frame_body, frame_body_len);
 	}
 
-	free(frame);
+	free(frame_body);
 }
 
 static void process_sta_assoc_evt(struct agent *a,
@@ -1074,8 +929,11 @@ static void process_sta_assoc_evt(struct agent *a,
 		[1] = { .name = "raw", .type = BLOBMSG_TYPE_STRING },
 		[2] = { .name = "bssid", .type = BLOBMSG_TYPE_STRING },
 	};
-#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 	uint8_t macaddr[6] = {0};
+	char *framestr;
+	uint8_t *frame;
+	int len;
+#ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 	uint8_t bssid[6] = {0};
 	struct netif_ap *ap;
 	struct sta *s;
@@ -1087,23 +945,26 @@ static void process_sta_assoc_evt(struct agent *a,
 	if (!data[0] || !data[1])
 		return;
 
+	if (!hwaddr_aton(blobmsg_get_string(data[0]), macaddr))
+		return;
+
+	/* 'raw' holds the (re)assoc request frame body (no 802.11 header) */
+	framestr = blobmsg_get_string(data[1]);
+	len = strlen(framestr) / 2;
+	if (!len)
+		return;
+
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return;
+
+	if (!strtob(framestr, len, frame)) {
+		free(frame);
+		return;
+	}
+
 	if (agent_get_bsta_by_ifname(a, ifname)) {
-		char *framestr;
-		uint8_t *frame;
 		uint16_t pvid;
-		int len;
-
-		framestr = (char *)blobmsg_data(data[1]);
-
-		len = strlen(framestr) / 2;
-		frame = calloc(len, sizeof(uint8_t));
-		if (!frame)
-			return;
-
-		if (!strtob(framestr, len, frame)) {
-			free(frame);
-			return;
-		}
 
 		pvid = wifi_process_pvid_assoc_frame(a, frame, len);
 		if (a->pvid != pvid && pvid > 0) {
@@ -1115,15 +976,13 @@ static void process_sta_assoc_evt(struct agent *a,
 			 */
 			agent_clear_traffic_sep(a);
 		}
-
-		free(frame);
 	}
+
+	/* keeps the frame for the Client Capability Report */
+	wifi_store_assoc_frame(a, macaddr, frame, len);
 
 #ifdef UNAUTHORIZED_STA_IN_ASSOCLIST
 	if (!data[2])
-		return;
-
-	if (!hwaddr_aton(blobmsg_get_string(data[0]), macaddr))
 		return;
 
 	if (!hwaddr_aton(blobmsg_get_string(data[2]), bssid))
@@ -1142,41 +1001,6 @@ static void process_sta_assoc_evt(struct agent *a,
 				   0x00 /* success */);
 #endif
 }
-
-static void process_sta_assoc_frm(struct agent *a,
-		char *ifname, struct blob_attr *msg)
-{
-	trace("%s: ------------>\n", __func__);
-
-	struct json_object *jmsg, *data;
-	char *str;
-
-	str = blobmsg_format_json(msg, true);
-	if (!str)
-		return;
-
-	jmsg = json_tokener_parse(str);
-	if (!jmsg)
-		goto out_str;
-
-	if (!json_object_is_type(jmsg, json_type_object))
-		goto out_json;
-
-	json_object_object_get_ex(jmsg, "data", &data);
-	if (!data)
-		goto out_json;
-
-	wifi_parse_assoc_frame(a, data);
-
-	/* parse (re-)assoc message */
-	wifi_parse_all_frame(a, ifname, data);
-
-out_json:
-	json_object_put(jmsg);
-out_str:
-	free(str);
-}
-
 
 static void process_sta_assoc_failure_evt(struct agent *a,
 		char *ifname, struct blob_attr *frm_data)
@@ -1314,7 +1138,6 @@ static void wifi_sta_event_handler(void *c, struct blob_attr *msg)
 		process_sta_action_evt(a, ifname, tb[2]);
 	else if (!strcmp(event, "assoc") || !strcmp(event, "reassoc")) {
 		process_sta_assoc_evt(a, ifname, tb[2]);
-		process_sta_assoc_frm(a, ifname, msg);
 	} else if (!strcmp(event, "assoc-failure"))
 		process_sta_assoc_failure_evt(a, ifname, tb[2]);
 #ifdef EASYMESH_VENDOR_EXT
@@ -1333,97 +1156,165 @@ static void apply_iface_assocation_mode(struct agent *a, const char *ifname)
 	}
 }
 
-static int wifi_process_action_frame(struct agent *a, const char *framestr)
+static void wifi_process_rrm_report(struct agent *a, uint8_t *sta,
+				    uint8_t *body, int len)
 {
-	trace("%s\n", __func__);
+	uint8_t *tags = body + 3;	/* category, action, dialog token */
+	int tags_len = len - 3;
+	struct sta *s;
+	int count = 0;
+	int pos = 0;
 
-	int len;
-	uint8_t *frame;
+	if (len < 3 || body[0] != WIFI_ACTION_RADIO_MEASUREMENT ||
+	    body[1] != WIFI_RRM_RADIO_MEASUREMENT_REPORT)
+		return;
 
-	if (!framestr)
-		return -1;
+	s = agent_get_sta(a, sta);
+	if (!s)
+		return;
 
-	len = strlen(framestr);
-	len = len / 2; /* octets */
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
+	s->supports_bcnreport = true;
 
-	if (!strtob((char *)framestr, len, frame)) /* cppcheck-suppress cert-EXP05-C */
-		goto out_frame;
-
-	if (frame) {
-		struct action_frame_container *frame_ptr;
-		struct sta *s;
-
-		frame_ptr = (struct action_frame_container *) frame;
-
-		s = agent_get_sta(a, frame_ptr->src);
-		if (!s)
-			goto out_frame;
-
-		trace("%s: Action Frame belongs to category %d\n",
-				__func__, frame_ptr->category_code);
-
-		if (frame_ptr->category_code == WIFI_ACTION_RADIO_MEASUREMENT) {
-			if (frame_ptr->u.rrm.action_code == WIFI_RRM_RADIO_MEASUREMENT_REPORT) {
-				uint16_t head_len = frame_ptr->u.rrm.tags - frame;
-				uint16_t tags_len = len - head_len;
-				uint16_t pos = 0;
-				int count = 0;
-
-				if (!s->supports_bcnreport)
-					s->supports_bcnreport = true;
-
-				/* Count action frame elements (Measurement Reports) */
-				while (pos < tags_len) {
-					if (frame_ptr->u.rrm.tags[pos] != 0x27) /* EID 39 - Meas Report */
-						warn("%s: Measurement report frame contains unsupported" \
-							 "Element ID\n", __func__);
-					/* +2 for tag_no & tag_len */
-					pos += (frame_ptr->u.rrm.tags[pos+1] + 2);
-					count++;
-				}
-
-				trace("%s: sending beacon metrics response to the cntlr\n",
-						__func__);
-
-				send_beacon_metrics_response(a, frame_ptr->src,
-						count, frame_ptr->u.rrm.tags, tags_len);
-			} else {
-				trace("%s: Action Frame is not a Radio Measurement Response\n",
-					__func__);
-			}
-		}
+	/* Count action frame elements (Measurement Reports) */
+	while (pos + 2 <= tags_len) {
+		if (tags[pos] != 0x27) /* EID 39 - Meas Report */
+			warn("%s: Measurement report frame contains unsupported " \
+			     "Element ID\n", __func__);
+		/* +2 for tag_no & tag_len */
+		pos += tags[pos + 1] + 2;
+		count++;
 	}
 
-	free(frame);
-	return 0;
-out_frame:
-	free(frame);
+	trace("%s: sending beacon metrics response to the cntlr\n", __func__);
+	send_beacon_metrics_response(a, sta, count, tags, tags_len);
+}
+
+static int wifi_action_tunneled_type(struct agent *a, uint8_t *sta,
+				     uint8_t *body, int len)
+{
+	if (len < 2)
+		return -1;
+
+	switch (body[0]) {
+	case WIFI_ACTION_WNM:
+		/* only from an associated STA */
+		if (!agent_get_sta(a, sta))
+			return -1;
+
+		if (body[1] == WIFI_WNM_BTM_QUERY)
+			return TUN_MSG_BTM_QUERY;
+		if (body[1] == WIFI_WNM_NOTIFICATION_REQUEST)
+			return TUN_MSG_WNM_REQ;
+		break;
+	default:
+		break;
+	}
+
 	return -1;
 }
 
-static int wifi_process_rx_frame(struct agent *a, struct json_object *frameobj)
+static int wifi_mgmt_hdrlen(const uint8_t *frame)
 {
-	trace("%s\n", __func__);
-	int stype;
+	/* 24 octets, +4 when '+HTC' is set. Frame Control is sent LSB first,
+	 * so +HTC (B15) is 0x80 of frame[1].
+	 */
+	return (frame[1] & 0x80) ? 28 : 24;
+}
 
-	stype = get_frame_type(a, frameobj);
-	if (stype == -1)
-		return -1;
+static uint8_t *wifi_tunneled_sta_macaddr(struct agent *a, int type,
+					  uint8_t *sta, uint8_t *body, int len)
+{
+#if (EASYMESH_VERSION >= 6)
+	struct sta *s;
 
-	if (stype == WIFI_FRAME_ACTION) {
-		const char *framestr = json_get_string(frameobj, "action");
+	if (type == TUN_MSG_ASSOC_REQ || type == TUN_MSG_REASSOC_REQ) {
+		/* skip the fixed fields before the IEs */
+		int off = (type == TUN_MSG_ASSOC_REQ) ? 4 : 10;
+		uint8_t *ml;
 
+		if (len <= off)
+			return sta;
+
+		/* ID, len, ext ID, ML control(2), info len, MLD addr */
+		ml = wifi_find_ie_ext(body + off, len - off, IE_EXT_ML);
+		if (ml && ml[1] >= 10 && (ml[3] & 0x7) == 0)
+			return ml + 6;
+
+		return sta;
+	}
+
+	s = agent_get_sta(a, sta);
+	if (s && s->is_affiliated_sta)
+		return s->mld_macaddr;
+#endif
+	return sta;
+}
+
+static void wifi_process_rx_frame(struct agent *a, struct json_object *data)
+{
+	static const struct {
+		const char *key;
+		int type;	/* tunneled msg type, -1: action frame */
+	} frames[] = {
+		{ "assoc", TUN_MSG_ASSOC_REQ },
+		{ "reassoc", TUN_MSG_REASSOC_REQ },
+		{ "action", -1 },
+	};
+	const char *framestr = NULL;
+	uint8_t *frame, *frame_body, *sta;
+	int len, hdrlen, frame_body_len;
+	int type = -1;
+	size_t i;
+
+	for (i = 0; i < ARRAY_SIZE(frames); i++) {
+		framestr = json_get_string(data, frames[i].key);
 		if (framestr) {
-			dbg("%s: processing action frame %s\n",
-					__func__, framestr);
-			return wifi_process_action_frame(a, framestr);
+			type = frames[i].type;
+			break;
 		}
 	}
 
-	return -1;
+	if (!framestr)
+		return;
+
+	/* two hex characters per octet */
+	len = strlen(framestr) / 2;
+
+	/* Management frame header: FC(2) Duration(2) DA(6) SA(6) BSSID(6) SeqCtl(2) = 24,
+	 * + HT Control(4) when '+HTC' is set. At least 24 octets are needed.
+	 */
+	if (len < 24)
+		return;
+
+	frame = calloc(len, sizeof(uint8_t));
+	if (!frame)
+		return;
+
+	if (!strtob((char *)framestr, len, frame)) /* cppcheck-suppress cert-EXP05-C */
+		goto out;
+
+	hdrlen = wifi_mgmt_hdrlen(frame);
+	if (len <= hdrlen)
+		goto out;
+
+	sta = frame + 10;	/* addr2: SA */
+	frame_body = frame + hdrlen;
+	frame_body_len = len - hdrlen;
+
+	if (type < 0) {
+		wifi_process_rrm_report(a, sta, frame_body, frame_body_len);
+		type = wifi_action_tunneled_type(a, sta, frame_body, frame_body_len);
+		if (type < 0)
+			goto out;
+	}
+
+	sta = wifi_tunneled_sta_macaddr(a, type, sta, frame_body, frame_body_len);
+	dbg("%s: tunneling frame type %d from " MACFMT "\n",
+	    __func__, type, MAC2STR(sta));
+	agent_send_tunneled_msg(a, type, sta, frame_body, frame_body_len);
+
+out:
+	free(frame);
 }
 
 static void wifi_iface_event_handler(void *c, struct blob_attr *msg)

@@ -170,24 +170,6 @@ struct unassoc_sta_metric {
 	} sta[MAX_UNASSOC_STAMACS];
 };
 
-struct action_frame_container {
-	uint8_t frame_control[2];
-	uint8_t duration[2];
-	uint8_t dst[6];
-	uint8_t src[6];
-	uint8_t bssid[6];
-	uint8_t seq_num[2];
-	uint8_t category_code;
-	union {
-		/* Category 05: Radio measurement*/
-		struct {
-			uint8_t action_code;
-			uint8_t dialog_token;
-			uint8_t tags[];
-		} __attribute__((packed)) rrm;
-	} u;
-} __attribute__((packed));
-
 struct sta_error_response {
 	uint8_t sta_mac[6];
 	uint8_t response;
@@ -1033,8 +1015,8 @@ bool agent_sta_supports_bcn_report(struct agent *a, struct netif_ap *ap,
 				   struct sta *s);
 struct netif_ap *agent_get_ap_with_sta(struct agent *a, uint8_t *sta);
 struct wifi_radio_element *agent_get_radio_with_ifname(struct agent *a, char *ifname);
-int prepare_tunneled_message(void *agent, const char *ifname,
-		uint8_t protocol, const char *framestr);
+int agent_send_tunneled_msg(struct agent *a, uint8_t protocol,
+		uint8_t *sta, uint8_t *frame_body, int frame_body_len);
 bool agent_may_enable_fhs(struct agent *a);
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add);
 struct wifi_assoc_frame *wifi_get_frame(struct agent *a, uint8_t *macaddr);

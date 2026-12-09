@@ -6268,55 +6268,15 @@ int handle_error_response(void *agent, struct cmdu_buff *cmdu, struct node *n)
 	return 0;
 }
 
-int prepare_tunneled_message(void *agent, const char *ifname,
-		uint8_t protocol, const char *framestr)
+int agent_send_tunneled_msg(struct agent *a, uint8_t protocol,
+		uint8_t *sta, uint8_t *frame_body, int frame_body_len)
 {
-	trace("%s: --->\n", __func__);
-	struct agent *a = (struct agent *)agent;
 	struct cmdu_buff *cmdu;
-	struct netif_ap *ap;
-	uint8_t *frame;
-	uint8_t sta_mac[6] = { 0 };
-	uint8_t bss_mac[6] = { 0 };
-	int len;
-	int index;
 	int ret;
 
-	if (!framestr)
-		return -1;
-
-	/* check protocol type;
-	 * 0x00: association req
-	 * 0x01: re-association req
-	 * 0x02: BTM query
-	 * 0x03: WNM req
-	 * 0x04: ANQP req
-	 */
-	if (protocol > 0x04)
-		return -1;
-
-	len = strlen(framestr);
-	len = len / 2;
-	frame = calloc(len, sizeof(uint8_t));
-	if (!frame)
-		return -1;
-
-	if (len < (2 + 2 + 6 + 6 + 6))
-		goto error;
-
-	if (!strtob((char *)framestr, len, frame))
-		goto error;
-
-	index = 2 + 2 + 6;	/* sta mac index */
-	memcpy(sta_mac, frame + index, 6);
-
-	index  = 2 + 2 + 6 + 6; /* bssid index */
-	memcpy(bss_mac, frame + index, 6);
-
-	cmdu = agent_gen_tunneled_msg(a, protocol, sta_mac,
-			len, frame);
+	cmdu = agent_gen_tunneled_msg(a, protocol, sta, frame_body, frame_body_len);
 	if (!cmdu)
-		goto error;
+		return -1;
 
 	ret = CMDU_HOOK(a, cmdu_get_type(cmdu), cmdu_get_mid(cmdu),
 			cmdu->origin, cmdu->cdata, cmdu_size(cmdu),
@@ -6329,34 +6289,7 @@ int prepare_tunneled_message(void *agent, const char *ifname,
 	}
 
 	cmdu_free(cmdu);
-	free(frame);
-
-	/* in case of BTM message type,
-	 * generate BTM request to the STA
-	 */
-	if (protocol == 0x02) {
-		ap = agent_get_ap_by_ifname(a, ifname);
-		if (ap) {
-			struct nbr pref;
-			uint8_t steer_req_mode = 0;
-
-			/* Inform client of imminent disassociation */
-			steer_req_mode |= STEER_REQUEST_BTM_DISASSOC_IMM;
-			/* Inform client of Abridged field */
-			steer_req_mode |= STEER_REQUEST_BTM_ABRIDGED;
-
-			memcpy(pref.bssid, bss_mac, 6);
-			agent_request_btm(a, sta_mac, ap, &pref, 0,
-					  steer_req_mode, 0);
-		}
-	}
-
 	return 0;
-
-error:
-	free(frame);
-
-	return -1;
 }
 
 int handle_backhaul_sta_caps_query(void *agent, struct cmdu_buff *cmdu,
@@ -7242,76 +7175,6 @@ static const map_cmdu_handler_t agent_mapftable[CMDU_TYPE_MAP_NUM] = {
 	[0x4c] = handle_bss_config_extended_request,
 #endif
 #endif
-};
-
-
-const char *tlv_friendlyname[] = {
-	"supported_service",
-	"searched_service",
-	"ap_radio_id",
-	"ap_oper_bss",
-	"assoc_clients",
-	"ap_caps",
-	"ap_radio_basic_caps",
-	"ap_caps_ht",
-	"ap_caps_vht",
-	"ap_caps_he",
-	"steer_policy",
-	"metric_report_policy",
-	"channel_preference",
-	"radio_oper_restriction",
-	"tx_power_limit",
-	"channel_sel_response",
-	"oper_channel_report",
-	"sta_info",
-	"sta_caps_report",
-	"sta_assoc_event",
-	"ap_metric_query",
-	"ap_metrics",
-	"sta_macaddr",
-	"sta_link_metrics",
-	"unassoc_sta_link_metrics_query",
-	"unassoc_sta_link_metrics_response",
-	"beacon_metrics_query",
-	"beacon_metrics_response",
-	"steer_request",
-	"steer_btm_report",
-	"sta_assoc_control",
-	"backhaul_steer_request",
-	"backhaul_steer_response",
-	"hld",
-	"assoc_sta_stats",
-	"error_code",
-	"channel_scan_report_policy",
-	"channel_scan_caps",
-	"channel_scan_request",
-	"channel_scan_result",
-	"timestamp",
-	"cac_request",
-	"cac_stop",
-	"cac_done_report",
-	"cac_status_report",
-	"cac_caps",
-	"map_profile",
-	"profile2_ap_caps",
-	"default_8021q",
-	"traffic_separation_policy",
-	"profile2_error_code",
-	"ap_radio_caps_advanced",
-	"assoc_status_notification",
-	"source_info",
-	"tunneled_message",
-	"tunneled",
-	"profile2_steer_request",
-	"unsuccessful_assoc_policy",
-	"metric_collection_int",
-	"radio_metrics",
-	"ap_metrics_ext",
-	"assoc_sta_link_metrics_ext",
-	"status_code",
-	"reason_code",
-	"backhaul_sta_radio_caps",
-	"backhaul_bss_config",
 };
 
 

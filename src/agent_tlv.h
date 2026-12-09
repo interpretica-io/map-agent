@@ -125,7 +125,7 @@ int agent_gen_source_info(struct agent *a,
 int agent_gen_tunnel_msg_type(struct agent *a,
 		struct cmdu_buff *frm, uint8_t protocol);
 int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
-		int frame_len, uint8_t *frame_body);
+		uint8_t *frame_body, int frame_body_len);
 struct tlv_vendor_specific *agent_gen_vendor_specific_tlv(struct agent *a, uint8_t depth);
 
 int agent_gen_timestamp_tlv(struct agent *agent, struct cmdu_buff *frm);

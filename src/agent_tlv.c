@@ -2133,7 +2133,7 @@ int agent_gen_source_info(struct agent *a,
 	if (!mac)
 		return -1;
 
-	t = cmdu_reserve_tlv(frm, 20);
+	t = cmdu_reserve_tlv(frm, sizeof(*data));
 	if (!t)
 		return -1;
 
@@ -2159,7 +2159,7 @@ int agent_gen_tunnel_msg_type(struct agent *a,
 	struct tlv *t;
 	struct tlv_tunnel_msg_type *data;
 
-	t = cmdu_reserve_tlv(frm, 20);
+	t = cmdu_reserve_tlv(frm, sizeof(*data));
 	if (!t)
 		return -1;
 
@@ -2179,24 +2179,24 @@ int agent_gen_tunnel_msg_type(struct agent *a,
 }
 
 int agent_gen_tunneled(struct agent *a, struct cmdu_buff *frm,
-		int frame_len, uint8_t *frame_body)
+		uint8_t *frame_body, int frame_body_len)
 {
 	int ret;
 	struct tlv *t;
 	struct tlv_tunneled *data;
 
-	if ((!frame_body) || (frame_len <= 0))
+	if ((!frame_body) || (frame_body_len <= 0))
 		return -1;
 
-	t = cmdu_reserve_tlv(frm, 1024);
+	t = cmdu_reserve_tlv(frm, frame_body_len);
 	if (!t)
 		return -1;
 
 	t->type = MAP_TLV_TUNNELED;
-	t->len = frame_len;
+	t->len = frame_body_len;
 	data = (struct tlv_tunneled *) t->data;
 
-	memcpy(data->frame, frame_body, frame_len);
+	memcpy(data->frame, frame_body, frame_body_len);
 
 	ret = cmdu_put_tlv(frm, t);
 	if (ret) {
