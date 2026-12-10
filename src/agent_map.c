@@ -2689,6 +2689,22 @@ static void agent_process_rsn_parameters_config(struct agent *a,
 }
 #endif
 
+static bool agent_radio_aps_pending(struct agent *a,
+				    struct wifi_radio_element *re)
+{
+	struct netif_apcfg *apcfg = NULL;
+
+	if (!list_empty(&re->aplist))
+		return false;
+
+	list_for_each_entry(apcfg, &a->cfg.aplist, list) {
+		if (!strncmp(apcfg->device, re->name, sizeof(apcfg->device)))
+			return true;
+	}
+
+	return false;
+}
+
 int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 			     struct node *n)
 {
@@ -2738,6 +2754,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
 		return -1;
 
 	agnt_dbg(LOG_APCFG, "%s: found radio = %s\n", __func__, radio->name);
+
+	/* APs not loaded yet: M2 would not reuse them, retry on next search */
+	if (agent_radio_aps_pending(a, radio)) {
+		agnt_dbg(LOG_APCFG, "%s: %s interfaces not ready, drop M2\n",
+			 __func__, radio->name);
+		return -1;
+	}
 
 	if (!memcmp(new_sha256, radio->autconfig.sha256, SHA256_LENGTH))
 		autoconfig_gen_radio_hash_from_uci(radio);
