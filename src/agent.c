@@ -2675,6 +2675,9 @@ void wifi_bsta_connect(struct agent *a, struct netif_bk *bk,
 	dynbh_update_bk_connect_t(a, bk);
 	bk->connected = true;
 	a->connected = true;
+#ifdef BACKHAUL_MONITOR
+	agent_backhaul_monitor_link_changed(a);
+#endif
 }
 
 static void sync_neighbor_lists(struct netif_ap *ap)

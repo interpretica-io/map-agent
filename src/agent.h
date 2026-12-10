@@ -896,6 +896,7 @@ struct agent {
 #ifdef BACKHAUL_MONITOR
 	uint64_t dhcp_renew_uptime;
 	uint64_t cntlr_ipv4_uptime;
+	uint64_t backhaul_monitor_recover_time;
 #endif
 	bool dynbh_radar_attempt;
 	bool connected;

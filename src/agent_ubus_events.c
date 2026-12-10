@@ -1846,6 +1846,9 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 		if (bk->connected) {
 			dynbh_update_bk_disconnect_t(a, bk);
 			bk->connected = false;
+#ifdef BACKHAUL_MONITOR
+			agent_backhaul_monitor_link_changed(a);
+#endif
 
 #if (EASYMESH_VERSION >= 6)
 			if (bk->is_affiliated_sta && !a->cfg.physical_mld && a->bstamld) {

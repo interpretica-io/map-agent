@@ -33,6 +33,7 @@ struct bh_mon_ping_ctx {
 void agent_backhaul_monitor_cb(atimer_t *t);
 void agent_backhaul_monitor_init(struct agent *a);
 void agent_backhaul_monitor_stop(struct agent *a);
+void agent_backhaul_monitor_link_changed(struct agent *a);
 #endif
 
 #endif /* BACKHAUL_MONITOR_H */

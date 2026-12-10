@@ -50,6 +50,9 @@
  */
 #define BH_MON_L3_RECOVER_SETTLE	20000	/* 20s */
 
+/* keep the attempt count for link changes 60s after our reconnect or reload */
+#define BH_MON_L3_OWN_ACTION_WINDOW	60	/* seconds */
+
 static bool bridge_has_ipv4(const char *bridge)
 {
 	struct ip_address ips[32] = {0};
@@ -332,6 +335,8 @@ static bool bh_mon_bsta_reconnect(struct agent *a)
 /* Returns how long to wait before the next check */
 static int backhaul_monitor_recover(struct agent *a, int attempt)
 {
+	a->backhaul_monitor_recover_time = a->uptime;
+
 	if (attempt >= BH_MON_L3_RELOAD_ATTEMPT) {
 		agnt_warn(LOG_BACKHAUL_MONITOR,
 			  "%s: no L3 on %s after %d attempts, reloading wireless\n",
@@ -549,6 +554,22 @@ void agent_backhaul_monitor_stop(struct agent *a)
 {
 	bh_mon_ping_cancel(&a->bh_mon_ping);
 	timer_del(&a->backhaul_monitor);
+}
+
+void agent_backhaul_monitor_link_changed(struct agent *a)
+{
+	int remaining;
+
+	if (!a->cfg.backhaul_monitor)
+		return;
+
+	if (a->uptime - a->backhaul_monitor_recover_time >
+	    BH_MON_L3_OWN_ACTION_WINDOW)
+		a->backhaul_monitor_retries = 0;
+
+	remaining = timer_remaining_ms(&a->backhaul_monitor);
+	if (remaining < 0 || remaining > BH_MON_L3_RECOVER_SETTLE)
+		timer_set(&a->backhaul_monitor, BH_MON_L3_RECOVER_SETTLE);
 }
 
 #endif /* BACKHAUL_MONITOR */
