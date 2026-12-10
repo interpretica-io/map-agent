@@ -2747,6 +2747,13 @@ int handle_ap_autoconfig_wsc(void *agent, struct cmdu_buff *rx_cmdu,
                 return -1;
         }
 
+#ifdef EASYMESH_VENDOR_EXT
+	if (timer_pending(&a->reset_countdown)) {
+		agnt_dbg(LOG_APCFG, "%s: reset pending, drop M2\n", __func__);
+		return -1;
+	}
+#endif
+
 	memcpy(bssid, tv[AP_AUTOCONFIGURATION_WSC_M2_AP_RADIO_IDENTIFIER_IDX][0]->data, 6);
 
 	radio = agent_get_radio(a, bssid);
