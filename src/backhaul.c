@@ -408,6 +408,26 @@ void dynbh_bh_reconf_cb(atimer_t *t)
 	agent_config_reload(a);
 }
 
+static void dynbh_bh_fallback(struct agent *a)
+{
+	struct dyn_bh_cfg *c = &a->cfg.dbhcfg;
+
+	set_value_by_string("mapagent", "agent", "backhaul_override", "",
+			    UCI_TYPE_STRING);
+	a->cfg.backhaul_override = 0;
+
+	dynbh_bsta_enable_all(a);
+
+	a->dynbh_attempts = 0;
+	if (!a->dynbh_upgrade_ongoing)
+		timer_set(&a->dynbh_scheduler, 60 * 1000);
+
+	agent_config_reload(a);
+	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
+		timer_set(&a->bh_reconf_timer,
+				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
+}
+
 static int dynbh_bh_lost(struct agent *a)
 {
 	trace("%s: --->\n", __func__);
@@ -446,21 +466,7 @@ static int dynbh_bh_lost(struct agent *a)
 		agent_schedule_fh_disable(a);
 #endif /* AGENT_ISLAND_PREVENTION */
 
-	set_value_by_string("mapagent", "agent", "backhaul_override", "",
-			    UCI_TYPE_STRING);
-	a->cfg.backhaul_override = 0;
-
-	dynbh_bsta_enable_all(a);
-
-	a->dynbh_attempts = 0;
-	if (!a->dynbh_upgrade_ongoing)
-		timer_set(&a->dynbh_scheduler, 60 * 1000);
-
-	agent_config_reload(a);
-	if (timer_remaining_ms(&a->bh_reconf_timer) == -1)
-		timer_set(&a->bh_reconf_timer,
-				  (c->bh_reconf_tmo - c->bh_miss_tmo) * 1000);
-
+	dynbh_bh_fallback(a);
 	return 0;
 }
 
@@ -511,11 +517,15 @@ int dynbh_handle_bh_lost(struct agent *a, struct netif_bk *bk, bool immediate)
 	dbg("%s: backhaul link loss timeout: %d sec\n",
 	    __func__, c->bh_miss_tmo);
 
-	/* Trigger bh link loss timer */
-	if (immediate)
-		dynbh_bh_lost(a);
-	else if (c->bh_miss_tmo && timer_remaining_ms(&a->bh_lost_timer) == -1)
+	/* island prevention stays on the loss timer, also for an immediate fallback */
+	if (immediate && !agent_is_backhaul_type_eth()) {
+		dynbh_bh_fallback(a);
+		if (c->bh_miss_tmo)
+			timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+	} else if (c->bh_miss_tmo &&
+		   timer_remaining_ms(&a->bh_lost_timer) == -1) {
 		timer_set(&a->bh_lost_timer, c->bh_miss_tmo * 1000);
+	}
 
 	timestamp_update(&a->disconnect_t);
 
