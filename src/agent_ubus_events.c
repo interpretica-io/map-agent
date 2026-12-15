@@ -1455,6 +1455,11 @@ static void wifi_radio_event_handler(void *c, struct blob_attr *msg)
 					(IFACE_TIMEOUT + 1) * 1000);
 
 	} else if (!strcmp(event, "ap-disabled")) {
+		struct netif_ap *ap = agent_get_ap_by_ifname(a, ifname);
+
+		if (ap)
+			ap->enabled = false;
+
 		timer_set(&a->init_ifaces_scheduler,
 				IFACE_TIMEOUT * 1000);
 	} else if (!strcmp(event, "ap-updated")) {
