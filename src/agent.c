@@ -1878,11 +1878,7 @@ static void agent_init_ifaces_assoc_mode(struct agent *a)
 
 bool agent_may_enable_fhs(struct agent *a)
 {
-#ifdef AGENT_ISLAND_PREVENTION
-	if (a->cfg.island_prevention)
-		return agent_has_active_backhaul(a) ? true : false;
-#endif
-	return agent_has_active_backhaul(a) ? true : false;
+	return agent_has_active_backhaul(a);
 }
 
 int wifi_mod_bridge(struct agent *a, struct netif_bk *bk, bool add)
