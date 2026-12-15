@@ -3923,6 +3923,12 @@ static int agent_init_interfaces(struct agent *a)
 		}
 	}
 
+	list_for_each_entry(b, &cfg->bklist, list) {
+		re = agent_get_radio_by_name(a, b->device);
+		if (re)
+			re->has_bsta = true;
+	}
+
 #if (EASYMESH_VERSION >= 6)
 	list_for_each_entry(mldcred, &cfg->mldlist, list) {
 		if ((mldcred->type == MLD_TYPE_BACKHAUL_BSS ||
@@ -4063,7 +4069,6 @@ static int agent_init_interfaces(struct agent *a)
 		bk_radio = agent_get_radio_by_name(a, b->device);
 		if (bk_radio) {
 			bn = &bk_radio->bk;
-			bk_radio->has_bsta = true;
 		}
 #if (EASYMESH_VERSION >= 6)
 		else if (b->is_mld_netdev) {
@@ -4195,6 +4200,9 @@ static void agent_enable_fhs_cb(atimer_t *t)
 	trace("%s: --->\n", __func__);
 
 	struct agent *a = container_of(t, struct agent, enable_fhs_scheduler);
+
+	if (!agent_may_enable_fhs(a))
+		return;
 
 	agent_enable_fronthauls(a);
 }
