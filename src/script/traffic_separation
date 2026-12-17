@@ -204,8 +204,14 @@ EOF
 
 		_dhcp_setup() {
 			local name=$1
+			local dnsmasq_sec
 
 			[ -n "$(uci -q get dhcp.${name})" ] && return
+
+			# Get the LAN dnsmasq section, excluding dns_client
+			dnsmasq_sec=$(uci -q -X show dhcp | \
+				sed -n 's/^dhcp\.\([^.=]*\)=dnsmasq$/\1/p' | \
+				grep -vx dns_client | head -n1)
 
 			uci -q set dhcp.${name}=dhcp
 			uci -q set dhcp.${name}.interface="${name}"
@@ -218,6 +224,7 @@ EOF
 			uci -q set dhcp.${name}.ra_slaac="1"
 			uci -q add_list dhcp.${name}.ra_flags="managed-config"
 			uci -q add_list dhcp.${name}.ra_flags="other-config"
+			uci -q set dhcp.${name}.instance="$dnsmasq_sec"
 
 			uci -q commit dhcp
 		}
