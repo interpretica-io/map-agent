@@ -337,6 +337,22 @@ enum bk_steer_trigger {
 	BK_STEER_LOCAL
 };
 
+/* a backhaul BSSID that keeps refusing the bsta is ignored for a while */
+#define BSTA_JOIN_FAIL_MAX			4
+#define BSTA_JOIN_FAIL_WINDOW			120
+#define BSTA_JOIN_FAIL_BLACKLIST_TIME		180
+#define BSTA_JOIN_FAIL_CHECK_INTERVAL		30
+#define BSTA_JOIN_FAIL_IGNORE_TIME		3
+#define BSTA_JOIN_FAIL_BSSID_MAX		8
+
+struct bsta_join_fail {
+	uint8_t bssid[6];
+	uint8_t num_fails;
+	struct timespec first_fail_t;
+	struct timespec last_fail_t;
+	struct timespec blacklist_t;
+};
+
 /* backhaul wifi (sta) interface */
 struct netif_bk {
 	char ifname[16];
@@ -379,10 +395,14 @@ struct netif_bk {
 	uint32_t total_connect_time; /* time used as uplink (seconds) */
 	struct timespec connect_t;
 	struct timespec disconnect_t;
+	struct timespec self_disconnect_t;
 
 #define BSTA_BLACKLIST_MAX_NUM 16
 	int num_blacklist_bssids;
 	uint8_t blacklist_bssid[16][6];
+
+	int num_join_fails;
+	struct bsta_join_fail join_fails[BSTA_JOIN_FAIL_BSSID_MAX];
 };
 
 
@@ -757,6 +777,7 @@ struct agent {
 	atimer_t cntlr_scheduler;
 	atimer_t onboarding_scheduler;
 	atimer_t disable_unconnected_bstas_scheduler;
+	atimer_t bh_blacklist_timer;
 	atimer_t init_ifaces_scheduler;
 	atimer_t radios_ready_scheduler;
 	atimer_t enable_fhs_scheduler;

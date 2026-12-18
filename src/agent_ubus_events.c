@@ -1710,6 +1710,26 @@ static void wifi_bsta_event_scan_failed(struct agent *a, struct netif_bk *bk)
 	WARN_ON(wifi_stop_cac(re->name, 36, BW80));
 }
 
+static void wifi_bsta_join_failed(struct agent *a, struct netif_bk *bk,
+				  struct blob_attr *data)
+{
+	static const struct blobmsg_policy attr[] = {
+		[0] = { .name = "macaddr", .type = BLOBMSG_TYPE_STRING },
+	};
+	struct blob_attr *tb[ARRAY_SIZE(attr)];
+	uint8_t bssid[6] = {0};
+
+	if (!data)
+		return;
+
+	blobmsg_parse(attr, ARRAY_SIZE(attr), tb, blobmsg_data(data),
+		      blobmsg_data_len(data));
+	if (!tb[0] || !hwaddr_aton(blobmsg_data(tb[0]), bssid))
+		return;
+
+	backhaul_blacklist_join_failed(a, bk, bssid);
+}
+
 static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 {
 	char ifname[16] = {0}, event[16] = {0};
@@ -1791,6 +1811,7 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 			freq = blobmsg_get_u32(data[1]);
 
 		wifi_bsta_connect(a, bk, bssid, freq);
+		backhaul_blacklist_join_fail_clear(a, bk, bssid);
 		agent_manage_bsta(a, bk);
 
 		timer_del(&a->bh_lost_timer);
@@ -1848,6 +1869,13 @@ static void wifi_bsta_event_handler(void *agent, struct blob_attr *msg)
 					  15 * 1000);
 		}
 	} else if (!strcmp(event, "disconnected")) {
+		/* no connection behind it: this attempt to join failed
+		 * TODO: use the auth/assoc reject events, or the disconnect
+		 * status code
+		 */
+		if (!bk->connected)
+			wifi_bsta_join_failed(a, bk, tb[2]);
+
 		if (bk->connected) {
 			dynbh_update_bk_disconnect_t(a, bk);
 			bk->connected = false;

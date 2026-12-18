@@ -2365,9 +2365,13 @@ bool agent_bsta_steer_is_active_all(struct agent *a)
 int agent_bsta_steer(struct agent *a, char *ifname, uint8_t *target_bssid,
 		     bool force_disassoc)
 {
+	struct netif_bk *bk = agent_get_bsta_by_ifname(a, ifname);
 	char fmt[128] = {0};
 
-	UNUSED(a);
+	if (bk) {
+		backhaul_blacklist_join_fail_clear(a, bk, target_bssid);
+		backhaul_blacklist_disconnect(bk);
+	}
 
 	if (force_disassoc) {
 		snprintf(fmt, sizeof(fmt), "bsta_steer_with_disassoc %s",
@@ -5159,6 +5163,9 @@ void run_agent(void *opts)
 #endif /* AGENT_ISLAND_PREVENTION */
 	timer_init(&w->disable_unconnected_bstas_scheduler, dynbh_disable_unconnected_bsta_cb);
 	timer_init(&w->dynbh_scheduler, dynbh_upgrade_backhaul_cb);
+	timer_init(&w->bh_blacklist_timer, backhaul_blacklist_timer_cb);
+	timer_set(&w->bh_blacklist_timer, BSTA_JOIN_FAIL_CHECK_INTERVAL * 1000);
+	backhaul_blacklist_clear(w);
 	timer_init(&w->init_ifaces_scheduler, agent_init_ifaces_cb);
 	timer_init(&w->radios_ready_scheduler, agent_radios_ready_cb);
 	timer_init(&w->enable_fhs_scheduler, agent_enable_fhs_cb);
@@ -5218,6 +5225,7 @@ void run_agent(void *opts)
 	clear_unassocstalist(w);
 	clear_bklist(w);
 	clear_wdslist(w);
+	timer_del(&w->bh_blacklist_timer);
 #if (EASYMESH_VERSION > 2)
 #ifdef USE_LIBDPP
 	allmac_clean_table(&w->peer_table);

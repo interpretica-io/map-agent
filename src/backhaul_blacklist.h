@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include <timer_impl.h>
+
 struct agent;
 struct netif_bk;
 
@@ -19,5 +21,13 @@ bool backhaul_blacklist_del(struct agent *a, struct netif_bk *bk,
 			      uint8_t *bssid);
 bool backhaul_mod_blacklist(struct agent *a, char *port, char *ssid,
 			     uint8_t ssidlen, uint8_t *bssid);
+
+void backhaul_blacklist_join_failed(struct agent *a, struct netif_bk *bk,
+				    uint8_t *bssid);
+void backhaul_blacklist_disconnect(struct netif_bk *bk);
+void backhaul_blacklist_disconnect_others(struct agent *a, const char *ifname);
+void backhaul_blacklist_join_fail_clear(struct agent *a, struct netif_bk *bk,
+					uint8_t *bssid);
+void backhaul_blacklist_timer_cb(atimer_t *t);
 
 #endif

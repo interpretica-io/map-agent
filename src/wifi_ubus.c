@@ -18,6 +18,7 @@
 #include <ubusmsg.h>
 
 #include "agent.h"
+#include "backhaul_blacklist.h"
 #include "config.h"
 #include "utils/debug.h"
 #include "utils/utils.h"
@@ -2390,6 +2391,8 @@ int wifi_ubus_bsta_disconnect(struct ubus_context *ubus_ctx, struct netif_bk *bk
 	int ret;
 
 	trace("[%s] %s\n", bk->ifname, __func__);
+
+	backhaul_blacklist_disconnect(bk);
 
 	snprintf(name, sizeof(name), "wifi.bsta.%s", bk->ifname);
 #if (EASYMESH_VERSION >= 6)

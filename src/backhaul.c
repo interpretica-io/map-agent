@@ -3,6 +3,7 @@
 #endif
 
 #include "backhaul.h"
+#include "backhaul_blacklist.h"
 
 #include <arpa/inet.h>
 #include <ifaddrs.h>
@@ -86,13 +87,12 @@ void dynbh_bsta_use_link(struct agent *a, char *ifname)
 {
 	char fmt[64] = {0};
 
-	UNUSED(a);
-
 #if (EASYMESH_VERSION >= 6)
 	if (a->bstamld && !a->cfg.physical_mld)
 		return;
 #endif
 
+	backhaul_blacklist_disconnect_others(a, ifname);
 	snprintf(fmt, sizeof(fmt), "bsta_use_link %s", ifname);
 	agent_exec_platform_scripts(fmt);
 }
@@ -111,6 +111,7 @@ void dynbh_bsta_disable_lower_priority(struct agent *a, char *ifname)
 	dbg("%s: disabling lower links than bsta:%s override:%d\n",
 	    __func__, ifname, a->cfg.backhaul_override);
 
+	backhaul_blacklist_disconnect_others(a, ifname);
 	snprintf(fmt, sizeof(fmt), "bsta_disable_lower_priority %s", ifname);
 	agent_exec_platform_scripts(fmt);
 }
