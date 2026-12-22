@@ -45,6 +45,7 @@ int qos_add_dscp_rule(void *agent,
 {
 	struct agent *a = (struct agent *)agent;
 	struct qos_rule *r = NULL;
+	int num_rules = 0;
 
 	agnt_dbg(LOG_QOS, "%s: adding DSCP rule...\n", __func__);
 	list_for_each_entry(r, &a->qos_rules, list) {
@@ -52,6 +53,12 @@ int qos_add_dscp_rule(void *agent,
 			agnt_err(LOG_QOS, "%s: DSCP rule exists\n", __func__);
 			return -1;
 		}
+		num_rules++;
+	}
+
+	if (num_rules >= QOS_MAX_RULES) {
+		agnt_err(LOG_QOS, "%s: too many rules\n", __func__);
+		return -1;
 	}
 
 	r = calloc(1, sizeof(struct qos_rule));

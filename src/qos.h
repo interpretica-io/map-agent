@@ -2,6 +2,9 @@
 #define MAPAGENT_QOS_H
 
 #if (EASYMESH_VERSION > 2)
+/* Max Total Number of Service Prioritization Rules in the AP capability */
+#define QOS_MAX_RULES 255
+
 struct list_head;
 struct tlv_dscp_pcp;
 struct tlv_spr;

@@ -35,6 +35,7 @@
 #include "agent.h"
 #include "agent_map.h"
 #include "config.h"
+#include "qos.h"
 #include "unasta.h"
 #if (EASYMESH_VERSION >= 6)
 #include "mld.h"
@@ -347,7 +348,7 @@ int agent_gen_profile2_ap_cap(struct agent *a, struct cmdu_buff *frm)
 	a->byte_counter_unit = a->cntlr_kibmib_counter ?
 			       STATS_UNIT_KB : STATS_UNIT_BYTE;
 #if (EASYMESH_VERSION > 2)
-	data->max_prio_rules = 255;
+	data->max_prio_rules = QOS_MAX_RULES;
 	data->caps = a->byte_counter_unit;
 	data->caps |= PRIORITIZATION_SUPPORTED;
 	data->caps |= TRAFFIC_SEPARATION_SUPPORTED;
