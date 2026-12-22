@@ -4493,6 +4493,14 @@ int handle_channel_sel_request(void *agent, struct cmdu_buff *cmdu,
 			(struct tlv_channel_pref *)tv[0][idx++]->data;
 
 		pref_tlv_present = 1;
+
+		/* each TLV adds one response */
+		if (channel_resp_nr >= ARRAY_SIZE(channel_resp)) {
+			agnt_warn(LOG_CHANNEL, "%s: too many Channel Preference TLVs\n",
+				  __func__);
+			break;
+		}
+
 		agent_process_channel_pref_tlv(agent, p, channel_resp, &channel_resp_nr);
 	}
 
