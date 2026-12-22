@@ -1192,6 +1192,11 @@ int handle_topology_response(void *agent, struct cmdu_buff *cmdu,
 
 				offset += 1; /* ssidlen */
 
+				if (ssidlen > sizeof(ssid) - 1) {
+					offset += ssidlen;
+					continue;
+				}
+
 				memset(ssid, 0, sizeof(ssid));
 				memcpy(ssid, &tv_data[offset], ssidlen);
 
