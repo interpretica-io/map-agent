@@ -177,7 +177,7 @@ int dpp_send_gas_comeback_responses(struct agent *a, struct netif_ap *ap,
 			fragid |= BIT(7); /* no more frames */
 			flen = DPP_FRAG_SIZE;
 		} else
-			flen = len % DPP_FRAG_SIZE;
+			flen = len - rlen;
 
 		ptr = payload + rlen;
 
