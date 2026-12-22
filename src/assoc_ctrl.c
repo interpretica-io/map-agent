@@ -267,7 +267,7 @@ struct rsta {
 };
 
 static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
-			struct rsta *fr, int *num_fr)
+			struct rsta *fr, int max_fr, int *num_fr)
 {
 	const char *file = a->cfg.assoc_ctrl_file;
 	struct blob_buf bssids = { 0 };
@@ -337,6 +337,12 @@ static int assoc_ctrl_read_restrictions(struct agent *a, uint8_t *bssid,
 			if (!hwaddr_aton(mac_str, macaddr)) {
 				agnt_warn(LOG_STEER, "Failed to convert macaddr %s\n", mac_str);
 				continue;
+			}
+
+			if (*num_fr >= max_fr) {
+				agnt_warn(LOG_STEER, "%s: more than %d STAs in file, ignore the rest\n",
+					  __func__, max_fr);
+				goto out;
 			}
 
 			memcpy(fr[*num_fr].macaddr, macaddr, ETH_ALEN);
@@ -632,7 +638,7 @@ int assoc_ctrl_sync_from_file(struct agent *a, struct netif_ap *ap)
 	}
 
 	/* Read STA restrictions from file list */
-	ret = assoc_ctrl_read_restrictions(a, ap->bssid, fr, &num_fr);
+	ret = assoc_ctrl_read_restrictions(a, ap->bssid, fr, ARRAY_SIZE(fr), &num_fr);
 	if (ret)
 		return ret;
 
