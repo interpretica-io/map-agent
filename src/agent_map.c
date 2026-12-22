@@ -4702,7 +4702,8 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 				 * if opportunity steering was requested.
 				 */
 				/* TODO: move smwhr else */
-				if (steering_mandate == false) {
+				if (steering_mandate == false &&
+				    a->sta_steerlist_count < ARRAY_SIZE(a->sta_steer_list)) {
 					memcpy(a->sta_steer_list[a->sta_steerlist_count].sta_mac,
 							&sta_list[i * 6], 6);
 					a->sta_steerlist_count++;
