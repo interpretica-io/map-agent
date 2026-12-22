@@ -4712,7 +4712,7 @@ static int agent_set_sta_resp(struct agent *a, struct netif_ap *ap,
 		}
 		if (!found) {
 			agnt_dbg(LOG_STA, "%s: sta: " MACFMT " not found\n",
-			    __func__, MAC2STR(s->macaddr));
+			    __func__, MAC2STR(&sta_list[i * 6]));
 			memcpy(sta_resp[count].sta_mac, &sta_list[i * 6], 6);
 			sta_resp[count].response = ERR_REASON_STA_NOT_ASSOCIATED;
 			count++;
