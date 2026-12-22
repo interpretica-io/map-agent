@@ -5252,8 +5252,8 @@ int agent_process_steer_request_tlv(void *agent,
 		for (i = 0; i < num_sta; i++) {
 			memcpy(sta_resp[count].sta_mac, &stalist[i * 6], 6);
 			sta_resp[count++].response = ERR_REASON_STA_NOT_ASSOCIATED;
-			goto send_ack;
 		}
+		goto send_ack;
 	}
 
 	if (num_sta == 0) {
