@@ -5137,7 +5137,8 @@ int agent_process_steer_request_tlv(void *agent,
 	int ret = 0, offset = 0;
 	int i;
 	struct netif_ap *ap;
-	struct sta_error_response sta_resp[MAX_STA];
+	/* one entry for each STA of the request */
+	struct sta_error_response sta_resp[UINT8_MAX];
 	uint32_t count = 0;
 	uint8_t mode = 0x00;
 	bool steering_mandate;
