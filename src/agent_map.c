@@ -4759,6 +4759,9 @@ static int agent_add_sta_bcn_req(struct sta *s, struct netif_ap *ap,
 	breq->ssid_len = ssidlen;
 	memcpy(breq->ssid, ssid, ssidlen);
 
+	if (num_element > sizeof(breq->element))
+		return -1;
+
 	breq->num_element = num_element;
 	memcpy(breq->element, element, num_element);
 
